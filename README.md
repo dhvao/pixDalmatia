@@ -1,6 +1,6 @@
 # pixDalmatia
 
-Explore Split in an isometric world drawn with coloured characters. New games and restarts begin on the Pjaca. The Split region spans **361 × 389 tiles**, with **59,411 walkable mainland tiles** and **1,439 on the islands**. A separate **30 × 26** map covers Zagreb’s cathedral square.
+Explore Split in an isometric world drawn with coloured characters. New games and restarts begin on the Pjaca. The Split region spans **361 × 389 tiles**, with **59,410 walkable mainland tiles** and **1,439 on the islands**. A separate **47 × 52** map covers Kaptol, Dolac and Ban Jelačić Square in Zagreb.
 
 Follow the Riva west to the fishing boats at Matejuška. Turn inland through Veli Varoš and take Senjska to the pine-shaded terrace at Prva Vidilica. Paths through Marjan’s pines split for Bene on the north shore and the pebble beaches of Kašjuni and Kaštelet to the south. North of the old town, tree-lined roads lead between the Kineski zid apartment blocks and the Karamanova towers to Poljud’s south entrance. You can walk onto the pitch. A yellow Promet Split bus stops in Spinut, a delivery truck serves the eastern districts, and a flatbed, minibus and airport coach work the roads north of Split. Cross with care, as moving traffic can end your run.
 
@@ -22,7 +22,7 @@ Choose **Brodosplit · Škver shipyard** to visit the waterfront north of Poljud
 
 Choose **Split Airport · SPU Departures** in **Split map** and select **Walk here**, or choose **Drive nearby** while using the 4×4. The airport has a glass terminal, a coach station and parking across the footbridge, two aircraft on the apron, and a diagonal 05/23 runway. Select **Runway viewpoint · 05/23** for a view from the fence.
 
-On the terminal forecourt, follow the **Zagreb departures** sign to the gold-bordered boarding pad, or click the sign to go there. Choose **Board flight to Zagreb** or press **F** once you are on foot near the pad. The jet taxis and takes off, then clouds give way to Kaptol and the cathedral. Open **Zagreb map** for either walking destination. At **Kaptol · Return to Split**, choose **Return to Split** or press **F** to arrive back outside the terminal. [Kaptol layout](docs/maps.md#split-airport-to-zagreb) · [Guide to extending Zagreb](templates/split-authoring.md#extending-zagreb)
+On the terminal forecourt, follow the **Zagreb departures** sign to the gold-bordered boarding pad, or click the sign to go there. Choose **Board flight to Zagreb** or press **F** once you are on foot near the pad. The jet taxis and takes off, then clouds give way to Kaptol and the cathedral. Open **Zagreb map** to walk to Dolac or Ban Jelačić Square. The **Zagreb** toolbar shortcut opens directly on the square. At **Kaptol · Return to Split**, choose **Return to Split** or press **F** to arrive back outside the terminal. [Zagreb layout](docs/maps.md#split-airport-to-zagreb) · [Guide to extending Zagreb](templates/split-authoring.md#extending-zagreb)
 
 ## Sailing from Split
 

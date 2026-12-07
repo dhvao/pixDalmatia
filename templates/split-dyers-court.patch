@@ -8,7 +8,7 @@
 +  const width=373, height=389, west=-96, north=-224;
    const start={x:18.5,y:24.5};
    const grid=Array.from({length:height},()=>Array(width).fill("~"));
-   const groundCodes="pskqjgabrveuif~";
+   const groundCodes="pskqjgaborveuif~";
 @@ -48,6 +48,7 @@
      {name:"Cloister Garden",approach:[136,13],labelOffset:[0,16]},
      {name:"Ropewalk",approach:[137,39],labelOffset:[0,16]},

@@ -1,6 +1,6 @@
 # Split street plan
 
-New games and restarts begin at the Pjaca (18,24). The 361 × 389 Split grid includes 59,411 connected mainland tiles and 1,439 island tiles. Zagreb has a separate 30 × 26 grid. +X runs east and +Y runs south on both maps. The expanded map opens near the player and lists destinations for the current area.
+New games and restarts begin at the Pjaca (18,24). The 361 × 389 Split grid includes 59,410 connected mainland tiles and 1,439 island tiles. Zagreb has a separate 47 × 52 grid. +X runs east and +Y runs south on both maps. The expanded map opens near the player and lists destinations for the current area.
 
 The design takes the palace’s four gates and crossing streets, the Peristil and the octagonal cathedral from the historic centre. The play map shortens the routes between the Pjaca, Pazar and Riva. Building footprints, housing blocks, piers and boats are composed for the game’s scale. [Visit Split’s palace guide](https://visitsplit.com/en/448/diocletian-palace) · [Cathedral of Saint Domnius](https://visitsplit.com/en/527/cathedral-of-saint-domnius)
 
@@ -38,7 +38,7 @@ The design takes the palace’s four gates and crossing streets, the Peristil an
 | Wreck of the Sirena | (79,127) | The shaded circle on the chart marks the storm. The octopus attacks the small sailboat inside the storm. The liner can cross safely. |
 | Veli Varoš and Matejuška | (−8,31), (−8,51) | Senjska winds between shuttered houses to the fishing basin and its sheltering stone pier. |
 | Marjan | (−21,22), (−28,12) | From Prva Vidilica, follow the pine path past pale karst outcrops to the hill chapel of St Nicholas. |
-| Stadion Poljud and Sv. Ante | (9,−38), (−13,−36) | A south entrance leads between the shell roofs and onto the pitch. The monastery stands beside the bay. |
+| Stadion Poljud and Sv. Ante | (9,−38), (−13,−36) | Poljud’s east and west lattice shells cover the concrete bowl. The south gate leads across the eight-lane track and onto the pitch. The monastery stands beside the bay. [Hajduk’s stadium guide](https://hajduk.hr/eng/club/stadium) |
 | Spinut bus stop | (−8,−22) | A single yellow Promet Split bus calls at the shelter and crosses the residential street in front of Kineski zid. |
 | Kineski zid and Karamanova | (4,−22), (37,−42) | The ten-floor slab faces the stadium. A shorter five-floor block faces it across the residential street. The tower court meets the road east of the stadium. |
 | Bene, Kašjuni and Kaštelet | (−60,−10), (−49,32), (−17,48) | Pine shade on Marjan’s north coast gives way to pebble bays along the southern trail. |
@@ -112,9 +112,11 @@ Use the [district guide](../templates/split-authoring.md) and [fillable template
 
 ## Split Airport to Zagreb
 
-Walk to **Split Airport · SPU Departures** at (−54,−150). The **Zagreb departures** sign points to the gold-bordered pad on the terminal forecourt. Choose **Board flight to Zagreb** near the pad. The departure uses the apron and runway. The transition ends at (15,22) in Kaptol, a few tiles south of the walkable cathedral approach at (15,17). These are Zagreb coordinates. The selection list changes to **Zagreb map** destinations on arrival.
+Walk to **Split Airport · SPU Departures** at (−54,−150). The **Zagreb departures** sign points to the gold-bordered pad on the terminal forecourt. Choose **Board flight to Zagreb** near the pad. The departure uses the apron and runway. The transition ends at (35,22) in Kaptol, a few tiles south of the walkable cathedral approach at (35,17). These are Zagreb coordinates. The selection list changes to **Zagreb map** destinations on arrival.
 
 The miniature Kaptol square shows the cathedral’s twin Neo-Gothic spires, its main portal, and a fountain beside the approach. The model uses the complete twin-spire silhouette. [Zagreb Tourist Board cathedral reference](https://www.visitzagreb.hr/zagreb/zagreb-cathedral/?portfolioCats=99)
+
+The **Zagreb** toolbar shortcut lands at **Trg bana Jelačića** (22,35). Zagreb uses the same southeast camera angle and starting zoom as Split. Dolac Market (16,23) lies behind the north frontage, which includes Popović, Rado, Gavella and Kolmar. Manduševac and Gradska kavana mark the eastern end. Two tram tracks connect Ilica and Jurišićeva along the south edge, with a turn into Praška. [Zagreb architecture archive](https://www.arhitektura-zagreba.com/ulice/trg-bana-jelacica) · [City of Zagreb street plan](https://www.zagreb.hr/en/urbanisticki-plan-ure%C4%91enja-trg-bana-jelacica-petri/221143)
 
 From the cathedral, walk south to **Kaptol · Return to Split** and choose **Return to Split**. The cloud transition brings you back to the same public terminal approach in Split. [Extend the starter map](../templates/split-authoring.md#extending-zagreb)
 

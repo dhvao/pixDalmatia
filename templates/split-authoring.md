@@ -127,11 +127,11 @@ For a moving waterfront prop, follow the Hotel Marjan crane. Keep the base in th
 
 ## Extending Zagreb
 
-Start in `dist/zagreb.js`. It contains the entire 30 × 26 Kaptol map. Coordinates begin at (0,0). Arrival and the return action use the centre of tile (15,22). The cathedral takes up x 10–19 and y 4–15. Its public approach is (15,17).
+Start in `dist/zagreb.js`. The 47 × 52 map covers Kaptol, Dolac and Ban Jelačić Square. Coordinates begin at (0,0). Flight arrival and the return action use the centre of tile (35,22). The cathedral takes up x 30–39 and y 4–15. Its public approach is (35,17).
 
 1. Describe one plot with integer west, north, width and depth, then choose a public tile connected to the existing paving. For a small model, provide `dist/zagreb.js` and the [first Kaptol exercise](split-block-brief.md#first-kaptol-exercise) as a format to follow.
 2. Add a `sites` entry with its name, approach and, if desired, half-open `bounds`. The game uses this entry for walk orders and the location heading. Put specific names before larger overlapping bounds.
-3. Place ground before props. `fill` paints both the visible surface and the walk grid. `place` leaves the surface underneath and marks the footprint. Use `g`, `p` or `q` for walkable ground and `h`, `c`, `m` or `t` for solid props. Reuse `bench`, `olive`, `lanternPost` and other appropriately sized props in `Dalmatia.draw`.
+3. Place ground before props. `fill` paints both the visible surface and the walk grid. `place` leaves the surface underneath and marks the footprint. Walkable surfaces include `g`, `p`, `q`, `s` and `d` for open ground and paving, plus `f` and `r` for streets. Use `h`, `c`, `m` or `t` for solid props. Reuse `bench`, `olive`, `lanternPost` and other appropriately sized props in `Dalmatia.draw`.
 4. To grow beyond the starter map, increase `width` or `height` and extend an existing walk into the added ground. Keep the origin and the two original approaches stable. A custom building can add its own mesh branch in `Zagreb.build()`.
 5. Run `node tools/check-content.cjs`. Fly to Zagreb and walk from Kaptol to the new destination, then return. The check validates tile connectivity and mesh data. Inspect the new view at typical desktop and phone zooms to verify how the building reads in play.
 

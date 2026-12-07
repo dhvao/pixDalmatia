@@ -24,6 +24,7 @@
   const phoneZoom=window.matchMedia("(max-width: 680px), (pointer: coarse)");
   const minimumZoom=()=>phoneZoom.matches ? .2 : .4;
   const maximumZoom=1.1;
+  const startingZoom=1;
   const fullscreen = document.querySelector("#fullscreen");
   const teleportZagreb = document.querySelector("#teleport-zagreb");
   const complete = document.querySelector("#complete");
@@ -60,6 +61,7 @@
   }
   markCar();
   const trafficGrid={columns:106,rows:92,cellX:2.35,cellY:2.5};
+  const tramGrid={columns:156,rows:111,cellX:2.35,cellY:2.5};
   const boatAction=document.querySelector("#boat-action");
   const flightAction=document.querySelector("#flight-action");
   const departureSign=document.querySelector("#departure-sign");
@@ -107,9 +109,10 @@
   const paintedActors = [];
   let marker = null;
   let hovered = null;
-  let zoom = 1;
+  let zoom = startingZoom;
   let finished = false;
   let time = 0;
+  let areaEnteredAt = 0;
   let lastTime = 0;
   const frameInterval=1000/60;
   let lastDraw = -Infinity;
@@ -426,9 +429,8 @@
       camera.y=player.y+(Sailing.wreck.y-player.y)*focus;
     }
     const [u,v] = project(camera.x,camera.y,flying?jet.z*.80:0);
-    const frame=camera.locked && area.cameraFrame;
-    viewport.dx = viewport.width*(frame?frame[0]:.5) - u*viewport.scale;
-    viewport.dy = viewport.height*(frame?frame[1]:viewport.width<750?.61:.59) - v*viewport.scale;
+    viewport.dx = viewport.width*.5 - u*viewport.scale;
+    viewport.dy = viewport.height*(viewport.width<750?.61:.59) - v*viewport.scale;
     const [px,py] = screenPoint(player.x,player.y,2.56);
     playerLabel.hidden=!!flight || !!ship.attack || px<12 || px>viewport.width-12 || py<18 || py>viewport.height;
     playerLabel.style.left = `${px}px`;
@@ -488,12 +490,12 @@
     const isPlayer = actor === player;
     const isProjectile = Boolean(actor.type);
     const crane=actor===area.crane;
-    const scenery=crane || actor.aircraft;
-    const grid=actor.aircraft ? planeGrid : crane || actor.cruise ? cruiseGrid : actor.vehicle ? trafficGrid :
+    const scenery=crane || actor.aircraft || actor.tram;
+    const grid=actor.tram ? tramGrid : actor.aircraft ? planeGrid : crane || actor.cruise ? cruiseGrid : actor.vehicle ? trafficGrid :
       actor.maritime ? (actor.attack?octopusGrid:shipGrid) : actor.large ? monumentGrid : hero;
     if(!actorBuffers.has(grid)) actorBuffers.set(grid,buffer(grid));
     const pixels=actorBuffers.get(grid);
-    const [footX,footY] = project(actor.x,actor.y,scenery?actor.z:0);
+    const [footX,footY] = project(actor.x,actor.y,scenery ? actor.z ?? 0 : 0);
     const anchorX = grid.columns*grid.cellX/2, anchorY = grid.rows*grid.cellY*(scenery || actor.maritime || actor.vehicle ? .56 : .82);
     function localProject(x,y,z) {
       const [px,py,depth] = project(x,y,z);
@@ -507,7 +509,7 @@
       plane=[];
       RegionalArt.plane(plane,actor.x,actor.y,actor.angle,actor.z);
     }
-    const model = plane || (crane ? Dalmatia.craneJib(actor,now) : actor.vehicle ? Traffic.model(actor) : actor.cruise ? Sailing.liner(actor,now) : actor.maritime ? Sailing.vessel(actor,now) : isPlayer ? World.avatar(player,now,path.length>0,pose) :
+    const model = plane || (actor.tram ? area.tramModel(actor) : crane ? Dalmatia.craneJib(actor,now) : actor.vehicle ? Traffic.model(actor) : actor.cruise ? Sailing.liner(actor,now) : actor.maritime ? Sailing.vessel(actor,now) : isPlayer ? World.avatar(player,now,path.length>0,pose) :
       isProjectile ? area.projectileModel(actor) : area.enemyModel(actor,now));
     const ox = footX-anchorX, oy = footY-anchorY;
     // A resting monument has a fixed pose, position and scenery depth.
@@ -679,7 +681,7 @@
   function onScreen(entity) {
     if(!entity) return false;
     const [x,y]=screenPoint(entity.x,entity.y,entity===area.crane || entity.aircraft?entity.z:0);
-    const margin=unit*viewport.scale*(entity.cruise || entity===area.crane || entity.aircraft?7:3);
+    const margin=unit*viewport.scale*(entity.cruise || entity===area.crane || entity.aircraft?7:entity.tram?4:3);
     return x>-margin && y>-margin && x<viewport.width+margin && y<viewport.height+margin;
   }
 
@@ -832,6 +834,8 @@
       for(const vehicle of traffic.vehicles) if(onScreen(vehicle)) actors.push(vehicle);
       for(const object of [area.crane,voyage.cruise,voyage.boat,car,jet]) if(onScreen(object)) actors.push(object);
     }
+    for(const tram of area.tramPoses?.(motionPreference.matches?0:time-areaEnteredAt) ?? [])
+      if(onScreen(tram)) actors.push(tram);
     if ((!flight || flight.swapped) && !ship.afloat && !car.occupied && onScreen(player)) actors.push(player);
     actors.sort((a,b)=>(a.x-b.x)*axisY+(a.y-b.y)*axisX);
     for (const actor of actors) drawActor(actor,animationTime);
@@ -1139,7 +1143,7 @@
     complete.hidden=true;
     stage.inert=false; controls.inert=false;
     player.angle=-.25;
-    enterArea(Split,Split.start,1);
+    enterArea(Split,Split.start);
   }
 
   function move(dt) {
@@ -1166,9 +1170,10 @@
     }
   }
 
-  function enterArea(next,arrival,arrivalZoom=zoom) {
+  function enterArea(next,arrival) {
     if(next!==area || !still) {
       area=next;
+      areaEnteredAt=time;
       loadWorld();
       sites=area===Split?[...area.sites,carSite]:area.sites;
       destinations.replaceChildren(...sites.map((site,index)=>new Option(site.title || site.name,String(index))));
@@ -1187,7 +1192,7 @@
     hovered=null;
     marker=null;
     chaseTimer=0;
-    zoom=arrivalZoom;
+    zoom=startingZoom;
     Object.assign(player,arrival);
     setCameraLocked(true);
     lastHud="";
@@ -1238,7 +1243,7 @@
     if(!flight.swapped && flight.elapsed>=flight.handoff) {
       flight.swapped=true;
       const next=flight.outbound?Zagreb:Split;
-      enterArea(next,flight.outbound?Zagreb.start:Aviation.departures,flight.outbound?.55:1);
+      enterArea(next,flight.outbound?Zagreb.start:Aviation.departures);
     }
     if(flight.animate && !flight.swapped) Object.assign(jet,Aviation.pose(flight.elapsed));
     if(flight.elapsed>=flight.duration) {
@@ -1253,7 +1258,7 @@
     boarding=false;
     sailAfterBoard=null;
     walkAfterLanding=null;
-    enterArea(Zagreb,Zagreb.start,.55);
+    enterArea(Zagreb,Zagreb.squareEntrance);
   });
   departureSign.addEventListener("click",()=>{
     if(area!==Split || flight || finished || !moveTo(Aviation.departures)) return;

@@ -5,7 +5,7 @@ const Split = (() => {
   const width=361, height=389, west=-96, north=-224;
   const start={x:18.5,y:24.5};
   const grid=Array.from({length:height},()=>Array(width).fill("~"));
-  const groundCodes="pskqjgabrveuif~";
+  const groundCodes="pskqjgaborveuif~";
   const surfaces=grid.map(row=>row.slice());
   const monument={x:43.5,y:6.5,approach:{x:43.5,y:8.5}};
   const sphinx={x:43.5,y:28,approach:{x:44.5,y:30.5},landing:{x:43.5,y:30.5}};
@@ -54,7 +54,7 @@ const Split = (() => {
   ];
   const mapColors={p:"#b5a78d",s:"#e3d1ae",k:"#c9b894",q:"#e7d5b5","~":"#3a8494",
     e:"#cccbba",r:"#677579",v:"#c8c2af",a:"#dcbf89",b:"#bfab8a",g:"#89a17c",h:"#ad7157",w:"#968d7e",c:"#d6b378",m:"#bc8560",t:"#578270",j:"#b99e79",
-    u:"#515866",f:"#a8a9a0",i:"#819b77"};
+    u:"#515866",f:"#a8a9a0",i:"#819b77",o:"#ae5946"};
   function fill(x,y,w,d,code) {
     for (let row=y;row<y+d;row++) {
       grid[row-north].fill(code,x-west,x-west+w);
@@ -222,7 +222,7 @@ const Split = (() => {
   }
   const rows=grid.map(r=>r.join(""));
   const tile=(x,y)=>rows[y-north]?.[x-west] ?? " ";
-  const walkable=(x,y)=>"pskqjgabrve".includes(tile(x,y));
+  const walkable=(x,y)=>"pskqjgaborve".includes(tile(x,y));
   const {canTravel,standingPoint,route}=World.walking({width,walkable});
   function roomAt(x,y) {
     for(const berth of Sailing.berths) if(Sailing.distance({x,y},berth.water)<2) return {name:berth.name};

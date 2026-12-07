@@ -235,10 +235,13 @@ const Neighbourhoods=(()=>{
     // Poljud's running track rings a playable pitch. Its south tunnel opens onto the plaza.
     fill(-3,-61,25,26,"q");
     const sx=9.5, sy=-49.5;
-    for(let y=-60;y<=-39;y++) for(let x=-1;x<=20;x++) {
-      const u=(x+.5-sx)/10, v=(y+.5-sy)/11, radius=Math.hypot(u,v);
-      if(radius<=1) fill(x,y,1,1,radius<.68?"g":radius<.80?"a":"c");
-      if(v>.70 && Math.abs(u)<.16) fill(x,y,1,1,"s");
+    for(let y=-61;y<=-38;y++) for(let x=-3;x<22;x++) {
+      const dx=x+.5-sx,dy=y+.5-sy, radius=Math.hypot(dx/10,dy/11);
+      const raceLane=Math.hypot(dx,Math.max(0,Math.abs(dy)-3.10));
+      if(radius<.80) fill(x,y,1,1,raceLane>=4.57 && raceLane<=5.83?"o":"g");
+      else if(radius<=1) fill(x,y,1,1,"c");
+      else if(radius<=1.075) fill(x,y,1,1,"v");
+      if(dy>7.7 && Math.abs(dx)<1.6) fill(x,y,1,1,"s");
     }
     place("poljud",-1,-61,21,23,null);
     for(const x of [-3,18]) { place("bench",x,-38,2,1,"m"); place("pine",x,-60,1,1,"t",1); }

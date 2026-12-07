@@ -43,6 +43,8 @@ for (const [x,y,code] of [[0,-31,"h"],[3,-19,"h"],[5,-25,"r"],[9,-49,"g"],
   assert.equal(city.tile(x,y),code,"Unexpected Split landmark surface at "+x+","+y);
 }
 assert(city.canTravel({x:9.5,y:-38.5},{x:9.5,y:-48.5}),"Poljud south tunnel must lead onto the pitch");
+assert.equal(city.tile(14,-49),"o","Poljud track should be marked on the map");
+assert(city.walkable(14,-49),"Poljud's running lanes should be walkable");
 const islands=sailing.ports.slice(1).map(p=>reachableFromStart(city,p.land));
 const allLand=new Set([...cityTiles,...islands.flatMap(tiles=>[...tiles])]);
 assert.equal(allLand.size,islands.reduce((count,tiles)=>count+tiles.size,cityTiles.size),"Island shores must be separate");
@@ -239,8 +241,34 @@ for (const [j,row] of city.rows.entries()) {
     assert(area.route(area.start,x,y),"No route to "+site.name);
     assert.equal(area.roomAt(x+.5,y+.5).name,site.name);
   }
-  assert(!area.standingPoint({x:15.5,y:11.5}),"The cathedral footprint must be solid");
-  assert(area.canTravel(area.start,{x:15.5,y:17.5}),"The Kaptol approach must stay open");
+  assert(!area.standingPoint({x:35.5,y:11.5}),"The cathedral footprint must be solid");
+  assert(!area.standingPoint({x:36.5,y:17.5}),"The Marian column must occupy its own tile in the close");
+  assert(area.canTravel(area.start,{x:35.5,y:17.5}),"The Kaptol approach must stay open");
+  assert.equal(area.roomAt(area.squareEntrance.x,area.squareEntrance.y).name,"Trg bana Jelačića");
+  for(const [x,y] of [[20.5,32.5],[36,34],[16.5,46.5]]) {
+    assert(!area.standingPoint({x,y}),"Square landmark footprints must be solid");
+  }
+  assert(area.canTravel({x:25,y:25.5},{x:25,y:30.5}),"Harmica must open through the frontage");
+  for(const [x,y] of [[2.5,33.5],[2.5,49.5],[7.5,49.5]])
+    assert(!area.standingPoint({x,y}),"The Ilica buildings must have solid footprints");
+  assert(area.canTravel({x:4.5,y:45.5},{x:4.5,y:50.5}),"The passage beside the Ilica tower must stay open");
+  assert(area.route(area.squareEntrance,7,36),"The White Clock must have a walkable approach");
+  const [first,second,third,east]=area.tramPoses(0);
+  assert(first.y===second.y && second.y===third.y && first.x>second.x && second.x>third.x);
+  assert(east.y>first.y && east.direction===1 && first.direction===-1);
+  const exits=new Set();
+  for(let time=0;time<=40;time+=.125) {
+    for(const tram of area.tramPoses(time)) {
+      if(tram.x<0) exits.add("Ilica");
+      else if(tram.x>=area.width) exits.add("Jurišićeva");
+      else if(tram.y>=area.height) exits.add("Praška");
+      else {
+        assert.equal(area.tile(Math.floor(tram.x),Math.floor(tram.y)),"f","Tram must stay on the paved tracks");
+        if(time%1===0) checkMesh(area.tramModel(tram),"Zagreb tram");
+      }
+    }
+  }
+  assert.deepEqual(exits,new Set(["Ilica","Jurišićeva","Praška"]));
   const flight=air.trip(true,false), grounded=air.pose(3.3), airborne=air.pose(4.7);
   assert.equal(city.tile(Math.floor(grounded.x),Math.floor(grounded.y)),"u");
   assert.equal(grounded.z,0);

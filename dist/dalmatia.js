@@ -19,6 +19,7 @@ const Dalmatia = (() => {
     e:mat([204,201,181],"earth"),r:mat([82,90,91],"earth"),v:mat([190,189,176],"pavers"),
     a:mat([228,204,153],"earth"),b:mat([182,160,126],"earth"),
     g:mat([120,151,99],"grass"),k:mat([164,155,130],"ashlar"),q:mat([224,216,197],"pavers"),j:mat([201,183,151],"ashlar"),
+    d:mat([219,190,152],"pavers"),o:mat([171,75,56],"pavers"),
     u:mat([87,92,99],"earth"),f:mat([169,176,173],"pavers"),i:mat([117,145,98],"grass"),
     "~":mat([45,135,153],"adriatic")};
   const foliage=[mat([94,139,95]),mat([115,155,98]),mat([142,167,97])];
@@ -597,52 +598,159 @@ const Dalmatia = (() => {
     }
   }
 
-  // Two crescent canopies span the long sides of the bowl, with an open sky
-  // above the grass. All radii match the elliptical seating footprint in the plan.
+  // Poljud's concrete bowl sits beneath two curved steel lattice shells.
   function poljud(mesh,cx,cy) {
-    const turf=mat([89,152,94],"grass"), stripe=mat([101,162,100],"grass");
-    const track=mat([174,102,78],"earth"), seats=mat([112,151,168]);
-    const enamel=mat([225,237,228]), seam=mat([117,150,155]);
+    const turf=mat([79,146,78],"grass"), mown=mat([100,164,90],"grass");
+    const tartan=paving.o, trackEdge=mat([193,108,83],"pavers");
+    const concrete=mat([194,194,181],"ashlar"), riser=mat([160,168,162],"stone");
+    const seats=mat([218,225,216]), blueSeats=mat([118,161,186]), redSeats=mat([183,72,62]);
+    const roofGlass=[mat([192,211,211]),mat([185,204,206]),mat([179,198,202])];
+    const steel=mat([208,223,218]), steelShadow=mat([132,158,159]);
     const point=(a,r,z)=>[cx+10*r*Math.cos(a),cy+11*r*Math.sin(a),z];
     const ring=(a,b,ri,ro,zi,zo,m)=>surface(mesh,[point(a,ri,zi),point(a,ro,zo),point(b,ro,zo),point(b,ri,zi)],m);
-    for(let i=0;i<72;i++) {
-      const a=i*Math.PI/36, b=(i+1)*Math.PI/36, mid=(a+b)/2;
-      ring(a,b,.001,.69,.083,.083,turf);
-      ring(a,b,.68,.81,.087,.087,track);
-      for(const r of [.70,.74,.78]) ring(a,b,r,r+.005,.092,.092,chalk);
-      if(Math.sin(mid)>.65 && Math.abs(Math.cos(mid))<.16) continue;
-      for(let step=0;step<4;step++) {
-        const r=.80+step*.05, z=.16+step*.24;
-        ring(a,b,r,r+.05,z,z,seats);
-        ring(a,b,r,r,z-.22,z,limestone);
+    function beam(a,b,width,material) {
+      const dx=b[0]-a[0],dy=b[1]-a[1],length=Math.hypot(dx,dy)||1;
+      const ex=-dy/length*width/2,ey=dx/length*width/2;
+      const strip=[[a[0]+ex,a[1]+ey,a[2]],[a[0]-ex,a[1]-ey,a[2]],
+        [b[0]-ex,b[1]-ey,b[2]],[b[0]+ex,b[1]+ey,b[2]]];
+      surface(mesh,strip,material);
+      surface(mesh,[...strip].reverse(),material);
+    }
+    function tierHeight(a,index) {
+      return .17+index*.30*(.78+.22*Math.abs(Math.cos(a)));
+    }
+
+    // Continuous white seating, radial stairs and deep concrete ribs.
+    const bays=96;
+    for(let i=0;i<bays;i++) {
+      const a=i*2*Math.PI/bays,b=(i+1)*2*Math.PI/bays,mid=(a+b)/2;
+      ring(a,b,0,.80,.072,.072,turf);
+      ring(a,b,1.005,1.075,.077,.077,concrete);
+      ring(a,b,1.059,1.075,.084,.084,marble);
+      if(Math.sin(mid)>.97 && Math.abs(Math.cos(mid))<.171) continue;
+      const stair=i%8===0, crest=i>=46 && i<=49;
+      for(let row=0;row<7;row++) {
+        const r=.802+row*.027,z=tierHeight(mid,row);
+        const m=stair?concrete:crest && row>=2 && row<=5
+          ?(i+row)%2?redSeats:seats:row%3===0?blueSeats:seats;
+        ring(a,b,r,r+.027,z,z,m);
+        ring(a,b,r,r,z-.22,z,riser);
       }
-      const h=a=>1.26+2.85*Math.pow(Math.abs(Math.cos(a)),1.5);
-      if(Math.abs(Math.cos(mid))>.36) {
-        const panel=[point(a,.79,h(a)),point(a,1.02,h(a)-.85),point(b,1.02,h(b)-.85),point(b,.79,h(b))];
-        surface(mesh,panel,i%4===0?seam:enamel);
-        surface(mesh,[...panel].reverse(),limestone);
-        const skin=[panel[0],panel[3],point(b,.79,h(b)-.13),point(a,.79,h(a)-.13)];
-        surface(mesh,skin,marble);surface(mesh,[...skin].reverse(),marble);
-        if(i%3===0) {
-          const [x,y]=point(a,.98,0);
-          box(mesh,x,y,.05,.16,.19,h(a)-.8,seam);
+      const height=tierHeight(mid,6);
+      const exterior=[point(a,1.006,height),point(a,1.016,.12),point(b,1.016,.12),point(b,1.006,height)];
+      surface(mesh,exterior,concrete);
+      surface(mesh,[...exterior].reverse(),concrete);
+      ring(a,b,.991,1.026,height,height,marble);
+      if(i%2===0) {
+        beam(point(mid,1.053,.11),point(mid,.982,height+.09),.29,marble);
+        beam(point(mid,1.053,.11),point(mid,1.025,height*.84),.17,riser);
+      }
+      if(i%8===2) {
+        const [px,py]=point(mid,1.019,0);
+        const angle=Math.atan2(11*Math.cos(mid),-10*Math.sin(mid));
+        box(mesh,px,py,.11,.43,.12,.68,voidInk,1,angle);
+      }
+    }
+
+    // The Mero shells dip at their tips. Radial ribs and diagonal ties
+    // distinguish the glazed lattice from the solid concrete below.
+    for(const center of [0,Math.PI]) {
+      const half=1.19, panels=30;
+      const shell=(a,u,offset=0)=>{
+        const lift=Math.pow(Math.max(0,1-((a-center)/half)**2),.78);
+        const z=1.81+lift*(3.4-1.53*u+.75*Math.sin(Math.PI*u))+offset;
+        return point(a,.695+.352*u,z);
+      };
+      for(let i=0;i<panels;i++) {
+        const a=center-half+2*half*i/panels,b=center-half+2*half*(i+1)/panels;
+        for(let j=0;j<5;j++) {
+          const inner=j/5,outer=(j+1)/5;
+          const panel=[shell(a,inner),shell(a,outer),shell(b,outer),shell(b,inner)];
+          surface(mesh,panel,roofGlass[(i+j)%roofGlass.length]);
+          surface(mesh,[...panel].reverse(),roofGlass[2]);
+          beam(shell(a,inner,.025),shell(a,outer,.025),.090,steelShadow);
+          beam(shell(a,outer,.027),shell(b,outer,.027),.075,steelShadow);
+          beam(shell(a,i%2?inner:outer,.033),shell(b,i%2?outer:inner,.033),.065,steel);
+        }
+        const aLip=shell(a,0,.04), bLip=shell(b,0,.04);
+        beam(aLip,bLip,.15,steel);
+        surface(mesh,[aLip,bLip,shell(b,0,-.18),shell(a,0,-.18)],steelShadow);
+        surface(mesh,[shell(a,0,-.18),shell(b,0,-.18),bLip,aLip],steelShadow);
+        if(i%3===1) {
+          const mid=(a+b)/2;
+          const [lx,ly,lz]=shell(mid,.042,-.19);
+          box(mesh,lx,ly,lz,.24,.45,.15,steelShadow);
+          box(mesh,lx-.02*Math.cos(mid),ly,lz-.035,.17,.37,.05,chalk);
+        }
+        if(i%5===0) {
+          const mid=(a+b)/2;
+          beam(point(mid,.99,tierHeight(mid,6)-.28),shell(mid,.92,-.05),.15,steelShadow);
         }
       }
     }
-    for(let j=0;j<8;j++) box(mesh,cx,cy-4.9+j*1.4,.086,7.5,1.4,.014,j%2?turf:stripe);
-    for (const sign of [-1,1]) {
-      box(mesh,cx+sign*3.74,cy,.104,.065,11.2,.01,chalk);
-      box(mesh,cx,cy+sign*5.58,.104,7.52,.07,.01,chalk);
-      box(mesh,cx,cy+sign*4.27,.104,3.29,.065,.01,chalk);
-      for(const dx of [-1.63,1.63]) box(mesh,cx+dx,cy+sign*4.93,.104,.06,1.34,.01,chalk);
-      for(const dx of [-.74,.74]) box(mesh,cx+dx,cy+sign*5.6,.11,.07,.07,.78,chalk);
-      box(mesh,cx,cy+sign*5.6,.85,1.55,.07,.07,chalk);
+
+    // Eight running lanes wrap around the natural-turf football pitch.
+    function oval(a,b,ri,ro,z,material) {
+      for(const sign of [-1,1]) {
+        const loop=(t,r)=>[cx+Math.cos(t)*r,cy+sign*(3.10+Math.sin(t)*r),z];
+        const panel=[loop(a,ri),loop(a,ro),loop(b,ro),loop(b,ri)];
+        surface(mesh,sign===1?panel:panel.reverse(),material);
+      }
     }
-    box(mesh,cx,cy,.104,7.52,.065,.01,chalk);
-    for(let i=0;i<24;i++) {
-      const a=i*Math.PI/12, b=(i+1)*Math.PI/12;
-      ring(a,b,.094,.101,.116,.116,chalk);
+    const inside=4.57,outside=5.83;
+    for(const sign of [-1,1]) box(mesh,cx+sign*(inside+outside)/2,cy,.078,outside-inside,6.20,.009,tartan);
+    for(let i=0;i<32;i++) {
+      const a=i*Math.PI/32,b=(i+1)*Math.PI/32;
+      oval(a,b,inside,outside,.087,tartan);
+      oval(a,b,outside-.034,outside+.022,.091,trackEdge);
+      for(let lane=0;lane<=8;lane++) {
+        const r=inside+lane*(outside-inside)/8;
+        oval(a,b,r-.012,r+.012,.094,chalk);
+      }
     }
+    for(let lane=0;lane<=8;lane++) {
+      const r=inside+lane*(outside-inside)/8;
+      for(const sign of [-1,1]) box(mesh,cx+sign*r,cy,.091,.024,6.20,.005,chalk);
+    }
+    box(mesh,cx+(inside+outside)/2,cy+2.90,.095,outside-inside,.061,.005,chalk);
+    const paint=(x,y,w,d)=>box(mesh,cx+x,cy+y,.108,w,d,.009,chalk);
+    for(let j=0;j<10;j++) box(mesh,cx,cy-5.04+j*1.12,.090,7.48,1.12,.015,j%2?turf:mown);
+    for(const sign of [-1,1]) {
+      paint(sign*3.74,0,.066,11.20);
+      paint(0,sign*5.59,7.52,.066);
+      for(const [half,depth] of [[2.18,1.83],[.99,.62]]) {
+        paint(0,sign*(5.59-depth),half*2,.055);
+        for(const side of [-1,1]) paint(side*half,sign*(5.59-depth/2),.054,depth);
+      }
+      paint(0,sign*4.34,.08,.08);
+      for(const dx of [-.51,.51]) {
+        box(mesh,cx+dx,cy+sign*5.62,.112,.065,.068,.60,chalk);
+        box(mesh,cx+dx,cy+sign*5.87,.111,.035,.48,.036,steelShadow);
+      }
+      box(mesh,cx,cy+sign*5.62,.695,1.085,.065,.065,chalk);
+      for(let i=0;i<7;i++) {
+        const dx=(i-3)*.15;
+        box(mesh,cx+dx,cy+sign*6.07,.112,.025,.027,.57,steelShadow);
+      }
+      box(mesh,cx,cy+sign*6.07,.67,1.06,.025,.026,steelShadow);
+    }
+    paint(0,0,7.52,.063);
+    paint(0,0,.09,.09);
+    for(let i=0;i<36;i++) {
+      const a=i*Math.PI/18,b=(i+1)*Math.PI/18;
+      const dot=(t,r)=>[cx+r*Math.cos(t),cy+r*Math.sin(t),.116];
+      surface(mesh,[dot(a,.99),dot(a,1.035),dot(b,1.035),dot(b,.99)],chalk);
+    }
+
+    // Low north scoreboard and the open south public gate.
+    for(const dx of [-1.51,1.51]) box(mesh,cx+dx,cy-10.30,.12,.17,.33,2.30,riser);
+    box(mesh,cx,cy-10.28,2.40,3.65,.37,1.34,voidInk);
+    box(mesh,cx,cy-10.065,2.47,3.49,.09,1.17,shutters[1]);
+    box(mesh,cx,cy-10.00,2.75,1.65,.025,.50,voidInk);
+    for(const x of [-.52,.52]) box(mesh,cx+x,cy-9.98,2.88,.30,.032,.23,chalk);
+    for(const side of [-1,1])
+      box(mesh,cx+side*1.65,cy+10.58,.09,.34,1.11,1.58,concrete);
+    arch(mesh,cx,cy+10.78,1.52,1.44,.18,.34,0,marble);
   }
 
   const yellow=mat([255,190,34]);
