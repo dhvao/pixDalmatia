@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0a0c0c">
+  <meta name="description" content="Explore Split’s Roman palace, stone alleys and Adriatic waterfront.">
+  <title>pixDalmatia</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="style.css">
+  <script defer src="world.js"></script>
+  <script defer src="dalmatia.js"></script>
+  <script defer src="grgur.js"></script>
+  <script defer src="sphinx.js"></script>
+  <script defer src="sailing.js"></script>
+  <script defer src="traffic.js"></script>
+  <script defer src="neighbourhoods.js"></script>
+  <script defer src="split.js"></script>
+  <script defer src="combat.js"></script>
+  <script defer src="wardrobe.js"></script>
+  <script defer src="game.js"></script>
+</head>
+<body>
+  <div class="game">
+    <main class="stage outdoors coastal">
+      <canvas id="dungeon" tabindex="0" aria-label="Walk through Split. Select the ground to move or a foe to attack. Q casts Starbolt, W casts Ember Nova, and E casts Veilstep."
+              title="Select the ground to walk or a foe to attack"></canvas>
+      <div id="player-label" class="player-label" aria-hidden="true">YOU</div>
+      <div id="objective-text" class="helm-note" role="status" hidden></div>
+
+      <section class="map-panel" aria-label="Minimap">
+        <button class="map-heading" id="map-toggle" type="button" aria-label="Expand Split map" aria-controls="minimap" aria-expanded="false"><span id="map-title">Sea chart</span><span class="map-action" aria-hidden="true"></span></button>
+        <button type="button" id="map-detail" aria-pressed="false" aria-controls="minimap">Old Town detail</button>
+        <canvas id="minimap" width="300" height="186" aria-label="Split map. Click a floor tile to travel." title="Click a floor tile to travel"></canvas>
+        <div class="map-instruction"><span class="legend-person"></span> You <span id="foe-key"><i class="legend-foe"></i> Foe</span><br><span id="map-help">Click floor to travel · Right-click to scout</span></div>
+        <form id="city-directions"><select aria-label="City destination" id="city-destination"></select><button type="submit">Walk here</button></form>
+        <button type="button" id="camera-lock" aria-pressed="true" title="Unlock camera for scouting">Camera locked</button>
+        <div class="chart-position"><span id="room-name">Pjaca</span><span id="coordinates" class="coordinates">18, 24</span></div>
+      </section>
+
+      <button type="button" id="boat-action" title="Board or go ashore (F)" hidden>Board ship</button>
+      <dialog id="wardrobe" aria-labelledby="wardrobe-title">
+        <form id="wardrobe-form">
+          <header class="wardrobe-header">
+            <h2 id="wardrobe-title">Your character</h2>
+            <button type="button" class="wardrobe-close" aria-label="Close character editor">×</button>
+          </header>
+          <div class="wardrobe-body">
+            <figure class="hero-study">
+              <div class="hero-display"><canvas id="wardrobe-preview" width="380" height="360" role="img" aria-label="Character appearance preview"></canvas></div>
+              <figcaption><button type="button" id="turn-left" aria-label="Turn preview left">↶</button><span id="preview-name"></span><button type="button" id="turn-right" aria-label="Turn preview right">↷</button></figcaption>
+            </figure>
+            <div class="wardrobe-fields">
+              <label for="wardrobe-name">Name</label>
+              <input id="wardrobe-name" name="heroName" maxlength="24" required autocomplete="off" dir="auto">
+              <fieldset id="hat-options"><legend>Headwear</legend></fieldset>
+              <fieldset id="cloak-options"><legend>Cloak dye</legend></fieldset>
+              <fieldset id="light-options"><legend>Lantern light</legend></fieldset>
+            </div>
+          </div>
+          <footer class="wardrobe-actions"><button type="button" id="wardrobe-cancel">Cancel</button><button type="submit" id="wardrobe-save">Save character</button></footer>
+        </form>
+      </dialog>
+      <noscript>Enable JavaScript to explore Split.</noscript>
+    </main>
+
+    <footer class="bottom-bar" id="controls">
+      <section class="character" aria-label="Player character">
+        <button id="edit-character" title="Edit character" type="button" aria-haspopup="dialog" aria-controls="wardrobe" aria-label="Edit character">
+          <canvas id="hud-portrait" width="82" height="88" aria-hidden="true"></canvas>
+          <span class="portrait-edit" aria-hidden="true">✎</span>
+        </button>
+        <div class="character-info"><div id="hero-name" class="section-label">Wayfarer</div><div class="health"><progress id="hp-bar" max="100" value="100" aria-label="Health"></progress><span id="hp-text">100 / 100</span></div><div id="character-status" class="character-status">On foot</div><small id="storage-note" role="status" hidden>Saved for this session</small></div>
+      </section>
+
+      <div class="skillbar" role="group" aria-label="Abilities">
+        <button class="skill bolt" id="skill-bolt" type="button" title="Starbolt · Shoot the selected or nearest visible foe"><i class="skill-mark" aria-hidden="true"></i><kbd>Q</kbd><span>Starbolt<small id="timer-bolt">Ready</small></span></button>
+        <button class="skill nova" id="skill-nova" type="button" title="Ember Nova · Damage and stagger nearby foes"><i class="skill-mark" aria-hidden="true"></i><kbd>W</kbd><span>Ember Nova<small id="timer-nova">Ready</small></span></button>
+        <button class="skill dash" id="skill-dash" type="button" title="Veilstep · Dash toward the pointer or along your path and evade damage"><i class="skill-mark" aria-hidden="true"></i><kbd>E</kbd><span>Veilstep<small id="timer-dash">Ready</small></span></button>
+      </div>
+      <div id="helm" hidden><span class="compass" aria-hidden="true"><i></i></span><div><b id="helm-heading">At the tiller</b><small id="helm-course"></small></div>
+        <div id="drive-controls" role="group" aria-label="Driving controls" hidden>
+          <button type="button" data-drive="left" aria-label="Steer left">◀</button>
+          <button type="button" data-drive="right" aria-label="Steer right">▶</button>
+          <button type="button" data-drive="reverse" aria-label="Brake or reverse">▼</button>
+          <button type="button" data-drive="gas" aria-label="Accelerate">▲</button>
+        </div></div>
+      <div class="tools"><div id="zoom-value" class="zoom" title="Scroll to zoom">ZOOM 100%</div>
+      <div class="toolbar">
+        <button id="reset" aria-label="Restart" title="Restart" class="tool-button" type="button"><span aria-hidden="true">↺</span><span>Restart</span></button>
+        <button id="fullscreen" title="Fullscreen" class="tool-button" type="button" aria-pressed="false"><span class="fullscreen-icon" aria-hidden="true"></span><span>Fullscreen</span></button>
+      </div></div>
+    </footer>
+      <div id="complete" class="complete" role="dialog" aria-modal="true" aria-labelledby="complete-title" aria-describedby="end-summary" hidden>
+        <div class="complete-card">
+          <header class="postcard-top"><div class="postcard-address"><span>Pošta iz Splita</span><div id="end-label"></div></div><div class="postage" aria-hidden="true"><i></i></div></header>
+          <h2 id="complete-title"></h2>
+          <p id="end-summary"></p>
+          <p id="end-witness"></p>
+          <div class="postcard-bottom"><span id="end-place"></span><button id="replay" type="button">Back to the Pjaca <span aria-hidden="true">↗</span></button></div>
+        </div>
+      </div>
+  </div>
+</body>
+</html>

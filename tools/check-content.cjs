@@ -1,0 +1,357 @@
+"use strict";
+
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const vm = require("node:vm");
+
+const root = path.resolve(process.argv[2] || path.join(__dirname, ".."));
+const read = name => fs.readFileSync(path.join(root, "dist", name), "utf8");
+const context = vm.createContext({ Math });
+for (const name of ["world.js","combat.js","dalmatia.js","grgur.js","sphinx.js","sailing.js","traffic.js","neighbourhoods.js","split.js"]) vm.runInContext(read(name), context, {filename:name});
+const [c,world,city,sailing] = vm.runInContext("[Combat, World, Split, Sailing]",context);
+// A legal diagonal requires two open side cells, so cardinal flood fill suffices.
+function reachableFromStart(area,arrival=area.start) {
+  const start={x:Math.floor(arrival.x),y:Math.floor(arrival.y)};
+  assert(area.walkable(start.x,start.y),"Arrival must be on walkable ground");
+  const cells=new Set([start.y*area.width+start.x]), frontier=[start];
+  for (let i=0;i<frontier.length;i++) {
+    for (const [dx,dy] of [[0,1],[0,-1],[1,0],[-1,0]]) {
+      const x=frontier[i].x+dx, y=frontier[i].y+dy, id=y*area.width+x;
+      if (!area.walkable(x,y) || cells.has(id)) continue;
+      cells.add(id);
+      frontier.push({x,y});
+    }
+  }
+  return cells;
+}
+function checkMesh(mesh,label) {
+  assert(mesh.length>0,label+" has no visible faces");
+  for (const face of mesh) {
+    assert.equal(face.vertices.length,4,label+" face must have four vertices");
+    assert(face.vertices.every(v=>v.length===3 && v.every(Number.isFinite)),label+" invalid vertex");
+    assert(face.material?.color.length===3 && Number.isFinite(face.light),label+" invalid material or light");
+    assert(["stone","brick","cliff","water","fine","grass","earth","brook","ashlar","pavers","adriatic","stucco","pantile"].includes(face.material.texture),label+" unknown texture");
+  }
+}
+const cityTiles=reachableFromStart(city);
+if (!process.argv[2]) assert.equal(city.width,city.height,"The full Split map should be square");
+for (const [x,y,code] of [[0,-31,"h"],[3,-19,"h"],[5,-25,"r"],[9,-49,"g"],
+  [-30,-22,"e"],[-27,44,"e"],[-17,48,"e"],[163,59,"a"]]) {
+  assert.equal(city.tile(x,y),code,"Unexpected Split landmark surface at "+x+","+y);
+}
+assert(city.canTravel({x:9.5,y:-38.5},{x:9.5,y:-48.5}),"Poljud south tunnel must lead onto the pitch");
+const islands=sailing.ports.slice(1).map(p=>reachableFromStart(city,p.land));
+const allLand=new Set([...cityTiles,...islands.flatMap(tiles=>[...tiles])]);
+assert.equal(allLand.size,islands.reduce((count,tiles)=>count+tiles.size,cityTiles.size),"Island shores must be separate");
+// A road has one continuous four-tile carriageway, including its junctions.
+// Check its full width independently of the order in which plots were built.
+const districts=vm.runInContext("Neighbourhoods",context);
+for(const street of districts.streets) for(let i=1;i<street.length;i++) {
+  const [a,b]=street[i-1],[c,d]=street[i],dx=c-a,dy=d-b;
+  for(let y=Math.floor(Math.min(b,d)-2);y<=Math.max(b,d)+2;y++)
+    for(let x=Math.floor(Math.min(a,c)-2);x<=Math.max(a,c)+2;x++) {
+      if(y>=0 && x<87) continue;
+      const t=Math.max(0,Math.min(1,((x+.5-a)*dx+(y+.5-b)*dy)/(dx*dx+dy*dy)));
+      if(Math.hypot(x+.5-a-t*dx,y+.5-b-t*dy)<=2)
+        assert.equal(city.tile(x,y),"r","Blocked carriageway at "+x+","+y);
+    }
+}
+// Include eaves, balconies and canopies in the setback check. Capture the
+// actual geometry while performing the normal scene build.
+const art=vm.runInContext("Dalmatia",context), draw=art.draw;
+const streetBuildings=new Set(["house","poljud","spinutTower","kineskiZid","northArena","retailHall",
+  "terraceFlats","brickCourt","cornerFlats","stairTowerFlats","konzum","drzicevaTower","drzicevaShops",
+  "platformHall","lido","bastion","rampart","produceHall","islandChapel","loggia"]);
+art.draw=(mesh,o)=>{
+  const start=mesh.length;
+  draw(mesh,o);
+  if(!streetBuildings.has(o.type)) return;
+  const points=mesh.slice(start).flatMap(face=>face.vertices);
+  const xs=points.map(p=>p[0]),ys=points.map(p=>p[1]);
+  const right=Math.max(...xs),bottom=Math.max(...ys);
+  for(let y=Math.floor(Math.min(...ys)+.01);y<bottom-.01;y++)
+    for(let x=Math.floor(Math.min(...xs)+.01);x<right-.01;x++)
+      assert.notEqual(city.tile(x,y),"r",o.type+" over asphalt at "+x+","+y);
+};
+checkMesh(city.build(),"Split");
+art.draw=draw;
+const jib=art.craneJib(city.crane,0),turned=art.craneJib(city.crane,4);
+checkMesh(jib,"Crane jib");checkMesh(turned,"Turning crane jib");
+assert.notDeepEqual(jib[0].vertices,turned[0].vertices);
+
+for (const [x,y] of [[45,12],[45,45],[24,24],[66,24],[44,40]]) {
+  assert(city.walkable(x,y) && cityTiles.has(y*city.width+x),"Blocked palace passage at "+x+","+y);
+}
+for (const [x,y] of [[24,18],[50,30],[54,31],[19,55]]) {
+  assert(!city.walkable(x,y),"Expected solid masonry or water at "+x+","+y);
+}
+// Check the direct historic walks, including the open south end of Prokurative
+// and the single-tile lane leading west from the Peristil to Jupiter's portal.
+for (const [a,b] of [
+  [[4,36],[4,48]], [[4,35],[10,35]], [[10,45],[10,7]],
+  [[24,24],[73,24]], [[45,13],[45,24]], [[41,33],[36,33]],
+  [[44,40],[44,46]]
+]) {
+  assert(city.canTravel({x:a[0]+.5,y:a[1]+.5},{x:b[0]+.5,y:b[1]+.5}),
+    "Historic walking route blocked between "+a+" and "+b);
+}
+// Clearance is measured at the boots, across the whole walk or dash.
+{
+  const from={x:84.5,y:49.5}, tree={x:85.5,y:49.5};
+  assert.equal(city.standingPoint(tree),null);
+  const beside=city.standingPoint({x:84.99,y:49.5});
+  assert(Math.abs(beside.x-84.76)<1e-6 && beside.y===49.5);
+  assert(city.canTravel(from,beside) && !city.canTravel(from,tree));
+  // The centre line misses the palm tile, but the near corner clips the boots.
+  const a={x:84.6,y:49.3}, b={x:85.3,y:48.6};
+  assert(c.visible(a,b,city) && !city.canTravel(a,b) && !city.canTravel(b,a));
+  // The one-tile opening between two Peristil columns remains wide enough.
+  assert(city.canTravel({x:39.5,y:29.5},{x:41.5,y:29.5}));
+  const dashPlayer={...from,angle:0}, fight=c.create(dashPlayer,city);
+  assert(fight.cast("dash",tree));
+  for (let frame=0;frame<20;frame++) fight.step(1/60);
+  assert(dashPlayer.x>from.x && dashPlayer.x<=beside.x && city.canTravel(from,dashPlayer));
+}
+for (const [x,y] of [[42,12],[47,45],[24,22],[66,26]]) assert(!city.walkable(x,y),"Open gate pier");
+for (const site of city.sites) {
+  const [x,y]=site.approach;
+  assert.equal(city.roomAt(x+.5,y+.5).name,site.name);
+  if(site.sea) {assert.equal(city.tile(x,y),"~");continue;}
+  const origin=site.port?.land || city.start;
+  const route=city.route(origin,x,y);
+  assert(route,"No route to "+site.name);
+  let prev=origin;
+  for (const next of route) {
+    assert(city.canTravel(prev,next),"Body clips scenery on route to "+site.name);
+    prev=next;
+  }
+}
+for (const [j,row] of city.rows.entries()) {
+  assert.equal(row.length,city.width);
+  for (let i=0;i<city.width;i++) {
+    const x=city.west+i, y=city.north+j;
+    assert(city.mapColors[row[i]],"Unmapped city tile "+row[i]);
+    if (city.walkable(x,y)) assert(allLand.has(y*city.width+x),"Isolated city floor at "+x+","+y);
+  }
+}
+// A whole lap must fit on asphalt, including the bus overhang on a turn.
+{
+  const traffic=vm.runInContext("Traffic",context), fleet=traffic.create();
+  assert.deepEqual(Array.from(fleet.vehicles,v=>v.vehicle),["bus","car","car"]);
+  for(const v of fleet.vehicles) checkMesh(traffic.model(v),v.vehicle);
+  for(let frame=0;frame<1500;frame++) {
+    assert.equal(fleet.step(.04,{x:-7.5,y:-21.5},{x:-7.5,y:-21.5}),null,"Bus stop must be safe");
+    for(const v of fleet.vehicles) {
+      const cs=Math.cos(v.angle),sn=Math.sin(v.angle);
+      for(const u of [-.5,0,.5]) for(const side of [-.5,.5]) {
+        const x=Math.floor(v.x+cs*u*v.length-sn*side*v.width);
+        const y=Math.floor(v.y+sn*u*v.length+cs*side*v.width);
+        assert.equal(city.tile(x,y),"r",v.vehicle+" left the road at "+x+","+y);
+      }
+    }
+  }
+  for(const v of fleet.vehicles) {
+    fleet.reset();
+    const here={x:v.x,y:v.y};
+    assert.equal(fleet.step(.03,here,here),v.vehicle);
+  }
+}
+{
+  const traffic=vm.runInContext("Traffic",context), drive=traffic.driving(city), car=drive.car;
+  const driver={...city.start}, start={...car};
+  assert(!drive.enter(driver));
+  assert(drive.fits(car,[]));checkMesh(traffic.model(car),"Two-tone 4×4");
+  Object.assign(driver,drive.doors()[0]); assert(drive.enter(driver));
+  for(let i=0;i<45;i++) drive.step(1/60,driver,1,0,[]);
+  assert(car.x>start.x+1 && car.speed>0 && car.x===driver.x);
+  for(let i=0;i<14;i++) drive.step(1/60,driver,1,.6,[]);
+  assert(car.angle>.08 && car.y>start.y && drive.fits(car,[]));
+  const parkedAt={x:car.x,y:car.y};
+  assert(drive.leave(driver,[]) && !car.occupied && !car.speed);
+  assert(city.canTravel(driver,driver) && drive.canEnter(driver));
+  assert(drive.enter(driver));
+  for(let i=0;i<160;i++) drive.step(1/60,driver,-1,0,[]);
+  assert(car.x<parkedAt.x-1 && drive.fits(car,[]));
+  assert(!drive.fits({...car,x:21,y:-23},[]),"A supermarket wall must stop the car");
+  assert(!drive.fits({...car,x:45,y:24},[]),"The palace is pedestrian");
+  assert(!drive.fits({...car,x:39,y:78},[]),"Water must stop the car");
+  drive.reset();assert(!car.occupied && car.x===start.x);
+  Object.assign(driver,drive.doors()[0]);assert(drive.enter(driver));
+  const fleet=traffic.create();
+  for(const [x,y] of [[33,-24],[-7,-25],[120,-41],[76,-70]]) {
+    assert(drive.driveTo({x:x+.5,y:y+.5}));
+    const target={...car.route.at(-1)};
+    for(let frame=0;frame<3000 && car.route.length;frame++) {
+      drive.step(.04,driver,0,0,fleet.vehicles);
+      fleet.step(.04,null,null,car);
+    }
+    assert(!car.route.length && Math.hypot(car.x-target.x,car.y-target.y)<3,"Road order failed at "+x+","+y);
+  }
+}
+// The statue wakes only on a visible approach and commits each throw to one aim point.
+{
+  const {x,y}=city.monument;
+  assert(!city.walkable(x|0,y|0));
+  const visitor={x:x+5,y,angle:0}, visit=c.create(visitor,city);
+  visit.enterArea(city,city.encounter);
+  const statue=visit.state.enemies[0];
+  const advance=seconds=>{for(let i=0;i<Math.ceil(seconds*60);i++) visit.step(1/60);};
+  advance(1);
+  assert(statue.dormant && !visit.canBolt(statue));
+  checkMesh(city.enemyModel(statue,1),"Sleeping Grgur Ninski");
+  visitor.y+=3; visitor.x=x;
+  advance(1);
+  assert(statue.alert && statue.wind);
+  checkMesh(city.enemyModel(statue,2),"Awakened Grgur Ninski");
+  // Sidestep after the arm rises. The original line remains clear to the end.
+  visitor.x+=2.3;
+  advance(1.13);
+  const book=visit.state.shots.find(s=>s.type==="book");
+  assert(book && book.hostile);
+  checkMesh(city.projectileModel(book),"Thrown book");
+  advance(1.5);
+  assert.equal(visit.state.hp,100);
+  visitor.x=x;
+  advance(3.6);
+  assert(visit.state.hp<100,"A book must damage a stationary visitor");
+  visitor.x+=10; advance(.1);
+  assert(statue.dormant && !statue.alert);
+  visit.enterArea(city,city.encounter); assert.equal(visit.state.enemies[0],statue);
+  visit.reset(); visit.enterArea(city,city.encounter);
+  assert(visit.state.enemies[0].dormant && visit.state.enemies[0]!==statue);
+}
+// Let a whole pounce play out, then dodge another after the aim is locked.
+{
+  const visitor={...city.start,angle:0}, visit=c.create(visitor,city);
+  visit.enterArea(city,city.encounter);
+  const cat=visit.state.enemies.find(e=>e.kind==="sphinx");
+  const {x,y,landing,approach}=city.sphinx;
+  const until=(condition,seconds,label)=>{
+    for(let i=0;i<seconds*60 && !condition();i++) visit.step(1/60);
+    assert(condition(),label);
+  };
+  assert(!city.walkable(x|0,y|0) && city.standingPoint(landing));
+  visit.step(1/60);
+  assert(cat.dormant && !visit.canBolt(cat));
+  const rest=city.enemyModel(cat,0);
+  checkMesh(rest,"Resting sphinx");
+  assert.equal(rest,city.enemyModel(cat,1));
+  Object.assign(visitor,approach);
+  until(()=>cat.phase==="rise",1,"Sphinx did not wake on approach");
+  until(()=>cat.wind,4,"Sphinx did not crouch");
+  assert(cat.alert && visit.canBolt(cat) && city.standingPoint(cat));
+  checkMesh(city.enemyModel(cat,2),"Crouching sphinx");
+  until(()=>cat.pounce?.age>.10,2,"Sphinx did not spring");
+  checkMesh(city.enemyModel(cat,3),"Leaping sphinx");
+  until(()=>!cat.pounce,1,"Leap did not end");
+  assert.equal(visit.state.hp,86,"One leap deals damage once");
+  until(()=>cat.wind,4,"Missing second pounce");
+  const aim={...cat.wind.aim};
+  Object.assign(visitor,{x:42.5,y:32.5});
+  assert.equal(cat.wind.aim.x,aim.x);
+  until(()=>cat.pounce,1,"Lost committed leap");
+  until(()=>!cat.pounce,1,"Missed leap did not end");
+  assert.equal(visit.state.hp,86,"Sidestepping a marked landing must avoid the attack");
+  Object.assign(visitor,city.start);
+  until(()=>cat.dormant,15,"Sphinx did not return to its dais");
+  assert.equal(cat.x,x); assert.equal(cat.y,y);
+  Object.assign(visitor,approach);
+  until(()=>cat.wind,5,"Sphinx did not wake again");
+  visit.cast("nova");
+  until(()=>cat.stun>0,1,"Nova must interrupt the crouch");
+  assert(!cat.wind && cat.hp<cat.maxHp);
+  visit.state.target=cat;
+  until(()=>{if(cat.hp && !visit.state.cooldown.bolt) visit.cast("bolt");return !cat.hp;},10,"Cannot defeat sphinx");
+  assert.equal(visit.state.kills,1);
+  visit.reset(); visit.enterArea(city,city.encounter);
+  assert(visit.state.enemies.every(e=>e.dormant && e.hp===e.maxHp));
+}
+// Board the same hull, visit both islands, return, and enter the wreck's kill radius.
+{
+  const player={...city.start}, trip=sailing.create(city), boat=trip.boat;
+  assert(!trip.board(player));Object.assign(player,sailing.ports[0].land);assert(trip.board(player));
+  assert(!trip.setCourse(city.start)); assert(!trip.setCourse({x:city.west-1,y:90}));
+  for(const port of [...sailing.ports.slice(1),sailing.ports[0]]) {
+    assert(trip.setCourse(port.water),"No sea route to "+port.name);
+    for(let i=0;i<2400 && boat.course.length;i++) {
+      assert(!trip.step(1/60,player));assert.equal(city.tile(player.x|0,player.y|0),"~");
+    }
+    assert.equal(trip.nearbyPort(),port);assert(trip.land(player));assert.equal(boat.port,port);
+    assert(trip.board(player));
+  }
+  for(const [x,y] of [[-49,32],[-84,11],[39,98]]) {
+    const destination={x:x+.5,y:y+.5};
+    assert(trip.sailToLand(destination),"Unreachable shore at "+x+","+y);
+    for(let i=0;i<6000 && boat.course.length;i++) assert(!trip.step(1/60,player));
+    assert.equal(boat.course.length,0);
+    const berth={x:boat.x,y:boat.y};
+    assert(trip.land(player,destination) && !sailing.ports.includes(boat.port));
+    assert(city.canTravel(player,player) && sailing.distance(player,destination)<8);
+    assert.equal(sailing.distance(boat,berth),0,"Keep the hull where it stopped");
+    assert(!trip.canBoard(city.start));
+    assert(trip.canBoard(player) && trip.board(player));
+  }
+  assert(trip.setCourse({x:41.5,y:121.5}));
+  for(let i=0;i<3500 && boat.course.length;i++) assert(!trip.step(1/60,player));
+  assert(!trip.nearbyPort() && !trip.land(player),"Open water has no landing");
+  checkMesh(sailing.vessel(boat,1),"Lateen boat");
+  const stormEdge={x:sailing.wreck.x-11,y:sailing.wreck.y};
+  assert(trip.setCourse(stormEdge));
+  for(let i=0;i<1600 && boat.course.length;i++) assert(!trip.step(1/60,player));
+  assert(sailing.distance(boat,stormEdge)<.01 && !boat.attack);
+  assert(trip.setCourse({x:sailing.wreck.x-19,y:sailing.wreck.y}));
+  for(let i=0;i<180 && boat.course.length;i++) trip.step(1/60,player);
+  assert(sailing.distance(boat,sailing.wreck)>17 && !boat.attack,"The outer storm must leave room to turn back");
+  assert(trip.setCourse(sailing.wreck));
+  let sunk=false;
+  for(let i=0;i<2400 && !sunk;i++) sunk=trip.step(1/60,player);
+  assert(sunk && !trip.land(player) && !trip.setCourse(sailing.ports[0].water));
+  for(const attack of [.25,1.2,2.8,4.4]) checkMesh(sailing.vessel({...boat,attack},2),"Octopus attack");
+  trip.reset();assert(!boat.afloat && !boat.attack && boat.port===sailing.ports[0]);
+}
+// Take the tender to the offshore liner, test its clearance and both deep-water berths.
+{
+  const [split,hvar]=sailing.berths;
+  const trip=sailing.create(city), player={...split.port.land};
+  const sailTo=point=>{
+    assert(trip.setCourse(point),"No course to "+JSON.stringify(point));
+    for(let i=0;i<5000 && trip.active.course.length;i++) assert(!trip.step(.04,player));
+    assert(sailing.distance(player,point)<.01 && !trip.active.attack);
+  };
+  assert(trip.board(player) && !trip.boardCruise(player));
+  sailTo(split.tender);
+  assert(trip.boardCruise(player) && trip.active===trip.cruise);
+  checkMesh(sailing.liner(trip.cruise,1),"Cruise liner");
+  assert(!trip.setCourse(split.port.water),"Liner must keep clear of the short pier");
+  const moored={x:trip.boat.x,y:trip.boat.y,angle:trip.boat.angle};
+  assert(!trip.setCourse(sailing.ports[1].water));
+  sailTo({x:108.5,y:98.5});
+  assert(!trip.land(player),"Gull Islet’s narrow jetty cannot take the cruise ship");
+  sailTo(sailing.wreck);
+  for(let frame=0;frame<180;frame++) assert(!trip.step(.04,player));
+  assert(!trip.active.attack && !trip.land(player),"The liner must survive at the wreck and cannot dock there");
+  sailTo(hvar.water);
+  assert(trip.land(player) && trip.active===trip.cruise && !trip.active.afloat);
+  assert.equal(sailing.distance(player,hvar.port.land),0);
+  assert(trip.board(player));
+  assert(trip.sailToLand({x:141.5,y:76.5}));
+  for(let i=0;i<5000 && trip.active.course.length;i++) assert(!trip.step(.04,player));
+  assert.equal(trip.nearbyPort().name,"Outer Mole");
+  assert(trip.land(player) && city.canTravel(player,player) && trip.board(player));
+  assert.deepEqual({x:trip.boat.x,y:trip.boat.y,angle:trip.boat.angle},moored);
+
+  sailTo(split.water);assert(trip.land(player) && trip.active===trip.boat && trip.active.afloat);
+  assert.equal(sailing.distance(trip.boat,moored),0);
+  sailTo(split.port.water);assert(trip.land(player));
+  trip.reset();assert.equal(trip.cruise.berth,split);
+}
+const player={...city.start,angle:0};
+for (const hat of Object.keys(world.headwear)) for (const angle of [0,1.57,3.14,4.71]) {
+  checkMesh(world.avatar({...player,angle,appearance:{hat,cloak:"madder",light:"iris"}},.4,true,{cast:.8,dash:.4}),hat);
+}
+const html=read("index.html");
+for (const id of Object.keys(c.abilities)) {
+  for (const prefix of ["skill-","timer-"]) assert(html.includes('id="'+prefix+id+'"'),prefix+id+" missing");
+}
+console.log(city.width+" × "+city.height+" Split, "+cityTiles.size+" reachable mainland tiles and "+(allLand.size-cityTiles.size)+" island tiles. Landmarks, wardrobe, encounter and HUD passed.");

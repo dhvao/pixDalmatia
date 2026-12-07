@@ -1,0 +1,311 @@
+"use strict";
+
+// Street plan in local tiles. The same footprints drive drawing, collision and the map.
+const Split = (() => {
+  const width=289, height=289, west=-96, north=-124;
+  const start={x:18.5,y:24.5};
+  const grid=Array.from({length:height},()=>Array(width).fill("~"));
+  const groundCodes="pskqjgabrve~";
+  const surfaces=grid.map(row=>row.slice());
+  const monument={x:43.5,y:6.5,approach:{x:43.5,y:8.5}};
+  const sphinx={x:43.5,y:28,approach:{x:44.5,y:30.5},landing:{x:43.5,y:30.5}};
+  const encounter={
+    kinds:{...Grgur.kinds,sphinx:Sphinx.kind},
+    create(area,player,helpers) {
+      const bishop=Grgur.create(area,player,helpers), cat=Sphinx.create(area,player,helpers);
+      return {enemies:[...bishop.enemies,...cat.enemies],stepEnemy(enemy,dt) {
+        (enemy.kind==="sphinx"?cat:bishop).stepEnemy(enemy,dt);
+      }};
+    }
+  };
+  const objects=[];
+  const sites=[
+    {name:"Pjaca",title:"Pjaca · People's Square",approach:[18,24],labelOffset:[0,16]},
+    {name:"Voćni trg",title:"Voćni trg · Fruit Square",approach:[18,38],labelOffset:[0,16]},
+    {name:"Prokurative",title:"Prokurative · Republic Square",approach:[4,36],bounds:[0,27,9,45],labelOffset:[36,4]},
+    {name:"Marmontova",approach:[10,31],bounds:[9,7,12,47],labelOffset:[33,6]},
+    {name:"Peškarija",title:"Peškarija · Fish Market",approach:[13,17],bounds:[12,12,18,18],labelOffset:[0,16]},
+    {name:"HNK Split",title:"HNK Split · Croatian National Theatre",approach:[8,6],bounds:[2,0,14,7],labelOffset:[0,16]},
+    {name:"Dioklecijanova palača",title:"Dioklecijanova palača · Diocletian’s Palace",approach:[45,24],labelOffset:[0,16]},
+    {name:"Zlatna vrata",title:"Zlatna vrata · Golden Gate",approach:[45,10],labelOffset:[0,16]},
+    {name:"Grgur Ninski",title:"Grgur Ninski · Gregory of Nin",approach:[43,8],labelOffset:[0,-2]},
+    {name:"Đardin",title:"Đardin · Strossmayer Park",approach:[56,6],bounds:[50,0,67,11],labelOffset:[0,16]},
+    {name:"Željezna vrata",title:"Željezna vrata · Iron Gate",approach:[24,24],bounds:[23,22,27,27],labelOffset:[30,-2]},
+    {name:"Srebrna vrata",title:"Srebrna vrata · Silver Gate",approach:[66,24],bounds:[64,22,68,27],labelOffset:[0,-2]},
+    {name:"Mjedena vrata",title:"Mjedena vrata · Bronze Gate",approach:[45,45],bounds:[42,45,48,47],labelOffset:[33,16]},
+    {name:"Peristil",title:"Peristil · Peristyle and Sphinx",approach:[44,30],labelOffset:[27,8]},
+    {name:"Sv. Duje",title:"Sv. Duje · Cathedral and Bell Tower of St Domnius",approach:[51,34],labelOffset:[27,8]},
+    {name:"Jupiterov hram",title:"Jupiterov hram · Temple of Jupiter",approach:[36,33],labelOffset:[3,16]},
+    {name:"Vestibul",title:"Vestibul · Vestibule",approach:[44,40],labelOffset:[-24,16]},
+    {name:"Podrumi",title:"Podrumi · Palace Cellars",approach:[45,43],bounds:[41,43,49,45],labelOffset:[24,4]},
+    {name:"Papalićeva palača",title:"Papalićeva palača · Split City Museum",approach:[54,21],bounds:[50,15,59,23],labelOffset:[0,-4]},
+    {name:"Etnografski muzej",title:"Etnografski muzej · Ethnographic Museum",approach:[54,38],bounds:[51,37,60,42],labelOffset:[48,8]},
+    {name:"Pazar",title:"Pazar · Green Market",approach:[73,27],labelOffset:[0,16]},
+    {name:"Riva",approach:[43,50],labelOffset:[0,16]},
+    {name:"Mandrač",approach:[12,56],labelOffset:[0,16]},
+    {name:"Olive Court",approach:[101,12],labelOffset:[0,16]},
+    {name:"Weavers’ Square",approach:[106,30],labelOffset:[0,16]},
+    {name:"Cloister Garden",approach:[136,13],labelOffset:[0,16]},
+    {name:"Ropewalk",approach:[137,39],labelOffset:[0,16]},
+    {name:"Shipwrights’ Quay",approach:[111,64],labelOffset:[0,16]},
+    {name:"Outer Mole",approach:[141,76],labelOffset:[0,16]}
+  ];
+  const mapColors={p:"#b5a78d",s:"#e3d1ae",k:"#c9b894",q:"#e7d5b5","~":"#3a8494",
+    e:"#cccbba",r:"#677579",v:"#c8c2af",a:"#dcbf89",b:"#bfab8a",g:"#89a17c",h:"#ad7157",w:"#968d7e",c:"#d6b378",m:"#bc8560",t:"#578270",j:"#b99e79"};
+  function fill(x,y,w,d,code) {
+    for (let row=y;row<y+d;row++) {
+      grid[row-north].fill(code,x-west,x-west+w);
+      if (groundCodes.includes(code)) surfaces[row-north].fill(code,x-west,x-west+w);
+    }
+  }
+  function place(type,x,y,w,d,code,variant=0) {
+    objects.push({type,x,y,w,d,variant});
+    if (code) fill(x,y,w,d,code);
+  }
+  function terrace(x,y,length,depth,seed) {
+    let used=0, i=0;
+    while (used<length-2) {
+      const n=World.noise(seed,i++,43);
+      const w=Math.min(length-used,3+Math.floor(n*3));
+      const setback=n>.58?1:0;
+      place("house",x+used,y+setback,w,depth-setback,"h",seed+i);
+      used+=w+(i%3===0?1:0);
+    }
+  }
+  // Paving reserves the two Roman axes and the ceremonial court.
+  fill(0,0,156,53,"p");
+  fill(12,23,156-12,3,"s");
+  fill(43,0,4,47,"s"); fill(14,19,10,11,"q"); fill(40,26,10,12,"q");
+  fill(0,47,156,6,"q"); fill(0,52,156,1,"k");
+  fill(4,53,3,10,"j"); fill(4,60,15,3,"j"); fill(11,53,2,6,"j");
+  fill(73,53,3,11,"j"); fill(73,61,11,3,"j");
+
+  // Marmontova leads from the theatre to the Riva, between Republic Square
+  // and the fish market. The square opens south, with a side passage to the street.
+  fill(9,6,3,41,"s"); fill(1,27,7,19,"q"); fill(7,34,3,2,"s");
+  fill(12,12,6,6,"q"); fill(2,5,13,4,"q");
+  fill(50,1,17,10,"g"); fill(50,6,17,2,"p"); fill(56,1,2,10,"p");
+  fill(36,32,5,2,"s"); fill(50,20,9,3,"q");
+
+  // The fruit square sits one turning inland from the Riva, south of the Pjaca.
+  fill(12,34,11,9,"q"); fill(20,30,2,4,"s"); fill(18,43,3,4,"s");
+
+  // Eastern neighbourhoods follow the old Roman road and the working harbour.
+  fill(99,0,3,47,"s"); fill(126,4,3,43,"s"); fill(88,37,65,4,"s");
+  fill(96,8,16,8,"q"); fill(100,26,14,9,"q"); fill(131,7,16,12,"q");
+  fill(89,53,38,13,"k"); fill(105,66,13,4,"j");
+  fill(135,53,4,25,"j"); fill(120,75,33,4,"j"); fill(149,65,4,12,"j");
+
+  // A roofscape of attached dwellings broken by stepped lanes and small courts.
+  for (const [x,y,l,d,seed] of [
+    [15,1,7,5,10],[1,10,7,5,12],[18,9,5,6,15],[1,18,7,6,18],
+    [24,2,11,4,21],[68,3,18,5,30],[70,11,15,4,36],
+    [12,26,3,5,40],[12,42,3,3,47],
+    [26,14,8,6,53],[35,14,7,5,54],[29,21,12,2,55],[60,14,5,8,56],[27,26,11,4,62],
+    [28,37,10,5,67],[59,36,6,6,69],
+    [71,17,15,4,73],[79,28,7,6,78],[68,36,9,4,82],[81,36,4,4,83],[69,42,8,4,86],[82,42,5,4,87],
+    [88,1,10,5,90],[103,1,21,5,93],[131,2,15,4,96],
+    [88,9,7,6,98],[114,8,10,6,101],[148,9,6,6,104],
+    [89,16,8,5,107],[104,16,19,5,109],[130,18,22,3,114],
+    [88,27,10,6,117],[115,27,10,7,120],[131,27,21,6,123],
+    [88,41,10,5,128],[104,42,18,4,132],[131,43,20,3,135]
+  ]) terrace(x,y,l,d,seed);
+
+  place("theatre",2,1,11,4,"c");
+  place("fishHall",12,12,6,3,"c");
+  for (const x of [12,16]) place("fishCounter",x,16,2,1,"m");
+  place("arcadeWing",0,26,9,2,"h");  // north range
+  place("arcadeWing",0,28,2,16,"h",1);
+  for (const [y,d] of [[28,6],[36,8]]) place("arcadeWing",7,y,2,d,"h",2);
+  for (const [x,y] of [[51,2],[61,2],[64,3],[51,8],[62,8]]) place("olive",x,y,2,2,"t");
+  place("fountain",58,4,2,2,"c"); place("bench",53,5,2,1,"m");
+  place("house",36,30,4,3,"h",13);
+  place("courtWall",36,34,3,1,"w");
+  place("papalic",50,15,8,5,"c");
+  fill(51,37,8,2,"q");
+  place("arnir",52,39,5,3,"c");
+
+  // Rectangular palace enceinte with four corner towers and open axial gates.
+  for (const y of [12,45]) {
+    place("wall",24,y,18,1,"w",y===45?2:0);
+    place("wall",48,y,19,1,"w",y===45?2:0);
+    place("gate",42,y,6,1,null,y===12?0:2);
+    for (const post of [42,47]) fill(post,y,1,1,"w");
+  }
+  for (const x of [24,66]) {
+    place("wall",x,13,1,9,"w",1);
+    place("wall",x,27,1,18,"w",1);
+    place("gate",x,22,1,5,null,1);
+    for (const post of [22,26]) fill(x,post,1,1,"w");
+  }
+  for (const x of [23,65]) for (const y of [11,44]) place("tower",x,y,3,3,"w");
+  // Later homes occupy bays of the seaward wall. Keep the Bronze Gate clear.
+  for (const [x,w,v] of [[28,4,0],[32,4,1],[36,4,2],[53,4,1],[57,3,2],[61,3,0]])
+    place("wallHouse",x,43,w,3,"h",v);
+  for (const x of [39,49]) place("guard",x,10,2,2,"w");
+
+  place("arnir",36,2,5,4,"c");
+  place("arnirTower",40,1,2,2,"c");
+  place("plinth",43,6,1,1,"c");
+  place("temple",31,31,5,5,"c");
+  place("cathedral",52,27,7,7,"c"); place("campanile",49,29,3,3,"c");
+  for (const x of [40,48]) {
+    for (const y of [26,28,30,32,34]) place("column",x,y,1,1,"c");
+    place("colonnade",x,26,1,9,null);
+  }
+  place("protiron",41,35,7,2,null);
+  for (const x of [41,43,45,47]) fill(x,36,1,1,"c");
+  place("vestibule",42,38,6,5,null);
+  // An axial passage passes through the circular vestibule to the southern gate.
+  fill(42,39,1,3,"c"); fill(47,39,1,3,"c");
+  for (const y of [38,42]) for (const x of [43,46]) fill(x,y,1,1,"c");
+  // Two transverse vaults mark the central cellar passage beneath the south range.
+  for (const y of [43,44]) {
+    place("cellarVault",41,y,8,1,null);
+    for (const x of [41,48]) fill(x,y,1,1,"c");
+  }
+  place("sphinxDais",43,27,1,2,"c");
+  place("milesi",12,31,8,3,"h");
+  place("venetianTower",14,41,4,4,"w");
+  place("marulic",16,36,1,1,"c");
+  place("loggia",14,17,7,2,"c");
+  place("clock",22,26,2,2,"c");
+  place("rosette",16,21,5,5,null);
+  place("rosette",42,28,5,5,null);
+  place("fountain",16,27,2,2,"c");
+
+  for (const y of [22,29,33]) for (const x of [70,75])
+    place("stall",x,y,3,2,"m",x+y);
+  for (const x of [5,14,22,30,38,51,60,69,79,85]) place("palm",x,49,1,1,"t");
+  for (const x of [8,26,35,55,64,82]) place("bench",x,51,2,1,"m");
+  for (const [x,v] of [[10,0],[16,0],[53,2],[60,2],[77,1]]) place("cafe",x,47,3,2,"m",v);
+  for (const x of [3,9,20,32,45,58,70,80,86]) place("bollard",x,52,1,1,"m");
+  for (const [x,y,w,d,v] of [[7,56,3,1,0],[14,56,4,2,1],[19,58,5,2,2],
+    [35,56,5,2,1],[53,58,5,2,0],[67,55,5,2,2],[77,57,5,2,1],[30,63,7,2,3]])
+    place("boat",x,y,w,d,null,v);
+
+  // Courtyards keep their working fixtures clear of walkable entrances.
+  for (const [x,y] of [[96,8],[107,8],[108,13],[132,8],[142,8],[142,16]])
+    place("olive",x,y,2,2,"t");
+  place("press",95,13,3,2,"m");
+  place("pergola",131,11,4,6,null);
+  for (const x of [131,134]) for (const y of [11,16]) fill(x,y,1,1,"c");
+  place("fountain",138,11,2,2,"c"); place("bench",137,16,2,1,"m");
+  for (const x of [104,110]) { place("stall",x,26,3,2,"m",x); place("loom",x,32,3,2,"m",x); }
+  for (const x of [130,140,148]) place("ropeRack",x,35,4,2,"m");
+  for (const x of [89,98,107,118,129,141,152]) place("palm",x,49,1,1,"t");
+  for (const x of [94,115,133,145]) place("cafe",x,47,3,2,"m",x);
+  for (const x of [91,97,117]) place("house",x,54,5,4,"h",x);
+  for (const x of [93,104,117]) place("slipway",x,60,6,3,"m");
+  for (const x of [92,101,117,124]) place("bollard",x,65,1,1,"m");
+  for (const [x,y,w,d,v] of [[88,67,6,2,2],[99,69,5,2,1],[120,69,7,2,3],[142,66,5,2,0],[143,71,5,2,1]])
+    place("boat",x,y,w,d,null,v);
+  place("harbourLight",149,75,3,3,"c");
+  for (const x of [121,127,143]) place("bollard",x,77,1,1,"m");
+
+  Neighbourhoods.build({fill,place,terrace,tile:(x,y)=>grid[y-north]?.[x-west]});
+  sites.push(...Neighbourhoods.sites);
+  Sailing.stamp(fill,place);
+  for (const port of Sailing.ports) sites.push({name:port.name,port,approach:[Math.floor(port.land.x),Math.floor(port.land.y)],labelOffset:[0,-3]});
+  for(const berth of Sailing.berths) sites.push({name:berth.name,sea:true,berth,
+    approach:[Math.floor(berth.water.x),Math.floor(berth.water.y)]});
+  sites.push({name:Sailing.wreck.name,sea:true,approach:[Math.floor(Sailing.wreck.x),Math.floor(Sailing.wreck.y)]});
+  const mooredHulls=new Set();
+  for(const o of objects) if(o.type==="boat" || o.type==="ferry" || o.type==="seaRock") {
+    for(let y=o.y;y<o.y+o.d;y++) for(let x=o.x;x<o.x+o.w;x++) mooredHulls.add(y*width+x);
+  }
+  const rows=grid.map(r=>r.join(""));
+  const tile=(x,y)=>rows[y-north]?.[x-west] ?? " ";
+  const walkable=(x,y)=>"pskqjgabrve".includes(tile(x,y));
+  // Sweep the hero's boot footprint along the segment. Within each tile row,
+  // only the interval where the boots overlap that row can touch its walls.
+  const halfWidth=.24;
+  function canTravel(from,to) {
+    const pad=halfWidth-1e-8, dx=to.x-from.x, dy=to.y-from.y;
+    const firstRow=Math.floor(Math.min(from.y,to.y)-pad);
+    const lastRow=Math.floor(Math.max(from.y,to.y)+pad);
+    for (let y=firstRow;y<=lastRow;y++) {
+      let enter=0, leave=1;
+      if (dy!==0) {
+        const a=(y-pad-from.y)/dy, b=(y+1+pad-from.y)/dy;
+        enter=Math.max(0,Math.min(a,b)); leave=Math.min(1,Math.max(a,b));
+      }
+      const x1=from.x+enter*dx, x2=from.x+leave*dx;
+      const right=Math.floor(Math.max(x1,x2)+pad);
+      for (let x=Math.floor(Math.min(x1,x2)-pad);x<=right;x++) {
+        if (!walkable(x,y)) return false;
+      }
+    }
+    return true;
+  }
+
+  // Preserve fractional clicks on open paving. At a solid edge slide the
+  // landing spot just far enough into its own tile for both boots to fit.
+  function standingPoint(point) {
+    const x=Math.floor(point.x), y=Math.floor(point.y);
+    if (!walkable(x,y)) return null;
+    if (canTravel(point,point)) return point;
+    const insetX=Math.max(x+halfWidth,Math.min(x+1-halfWidth,point.x));
+    const insetY=Math.max(y+halfWidth,Math.min(y+1-halfWidth,point.y));
+    const options=[{x:insetX,y:point.y},{x:point.x,y:insetY}];
+    options.sort((a,b)=>Math.hypot(a.x-point.x,a.y-point.y)-Math.hypot(b.x-point.x,b.y-point.y));
+    return options.find(p=>canTravel(p,p)) || {x:insetX,y:insetY};
+  }
+  const route=(from,x,y)=>World.routeOn({width,walkable},from,x,y);
+  function roomAt(x,y) {
+    for(const berth of Sailing.berths) if(Sailing.distance({x,y},berth.water)<2) return {name:berth.name};
+    for(const p of Sailing.ports) if(Math.hypot(x-p.land.x,y-p.land.y)<1.5) return {name:p.name};
+    if(y>=83) {
+      const port=Sailing.portForLand({x,y});
+      if(port!==Sailing.ports[0] && tile(Math.floor(x),Math.floor(y))!=="~") return {name:port.name};
+      const d=Math.hypot(x-Sailing.wreck.x,y-Sailing.wreck.y);
+      return {name:d<6?Sailing.wreck.name:d<17?"Red Shoal":"Adriatic Sea"};
+    }
+    for (const site of sites) {
+      if (!site.bounds) continue;
+      const [west,north,east,south]=site.bounds;
+      if (x>=west && x<east && y>=north && y<south) return {name:site.name};
+    }
+    if (tile(Math.floor(x),Math.floor(y))==="~" && (x<0 || x>=156 || y<0)) return {name:"Adriatic Sea"};
+    const district=Neighbourhoods.district(x,y);
+    if (district) return {name:district};
+    let name;
+    if (x>=120 && y>=70) name="Outer Mole";
+    else if (x>=88 && y>=53) name="Shipwrights’ Quay";
+    else if (y>=53) name="Mandrač";
+    else if (y>=46) name="Riva";
+    else if (x>=128 && y<20) name="Cloister Garden";
+    else if (x>=128 && y>=34) name="Ropewalk";
+    else if (x>=88 && y<17) name="Olive Court";
+    else if (x>=99 && x<115 && y>=25 && y<37) name="Weavers’ Square";
+    else if (x>67 && x<88 && y>21 && y<36) name="Pazar";
+    else if (x>=12 && x<23 && y>=34 && y<43) name="Voćni trg";
+    else if (x<24) name=y>17 && y<31 && x>12?"Pjaca":"Varoš";
+    else if (x>66) name="Lučac";
+    else if (x>=35 && x<42 && y<8) name="Kapela sv. Arnira";
+    else if (x>=42 && x<46 && y>=5 && y<9.5) name="Grgur Ninski";
+    else if (y<14 && x>=39 && x<51) name="Zlatna vrata";
+    else if (y>25 && y<38 && x>=49 && x<=60) name="Sv. Duje";
+    else if (y>25 && y<38 && x>=39 && x<49) name="Peristil";
+    else if (y>37 && x>=41 && x<49) name="Vestibul";
+    else if (x<38 && y>=30 && y<=37) name="Jupiterov hram";
+    else name="Dioklecijanova palača";
+    return {name};
+  }
+  function build() {
+    const mesh=[];
+    Dalmatia.ground(mesh,surfaces,west,north);
+    Dalmatia.hinterland(mesh,surfaces,west,north);
+    for (const item of objects) Dalmatia.draw(mesh,item);
+    return mesh;
+  }
+  const crane=Dalmatia.craneAt(objects.find(o=>o.type==="hotelMarjan"));
+  return {crane,width,height,west,north,rows,mooredHulls,tile,walkable,canTravel,standingPoint,route,roomAt,start,sites,mapColors,build,get drawSea(){return Dalmatia.drawSea;},
+    monument,sphinx,encounter,enemyModel:(actor,now)=>(actor.kind==="sphinx"?Sphinx:Grgur).model(actor,now),
+    projectileModel:shot=>Grgur.projectile(shot),
+    // Both low plinths block walking but allow sightlines and projectiles.
+    sightGrid:{walkable:(x,y)=>walkable(x,y) || (x===Math.floor(monument.x) && y===Math.floor(monument.y)) ||
+      (x===Math.floor(sphinx.x) && (y===sphinx.y-1 || y===sphinx.y))},
+    sunShadows:mesh=>Dalmatia.sunShadows(mesh,width,height,west,north),
+    theme:"coastal",paperTone:[.83,.84,.87,4,4,5],mapName:"Split map",regionName:"DALMATIA",objective:"Explore Split or board the ship at Mandrač landing"};
+})();

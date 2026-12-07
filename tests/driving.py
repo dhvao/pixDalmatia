@@ -1,0 +1,63 @@
+"""Drive from the Spinut supermarket with the street view, chart, keys and pedals."""
+from playwright.sync_api import sync_playwright
+from browser_input import ENTRY, PROBE
+from sailing import chart, chart_point
+
+
+def exercise(page):
+    errors=[]
+    page.on("pageerror",lambda error: errors.append(str(error)))
+    page.goto(ENTRY)
+    page.evaluate(PROBE)
+    page.wait_for_function("!!window.hero")
+    page.evaluate("""()=>{
+      const model=Traffic.model;
+      Traffic.model=v=>{
+        if(v.vehicle==='rover') {
+          window.rover=v;
+          if(v.occupied) window.paintedPlayer={x:v.x,y:v.y};
+        }
+        return model(v);
+      };
+      Object.assign(hero,{x:21.5,y:-19.5});
+    }""")
+    chart(page,"Parked 4×4","Walk here")
+    page.get_by_role("button",name="Drive 4×4").click()
+    page.wait_for_function("rover.occupied")
+    page.mouse.click(*page.evaluate("()=>floorPixel(30.5,-19.5)"))
+    page.wait_for_function("Math.abs(rover.x-30.5)<.08 && !rover.route.length")
+    chart_point(page,33,-24)
+    page.wait_for_function("Math.abs(rover.y+23.5)<.15 && !rover.route.length")
+    # Take over from an active click route with the keyboard.
+    chart_point(page,34,-16)
+    page.wait_for_function("rover.route.length>0")
+    page.keyboard.down("s")
+    page.keyboard.down("d")
+    page.wait_for_function("!rover.route.length && rover.speed < -1.5")
+    page.keyboard.up("d")
+    page.keyboard.up("s")
+    page.wait_for_function("rover.speed===0")
+    pedal=page.get_by_role("button",name="Accelerate")
+    pedal.hover()
+    page.mouse.down()
+    page.wait_for_function("rover.speed>2")
+    page.mouse.up()
+    page.get_by_role("button",name="Park and get out").click()
+    page.wait_for_function("!rover.occupied && Split.canTravel(hero,hero)")
+    assert page.locator("#character-status").inner_text()=="On foot"
+    page.keyboard.press("f")
+    page.wait_for_function("rover.occupied")
+    page.locator("#reset").click()
+    page.wait_for_function("!rover.occupied && rover.x===27.5 && rover.y===-19.5")
+    assert not errors,errors
+
+
+if __name__=="__main__":
+    with sync_playwright() as p:
+        browser=p.firefox.launch()
+        for w,h in [(1280,820),(390,844)]:
+            page=browser.new_page(viewport={"width":w,"height":h})
+            exercise(page)
+            print(f"Firefox {w}×{h}: street and map driving, keyboard, pedals, parking and restart passed",flush=True)
+            page.close()
+        browser.close()

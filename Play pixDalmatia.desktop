@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Play pixDalmatia
+Comment=Explore Split in your browser
+Path=/home/toma/projects/pixDalmatia/dist
+Exec=xdg-open index.html
+Terminal=false
+Icon=applications-games
+Categories=Game;

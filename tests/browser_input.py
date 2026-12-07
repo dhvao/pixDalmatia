@@ -1,0 +1,230 @@
+"""Exercise the shipped file entry point. Requires Python Playwright and its Firefox build."""
+from pathlib import Path
+from playwright.sync_api import sync_playwright
+
+ENTRY = (Path(__file__).resolve().parents[1] / "dist/index.html").as_uri()
+
+# Observe the rendered player through the public model builder. Input still goes
+# through the canvas/keyboard handlers and the ordinary simulation.
+PROBE = """() => {
+  const original = World.avatar;
+  World.avatar = function(player, ...rest) {
+    window.hero=player;
+    window.paintedPlayer = {x:player.x,y:player.y};
+    return original(player, ...rest);
+  };
+  window.floorPixel = (x,y,z=.05) => {
+    const box=document.querySelector('#dungeon').getBoundingClientRect();
+    const label=document.querySelector('#player-label');
+    const zoom=Number(document.querySelector('#zoom-value').textContent.match(/\\d+/)[0])/100;
+    const unit=Math.min(76,Math.max(31,Math.min(box.width/(box.width<750?9.6:18),box.height/10.9)))*zoom;
+    const dx=x-paintedPlayer.x, dy=y-paintedPlayer.y;
+    return [box.left+parseFloat(label.style.left)+(dx*World.axisX-dy*World.axisY)*unit,
+      box.top+parseFloat(label.style.top)+6+((dx*World.axisY+dy*World.axisX)*World.slope+
+        (2.56-z)*World.rise)*unit];
+  };
+  window.order = (x,y) => {
+    const [clientX,clientY]=floorPixel(x,y);
+    document.querySelector('#dungeon').dispatchEvent(new PointerEvent('pointerdown',
+      {button:0,pointerType:'mouse',clientX,clientY,bubbles:true,cancelable:true}));
+  };
+}"""
+
+
+def reached(page, x, y, tolerance=.04):
+    page.wait_for_function("([x,y,e])=>Math.hypot(paintedPlayer.x-x,paintedPlayer.y-y)<e",
+                           arg=[x,y,tolerance], timeout=6000)
+
+
+def scout(page, tx, ty):
+    pixel = page.evaluate("""([x,y]) => {
+      const m=document.querySelector('#minimap'), b=m.getBoundingClientRect();
+      const s=Math.min((m.width-20)/Split.width,(m.height-18)/Split.height);
+      return [b.left+((m.width-Split.width*s)/2+(x+.5-Split.west)*s)/m.width*b.width,
+              b.top+((m.height-Split.height*s)/2+(y+.5-Split.north)*s)/m.height*b.height];
+    }""",[tx,ty])
+    page.mouse.click(*pixel, button="right")
+
+
+def start_in_court(page):
+    page.locator("#reset").click()
+    reached(page,18.5,24.5)
+
+
+def camera_checks(page):
+    start_in_court(page)
+    reached(page,18.5,24.5)
+    box = page.locator("#dungeon").bounding_box()
+    cx, cy = box["x"]+box["width"]*.5, box["y"]+box["height"]*.54
+    lock = page.locator("#camera-lock")
+
+    # Drag with the middle button, then walk with the detached view stationary.
+    page.mouse.move(cx,cy)
+    page.mouse.down(button="middle")
+    page.mouse.move(cx-76,cy+18,steps=5)
+    page.mouse.up(button="middle")
+    assert lock.get_attribute("aria-pressed")=="false"
+    page.wait_for_function("()=>Math.abs(parseFloat(document.querySelector('#player-label').style.left)-document.querySelector('#dungeon').clientWidth/2)>50")
+    landmark = page.evaluate("()=>floorPixel(18.5,24.5)")
+    page.evaluate("()=>order(18.2,25.3)")
+    reached(page,18.2,25.3)
+    stayed = page.evaluate("()=>floorPixel(18.5,24.5)")
+    assert max(abs(a-b) for a,b in zip(landmark,stayed))<1
+    page.keyboard.press("Space")
+    page.wait_for_function("()=>Math.abs(parseFloat(document.querySelector('#player-label').style.left)-document.querySelector('#dungeon').clientWidth/2)<1")
+    assert lock.get_attribute("aria-pressed")=="true"
+
+    # Edge scrolling detaches. Space remains locked while the pointer is still.
+    page.mouse.move(cx,cy)
+    page.mouse.move(box["x"]+box["width"]-2,cy)
+    page.wait_for_function("()=>document.querySelector('#camera-lock').getAttribute('aria-pressed')==='false'")
+    page.wait_for_function("()=>parseFloat(document.querySelector('#player-label').style.left)<document.querySelector('#dungeon').clientWidth/2-20")
+    page.keyboard.press("Space")
+    page.wait_for_timeout(160)
+    assert lock.get_attribute("aria-pressed")=="true"
+
+    # Vertical panning reaches both window edges, including the footer.
+    for y, direction in [(1, 1), (page.viewport_size["height"]-1, -1)]:
+        page.mouse.move(cx,cy)
+        label_top = page.locator("#player-label").evaluate("e=>parseFloat(e.style.top)")
+        page.mouse.move(cx,y)
+        page.wait_for_function("""([start, direction]) =>
+            (parseFloat(document.querySelector('#player-label').style.top)-start)*direction>15""",
+            arg=[label_top,direction])
+        page.keyboard.press("Space")
+        page.wait_for_function("v=>Math.abs(parseFloat(document.querySelector('#player-label').style.top)-v)<1", arg=label_top)
+
+    # Jump across the expanded world without moving the player. Click a distant
+    # floor in the scouted view, then lock back onto the still-travelling hero.
+    scout(page,106,59)
+    page.wait_for_function("()=>document.querySelector('#room-name').textContent==='Shipwrights’ Quay'")
+    assert page.locator("#character-status").inner_text()=="On foot"
+    page.evaluate("()=>order(112.5,59.5)")
+    page.wait_for_function("()=>document.querySelector('#character-status').textContent==='Walking'")
+    page.keyboard.press("Space")
+    assert lock.get_attribute("aria-pressed")=="true"
+    page.wait_for_function("()=>Math.hypot(paintedPlayer.x-18.2,paintedPlayer.y-25.3)>.45")
+    assert page.locator("#character-status").inner_text()=="Walking"
+
+    # The Split encounter suite exercises the statue's occluded body and pick mask.
+    page.mouse.move(cx,cy)
+    for _ in range(4): page.mouse.wheel(0,-100)
+    page.wait_for_function("()=>document.querySelector('#zoom-value').textContent==='ZOOM 110%'")
+    for _ in range(9): page.mouse.wheel(0,100)
+    page.wait_for_function("()=>document.querySelector('#zoom-value').textContent==='ZOOM 40%'")
+
+
+def sea_checks(page):
+    # At the southern map edge the upper patch is inside the harbour and the
+    # lower patch is beyond the last terrain row. Both should keep sparkling.
+    scout(page,24,160)
+    page.wait_for_function("()=>document.querySelector('#room-name').textContent==='Adriatic Sea'")
+    page.evaluate("""()=>{
+        const c=document.querySelector('#dungeon'), g=c.getContext('2d');
+        window.waterSample=fraction=>{
+            const pixels=g.getImageData(Math.floor(c.width/2)-45,Math.floor(c.height*fraction),90,60).data;
+            let hash=0;
+            for(let i=0;i<pixels.length;i+=4) hash=(Math.imul(hash,31)+pixels[i])|0;
+            return hash;
+        };
+        window.seaStart=[waterSample(.38),waterSample(.85)];
+    }""")
+    page.wait_for_function("()=>waterSample(.38)!==seaStart[0] && waterSample(.85)!==seaStart[1]")
+    page.emulate_media(reduced_motion="reduce")
+    page.wait_for_timeout(250)
+    still=page.evaluate("()=>[waterSample(.38),waterSample(.85)]")
+    page.wait_for_timeout(350)
+    assert page.evaluate("()=>[waterSample(.38),waterSample(.85)]")==still
+    page.emulate_media(reduced_motion="no-preference")
+
+
+def scenery_checks(page):
+    # Measure visible horizontal ink runs, excluding the one-cell outline on
+    # each end. Use the same character pose in each view.
+    page.emulate_media(reduced_motion="reduce")
+    page.evaluate("""()=>{
+        const ctx=document.querySelector('#dungeon').getContext('2d');
+        const clear=ctx.clearRect.bind(ctx), fill=ctx.fillRect.bind(ctx), paint=ctx.fill.bind(ctx);
+        ctx.clearRect=(...args)=>{window.figureInk=0; window.reversedOutline=0; clear(...args)};
+        ctx.fill=(...args)=>{if (ctx.globalCompositeOperation==="difference") reversedOutline++; paint(...args)};
+        ctx.fillRect=(...args)=>{if (ctx.fillStyle==='#08121c') figureInk+=args[2]-2*2.35; fill(...args)};
+    }""")
+    def ink_at(x,y):
+        page.evaluate("([x,y])=>Object.assign(hero,{x,y,angle:0})",[x,y])
+        reached(page,x,y)
+        return page.evaluate("()=>figureInk")
+    clear=ink_at(93.5,58.4)
+    assert clear>0 and page.evaluate("()=>reversedOutline===0")
+    assert ink_at(92.8,53.65)==0, "Warehouse must hide the hero on its far side"
+    assert page.evaluate("()=>reversedOutline===1"), "Hidden silhouette must invert the covering scenery"
+    assert 0<ink_at(84.65,48.44)<clear*.8, "Palm should cover part of the hero"
+    assert page.evaluate("()=>reversedOutline===1"), "A partly covered silhouette needs an outline"
+    assert ink_at(86.5,50.7)>=clear*.9, "Hero must appear in front on the near side"
+    assert page.evaluate("()=>reversedOutline===0"), "Outline should disappear in front of the tree"
+    # Click right up to the trunk and then across it. Observe all feet positions
+    # from input to arrival, including the first diagonal out of the edge tile.
+    ink_at(84.5,49.5)
+    page.evaluate("()=>order(84.99,49.5)")
+    reached(page,84.76,49.5,.025)
+    page.evaluate("""()=>{
+        const draw=World.avatar;
+        window.clipped=false;
+        World.avatar=(actor,...args)=>{
+            if (!Split.canTravel(actor,actor)) clipped=true;
+            return draw(actor,...args);
+        };
+        order(86.5,49.5);
+    }""")
+    reached(page,86.5,49.5)
+    assert not page.evaluate("()=>clipped"), "Route around the trunk clipped its footprint"
+
+
+def exercise(page):
+    errors = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    page.goto(ENTRY)
+    page.evaluate(PROBE)
+    page.wait_for_function("()=>!!window.paintedPlayer")
+    start_in_court(page)
+    start = page.evaluate("()=>Split.start")
+    x, y = start["x"], start["y"]
+    # Native mouse input at a fractional position in the starting tile.
+    pixel = page.evaluate("([x,y])=>floorPixel(x,y)", [x+.27,y+.20])
+    page.mouse.click(*pixel)
+    reached(page,x+.27,y+.20,.06)
+
+    page.evaluate("()=>order(21.5,24.5)")
+    page.wait_for_function("()=>paintedPlayer.x>19.0")
+    page.evaluate("()=>order(18.2,25.8)")
+    reached(page,18.2,25.8)
+    # Go around the fountain, then buffer the newest destination during a dash.
+    page.evaluate("()=>order(15.5,29.5)")
+    reached(page,15.5,29.5)
+    page.evaluate("""() => {
+      document.dispatchEvent(new KeyboardEvent('keydown',{key:'e',bubbles:true}));
+      if (!document.querySelector('#skill-dash').disabled) throw Error('Dash did not cast');
+      order(18.4,25.4); order(19.35,26.7);
+    }""")
+    reached(page,19.35,26.7)
+    camera_checks(page)
+    sea_checks(page)
+    if page.viewport_size["width"]<600:
+        start_in_court(page)
+        reached(page,18.5,24.5)
+        pixel=page.evaluate("()=>floorPixel(18.20,24.75)")
+        page.touchscreen.tap(*pixel)
+        reached(page,18.20,24.75,.07)
+    start_in_court(page)
+    scenery_checks(page)
+    assert not errors, errors
+
+
+if __name__ == "__main__":
+    with sync_playwright() as p:
+        browser = p.firefox.launch()
+        for width,height in [(1440,900),(390,844)]:
+            page = browser.new_page(has_touch=width<600,viewport={"width":width,"height":height})
+            exercise(page)
+            print(f"Firefox {width}×{height}: movement and camera checks passed")
+            page.close()
+        browser.close()

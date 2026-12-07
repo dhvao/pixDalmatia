@@ -1,0 +1,42 @@
+--- a/dist/world.js
++++ b/dist/world.js
+@@ -171,9 +171,38 @@
+     rose:{label:"Rose",material:dyed([255,141,165])},
+     iris:{label:"Iris",material:dyed([187,165,255])}
+   };
+-  const headwear={plume:"Plumed helm",hood:"Pilgrim hood",brim:"Travel hat"};
++  const headwear={plume:"Plumed helm",hood:"Pilgrim hood",brim:"Travel hat",courier:"Courier rig"};
++
++  function courier(player, time, moving, pose = {}) {
++    const mesh = [];
++    const stride = moving ? Math.sin(time*13)*.17 : 0;
++    const sway = Math.abs(stride)*.18 + Math.sin(time*2)*.018;
++    const cast = pose.cast ?? 0, dash = pose.dash ?? 0;
++    const cos = Math.cos(player.angle), sin = Math.sin(player.angle);
++    function plate(u,v,z,w,d,h,material) {
++      box(mesh,player.x+u*cos-v*sin,player.y+u*sin+v*cos,z+sway,
++        w,d,h,material,1,player.angle);
++    }
++    const {cloth,coat}=cloaks[player.appearance.cloak] || cloaks.harbour;
++    const light=(lights[player.appearance.light] || lights.tide).material;
++    for (const side of [-1,1]) {
++      plate(side*.22,side*stride,.07,.26,.39,.47,"visor");
++      plate(side*.41,side*stride*.6,.88,.18,.25,.39,coat);
++    }
++    plate(0,-.17-dash*.2,.42,.74,.25,.98,cloth);
++    plate(0,0,.53,.62,.45,.83,"brass");
++    plate(0,.05,1.40,.54,.49,.40,"silver");
++    plate(0,.31,1.54,.41,.06,.10,"visor");
++    plate(0,.35,1.57,.32,.025,.035,light);
++    plate(-.20,-.08,1.81,.11,.10,.39,"brass");
++    plate(-.20,-.08,2.18,.18,.16,.12,light);
++    plate(.58,.16+cast*.28,.74+cast*.32,.26,.28,.31,"brass");
++    plate(.58,.31+cast*.28,.79+cast*.32,.18,.035,.18,light);
++    return mesh;
++  }
+ 
+   function avatar(player, time, moving, pose = {}) {
++    if (player.appearance?.hat==="courier") return courier(player,time,moving,pose);
+     const mesh = [];
+     const angle = player.angle;
+     const step = moving ? Math.sin(time * 14) * .23 : 0;

@@ -1,0 +1,51 @@
+--- a/dist/split.js
++++ b/dist/split.js
+@@ -2,7 +2,7 @@
+ 
+ // Street plan in local tiles. The same footprints drive drawing, collision and the map.
+ const Split = (() => {
+-  const width=289, height=289, west=-96, north=-124;
++  const width=301, height=289, west=-96, north=-124;
+   const start={x:18.5,y:24.5};
+   const grid=Array.from({length:height},()=>Array(width).fill("~"));
+   const groundCodes="pskqjgabrve~";
+@@ -48,6 +48,7 @@
+     {name:"Cloister Garden",approach:[136,13],labelOffset:[0,16]},
+     {name:"Ropewalk",approach:[137,39],labelOffset:[0,16]},
+     {name:"Shipwrights’ Quay",approach:[111,64],labelOffset:[0,16]},
++    {name:"Dyers’ Court",approach:[199,26],bounds:[193,19,205,37],labelOffset:[0,11]},
+     {name:"Outer Mole",approach:[141,76],labelOffset:[0,16]}
+   ];
+   const mapColors={p:"#b5a78d",s:"#e3d1ae",k:"#c9b894",q:"#e7d5b5","~":"#3a8494",
+@@ -204,6 +205,12 @@
+   for (const x of [121,127,143]) place("bollard",x,77,1,1,"m");
+ 
+   Neighbourhoods.build({fill,place,terrace,tile:(x,y)=>grid[y-north]?.[x-west]});
++  fill(193,19,12,18,"p"); fill(185,23,20,3,"s");
++  fill(194,25,10,7,"q");
++  terrace(194,19,10,4,150); terrace(195,33,9,4,151);
++  place("dyeVat",195,28,2,2,"m",0);
++  place("dyeVat",201,28,2,2,"m",1);
++  place("bench",201,31,2,1,"m");
+   sites.push(...Neighbourhoods.sites);
+   Sailing.stamp(fill,place);
+   for (const port of Sailing.ports) sites.push({name:port.name,port,approach:[Math.floor(port.land.x),Math.floor(port.land.y)],labelOffset:[0,-3]});
+--- a/dist/dalmatia.js
++++ b/dist/dalmatia.js
+@@ -460,6 +460,16 @@
+       for (const dx of [-.46,.46]) for (const dy of [-.46,.46]) block(dx,dy,3.69,.10,.10,1.06,iron);
+       lathe(mesh,cx,cy,4.72,[[0,.93],[.13,.91],[.57,.17]],8,roofs[0]); return;
+     }
++    if (type==="dyeVat") {
++      // Centre the stone tub on the same 2 × 2 footprint marked on the map.
++      block(0,0,.05,1.89,1.79,.17,limestone);
++      lathe(mesh,cx,cy,.22,[[0,.69],[.45,.80],[.56,.84]],12,travertine);
++      lathe(mesh,cx,cy,.77,[[0,.71],[.025,.71]],12,canvasCloth[v%2]);
++      for (const dx of [-.82,.82]) block(dx,-.68,.22,.11,.11,1.48,timber);
++      block(0,-.68,1.63,1.82,.12,.12,timber);
++      for (const dx of [-.43,.05,.48]) block(dx,-.65,.94,.31,.08,.70,canvasCloth[v%2]);
++      return;
++    }
+     if (type==="plinth") {
+       for (const [z,width,h] of [[.05,1.78,.10],[.15,1.59,.19],[.34,1.66,.08]])
+         block(0,0,z,width,width,h,travertine);
