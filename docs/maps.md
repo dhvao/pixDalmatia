@@ -1,6 +1,6 @@
 # Split street plan
 
-Split is the only playable map. New games and restarts begin at the Pjaca (18,24). Its 289 × 289 grid includes 30,381 connected mainland tiles and 1,479 island tiles. +X runs toward the eastern districts and +Y toward the harbour. The expanded map lists walking and sailing destinations.
+New games and restarts begin at the Pjaca (18,24). The 361 × 389 grid includes 59,288 connected mainland tiles and 1,439 island tiles. +X runs east and +Y runs south. The expanded map lists walking, driving and sailing destinations.
 
 The design takes the palace’s four gates and crossing streets, the Peristil and the octagonal cathedral from the historic centre. The play map shortens the routes between the Pjaca, Pazar and Riva. Building footprints, housing blocks, piers and boats are composed for the game’s scale. [Visit Split’s palace guide](https://visitsplit.com/en/448/diocletian-palace) · [Cathedral of Saint Domnius](https://visitsplit.com/en/527/cathedral-of-saint-domnius)
 
@@ -51,12 +51,29 @@ The design takes the palace’s four gates and crossing streets, the Peristil an
 | Spaladium Arena, Brodarica and Kopilica | (33,−76), (76,−75), (121,−97) | The outer avenues pass the arena, Joker plaza, modern flats and the suburban rail platforms. |
 | Kolodvor Split and Gradska luka | (85,59), (83,73) | From Pazar, walk southeast to the station platform facing the ferry basin. |
 | Bačvice | (163,59) | A curved strip of sand, parasols and shuttered bathing cabins beyond the eastern quay. |
+| Palača Nakić and Sinagoga | (15,23), (28,21) | An Art Nouveau façade opens onto the Pjaca. The synagogue sits inside the western palace wall. |
+| Sumporno kupalište and Trg Gaje Bulata | (14,11), (8,7) | The decorated sulphur baths lead up Marmontova to the theatre square. |
+| Šperun, Sv. Frane and Trg Franje Tuđmana | (−4,43), (−3,45), (4,46) | The small Varoš square leads past the church, Bajamonti Palace and the open mouth of Prokurative. |
+| Galerija umjetnina and Sv. Dominik | (52,−1), (69,29) | The art museum neighbours Đardin. The Dominican church faces the market near the Silver Gate. |
+| Galerija Meštrović and Sustipan | (−29,41), (−21,58) | Sculpture gardens and a pine-covered headland with a circular pavilion. Piers at the foot of the headland form the ACI marina. |
+| Ovčice and Firule | (182,62), (198,62) | A pebble cove gives way to a shallower sandy arc and a tennis court. |
+| Zenta, Trstenik and Žnjan | (210,72), (225,64), (247,72) | Zenta's breakwater shelters moored boats. The path follows the next cove to Žnjan's courts, shade structures and pebble beach. |
+| Split 3, Kampus and Mertojak | (215,27), (215,−24), (245,28) | An inland pedestrian spine links the concrete apartment blocks and covered market to the university library. Mertojak has a separate garden and sports court. |
+| Brodosplit | (34,−98) | A gantry crane, workshop and fitting quay face Kaštela Bay north of Poljud. |
+| Solin and Salona | (135,−122), (126,−152) | The approach from Kopilica turns along the head of the bay. An open passage leads into the amphitheatre ruins. |
+| Kaštela | (101,−129) to (−15,−139) | From Solin, head west through Sućurac, Gomilica, Kambelovac, Lukšić, Stari, Novi and Štafilić. |
+| Split Airport and coach station | (−54,−150), (−46,−141) | The aircraft apron is north of the terminal, with the coach station and car park on the other side of the access road. |
+| Runway viewpoint | (−83,−148) | Look north along 05/23 from the public side of the airfield. |
 
 The relative position of Manuš follows the central Split street plan. The façades on Marina Držića use the street-level reference. [Split Tourist Board street map, p. 89](https://visitsplit.com/clients/1/downloads/5oi4d0y1ux6in7f.pdf?lang=hr#page=89)
 
 ![Manuš tower and the shopfronts on Ulica Marina Držića in pixDalmatia](manus.jpg)
 
-The regional chart spans x −96 through 192 and y −124 through 164. Distances are compressed to keep the landmarks within walking distance. [Split Tourist Board city map](https://visitsplit.com/clients/1/downloads/6az15gv8jxkg2c4.pdf?lang=hr) · [Marjan hill churches](https://visitsplit.com/index.php/en/1244/small-churches-on-the-marjan-hill) · [Archaeological Museum garden and lapidarium](https://www.armus.hr/en/visit-museum)
+The regional chart spans x −96 through 264 and y −224 through 164. Distances are compressed to keep the landmarks within walking distance. The harbour headlands and eastern beach sequence follow the satellite and aerial references. The central squares follow the city street plan. [Split satellite view](https://www.mappingthepath.com/split-croatia) · [Split Tourist Board city map](https://visitsplit.com/clients/1/downloads/6az15gv8jxkg2c4.pdf?lang=hr#page=2) · [Žnjan aerial photographs](https://visitsplit.com/clients/1/downloads/6aqbx4m2bzeforl.pdf?lang=hr#page=5)
+
+The airport sits west of the Kaštela settlements, across the bay from Poljud. Its game layout follows the diagonal runway, the apron behind the glass terminal and the footbridge to the bus and parking area. The itinerary around the bay uses the villages' real east-to-west order. [Split Airport technical information](https://www.split-airport.hr/hr/tehnicke-informacije/) · [Terminal architects' description](https://uha.hr/gio-preglednik/?prijavnica=25) · [Kaštela Tourist Board](https://kastela-info.hr/en)
+
+The old-town façades use the rounded corner and ironwork of Nakić Palace, the tall seafront elevation of Bajamonti Palace, and the sculpted details of the sulphur baths. In Split 3, the north–south walk follows the role of Ulica Ruđera Boškovića as a pedestrian spine between the housing blocks and campus. [Study of the Split palaces](https://www.mdpi.com/2073-445X/13/1/26) · [Sulphur baths façade](https://www.dalmacijadanas.hr/ovo-ce-rastuziti-mnoge-legendarne-splitske-toplice-u-centru-grada-zauvijek-zatvaraju-svoja-vrata/) · [University Library's street model](https://www.svkst.unist.hr/index.php/novosti/svecano-postavljanje-makete-ulice-rudera-boskovica-u-sveucilisnoj-knjiznici/)
 
 The Spinut housing uses the staggered slabs, deeply recessed balconies, sliding sunshades and taller neighbouring apartment towers documented in Frano Gotovac’s plans. The game compresses walking distances and gives the southern block a smaller silhouette. [University of Zagreb architectural study](https://hrcak.srce.hr/file/82706) · [Split Tourist Board beach guide](https://visitsplit.com/en/1222/beaches)
 

@@ -1,18 +1,24 @@
 # pixDalmatia · Split
 
-Explore Split in an isometric world drawn with coloured characters. New games and restarts begin on the Pjaca. The city and sea span **289 × 289 tiles**. There are **30,380 walkable tiles on the mainland** and **1,479 on the islands**.
+Explore Split in an isometric world drawn with coloured characters. New games and restarts begin on the Pjaca. The mainland and sea span **361 × 389 tiles**, with **59,288 walkable mainland tiles** and **1,439 on the islands**.
 
-Follow the Riva west to the fishing boats at Matejuška. Turn inland through Veli Varoš and take Senjska to the pine-shaded terrace at Prva Vidilica. Paths through Marjan’s pines split for Bene on the north shore and the pebble beaches of Kašjuni and Kaštelet to the south. North of the old town, tree-lined roads lead between the Kineski zid apartment blocks and the Karamanova towers to Poljud’s south entrance. You can walk onto the pitch. One yellow Promet Split bus circles Spinut and pauses at the shelter. Two cars circulate farther east. Moving traffic can kill the player. The eastern shore ends at the striped bathing cabins and sand of Bačvice.
+Follow the Riva west to the fishing boats at Matejuška. Turn inland through Veli Varoš and take Senjska to the pine-shaded terrace at Prva Vidilica. Paths through Marjan’s pines split for Bene on the north shore and the pebble beaches of Kašjuni and Kaštelet to the south. North of the old town, tree-lined roads lead between the Kineski zid apartment blocks and the Karamanova towers to Poljud’s south entrance. You can walk onto the pitch. A yellow Promet Split bus stops in Spinut, a delivery truck serves the eastern districts, and a flatbed, minibus and airport coach work the roads north of Split. Cross with care, as moving traffic can end your run.
 
 The western trails continue to Telegrin, the cliff chapel at Šantine stine and the tip of Marjan. Beyond Poljud, the avenues reach Spaladium Arena, Brodarica’s Joker plaza and the platforms at Kopilica. In Manuš, the pale yellow tower on Ulica Marina Držića rises behind two low shopfronts. From Pazar, follow the waterfront lane to the passenger ferry and central railway station.
 
 A green, ivory-roofed 4×4 is parked outside the red-fronted Konzum in Spinut. Select **Parked 4×4** on the chart to walk to the driver’s door. Choose **Drive 4×4** or press **F**. Click or tap a road in the street view or on the chart to drive there. **WASD**, the **arrow keys** and the on-screen pedals let you take over. **F** or **Park and get out** leaves the car where you stop. The chart pin follows it.
 
-Walk west from the Pjaca to the fish market on Marmontova. Follow the street north to the theatre or turn into the red arcades of Prokurative and walk through the open end of the square to the sea. Select **Old Town detail** on the expanded map for a closer street plan.
+From the Pjaca, look for the wrought-iron balcony of Palača Nakić. Walk west to Peškarija, then pass the old sulphur baths on the way to the theatre square at Trg Gaje Bulata. The red arcades of Prokurative open south toward Bajamonti Palace, Sv. Frane and the Riva. Shoppers, residents and visitors walk between the squares, cafés and markets. Select **Old Town detail** on the expanded map for a closer street plan.
 
 From the Pjaca, walk south through Voćni trg and past the Venetian tower to the Riva. Turn along the waterfront to see shuttered homes above the palace arches.
 
 Head east through Diocletian’s Palace, past the Peristil and Sv. Duje, to the working neighbourhoods beyond the market. Olive Court has a stone press and olive trees. The weavers hang cloth beside their stalls. Follow the shaded cloister to the ropewalk, then head south to hulls under construction and the beacon at the end of the Outer Mole. In the Peristil, the granite sphinx steps off its plinth and stalks you. When it crouches, move clear of the amber landing ring. Outside the Golden Gate, Grgur Ninski comes alive and throws his book when you approach. [City map and landmark coordinates](docs/maps.md)
+
+## Kaštela and Split Airport
+
+Follow the northern roads beyond Poljud and Brodosplit to Solin and the ruins at Salona. The coast road turns west around Kaštela Bay and passes all seven Kaštela settlements. Look for the causeway to Kaštilac in Gomilica, the seaside Vitturi Castle in Lukšić, and the small churches in Lukšić and Novi.
+
+Choose **Split Airport · SPU Departures** in the **Sea chart** and select **Walk here**, or choose **Drive nearby** while using the 4×4. The airport has a glass terminal, a coach station and parking across the footbridge, two aircraft on the apron, and a diagonal 05/23 runway. Select **Runway viewpoint · 05/23** for a view from the fence.
 
 ## Sailing from Split
 
@@ -22,7 +28,9 @@ Choose **Split cruise berth** on the chart and sail alongside the liner. Press *
 
 West of Matejuška, select **Hotel Marjan · Zapadna obala** to visit the construction site. A yellow tower crane swings slowly above the exposed concrete floors. Željko Kerum sits by the hoarding and throws pršut when you come close. Step out of the marked throw, then click or tap him to fight back.
 
-St Nicholas Island has a red-roofed chapel and an olive grove. Gull Islet has a solitary stone chapel. Beyond them, rain and dark water mark the wreck of the *Sirena*. You can turn back from the outer storm. The giant red octopus can sink the small sailboat near the broken mast.
+Beyond the hotel, the sculpture garden at **Galerija Meštrović** and the pine paths at **Sustipan** overlook the western harbour. On the other side of town, a continuous seafront walk leads from **Bačvice** through **Ovčice**, **Firule**, **Zenta** and **Trstenik** to the courts and shaded pavilion at **Žnjan**. Head inland for the pedestrian street in **Split 3**, the university library at **Kampus**, and the residential park in **Mertojak**.
+
+At Hvar harbour, look for the Arsenal and theatre beside the stone square. St Nicholas Island has a red-roofed chapel and an olive grove. Gull Islet has a solitary stone chapel. Beyond them, rain and dark water mark the wreck of the *Sirena*. You can turn back from the outer storm. The giant red octopus can sink the small sailboat near the broken mast.
 
 ![Hotel Marjan’s crane, the cruise ship off Split, and the Hvar waterfront in the game](docs/west-coast-and-hvar.jpg)
 

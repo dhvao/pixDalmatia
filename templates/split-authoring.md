@@ -32,7 +32,7 @@ For island terrain, start with `Sailing.stamp` in `dist/sailing.js`. Keep a cont
 
 ## 2. Draw the walking surface first
 
-Use integer tile indices. +X goes east, +Y goes south to the harbour, and Z is height. The centre of tile (199,26) is (199.5,26.5). The player, camera and mesh use continuous world units. A map pin’s `approach` uses integer indices.
+Use integer tile indices. +X goes east, +Y goes south to the harbour, and Z is height. The centre of tile (271,26) is (271.5,26.5). The player, camera and mesh use continuous world units. A map pin’s `approach` uses integer indices.
 
 `fill(194,25,10,7,"q")` paints columns 194 through 203 and rows 25 through 31. The last two numbers before the code are **width and depth**. Later writes overwrite earlier ones. Lay down paving, then the solid footprints. Retain a walkable route back to the adjacent street.
 
@@ -82,10 +82,10 @@ Check the silhouette before adding small details. At a distance the dyeing frame
 For a rectangular district, put its public approach and naming rectangle together in `sites`. This entry is from the Dyers’ Court example.
 
 ```js
-{name:"Dyers’ Court", approach:[199,26], bounds:[193,19,205,37], labelOffset:[0,11]},
+{name:"Dyers’ Court", approach:[271,26], bounds:[265,19,277,37], labelOffset:[0,11]},
 ```
 
-`bounds` means `[west,north,east,south]`. This example covers x 193–204 and y 19–36. `roomAt` returns the first matching bounded site and uses the broader neighbourhood names elsewhere. If two bounds overlap, put the smaller intended district first and retest the older pin. The optional `title` supplies the longer name in the destination list. Adjust `labelOffset` in minimap pixels to move a label while keeping its walking target fixed.
+`bounds` means `[west,north,east,south]`. This example covers x 265–276 and y 19–36. `roomAt` returns the first matching bounded site and uses the broader neighbourhood names elsewhere. If two bounds overlap, put the smaller intended district first and retest the older pin. The optional `title` supplies the longer name in the destination list. Adjust `labelOffset` in minimap pixels to move a label while keeping its walking target fixed.
 
 The full city map includes all destinations. **Old Town detail** covers x 0–83 and y 0–57. Inspect an eastern extension in the full view. Selecting an eastern destination in the list switches to that view automatically.
 
@@ -108,7 +108,7 @@ node tools/check-content.cjs "$example_dir"
 xdg-open "$example_dir/dist/index.html"
 ```
 
-The example adds **12 columns** and **138 reachable tiles**, giving a total of **30,519** on the sample mainland. From the expanded city map, order travel to (199,26). Walk around both vats, try a click into a tub and return along the road to (191,24). Check the same approach on a narrow screen. The shipped city keeps its original bounds until you apply the example to a copy.
+The example adds **12 columns** and **138 reachable tiles**, giving a total of **59,426** on the sample mainland. From the expanded city map, order travel to (271,26). Walk around both vats, try a click into a tub and return along the road to (263,24). Check the same approach on a narrow screen.
 
 | Symptom | First check |
 | --- | --- |

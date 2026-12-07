@@ -9,6 +9,7 @@ const Dalmatia = (() => {
   const chalk=mat([243,226,189]), shadow=mat([93,91,79]), voidInk=mat([48,59,58]);
   const spireStone=mat([201,199,178],"ashlar");
   const bronze=mat([127,109,67]), iron=mat([70,84,81]), timber=mat([119,88,63]);
+  const tealGlass=mat([86,132,142]);
   const plaster=[mat([233,204,166],"stucco"),mat([220,188,146],"stucco"),
     mat([225,204,178],"ashlar"),mat([217,165,142],"stucco"),mat([237,218,167],"stucco")];
   const roofs=[mat([199,108,72],"pantile"),mat([188,105,79],"pantile"),
@@ -18,6 +19,7 @@ const Dalmatia = (() => {
     e:mat([204,201,181],"earth"),r:mat([82,90,91],"earth"),v:mat([190,189,176],"pavers"),
     a:mat([228,204,153],"earth"),b:mat([182,160,126],"earth"),
     g:mat([120,151,99],"grass"),k:mat([164,155,130],"ashlar"),q:mat([224,216,197],"pavers"),j:mat([201,183,151],"ashlar"),
+    u:mat([87,92,99],"earth"),f:mat([169,176,173],"pavers"),i:mat([117,145,98],"grass"),
     "~":mat([45,135,153],"adriatic")};
   const foliage=[mat([94,139,95]),mat([115,155,98]),mat([142,167,97])];
   const canvasCloth=[mat([205,107,83]),mat([225,181,94]),mat([108,156,147])];
@@ -224,6 +226,19 @@ const Dalmatia = (() => {
     facade("east",Math.max(2,Math.floor(d/1.4)));
     if (v%5===0) {
       for (let i=0;i<3;i++) box(mesh,cx+(i-1)*.42,y+d+.18,h-1.05+(i%2)*.1,.34,.06,.48,i===1?canvasCloth[0]:chalk);
+    }
+    if (v%4===2) {
+      box(mesh,cx+.23*w,cy-.14*d,h+.55,.065,.062,1.32,iron);
+      box(mesh,cx+.23*w,cy-.14*d,h+1.77,.70,.046,.058,iron);
+      for (const du of [-.29,0,.29]) box(mesh,cx+.23*w+du,cy-.14*d,h+1.74,.035,.31,.051,iron);
+    }
+    if (v%3===1 && w>=4) {
+      const flower=canvasCloth[(v+1)%3], u=cx+w*.17, z=1.71;
+      box(mesh,u,y+d+.09,z,.77,.20,.14,roofs[1]);
+      for (const dx of [-.28,0,.28]) {
+        lathe(mesh,u+dx,y+d+.09,z+.13,[[0,.06],[.12,.11],[.19,.061]],6,foliage[1]);
+        box(mesh,u+dx,y+d+.11,z+.31,.104,.093,.072,flower);
+      }
     }
   }
 
@@ -667,6 +682,263 @@ const Dalmatia = (() => {
   function draw(mesh,o) {
     const {x,y,w,d,type,variant:v}=o, cx=x+w/2,cy=y+d/2;
     const block=(dx,dy,z,width,depth,h,material)=>box(mesh,cx+dx,cy+dy,z,width,depth,h,material);
+    if(type==="nakicPalace") {
+      const pink=mat([231,183,165],"stucco"), gilding=mat([211,162,81]), teal=shutters[0];
+      block(-.13,-.08,.05,w-.38,d-.17,4.94,pink);
+      lathe(mesh,x+w-.55,y+d-.43,.05,[[0,.53],[4.91,.53],[5.04,.58]],14,pink);
+      block(-.05,d/2-.04,.09,w-.18,.15,1.06,teal);
+      for (const u of [-1.72,-.63,.54,1.62]) {
+        block(u,d/2+.05,.18,.72,.064,.83,voidInk);
+        block(u,d/2+.09,1.07,.79,.16,.12,gilding);
+        for (const z of [1.63,2.77,3.86]) {
+          block(u,d/2,z,.72,.14,.82,marble);
+          block(u,d/2+.09,z+.08,.43,.07,.66,teal);
+          block(u,d/2+.14,z+.14,.28,.065,.49,voidInk);
+          for (let i=-2;i<=2;i++) block(u+i*.13,d/2+.08,z+.85-Math.abs(i)*.04,.10,.09,.10,gilding);
+        }
+      }
+      block(.06,d/2+.23,2.68,3.09,.51,.11,marble);
+      for(let i=0;i<13;i++) block(-1.41+i*.244,d/2+.46,2.76,.043,.045,.36,iron);
+      block(.06,d/2+.46,3.10,3.03,.05,.074,iron);
+      for(const z of [1.23,4.86]) block(0,0,z,w+.12,d+.15,.15,marble);
+      roof(mesh,cx,cy,5.01,w+.29,d+.27,1.04,roofs[2]);
+      return;
+    }
+    if(type==="sulphurBaths") {
+      const ivory=mat([234,219,176],"stucco"), relief=mat([225,202,150]);
+      block(0,0,.05,w-.08,d-.10,3.66,ivory);
+      block(0,d/2-.04,.17,1.37,.23,1.73,marble);
+      block(0,d/2+.095,.21,.94,.07,1.34,shutters[0]);
+      block(0,d/2+.10,1.52,.95,.061,.25,voidInk);
+      for (const u of [-1.68,-.86,.86,1.68]) {
+        block(u,d/2+.04,.56,.46,.08,.70,tealGlass);
+        block(u,d/2+.045,2.03,.46,.10,.85,tealGlass);
+        block(u,d/2+.095,2.02,.06,.04,.85,relief);
+      }
+      for (const u of [-.51,.51]) {
+        lathe(mesh,cx+u,y+d+.07,1.94,[[0,.10],[.28,.18],[.50,.11],[.64,.10],[.68,.05]],10,relief,.18,.5);
+      }
+      block(0,d/2+.055,2.98,w-.81,.10,.36,marble);
+      for(let i=0;i<15;i++)
+        block((i-7)*.18,d/2+.13,3.08+(i%3)*.028,.078,.035,.10,bronze);
+      block(0,0,3.59,w+.11,d+.15,.16,limestone);
+      roof(mesh,cx,cy,3.75,w+.26,d+.25,.79,roofs[1]);
+      return;
+    }
+    if(type==="bajamontiPalace") {
+      const cream=mat([237,216,181],"stucco"), sage=shutters[0];
+      block(0,0,.05,w-.09,d-.10,5.30,cream);
+      block(0,0,.05,w+.07,d+.03,1.15,limestone);
+      for(const z of [1.14,2.52,3.82,5.24]) block(0,0,z,w+.11,d+.12,.13,marble);
+      for(const u of [-1.90,-.96,0,.96,1.90]) {
+        block(u,d/2+.015,.13,.58,.067,.87,voidInk);
+        arch(mesh,cx+u,y+d+.035,.88,.29,.079,.075,0,limestone);
+        for(const z of [1.56,2.81,4.11]) {
+          block(u,d/2+.04,z,.59,.08,.75,sage);
+          block(u,d/2+.10,z+.07,.35,.05,.60,voidInk);
+          block(u,d/2+.08,z-.065,.69,.16,.10,marble);
+        }
+      }
+      block(0,d/2+.21,1.5,2.95,.56,.15,marble);
+      for(let i=0;i<11;i++) block((i-5)*.265,d/2+.45,1.63,.042,.05,.40,iron);
+      block(0,d/2+.45,2.02,2.82,.057,.075,iron);
+      roof(mesh,cx,cy,5.37,w+.24,d+.28,.97,roofs[0]);
+      return;
+    }
+    if(type==="franeChurch" || type==="dominicChurch") {
+      const frane=type==="franeChurch", nave=frane?3.18:2.82;
+      const front=y+d, width=w-(frane?1.1:.36), line=frane?.45:0;
+      block(line,0,.05,width,d-.07,nave,limestone);
+      roof(mesh,cx+line,cy,nave+.065,width+.14,d+.13,1.04,roofs[2]);
+      block(line,d/2+.018,.10,.94,.14,1.49,chalk);
+      block(line,d/2+.095,.14,.69,.064,1.40,timber);
+      arch(mesh,cx+line,front+.085,1.51,.42,.12,.16,0,marble);
+      for(const u of [-.94,.94]) block(line+u,d/2+.025,1.38,.25,.063,.87,voidInk);
+      for(let i=0;i<12;i++) {
+        const a=i*Math.PI/6,b=(i+1)*Math.PI/6;
+        const point=(r,t)=>[cx+line+r*Math.cos(t),front+.04,2.53+r*Math.sin(t)];
+        surface(mesh,[point(.42,b),point(.42,a),point(.26,a),point(.26,b)],marble);
+        twoSidedTriangle(mesh,[cx+line,front+.039,2.53],point(.26,a),point(.26,b),voidInk);
+      }
+      const u=frane?-w*.35:w*.32, z=frane?4.54:3.79;
+      block(u,-d*.26,.06,.98,.89,z,limestone);
+      block(u,-d*.26,z-.10,1.19,1.03,.15,marble);
+      for(const side of [-1,1]) block(u+side*.36,-d*.26,z,.18,.64,.73,limestone);
+      arch(mesh,cx+u,cy-d*.26,z+.54,.33,.105,.64,0,marble);
+      lathe(mesh,cx+u,cy-d*.26,z+.24,[[0,.16],[.08,.16],[.37,.08]],8,bronze);
+      roof(mesh,cx+u,cy-d*.26,z+.91,1.14,.97,.53,roofs[1]);
+      return;
+    }
+    if(type==="synagogue") {
+      block(0,0,.05,w-.08,d-.08,3.68,plaster[2]);
+      block(0,d/2+.015,.15,.91,.08,1.58,shutters[1]);
+      block(0,d/2+.055,1.79,1.16,.13,.15,marble);
+      for (const u of [-.76,.76]) {
+        block(u,d/2+.026,2.17,.46,.09,.87,voidInk);
+        arch(mesh,cx+u,y+d+.055,2.96,.23,.077,.11,0,chalk);
+      }
+      block(0,d/2+.047,3.26,.53,.06,.17,bronze);
+      roof(mesh,cx,cy,3.75,w+.20,d+.22,.70,roofs[1]);
+      return;
+    }
+    if(type==="fineArtsMuseum" || type==="sculptureGallery") {
+      const gallery=type==="sculptureGallery", h=gallery?3.17:3.86, entrance=y+d-.30;
+      const stone=gallery?marble:plaster[2];
+      block(0,-.32,.05,w-.11,d-.68,h,stone);
+      block(0,d/2-.38,.06,gallery?4.11:3.52,.73,.24,travertine);
+      for (const u of [-1.43,-.49,.49,1.43])
+        column(mesh,cx+u,entrance,.27,gallery?1.79:1.40,.103,limestone);
+      for (const u of [-.96,0,.96]) {
+        block(u,d/2-.63,.30,.63,.06,1.31,shutters[1]);
+        if(!gallery) arch(mesh,cx+u,entrance,1.51,.39,.10,.26,0,marble);
+      }
+      block(0,d/2-.31,gallery?2.08:2.00,gallery?3.55:3.39,.67,.23,marble);
+      for(const u of [-2.80,-2.20,2.20,2.80]) for(const z of [.92,2.45]) {
+        block(u,d/2-.56,z,.45,.085,.69,voidInk);
+        block(u,d/2-.50,z-.06,.61,.14,.12,chalk);
+      }
+      block(0,-.32,h,w+.01,d-.49,.16,marble);
+      if(gallery) {
+        block(0,-.36,h+.16,3.29,d-.70,.30,limestone);
+        roof(mesh,cx,cy-.39,h+.46,3.44,d-.59,.47,roofs[2]);
+      } else roof(mesh,cx,cy-.32,h+.16,w+.15,d-.41,.87,roofs[1]);
+      return;
+    }
+    if(type==="sustipanPavilion") {
+      lathe(mesh,cx,cy,.05,[[0,1.33],[.16,1.33],[.26,1.19]],12,travertine);
+      for(let i=0;i<8;i++) {
+        const a=i*Math.PI/4;
+        column(mesh,cx+.94*Math.cos(a),cy+.94*Math.sin(a),.25,1.60,.11,marble);
+      }
+      lathe(mesh,cx,cy,1.83,[[0,1.15],[.17,1.20],[.23,1.12],[.54,.65],[.69,.085]],16,chalk);
+      return;
+    }
+    if(type==="campusLibrary") {
+      const concrete=mat([219,216,196],"stucco"), amber=mat([192,147,87]);
+      block(0,0,.05,w-.26,d-.23,3.60,concrete);
+      block(0,d/2-.06,.23,w-.60,.13,2.23,tealGlass);
+      for(let i=0;i<14;i++) block((i-6.5)*.78,d/2+.025,.27,.12,.13,2.25,iron);
+      block(0,d/2-.27,2.60,w+.03,1.32,.17,concrete);
+      block(-2.21,-.55,3.62,6.93,d*.74,1.77,concrete);
+      block(-2.21,d*.20,4.15,6.40,.07,.68,tealGlass);
+      for(let i=0;i<12;i++) block(-5.10+i*.53,d*.20+.085,3.92,.105,.12,1.31,amber);
+      block(2.85,-.45,3.62,3.10,3.87,1.05,tealGlass);
+      block(2.85,-.45,4.66,3.36,4.08,.15,concrete);
+      return;
+    }
+    if(type==="splitSlab") {
+      const concrete=mat([192+v*10,187+v*8,165+v*7],"stucco"), floor=1.03, levels=6+v*2;
+      const glass=mat([81,118,129]), blinds=[shutters[1],canvasCloth[1],chalk,canvasCloth[0]];
+      const h=levels*floor+1.04;
+      block(0,0,.05,w-.22,d-.25,h,concrete);
+      block(0,d/2-.06,.15,w-.47,.14,1.00,glass);
+      for(let j=0;j<levels;j++) {
+        const z=1.17+j*floor;
+        block(0,0,z-.15,w-.09,d-.12,.11,limestone);
+        for(let i=1;i<d-1;i+=2) {
+          const dy=i-d/2+.35, shade=blinds[(i+j+v)%blinds.length];
+          block(w/2-.09,dy,z,.10,1.55,.69,glass);
+          block(w/2+.12,dy,z-.13,.48,1.68,.12,concrete);
+          block(w/2+.31,dy,z+.06,.08,1.54,.27,shade);
+        }
+        for(let i=1;i<w-1;i++) block(i-w/2+.25,d/2-.1,z,.58,.12,.69,glass);
+      }
+      block(w*.29,-d*.21,h,1.21,1.65,.70,limestone);
+      return;
+    }
+    if(type==="sportCourt") {
+      const colors=v?[[70,151,155],[220,135,113]]:[[201,124,91],[112,145,119]];
+      const surfaceColor=mat(colors[0]), zone=mat(colors[1]);
+      block(0,0,.067,w-.15,d-.14,.032,surfaceColor);
+      block(0,0,.10,w*.41,d*.9,.009,zone);
+      for(const u of [-1,1]) {
+        block(u*(w/2-.30),0,.114,.061,d-.59,.013,chalk);
+        block(0,u*(d/2-.29),.114,w-.56,.061,.013,chalk);
+      }
+      block(0,0,.114,.068,d-.54,.013,chalk);
+      if(v) {
+        for(const u of [-1,1]) {
+          const end=u*(w/2-.48);
+          block(end-u*.43,0,.114,1.16,d*.43,.016,zone);
+          block(end,0,.13,.103,.103,1.85,iron);
+          block(end-u*.085,0,1.63,.13,.66,.43,chalk);
+          block(end-u*.25,0,1.67,.28,.29,.042,canvasCloth[0]);
+        }
+      } else {
+        block(0,0,.71,.076,d*.65,.06,chalk);
+        for(const dy of [-d*.32,d*.32]) block(0,dy,.10,.09,.09,.68,iron);
+        for(let i=-7;i<=7;i++) block(0,i*d*.042,.16,.032,.026,.57,iron);
+        for(const z of [.22,.38,.54]) block(0,0,z,.029,d*.63,.027,iron);
+      }
+      return;
+    }
+    if(type==="solarPavilion" || type==="beachCanopy") {
+      const solar=type==="solarPavilion", steel=mat([113,137,137]), panel=mat([59,87,112]);
+      if(solar) block(0,-.35,.05,w-.41,d-1.05,1.55,plaster[4]);
+      for(const u of [-1,1]) for (const f of solar?[-.32,.32]:[-.34,0,.34])
+        block(u*w*.43,f*d,.05,.13,.13,solar?2.18:2.06,steel);
+      if(solar) {
+        for(let i=0;i<8;i++) {
+          block((i-3.5)*w*.117,0,2.18,w*.11,d-.20,.11,panel);
+          for(const t of [-.27,0,.27]) block((i-3.5)*w*.117,t*d,2.29,w*.107,.037,.017,steel);
+        }
+      } else {
+        for(let i=0;i<7;i++) {
+          block((i-3)*w*.128,0,2.06,.072,d-.30,.10,steel);
+          if(i%2===0) block((i-3)*w*.128,0,2.19,w*.123,d-.34,.045,i===0?canvasCloth[1]:canvasCloth[2]);
+        }
+      }
+      return;
+    }
+    if(type==="flowerStand") {
+      const bloom=[mat([221,100,114]),mat([255,200,90]),mat([184,139,201])];
+      block(0,0,.09,.77,.48,.56,timber);
+      block(0,0,.63,.88,.57,.085,endwood);
+      for(let i=0;i<3;i++) {
+        const px=cx+(i-1)*.24, py=cy+(i%2)*.10;
+        lathe(mesh,px,py,.70,[[0,.08],[.17,.12],[.22,.10]],7,roofs[2]);
+        box(mesh,px,py,.87,.056,.041,.31,foliage[0]);
+        lathe(mesh,px,py,1.10+(i%2)*.085,[[0,.06],[.07,.16],[.14,.091]],8,bloom[(v+i)%3]);
+      }
+      return;
+    }
+    if(type==="stonePlanter") {
+      block(0,0,.05,.83,.78,.26,limestone);
+      block(0,0,.31,.71,.65,.039,timber);
+      for(const u of [-.22,0,.22])
+        lathe(mesh,cx+u,cy+u*.35,.30,[[0,.092],[.23,.17],[.43,.075]],7,foliage[1]);
+      return;
+    }
+    if(type==="lanternPost" || type==="waypost") {
+      const lantern=type==="lanternPost", h=lantern?1.76:1.15;
+      lathe(mesh,cx,cy,.05,[[0,.13],[.19,.13],[.29,.059],[h,.039]],8,iron);
+      if(lantern) {
+        block(0,0,1.79,.25,.24,.28,canvasCloth[1]);
+        for(const dx of [-.13,.13]) for(const dy of [-.12,.12]) block(dx,dy,1.79,.035,.035,.31,iron);
+        roof(mesh,cx,cy,2.10,.33,.33,.21,iron);
+      } else {
+        for(const side of [-1,1]) {
+          block(side*.22,0,1.10+side*.115,.54,.095,.17,canvasCloth[(v+(1+side)/2)%3]);
+          block(side*.24,.052,1.16+side*.115,.29,.045,.040,chalk);
+        }
+      }
+      return;
+    }
+    if(type==="shopCanopy") {
+      for(let i=0;i<6;i++) {
+        const a=x+i*.20-.10,b=a+.20,c=i%2?chalk:canvasCloth[v];
+        twoSidedTriangle(mesh,[a,y-.045,2.56],[b,y-.045,2.56],[b,y+.72,2.27],c);
+        twoSidedTriangle(mesh,[a,y-.045,2.56],[b,y+.72,2.27],[a,y+.72,2.27],c);
+        box(mesh,(a+b)*.5,y+.72,2.15,.20,.045,.12,c);
+      }
+      return;
+    }
+    if(type==="gardenFigure") {
+      block(0,0,.05,.54,.57,.53,marble);
+      lathe(mesh,cx,cy,.57,[[0,.20],[.13,.23],[.33,.14],[.63,.17],[.78,.22],[1.01,.15],[1.23,.10]],
+        12,v?bronze:limestone,.79,1.34);
+      return;
+    }
     if(type==="ridgeFace") {
       const face=mat([196,181,154],"ashlar"), pale=mat([221,207,176],"earth");
       const ledges=8, height=2.2+.24*v;

@@ -2,7 +2,7 @@
 
 ## First exercise for a local model
 
-This exercise adds a small courtyard in the existing city using two props already in the game. Give the model the prompt below. A chat-only model can return four JavaScript insertions. An editor agent can apply them in a scratch copy of the project. The exercise uses the shipped 289 × 289 map.
+This exercise adds a small courtyard in the existing city using two props already in the game. Give the model the prompt below. A chat-only model can return four JavaScript insertions. An editor agent can apply them in a scratch copy of the project. The exercise uses the shipped 361 × 389 map.
 
 From the pixDalmatia directory, make a scratch project and use it as the editor’s working directory. The checker gives you the starting tile count.
 
@@ -72,12 +72,12 @@ In the browser, use Split map → Walk here and check the arrival view.
 
 | Decision | Dyers’ Court |
 | --- | --- |
-| Arrival | Walk east along the Decumanus through (191,24) to the public approach (199,26). |
-| Bounds | Extend 289 × 289 to 301 × 289. Old tile coordinates stay fixed. |
-| Ground | The limestone court spans x 194–203 and y 25–31. The main road crosses the new strip at y 23–25. |
+| Arrival | Walk east through (263,24) to the public approach (271,26). |
+| Bounds | Extend 361 × 389 to 373 × 389. |
+| Ground | The limestone court spans x 266–275 and y 25–31. The main road crosses the new strip at y 23–25. |
 | Silhouette | Two stone dye vats carry wooden drying rails. Roof terraces enclose the north and south ends. |
 | Close detail | Lower the coloured surface slightly inside each pale rim. Hang three strips of fabric from the rail. |
-| Collision | Block (195,28) and (201,28). Leave the approach and the lane between vats open. |
+| Collision | Block (267,28) and (273,28). Leave the approach and the lane between vats open. |
 | Result | Dyers’ Court appears on the expanded map. Both the outward and return journey use the existing walking controls. |
 
 ## Waterfront briefs

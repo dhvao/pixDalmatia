@@ -23,6 +23,7 @@
 
   const {axisX,axisY,slope,rise,noise}=World;
   const area=Split;
+  const cityLife=CityLife.create(area);
   const terrainPages = new Map();
   const pageColumns=40, pageRows=32;
   let terrainOverview;
@@ -448,13 +449,13 @@
     const anchorX = grid.columns*grid.cellX/2, anchorY = grid.rows*grid.cellY*(crane || actor.maritime || actor.vehicle ? .56 : .82);
     function localProject(x,y,z) {
       const [px,py,depth] = project(x,y,z);
-      const collapse=crane || isPlayer || isProjectile || actor.vehicle || actor.hp ? 0 : 1-actor.fall/.46;
+      const collapse=crane || isPlayer || isProjectile || actor.vehicle || actor.pedestrian || actor.hp ? 0 : 1-actor.fall/.46;
       return [px-footX+anchorX+(footY-py)*collapse*.24,
         (py-footY)*(1-collapse*.92)+anchorY,depth];
     }
     const pose = {cast:Math.sin(Math.PI*battle.castTime/.38),dash:battle.dash ? 1 : 0};
     const model = crane ? Dalmatia.craneJib(actor,now) : actor.vehicle ? Traffic.model(actor) : actor.cruise ? Sailing.liner(actor,now) : actor.maritime ? Sailing.vessel(actor,now) : isPlayer ? World.avatar(player,now,path.length>0,pose) :
-      isProjectile ? area.projectileModel(actor) : area.enemyModel(actor,now);
+      isProjectile ? area.projectileModel(actor) : actor.pedestrian ? CityLife.model(actor) : area.enemyModel(actor,now);
     const ox = footX-anchorX, oy = footY-anchorY;
     // A resting monument has a fixed pose, position and scenery depth.
     const resting=actor.dormant && restingFigures.get(model);
@@ -491,7 +492,7 @@
       ctx.fill(hiddenEdge);
       ctx.restore();
     }
-    if (!crane && !isProjectile && !actor.vehicle) {
+    if (!crane && !isProjectile && !actor.vehicle && !actor.pedestrian) {
       const glyphs=pixels.glyphs.slice();
       paintedActors.push({actor,ox,oy,grid,glyphs});
       if (actor.dormant) {
@@ -508,7 +509,10 @@
     }
     const flash=isPlayer ? battle.hurt : actor.hurt;
     const flashInk=flash>.12 && !motionPreference.matches ? (isPlayer ? 0xe29a89 : 0xffdfbd) : undefined;
+    const crowdFade=actor.pedestrian && Math.hypot(actor.x-player.x,actor.y-player.y)<.84;
+    if (crowdFade) ctx.globalAlpha=.46;
     paintFigure(ctx,grid,pixels,ox,oy,flashInk,crane || actor.large || actor.maritime || actor.vehicle,!crane);
+    if (crowdFade) ctx.globalAlpha=1;
   }
 
   // Compose the fine ASCII body into one small bitmap per actor. Letters are
@@ -767,6 +771,7 @@
       output(ctx,i,glyph,rgb);
     }
     const actors=battle.enemies.filter(e=>(e.hp>0 || e.fall>0) && onScreen(e));
+    for (const person of cityLife.at(animationTime)) if (onScreen(person)) actors.push(person);
     for (const shot of battle.shots) if (shot.type && onScreen(shot)) actors.push(shot);
     for(const vehicle of traffic.vehicles) if(onScreen(vehicle)) actors.push(vehicle);
     if(onScreen(area.crane)) actors.push(area.crane);
@@ -1081,6 +1086,10 @@
     const letters={
       bus:["The bus to Spinut.", "Your lantern is at the terminus. The driver left it on the bench by the timetable.", "The dispatcher at Promet Split", "Struck by a Promet Split bus"],
       car:["At the crossing.", "We found your lantern beside the kerb. I left it with the shopkeeper on the corner.", "A neighbour in Split", "Struck by a car"],
+      delivery:["A missed delivery.", "Your lantern was by the van’s loading door. It’s on the counter now.", "The shopkeeper", "Struck by a delivery truck"],
+      coach:["The airport coach.", "Your lantern is in the coach bay. Ask at the stop before crossing the forecourt.", "The coach dispatcher at Resnik", "Struck by an airport coach"],
+      minibus:["Along the bay.", "I put your lantern on the stone seat by the waterfront stop.", "A passenger in Kaštela", "Struck by the Kaštela minibus"],
+      flatbed:["A roadside stop.", "The driver left your lantern at the kiosk in Solin.", "The kiosk keeper", "Struck by a flatbed truck"],
       octopus:["One boat short.", "An oar came up in my sardine net this morning. I’ve put it by the steps. You can ask the octopus for the rest.", "Tonći, down at Mandrač", "Lost at sea · Red Shoal"],
       book:["A very heavy book.", "We heard it hit the paving from the flower stall. By the time I looked up, Grgur was back on his plinth, looking innocent.", "The flower seller at the Golden Gate", "Struck by Grgur’s book"],
       prsut:["Pršut on the promenade.", "I picked up your lantern by the hoarding. Next time, duck when he lifts his arm.", "A passerby on Zapadna obala", "Struck by Kerum’s pršut"],

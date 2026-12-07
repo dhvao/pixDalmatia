@@ -8,7 +8,9 @@ const vm = require("node:vm");
 const root = path.resolve(process.argv[2] || path.join(__dirname, ".."));
 const read = name => fs.readFileSync(path.join(root, "dist", name), "utf8");
 const context = vm.createContext({ Math });
-for (const name of ["world.js","combat.js","dalmatia.js","grgur.js","sphinx.js","kerum.js","sailing.js","traffic.js","neighbourhoods.js","split.js"]) vm.runInContext(read(name), context, {filename:name});
+for (const name of ["world.js","combat.js","dalmatia.js","grgur.js","sphinx.js","kerum.js","sailing.js","kastela.js",
+  "regional-art.js","traffic.js","city-plan.js","neighbourhoods.js","split.js","city-life.js"])
+  vm.runInContext(read(name), context, {filename:name});
 const [c,world,city,sailing] = vm.runInContext("[Combat, World, Split, Sailing]",context);
 // A legal diagonal requires two open side cells, so cardinal flood fill suffices.
 function reachableFromStart(area,arrival=area.start) {
@@ -35,7 +37,7 @@ function checkMesh(mesh,label) {
   }
 }
 const cityTiles=reachableFromStart(city);
-if (!process.argv[2]) assert.equal(city.width,city.height,"The full Split map should be square");
+if (!process.argv[2]) assert(city.width===361 && city.height===389,"The east coast and Kaštela must fit the default map");
 for (const [x,y,code] of [[0,-31,"h"],[3,-19,"h"],[5,-25,"r"],[9,-49,"g"],
   [-30,-22,"e"],[-27,44,"e"],[-17,48,"e"],[163,59,"a"]]) {
   assert.equal(city.tile(x,y),code,"Unexpected Split landmark surface at "+x+","+y);
@@ -60,13 +62,26 @@ for(const street of districts.streets) for(let i=1;i<street.length;i++) {
 // Include eaves, balconies and canopies in the setback check. Capture the
 // actual geometry while performing the normal scene build.
 const art=vm.runInContext("Dalmatia",context), draw=art.draw;
+const regional=vm.runInContext("RegionalArt",context), drawRegional=regional.draw;
 const streetBuildings=new Set(["house","poljud","spinutTower","kineskiZid","northArena","retailHall",
   "terraceFlats","brickCourt","cornerFlats","stairTowerFlats","konzum","drzicevaTower","drzicevaShops",
   "platformHall","lido","bastion","rampart","produceHall","islandChapel","loggia"]);
+const newLandmarks=new Set(["nakicPalace","sulphurBaths","bajamontiPalace","franeChurch","dominicChurch",
+  "synagogue","fineArtsMuseum","sculptureGallery","sustipanPavilion","campusLibrary","splitSlab","solarPavilion"]);
+const regionalLandmarks=new Set(["airportTerminal","airportFootbridge","runway","parkedJet",
+  "vitturi","kastilac","stoneParish","salonaArena","yardGantry","hvarArsenal"]);
+regional.draw=(mesh,o)=>{
+  const start=mesh.length, handled=drawRegional(mesh,o);
+  if(regionalLandmarks.delete(o.type)) checkMesh(mesh.slice(start),o.type);
+  return handled;
+};
+for(const landmark of newLandmarks) streetBuildings.add(landmark);
 art.draw=(mesh,o)=>{
   const start=mesh.length;
   draw(mesh,o);
   if(!streetBuildings.has(o.type)) return;
+  assert(mesh.length>start,o.type+" has no geometry");
+  newLandmarks.delete(o.type);
   const points=mesh.slice(start).flatMap(face=>face.vertices);
   const xs=points.map(p=>p[0]),ys=points.map(p=>p[1]);
   const right=Math.max(...xs),bottom=Math.max(...ys);
@@ -75,7 +90,10 @@ art.draw=(mesh,o)=>{
       assert.notEqual(city.tile(x,y),"r",o.type+" over asphalt at "+x+","+y);
 };
 checkMesh(city.build(),"Split");
+assert.equal(newLandmarks.size,0,"A new landmark was not placed");
+assert.equal(regionalLandmarks.size,0,"A regional landmark was not placed");
 art.draw=draw;
+regional.draw=drawRegional;
 const jib=art.craneJib(city.crane,0),turned=art.craneJib(city.crane,4);
 checkMesh(jib,"Crane jib");checkMesh(turned,"Turning crane jib");
 assert.notDeepEqual(jib[0].vertices,turned[0].vertices);
@@ -95,6 +113,28 @@ for (const [a,b] of [
 ]) {
   assert(city.canTravel({x:a[0]+.5,y:a[1]+.5},{x:b[0]+.5,y:b[1]+.5}),
     "Historic walking route blocked between "+a+" and "+b);
+}
+// Follow the shore east without detouring through the inland street grid.
+{
+  const shore={width:city.width,walkable:(x,y)=>y>=57 && city.walkable(x,y)};
+  const beaches=["Bačvice","Ovčice","Firule","Zenta","Trstenik","Žnjan"];
+  for(let i=1;i<beaches.length;i++) {
+    const [x,y]=city.sites.find(site=>site.name===beaches[i-1]).approach;
+    const [east,south]=city.sites.find(site=>site.name===beaches[i]).approach;
+    const path=world.routeOn(shore,{x:x+.5,y:y+.5},east,south);
+    assert(path && path.length<32,"Disconnected shore between "+beaches[i-1]+" and "+beaches[i]);
+  }
+  assert.equal(city.tile(210,78),"~","Zenta must have a water basin inside the pier");
+}
+// The new walks must stay on walkable ground over several route cycles.
+{
+  const life=vm.runInContext("CityLife",context), walkers=life.create(city), start=walkers.at(0);
+  assert(start.length>=100,"The public routes should support a regional crowd");
+  assert(start.some(p=>p.x< -45 && p.y< -135) && start.some(p=>p.x>235) && start.some(p=>p.y>105));
+  assert(walkers.at(1).some((p,i)=>Math.hypot(p.x-start[i].x,p.y-start[i].y)>.15));
+  for(const person of start.slice(0,14)) checkMesh(life.model(person),"Street pedestrian");
+  for(let t=0;t<=120;t+=.25) for(const person of walkers.at(t))
+    assert(city.canTravel(person,person),"Pedestrian crossed an obstacle at "+person.x+","+person.y);
 }
 // Clearance is measured at the boots, across the whole walk or dash.
 {
@@ -138,9 +178,9 @@ for (const [j,row] of city.rows.entries()) {
 // A whole lap must fit on asphalt, including the bus overhang on a turn.
 {
   const traffic=vm.runInContext("Traffic",context), fleet=traffic.create();
-  assert.deepEqual(Array.from(fleet.vehicles,v=>v.vehicle),["bus","car","car"]);
+  assert.deepEqual(Array.from(fleet.vehicles,v=>v.vehicle),["bus","car","car","delivery","coach","minibus","flatbed"]);
   for(const v of fleet.vehicles) checkMesh(traffic.model(v),v.vehicle);
-  for(let frame=0;frame<1500;frame++) {
+  for(let frame=0;frame<2500;frame++) {
     assert.equal(fleet.step(.04,{x:-7.5,y:-21.5},{x:-7.5,y:-21.5}),null,"Bus stop must be safe");
     for(const v of fleet.vehicles) {
       const cs=Math.cos(v.angle),sn=Math.sin(v.angle);
@@ -156,6 +196,29 @@ for (const [j,row] of city.rows.entries()) {
     const here={x:v.x,y:v.y};
     assert.equal(fleet.step(.03,here,here),v.vehicle);
   }
+}
+// Reach the airport by the public road. The standing tile is on the terminal
+// side of the coach loop, separate from the aircraft apron and runway.
+{
+  const [plan,traffic]=vm.runInContext("[Kastela,Traffic]",context);
+  const {departures,runway}=plan;
+  assert(city.canTravel(departures,departures) && city.roomAt(departures.x,departures.y).name==="Split Airport");
+  for(const fraction of [-.46,0,.46]) {
+    const x=Math.floor(runway.x+runway.length*fraction*Math.cos(runway.angle));
+    const y=Math.floor(runway.y+runway.length*fraction*Math.sin(runway.angle));
+    assert.equal(city.tile(x,y),"u");
+    assert(!city.walkable(x,y));
+  }
+  assert(city.route({x:9.5,y:-38.5},Math.floor(departures.x),Math.floor(departures.y)));
+  const drive=traffic.driving(city), fleet=traffic.create(), driver={...drive.car};
+  assert(drive.enter(driver) && drive.driveTo(departures,true));
+  const destination={...drive.car.route.at(-1)};
+  for(let frame=0;frame<3200 && drive.car.route.length;frame++) {
+    drive.step(.04,driver,0,0,fleet.vehicles);
+    fleet.step(.04,null,null,drive.car);
+  }
+  assert(!drive.car.route.length && Math.hypot(driver.x-destination.x,driver.y-destination.y)<.12);
+  assert(Math.hypot(driver.x-departures.x,driver.y-departures.y)<8);
 }
 {
   const traffic=vm.runInContext("Traffic",context), drive=traffic.driving(city), car=drive.car;

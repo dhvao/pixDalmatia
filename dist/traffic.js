@@ -3,11 +3,18 @@
 // Each route is also stamped into the street plan. Round the corners so the
 // body follows the bend continuously, including when it crosses the loop seam.
 const Traffic=(()=>{
-  const lines=[
-    [[-13,-25],[10,-25],[20,-29],[34,-29],[34,-14],[18,-13],[-8,-13],[-13,-18]],
-    [[42,-31],[72,-39],[105,-41],[104,-55],[76,-52],[49,-52],[47,-46],[45,-36]],
-    [[108,-41],[148,-41],[151,-24],[148,-8],[114,-11],[107,-16]]
+  const routes=[
+    {line:[[-13,-25],[10,-25],[20,-29],[34,-29],[34,-14],[18,-13],[-8,-13],[-13,-18]],
+      vehicle:"bus",length:4.35,width:1.23,speed:3.55,start:2,stop:6.5},
+    {line:[[42,-31],[72,-39],[105,-41],[104,-55],[76,-52],[49,-52],[47,-46],[45,-36]],
+      vehicle:"car",length:2.12,width:.91,speed:4.25,start:36},
+    {line:[[108,-41],[148,-41],[151,-24],[148,-8],[114,-11],[107,-16]],
+      vehicle:"car",length:2.12,width:.91,speed:4.7,start:71},
+    {line:[[202,-13],[211,-16],[230,-17],[229,13],[209,14],[202,11]],
+      vehicle:"delivery",length:3.52,width:1.19,speed:3.55,start:32},
+    ...Kastela.traffic
   ];
+  const lines=routes.map(({line})=>line);
   function track(points) {
     const path=[], ends=[];
     function append(x,y) {
@@ -38,7 +45,6 @@ const Traffic=(()=>{
     return {length,pose};
   }
   const tracks=lines.map(track);
-  const spinutStop=6.5;
   // Compare the swept boot position with the oriented body in the vehicle's
   // moving frame. Substeps also cover the changing heading through a corner.
   function touches(actor,point) {
@@ -213,11 +219,10 @@ const Traffic=(()=>{
     return {car,reset,fits,doors,canEnter,enter,leave,driveTo,step};
   }
   function create() {
-    const vehicles=tracks.map((_,i)=>({vehicle:i===0?"bus":"car",paint:i,
-      length:i===0?4.35:2.12,width:i===0?1.23:.91,speed:[3.55,4.25,4.7][i]}));
+    const vehicles=routes.map(({vehicle,length,width,speed},i)=>({vehicle,length,width,speed,paint:i}));
     function reset() {
       vehicles.forEach((v,i)=>{
-        v.wait=0; v.distance=[2,36,71][i]; Object.assign(v,tracks[i].pose(v.distance));
+        v.wait=0; v.distance=routes[i].start; Object.assign(v,tracks[i].pose(v.distance));
       });
     }
     function step(dt,from,to,obstacle=null) {
@@ -226,8 +231,9 @@ const Traffic=(()=>{
         const start=v.distance, paused=Math.min(dt,v.wait);
         v.wait-=paused;
         let travel=(dt-paused)*v.speed;
-        if(v.vehicle==="bus" && start<spinutStop && start+travel>=spinutStop) {
-          travel=spinutStop-start; v.wait=2.5;
+        const stop=routes[i].stop;
+        if(stop!==undefined && start<stop && start+travel>=stop) {
+          travel=stop-start; v.wait=2.5;
         }
         if(travel<=0) return;
         const steps=Math.max(1,Math.ceil((travel+(from?Math.hypot(to.x-from.x,to.y-from.y):0))/.12));
@@ -256,6 +262,7 @@ const Traffic=(()=>{
   const mat=color=>({color,texture:"fine",sculpture:true});
   const yellow=mat([249,197,45]), trim=mat([54,66,65]), glass=mat([77,126,140]), pale=mat([224,219,190]);
   const tyre=mat([36,41,43]), red=mat([184,75,62]), blue=mat([68,127,151]), lamp=mat([255,238,168]);
+  const white=mat([236,230,207]), aqua=mat([86,161,155]), cargo=mat([181,144,96]);
   const letters={P:["110","101","110","100","100"],R:["110","101","110","101","101"],
     O:["010","101","101","101","010"],M:["101","111","111","101","101"],
     E:["111","100","110","100","111"],T:["111","010","010","010","010"]};
@@ -322,31 +329,71 @@ const Traffic=(()=>{
     function block(u,n,z,l,w,h,m) {
       World.box(mesh,v.x+u*cs-n*sn,v.y+u*sn+n*cs,z,l,w,h,m,1,v.angle);
     }
-    const bus=v.vehicle==="bus",body=bus?yellow:v.paint===1?red:blue;
+    const bus=["bus","coach","minibus"].includes(v.vehicle);
+    const truck=v.vehicle==="delivery" || v.vehicle==="flatbed";
+    const tall=bus || truck;
+    const body=v.vehicle==="bus"?yellow:v.vehicle==="coach"?white:v.vehicle==="minibus"?aqua:
+      v.vehicle==="delivery"?aqua:v.vehicle==="flatbed"?red:v.paint===1?red:blue;
     const L=v.length,W=v.width;
-    for(const u of [-.30*L,.31*L]) for(const side of [-1,1]) {
-      block(u,side*(W/2-.06),.075,bus?.44:.34,.16,bus?.43:.31,tyre);
+    const axles=v.vehicle==="flatbed"?[-.36,-.22,.33]:[-.30,.31];
+    for(const axle of axles) for(const side of [-1,1]) {
+      const u=axle*L;
+      block(u,side*(W/2-.06),.075,tall?.44:.34,.16,tall?.43:.31,tyre);
       block(u,side*W/2,.17,.16,.035,.14,pale);
     }
-    block(0,0,.26,L,W,bus?.56:.36,body);
+    block(0,0,.26,L,W,bus?.56:truck?.43:.36,body);
     if(bus) {
+      const coach=v.vehicle==="coach", minibus=v.vehicle==="minibus", slots=minibus?4:6;
       block(0,0,.82,L-.04,W-.025,.80,trim);
-      for(let i=0;i<6;i++) for(const sign of [-1,1])
-        block(-1.74+i*.64,sign*(W/2-.008),.89,.55,.03,.56,glass);
-      for(const u of [-.61,1.47]) {
+      for(let i=0;i<slots;i++) for(const sign of [-1,1]) {
+        const windowWidth=.89*L/slots;
+        block(-L*.42+i*windowWidth,sign*(W/2-.008),.89,windowWidth-.075,.03,.56,glass);
+      }
+      for(const u of minibus?[L*.21]:[-L*.14,L*.338]) {
         block(u,W/2+.012,.34,.53,.034,1.19,trim);
         for(const k of [-.125,.125]) block(u+k,W/2+.04,.53,.18,.02,.78,glass);
       }
       block(L/2-.013,0,.89,.045,W-.16,.49,glass);
       block(L/2+.01,.05,1.45,.03,.70,.07,lamp);
-      block(0,0,1.62,L+.01,W,.10,yellow);block(-.43,0,1.72,1.60,.74,.17,pale);
+      block(0,0,1.62,L+.01,W,.10,body);block(-.43,0,1.72,L*.36,.71,.17,pale);
+      if(coach || minibus) for(const side of [-1,1]) {
+        block(-L*.06,side*(W/2+.009),.58,L*.73,.025,.13,coach?blue:white);
+        block(-L*.24,side*(W/2+.024),.44,L*.29,.021,.04,trim);
+      }
       // Small painted PROMET wordmark on both flanks of the yellow body.
-      for(const side of [-1,1]) for(const [i,ch] of [...'PROMET'].entries()) {
+      if(v.vehicle==="bus") for(const side of [-1,1]) for(const [i,ch] of [...'PROMET'].entries()) {
         letters[ch].forEach((row,j)=>[...row].forEach((pixel,k)=>{
           if(pixel==='1') block((side<0?1:-1)*(-.53+i*.154+k*.036),side*(W/2+.006),.70-j*.042,.040,.022,.044,trim);
         }));
       }
-    }else{
+    } else if(truck) {
+      block(L*.33,0,.65,L*.31,W-.055,.77,body);
+      block(L*.48,0,.88,.041,W-.23,.40,glass);
+      block(L*.33,0,1.41,L*.31,W-.04,.12,body);
+      for(const side of [-1,1]) {
+        block(L*.353,side*(W/2-.012),.88,L*.22,.051,.39,glass);
+        block(L*.43,side*(W/2+.07),1.01,.11,.16,.094,trim);
+      }
+      if(v.vehicle==="delivery") {
+        block(-L*.165,0,.67,L*.63,W-.035,1.09,white);
+        for(const side of [-1,1]) {
+          block(-L*.165,side*W/2,.83,L*.58,.033,.11,aqua);
+          for(const u of [-.33,.10]) block(u*L,side*W/2,1.16,.31,.032,.28,blue);
+        }
+        block(-L*.48,0,.82,.056,W-.14,.78,pale);
+        for(const side of [-1,1]) block(-L*.49,side*.25,1.14,.035,.06,.26,trim);
+      } else {
+        block(-L*.17,0,.66,L*.61,W,.12,cargo);
+        for(const side of [-1,1]) {
+          block(-L*.17,side*(W/2-.035),.77,L*.63,.081,.27,red);
+          for(let i=0;i<4;i++) block((i-2)*.48-L*.06,side*W/2,.64,.076,.044,.43,trim);
+        }
+        for(const u of [-.94,-.36]) {
+          block(u,0,.77,.52,.69,.49,cargo);
+          block(u,0,1.26,.17,.70,.041,aqua);
+        }
+      }
+    } else {
       block(-.12,0,.62,1.25,W-.15,.35,glass);
       block(-.12,0,.95,1.13,W-.10,.09,body);block(-.10,0,.61,.09,W-.09,.36,body);
     }

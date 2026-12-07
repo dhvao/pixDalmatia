@@ -1,6 +1,6 @@
 # How Split runs
 
-The HTML loads classic scripts with relative paths. `world.js` supplies the projection axes, mesh primitives, avatar and pathfinding. `dalmatia.js` draws the city architecture. `grgur.js` and `sphinx.js` supply the two monument encounters and their actor meshes. `split.js` builds the city plan. `combat.js` handles combat, `wardrobe.js` handles the editor, and `game.js` starts the run at `Split.start`.
+The HTML loads classic scripts with relative paths. `world.js` supplies the projection axes, mesh primitives, avatar and pathfinding. `dalmatia.js` draws the city architecture. `split.js`, `neighbourhoods.js` and `city-plan.js` build the city. `city-life.js` supplies pedestrian routes and models. `grgur.js`, `sphinx.js` and `kerum.js` supply the encounters. `combat.js` handles combat, `wardrobe.js` handles the editor, and `game.js` starts the run at `Split.start`.
 
 ## Static city and moving figures
 
@@ -8,11 +8,13 @@ The HTML loads classic scripts with relative paths. `world.js` supplies the proj
 
 Each frame advances walking, combat and the camera. `World.avatar`, `Grgur.model` and `Sphinx.model` receive position, rotation and pose. Animated figures and airborne books use smaller depth buffers. The renderer sorts the hero, enemies and books by ground depth and compares each figure glyph against the baked scenery depth at its screen position. The hidden portions of the hero’s silhouette invert the scenery pixels along their edge. The original pose supplies the contour, including in gaps between palm fronds. The same surviving glyphs feed actor picking. The hero’s nameplate stays visible for navigation. The glyph painter assembles shaded letters into a small bitmap shared by the world and portrait rendering paths. Each sleeping statue reuses its rendered pose and picking mask until it wakes.
 
+Pedestrians follow short public routes through markets, parks, streets and beaches. They use the walking grid and render with the same ground-depth sorting as the player. The game only builds meshes for pedestrians in view. Reduced motion holds their positions and poses. Their glyphs are excluded from the picking mask so a pointer order can reach the paving or enemy behind them.
+
 ## Map and controls
 
 Integer cells govern collision. Continuous positions describe the hero and projectiles. World height is Z. Clicks unproject onto the ground and `floorNear` allows a small tolerance around walkable edges. The hero occupies a 0.48-tile square at the feet. `Split.standingPoint` adjusts edge clicks just enough to fit within the chosen cell. `Split.canTravel` sweeps that footprint along each proposed segment. Direct walking, connections to the pathfinder’s route, and Veilstep use this check. Adjacent tile centres from the pathfinder provide clearance even in a one-tile passage. Both low plinths block walking. The separate sight grid lets statues see across them and projectiles clear them. The expanded map offers public approach tiles from `Split.sites`.
 
-The outer streets in `neighbourhoods.js` use the same three loops as the vehicles in `traffic.js`. Each vehicle follows rounded corners. Collision checks sample its oriented body against the player’s movement through the frame. The bus waits at its Spinut stop once per circuit.
+The streets in `neighbourhoods.js` stamp the road loops used by `traffic.js`, including the coach, minibus and flatbed routes in `kastela.js`. Each vehicle follows rounded corners. Collision checks sample its oriented body against the player’s movement through the frame. Buses pause at their designated stops.
 
 The parked 4×4 shares the traffic renderer. Manual controls integrate acceleration and heading. Selected roads use the tile pathfinder with turning clearance and a test for clear shortcuts. Each driven step checks the oriented body against scenery and moving vehicles. The parked-car map pin resolves to a walkable door position.
 
@@ -33,3 +35,7 @@ The shoreline survey tries eight orientations at each walkable coastal tile. It 
 ## Hotel Marjan crane
 
 `neighbourhoods.js` places the hotel on Zapadna obala. `Dalmatia.draw` builds the concrete frame and fixed mast. `Dalmatia.craneAt` locates the pivot and `Dalmatia.craneJib` builds the turning arm, counterweights and suspended hook for each rendered pose. The game supplies a fixed animation time when reduced motion is enabled.
+
+## Split Airport
+
+`Kastela.terrain` joins the north shore of the bay to Split at Solin. `Kastela.build` stamps the runway and apron as solid airfield surfaces, with their markings and aircraft drawn by `RegionalArt`. The public chart point `Kastela.departures` lies on walkable paving by the terminal entrance and can serve as the meeting point for a future boarding interaction.

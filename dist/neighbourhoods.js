@@ -32,12 +32,15 @@ const Neighbourhoods=(()=>{
     {name:"Tvrđava Gripe",title:"Tvrđava Gripe · Maritime museum",approach:[90,-16],bounds:[75,-38,104,-9]},
     {name:"Bačvice",title:"Bačvice · Sandy beach and bathing pavilion",approach:[163,59],bounds:[151,53,175,80]}
   ];
+  const reservedSites=[...sites,...CityPlan.sites];
   // Piecewise linear shore profiles in world tiles, west to east.
   const upper=[[-90,11],[-86,3],[-80,0],[-76,-6],[-69,-8],[-62,-13],[-56,-11],[-49,-14],[-42,-7],[-36,-7],[-34,-19],[-31,-26],[-27,-22],[-24,-19],[-21,-24],[-19,-37],[-17,-44],[-12,-46],
     [-7,-50],[-4,-63],[3,-68],[11,-69],[16,-80],[21,-94],[32,-102],[44,-99],
-    [53,-93],[61,-98],[72,-108],[92,-107],[104,-113],[127,-114],[143,-108],[161,-112],[176,-106],[192,-103]];
+    [53,-93],[61,-98],[72,-108],[92,-107],[104,-113],[127,-114],[143,-108],[161,-112],[176,-106],[192,-103],
+    [210,-104],[226,-98],[244,-98],[264,-89]];
   const lower=[[-90,12],[-87,18],[-81,22],[-76,21],[-68,29],[-61,27],[-55,32],[-48,35],[-42,34],[-36,40],[-34,51],[-31,54],[-28,46],[-25,44],[-22,49],[-20,55],[-18,53],[-16,50],[-14,49],[-7,51],[0,52],
-    [149,52],[153,54],[156,66],[159,66],[163,61],[166,60],[169,61],[174,70],[179,69],[185,73],[192,72]];
+    [149,52],[153,54],[156,66],[159,66],[163,61],[166,60],[169,61],[174,70],[179,69],[185,73],[192,72],
+    [197,66],[203,71],[208,78],[212,84],[218,80],[226,71],[233,75],[239,81],[247,83],[256,81],[264,82]];
   function shore(x,points) {
     const i=points.findIndex(([end])=>end>=x);
     if (i===0) return points[0][1];
@@ -67,7 +70,8 @@ const Neighbourhoods=(()=>{
     [[174,-52],[180,-52],[182,-44],[180,-41],[174,-42]],
     [[174,24],[181,24],[182,17],[177,10],[161,8]],
     [[100,-1],[100,10],[100,24],[100,38],[127,39],[153,39],[156,43]],
-    [[63,-36],[63,-29],[63,-22],[64,-16],[66,-11]]
+    [[63,-36],[63,-29],[63,-22],[64,-16],[66,-11]],
+    ...CityPlan.streets,...Kastela.streets
   ];
   function roads({fill,place,tile}) {
     const marks=[], verges=[], crossroads=new Set(), owners=new Map();
@@ -135,13 +139,15 @@ const Neighbourhoods=(()=>{
         let material=x < -15 || y < -30 ? "g" : "p";
         if (x>=-34 && x<=-20 && y<=top+4) material="e";
         else if (x>=-34 && x<=-15 && y>=bottom-4) material="e";
-        else if (x>=155 && y>=bottom-6) material="a";
+        else if (x>=155 && y>=bottom-6)
+          material=x<175 || (x>=190 && x<205) ? "a" : "e";
         else if(x>=-69 && x<=-54 && y<=top+3 || x>=-54 && x<=-42 && y>=bottom-4) material="e";
         else if (x< -36 && (y<top+2 || y>bottom-3)) material="e";
         else if (y===bottom || y===top) material=x<0 || y<0 || x>155?"e":"k";
         fill(x,y,1,1,material);
       }
     }
+    Kastela.terrain(fill);
     // The Senjska lane kinks between houses, then turns onto the forest path.
     function lane(points,size,code) {
       for (let i=1;i<points.length;i++) {
@@ -182,7 +188,7 @@ const Neighbourhoods=(()=>{
         place(n>.91?"seaRock":"pine",px,py,1,1,n>.91?"c":"t",Math.floor(n*18));
     }
     for(const [x,y,w,d] of [[-33,-8,2,4],[-31,-13,3,4],[-23,-10,3,5],
-      [-35,30,3,6],[-31,36,3,4],[-24,33,4,3],[-19,39,2,4]])
+      [-35,30,3,6],[-24,33,4,3],[-19,39,2,4]])
       place("karst",x,y,w,d,"c");
     place("bench",-31,-18,2,1,"m"); place("bikeRack",-23,-17,2,1,"m");
     place("cafe",-35,43,3,2,"m",1);
@@ -194,7 +200,7 @@ const Neighbourhoods=(()=>{
       place("seaRock",x,y,1,1,null);
     for(const [x,y,l,d,seed] of [
       [-14,5,13,4,201],[-12,12,10,4,205],[-15,19,12,4,209],[-10,25,8,4,213],
-      [-16,34,7,3,217],[-6,34,6,4,221],[-5,41,5,3,225],[-13,40,4,4,228]
+      [-16,34,7,3,217],[-6,34,6,4,221],[-13,40,4,4,228]
     ]) terrace(x,y,l,d,seed);
     for(const [x,y] of [[-12,17],[-5,11],[-13,31]]) place("olive",x,y,2,2,"t");
     place("washline",-6,30,5,1,null);
@@ -283,7 +289,7 @@ const Neighbourhoods=(()=>{
     function clear(x,y,w,d) {
       for(let j=y;j<y+d;j++) for(let i=x;i<x+w;i++)
         if(!["p","g"].includes(tile(i,j))) return false;
-      return !sites.some(({bounds:[l,t,r,b]})=>x<r && x+w>l && y<b && y+d>t);
+      return !reservedSites.some(({bounds:[l,t,r,b]})=>x<r && x+w>l && y<b && y+d>t);
     }
     for(let y=-61;y<=-5;y+=9) for(let col=0;col<14;col++) {
       const seed=310+(y+64)*16+col, n=World.noise(col,y,5);
@@ -379,9 +385,17 @@ const Neighbourhoods=(()=>{
     for(let y=-98;y<65;y+=8) for(const x of [176,186,190]) {
       if(clear(x,y,2,2)) place("pine",x,y,1,1,"t",Math.abs(y)%8);
     }
+    CityPlan.build({fill,place,tile,lane,clear});
+    Kastela.build({fill,place,tile,lane});
     finishRoads();
   }
   function district(x,y) {
+    if (x>=193) {
+      if (y< -38) return "Visoka";
+      if (y<14) return x<230?"Kampus":"Smrdečac";
+      if (y<57) return x<230?"Split 3":"Mertojak";
+      return x<205?"Firule":x<220?"Zenta":x<233?"Trstenik":"Žnjan";
+    }
     if(x<0 || y<0 || x>=156) {
       if(y< -63) return x<48?"Lora":x<104?"Brodarica":"Kopilica";
       if (x< -15 && y>=-27 && y<56) return "Marjan";

@@ -2,10 +2,10 @@
 
 // Street plan in local tiles. The same footprints drive drawing, collision and the map.
 const Split = (() => {
-  const width=289, height=289, west=-96, north=-124;
+  const width=361, height=389, west=-96, north=-224;
   const start={x:18.5,y:24.5};
   const grid=Array.from({length:height},()=>Array(width).fill("~"));
-  const groundCodes="pskqjgabrve~";
+  const groundCodes="pskqjgabrveuif~";
   const surfaces=grid.map(row=>row.slice());
   const monument={x:43.5,y:6.5,approach:{x:43.5,y:8.5}};
   const sphinx={x:43.5,y:28,approach:{x:44.5,y:30.5},landing:{x:43.5,y:30.5}};
@@ -53,7 +53,8 @@ const Split = (() => {
     {name:"Outer Mole",approach:[141,76],labelOffset:[0,16]}
   ];
   const mapColors={p:"#b5a78d",s:"#e3d1ae",k:"#c9b894",q:"#e7d5b5","~":"#3a8494",
-    e:"#cccbba",r:"#677579",v:"#c8c2af",a:"#dcbf89",b:"#bfab8a",g:"#89a17c",h:"#ad7157",w:"#968d7e",c:"#d6b378",m:"#bc8560",t:"#578270",j:"#b99e79"};
+    e:"#cccbba",r:"#677579",v:"#c8c2af",a:"#dcbf89",b:"#bfab8a",g:"#89a17c",h:"#ad7157",w:"#968d7e",c:"#d6b378",m:"#bc8560",t:"#578270",j:"#b99e79",
+    u:"#515866",f:"#a8a9a0",i:"#819b77"};
   function fill(x,y,w,d,code) {
     for (let row=y;row<y+d;row++) {
       grid[row-north].fill(code,x-west,x-west+w);
@@ -176,7 +177,7 @@ const Split = (() => {
   place("rosette",42,28,5,5,null);
   place("fountain",16,27,2,2,"c");
 
-  for (const y of [22,29,33]) for (const x of [70,75])
+  for (const [x,y] of [[70,22],[75,22],[75,29],[70,33],[75,33]])
     place("stall",x,y,3,2,"m",x+y);
   for (const x of [5,14,22,30,38,51,60,69,79,85]) place("palm",x,49,1,1,"t");
   for (const x of [8,26,35,55,64,82]) place("bench",x,51,2,1,"m");
@@ -206,8 +207,10 @@ const Split = (() => {
   for (const x of [121,127,143]) place("bollard",x,77,1,1,"m");
 
   Neighbourhoods.build({fill,place,terrace,tile:(x,y)=>grid[y-north]?.[x-west]});
-  sites.push(...Neighbourhoods.sites);
+  sites.push(...CityPlan.sites,...Neighbourhoods.sites);
+  sites.push(...Kastela.sites);
   Sailing.stamp(fill,place);
+  RegionalArt.touchups({fill,place,tile:(x,y)=>grid[y-north]?.[x-west]});
   for (const port of Sailing.ports) sites.push({name:port.name,port,approach:[Math.floor(port.land.x),Math.floor(port.land.y)],labelOffset:[0,-3]});
   for(const berth of Sailing.berths) sites.push({name:berth.name,sea:true,berth,
     approach:[Math.floor(berth.water.x),Math.floor(berth.water.y)]});
@@ -270,7 +273,7 @@ const Split = (() => {
       if (x>=west && x<east && y>=north && y<south) return {name:site.name};
     }
     if (tile(Math.floor(x),Math.floor(y))==="~" && (x<0 || x>=156 || y<0)) return {name:"Adriatic Sea"};
-    const district=Neighbourhoods.district(x,y);
+    const district=Kastela.district(x,y) || Neighbourhoods.district(x,y);
     if (district) return {name:district};
     let name;
     if (x>=120 && y>=70) name="Outer Mole";
@@ -299,7 +302,7 @@ const Split = (() => {
     const mesh=[];
     Dalmatia.ground(mesh,surfaces,west,north);
     Dalmatia.hinterland(mesh,surfaces,west,north);
-    for (const item of objects) Dalmatia.draw(mesh,item);
+    for (const item of objects) if(!RegionalArt.draw(mesh,item)) Dalmatia.draw(mesh,item);
     Kerum.chair(mesh,kerum);
     return mesh;
   }
