@@ -2,7 +2,7 @@
 
 // Kaptol, Dolac and the main square. Keep new plots and their approaches here.
 const Zagreb=(()=>{
-  const width=47, height=52, west=0, north=0;
+  const width=62, height=68, west=0, north=0;
   const start={x:35.5,y:22.5};
   const arrivalSite={name:"Kaptol",title:"Kaptol · Return to Split",approach:[35,22]};
   const square={name:"Trg bana Jelačića",title:"Trg bana Jelačića · Ban Jelačić Square",
@@ -11,6 +11,8 @@ const Zagreb=(()=>{
     {name:"Zagrebačka katedrala",title:"Zagrebačka katedrala · Zagreb Cathedral",approach:[35,17],bounds:[30,3,41,20]},
     {name:"Dolac",title:"Dolac · Open Market",approach:[16,23],bounds:[12,18,23,25]},
     square,
+    {name:"Petrinjska",title:"Petrinjska · East Courtyards",approach:[55,50],bounds:[47,28,62,62],mapOverview:true},
+    {name:"Praška",title:"Praška · Tram Quarter",approach:[29,54],bounds:[0,45,62,68],mapOverview:true},
     arrivalSite
   ];
   const ground=Array.from({length:height},()=>Array(width).fill("g"));
@@ -60,10 +62,31 @@ const Zagreb=(()=>{
   fill(3,32,37,7,"d");
   fill(7,29,33,3,"d");
   fill(32,37,8,2,"d");
-  fill(0,38,width,7,"f");
-  fill(9,45,3,7,"s");
+  fill(0,38,47,7,"f");
+  fill(9,45,3,7,"f");
   fill(28,44,8,8,"f");
-  fill(43,45,4,7,"r");
+  // The south blocks follow the aerial view from Praška to Petrinjska.
+  fill(0,52,9,10,"p");
+  fill(13,52,30,6,"p");
+  fill(26,45,5,23,"s");
+  fill(27,45,3,13,"r");
+  fill(47,28,15,34,"p");
+  fill(47,40,15,4,"r");
+  fill(54,44,3,16,"r");
+  fill(47,58,15,4,"s");
+  fill(9,62,50,4,"p");
+  // The tram loop: the eastern pavement becomes a street, the corridors carry
+  // the line down to a new southern street, and the old Ilica lanes turn back
+  // on themselves around the square.
+  fill(43,45,4,7,"f");
+  fill(43,52,4,10,"f");
+  fill(9,52,3,9,"f");
+  fill(9,58,38,4,"f");
+  fill(39,42,7,5,"f");
+  fill(32,56,8,5,"f");
+  fill(40,53,7,5,"f");
+  fill(10,56,8,5,"f");
+  fill(10,42,7,5,"f");
 
   for(const y of [19,21]) for(const x of [12,15,18,21])
     place("dolacStand",x,y,2,1,"m");
@@ -96,8 +119,25 @@ const Zagreb=(()=>{
   place("frontage",0,45,4,7,"h","discountBank");
   place("ilicaTower",5,47,4,4,"h");
 
+  // Street-facing ranges enclose courts, with breaks for walking through.
+  for(const [x,y,w,d,style] of [
+    [1,53,6,3,"quarterHotel"],[2,57,6,4,"quarterIvory"],
+    [13,52,5,3,"quarterService"],[18,52,6,2,"quarterOchre"],
+    [23,54,3,4,"quarterRose"],[15,56,7,2,"quarterIvory"],
+    [31,47,4,5,"quarterIvory"],[35,52,6,2,"quarterOchre"],
+    [39,54,3,3,"quarterHotel"],[31,56,7,2,"quarterRose"],
+    [47,31,6,6,"quarterIvory"],[55,32,6,5,"quarterHotel"],
+    [48,45,5,3,"quarterRose"],[48,49,2,7,"quarterService"],
+    [51,50,3,6,"quarterOchre"],[49,56,5,2,"quarterIvory"],
+    [57,45,5,4,"quarterHotel"],[59,49,3,6,"quarterOchre"],
+    [57,55,5,3,"quarterRose"],
+    [12,62,7,4,"quarterRose"],[20,62,6,4,"quarterIvory"],
+    [31,62,6,4,"quarterOchre"],[38,62,7,4,"quarterHotel"],
+    [47,62,5,4,"quarterRose"],[53,62,6,4,"quarterIvory"]
+  ]) place("frontage",x,y,w,d,"h",style);
+
   place("cityClock",7,35,1,1,"m");
-  place("banStatue",19,31,3,3,"c");
+  place("banPlinth",Jelacic.spawn.x-1.5,Jelacic.spawn.y-1.5,3,3,"c");
   place("mandusevac",34,32,4,4,"c");
   place("tramShelter",17,43,4,1,"m");
   place("tramShelter",10,38,4,1,"m");
@@ -107,7 +147,17 @@ const Zagreb=(()=>{
     place("cafeTable",x,y,1,1,"m",variant);
   for(const [x,y] of [[8,33],[13,31],[23,34],[29,31],[33,31],[14,37],[20,37],[26,37],[32,37],[38,36]])
     place("squareLamp",x,y,1,1,"m");
-  for(const [x,y] of [[5,24],[38,25],[26,15],[24,17],[44,19],[43,45],[44,49]]) place("streetTree",x,y,1,1,"t",x+y);
+  for(const [x,y] of [[5,24],[38,25],[26,15],[24,17],[44,19],[47,45],[51,48],[56,60],
+    [1,62],[6,64],[17,66],[24,66],[33,66],[40,66],[46,65],[50,66],[57,66]]) {
+    place("streetTree",x,y,1,1,"t",x+y);
+  }
+  for(const [x,y] of [[26,53],[30,55],[48,59],[53,46],[60,39],[27,65]])
+    place("lanternPost",x,y,1,1,"m");
+  for(const [x,y] of [[18,54],[35,54],[50,58],[34,66]])
+    place("bench",x,y,2,1,"m");
+  place("tramShelter",30,61,4,1,"m");
+  place("parkedCar",32,54,1,2,"m",0);
+  place("parkedCar",34,54,1,2,"m",1);
   for(const [x,y] of [[11,30],[23,30],[31,30]]) place("flowerStand",x,y,1,1,"m");
 
   const rows=grid.map(row=>row.join(""));
@@ -115,36 +165,30 @@ const Zagreb=(()=>{
   const walkable=(x,y)=>"dfgpqrs".includes(tile(x,y));
   const {canTravel,standingPoint,route}=World.walking({width,walkable});
 
-  // Both tracks join Ilica and Jurišićeva. The southeast junction also
-  // carries both directions of the turn between Ilica and Praška.
-  const eastbound=41.50, westbound=39.55, switchX=26, tangentY=46.75;
-  const edgeMargin=5;
-  function trackLine(x,y,angle,length) {
-    return {length,point:s=>({x:x+Math.cos(angle)*s,y:y+Math.sin(angle)*s,angle})};
-  }
-  function trackTurn(x,y,radius) {
-    return {length:radius*Math.PI/2,point:s=>{
-      const a=-Math.PI/2+s/radius;
-      return {x:x+Math.cos(a)*radius,y:y+Math.sin(a)*radius,angle:a+Math.PI/2};
-    }};
-  }
-  const tracks=[];
-  const services=[];
-  for(const [lane,direction] of [[eastbound,1],[westbound,-1]]) {
-    const entrance=edgeMargin+switchX, radius=tangentY-lane;
-    const west=trackLine(-edgeMargin,lane,0,entrance);
-    const east=trackLine(switchX,lane,0,width+edgeMargin-switchX);
-    const turn=trackTurn(switchX,tangentY,radius);
-    const south=trackLine(switchX+radius,tangentY,Math.PI/2,height+edgeMargin-tangentY);
-    tracks.push(west,east,turn,south);
-    const routes=[[west,east],[west,turn,south]].map(segments=>({
-      segments,length:segments.reduce((sum,segment)=>sum+segment.length,0)
-    }));
-    services.push({direction,routes});
-  }
+  // The tram loop. The old Ilica lane turns back on itself: east along the
+  // square, down the new eastern corridor, west along the new southern street
+  // and back up the passage beside the Ilica tower. Two trams share the ring
+  // in the same direction, spaced a little over half a lap apart.
+  const laneY=41.50, returnY=60.05, eastX=44.90, westX=10.75;
+  const turnA=(x,y,radius,from)=>({length:radius*Math.PI/2,point:s=>{
+    const a=from+s/radius;
+    return {x:x+Math.cos(a)*radius,y:y+Math.sin(a)*radius,angle:a+Math.PI/2};
+  }});
+  const line=(x,y,angle,length)=>({length,point:s=>({x:x+Math.cos(angle)*s,y:y+Math.sin(angle)*s,angle})});
+  const loop=[
+    line(16,laneY,0,eastX-5.25-16),
+    turnA(eastX-5.25,46.75,5.25,-Math.PI/2),
+    line(eastX,46.75,Math.PI/2,53.25-46.75),
+    turnA(eastX-6.8,53.25,6.8,0),
+    line(eastX-6.8,returnY,Math.PI, eastX-6.8-17.55),
+    turnA(17.55,53.25,6.8,Math.PI/2),
+    line(westX,53.25,-Math.PI/2,53.25-46.75),
+    turnA(16,46.75,5.25,Math.PI)
+  ];
+  const loopLength=loop.reduce((sum,segment)=>sum+segment.length,0);
 
-  function trackPoint({segments,length},distance) {
-    let remaining=Math.max(0,Math.min(distance,length));
+  function trackPoint(segments,distance) {
+    let remaining=((distance%loopLength)+loopLength)%loopLength;
     for(const segment of segments) {
       if(remaining<=segment.length) return segment.point(remaining);
       remaining-=segment.length;
@@ -154,21 +198,14 @@ const Zagreb=(()=>{
   }
 
   function tramPoses(time) {
-    const [east,west]=services;
-    const [through,branch]=west.routes;
-    const cycle=through.length+branch.length;
     const travel=time*2.75;
-    const pose=(id,route,distance,direction)=>
-      ({...trackPoint(route,distance),id,distance,route,direction,tram:true});
-    const trams=[18,27.5,37].map((offset,id)=>{
-      const position=(travel+offset)%cycle;
-      if(position<through.length) return pose(id,through,through.length-position,-1);
-      return pose(id,branch,cycle-position,-1);
-    });
-    // Run eastbound after the westbound services have cleared the crossing.
-    const route=east.routes[Math.floor(travel/cycle)%east.routes.length];
-    trams.push(pose(3,route,travel%cycle-35,1));
-    return trams;
+    const pose=(id,distance)=>{
+      const point=trackPoint(loop,distance);
+      return {...point,id,distance,route:loop,direction:1,tram:true};
+    };
+    // Two trams a little more than half a lap apart, so the one behind can
+    // use the wide passing lane by the square when it catches up.
+    return [pose(0,travel),pose(1,travel+loopLength*0.55)];
   }
 
   const {box,lathe,surface}=World;
@@ -199,7 +236,13 @@ const Zagreb=(()=>{
     for(const x of [9.8,10.3,10.8,11.3]) {
       for(const y of [39.04,42.66]) stripe(x,y,.25,.40,marble);
     }
-    for(const segment of tracks) {
+    for(const x of [27.25,27.75,28.25,28.75,29.25,29.75]) {
+      stripe(x,52.55,.23,.72,marble);
+      stripe(x,57.35,.23,.72,marble);
+    }
+    for(const y of [40.35,40.90,41.45,42,42.55,43.10]) stripe(55.5,y,.75,.22,marble);
+    for(const x of [31.2,32.05,32.9,33.75,34.6,35.45,36.3,37.15]) stripe(x,55.1,.038,1.0,limestone);
+    for(const segment of loop) {
       const steps=Math.ceil(segment.length/.52);
       for(let i=0;i<steps;i++) {
         const a=segment.point(i*segment.length/steps);
@@ -438,6 +481,12 @@ const Zagreb=(()=>{
     stankovicCorner:{wall:[190,115,100],trim:[245,222,198],height:5.25,bays:3,roof:"mansard",side:3},
     nama:{wall:[220,215,196],trim:[244,235,212],height:6.1,bays:4,roof:"hip",side:3},
     discountBank:{wall:[191,182,155],trim:[232,218,187],height:5.1,bays:4,roof:"mansard",face:1,side:3},
+    quarterIvory:{wall:[213,195,173],trim:[240,221,196],height:5.1,bays:5,roof:"hip",face:3,side:0,canopy:null},
+    quarterOchre:{wall:[204,163,118],trim:[236,208,167],height:4.75,bays:4,roof:"hip",face:0,canopy:[106,115,87]},
+    quarterRose:{wall:[198,153,133],trim:[249,215,184],height:4.95,bays:5,roof:"hip",face:3,side:0,canopy:[133,74,62]},
+    quarterHotel:{wall:[212,215,207],trim:[232,230,219],height:5.65,bays:5,roof:"flat",face:0,side:3,
+      canopy:[94,106,111],roofCover:mat([159,170,174],"stone")},
+    quarterService:{wall:[188,179,162],trim:[221,208,179],height:3.45,bays:3,roof:"flat",canopy:null},
     demeter:{wall:[245,193,125],trim:[255,230,178],height:4.05,bays:3,roof:"hip"},
     generali:{wall:[190,198,190],trim:[229,227,210],height:6.0,bays:4,roof:"flat"},
     gavella:{wall:[247,199,102],trim:[255,235,182],height:5.0,bays:3,roof:"mansard",passage:true},
@@ -472,7 +521,7 @@ const Zagreb=(()=>{
 
   function frontage(mesh,plot) {
     const {x,y,w,d,variant}=plot;
-    const {wall,trim,height:h,bays,roof,face=0,side,bay,passage}=facades[variant];
+    const {wall,trim,height:h,bays,roof,face=0,side,bay,passage,canopy,roofCover=slate}=facades[variant];
     const plaster=mat(wall,"stucco"), stone=mat(trim,"ashlar"), shop=mat([65,92,91]);
     const cx=x+w/2, cy=y+d/2;
     if(passage) {
@@ -484,7 +533,7 @@ const Zagreb=(()=>{
     }
     box(mesh,cx,cy,h-.16,w+.025,d+.025,.20,stone);
     if(roof!=="flat") townhouseRoof(mesh,plot,h+.045,roof==="mansard");
-    else box(mesh,cx,cy,h+.04,w-.42,d-.42,.15,slate);
+    else box(mesh,cx,cy,h+.04,w-.42,d-.42,.15,roofCover);
 
     function elevation(f,count,detailed) {
       const span=f%2===0?w:d;
@@ -521,8 +570,10 @@ const Zagreb=(()=>{
         }
       }
       if(detailed) {
-        const awningColor=mat(variant.startsWith("stankovic")?[141,68,64]:variant==="baumgartner"?[109,130,84]:[169,88,63]);
-        if(!passage) detail(0,1.39,span-.26,.13,awningColor,.52,.21);
+        if(!passage && canopy!==null) {
+          const color=canopy ?? (variant.startsWith("stankovic")?[141,68,64]:variant==="baumgartner"?[109,130,84]:[169,88,63]);
+          detail(0,1.39,span-.26,.13,mat(color),.52,.21);
+        }
         for(const u of [-span/2+.15,span/2-.15]) detail(u,1.62,.12,h-1.81,stone,.12);
       }
     }
@@ -800,27 +851,13 @@ const Zagreb=(()=>{
     box(mesh,cx+1.34,cy-.22,1.53,.52,.07,.29,slate);
   }
 
-  // The Jelačić monument: a marble pedestal with the bronze horse and rider,
-  // sword raised, facing south across the square as it has since 1990.
-  function banStatue(mesh,{x,y,w,d}) {
+  function banPlinth(mesh,{x,y,w,d}) {
     const cx=x+w/2, cy=y+d/2;
-    const patina=mat([68,90,79]), highlights=mat([84,105,88]);
+    const patina=mat([68,90,79]);
     box(mesh,cx,cy,.05,2.30,2.30,.26,marble);
     box(mesh,cx,cy,.31,1.72,1.72,1.42,marble);
     box(mesh,cx,cy+d/2*.66,.62,.92,.06,.72,patina);
-    box(mesh,cx,cy,1.73,1.92,1.92,.14,cream);
-    for(const [du,dv] of [[-.22,.52],[.22,.52],[-.22,-.48],[.22,-.48]])
-      box(mesh,cx+du,cy+dv,1.87,.16,.20,.62,patina);
-    box(mesh,cx,cy,2.49,.56,1.34,.60,highlights);
-    box(mesh,cx,cy+.62,2.86,.36,.40,.58,highlights);
-    box(mesh,cx,cy+.74,3.32,.20,.42,.20,patina);
-    box(mesh,cx,cy-.72,2.62,.10,.16,.44,patina);
-    box(mesh,cx,cy-.06,3.09,.30,.26,.52,patina);
-    box(mesh,cx,cy-.06,3.61,.16,.15,.16,highlights);
-    box(mesh,cx-.26,cy-.06,3.12,.09,.10,.40,patina);
-    box(mesh,cx+.26,cy+.10,3.55,.09,.09,.44,patina);
-    box(mesh,cx+.26,cy+.10,3.99,.05,.05,.62,patina);
-    box(mesh,cx+.26,cy+.10,3.94,.14,.06,.05,gold);
+    box(mesh,cx,cy,1.73,1.92,1.92,Jelacic.pedestalHeight-1.73,cream);
   }
 
   // Manduševac: the round sunken fountain of the square, its stone rim above
@@ -889,13 +926,16 @@ const Zagreb=(()=>{
       else if(prop.type==="ilicaTower") ilicaTower(mesh,prop);
       else if(prop.type==="savingsBank") savingsBank(mesh,prop);
       else if(prop.type==="tramShelter") tramShelter(mesh,prop);
+      else if(prop.type==="parkedCar") mesh.push(...Traffic.model({
+        x:prop.x+prop.w/2,y:prop.y+prop.d/2,angle:-Math.PI/2,vehicle:"car",length:1.52,width:.70,paint:prop.variant
+      }));
       else if(prop.type==="squareLamp") squareLamp(mesh,prop);
       else if(prop.type==="cafeTable") cafeTable(mesh,prop);
       else if(prop.type==="popovicHouse") popovicHouse(mesh,prop);
       else if(prop.type==="radoHouse") radoHouse(mesh,prop);
       else if(prop.type==="hotelDubrovnik") hotelDubrovnik(mesh,prop);
       else if(prop.type==="cityClock") cityClock(mesh,prop);
-      else if(prop.type==="banStatue") banStatue(mesh,prop);
+      else if(prop.type==="banPlinth") banPlinth(mesh,prop);
       else if(prop.type==="mandusevac") mandusevac(mesh,prop);
       else if(prop.type==="dolacStand") dolacStand(mesh,prop);
       else if(prop.type==="maryColumn") maryColumn(mesh,prop);
@@ -917,7 +957,10 @@ const Zagreb=(()=>{
   const [squareX,squareY]=square.approach;
   const squareEntrance={x:squareX+.5,y:squareY+.5};
   return {width,height,west,north,rows,tile,walkable,canTravel,standingPoint,route,roomAt,start,sites,mapColors,build,
-    squareEntrance,tramPoses,tramModel,
+    squareEntrance,tramPoses,tramModel,tramLoopLength:loopLength,
+    encounter:{kinds:{jelacic:Jelacic.kind},create:Jelacic.create},enemyModel:Jelacic.model,
+    sightGrid:{walkable:(x,y)=>walkable(x,y) ||
+      (Math.abs(x+.5-Jelacic.spawn.x)<=1 && Math.abs(y+.5-Jelacic.spawn.y)<=1)},
     sunShadows:mesh=>Dalmatia.sunShadows(mesh,width,height,west,north),
     paperTone:Split.paperTone,background:"#738c7e",mapName:"Zagreb map",regionName:"ZAGREB"};
 })();

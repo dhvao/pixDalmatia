@@ -64,6 +64,7 @@
   const tramGrid={columns:156,rows:111,cellX:2.35,cellY:2.5};
   const boatAction=document.querySelector("#boat-action");
   const flightAction=document.querySelector("#flight-action");
+  const challengeAction=document.querySelector("#challenge-action");
   const departureSign=document.querySelector("#departure-sign");
   const jet={aircraft:true,...Aviation.departureJet};
   const planeGrid={columns:232,rows:176,cellX:2.65,cellY:3.05};
@@ -681,7 +682,7 @@
   function onScreen(entity) {
     if(!entity) return false;
     const [x,y]=screenPoint(entity.x,entity.y,entity===area.crane || entity.aircraft?entity.z:0);
-    const margin=unit*viewport.scale*(entity.cruise || entity===area.crane || entity.aircraft?7:entity.tram?4:3);
+    const margin=unit*viewport.scale*(entity.cruise || entity===area.crane || entity.aircraft?7:entity.tram || entity.large?5:3);
     return x>-margin && y>-margin && x<viewport.width+margin && y<viewport.height+margin;
   }
 
@@ -699,17 +700,18 @@
       if (e.stun>0) sign(e.x,e.y,2.05,"*",0xffce7e);
       if (!e.wind) continue;
       const progress=1-e.wind.left/e.wind.duration;
-      const attack=area.encounter.kinds[e.kind].attack;
-      if (attack==="slam") {
-        arc(e.x,e.y,2.15,.16,0xff734d,"!",56);
-        arc(e.x,e.y,.20+1.95*progress,.16,0xf7ae66,".");
-      } else if (attack==="pounce") {
+      const attack=e.wind.attack ?? area.encounter.kinds[e.kind].attack;
+      if (attack==="slam" || attack==="stomp") {
+        const radius=e.wind.radius ?? 2.15;
+        arc(e.x,e.y,radius,.16,0xff734d,"!",56);
+        arc(e.x,e.y,.20+(radius-.20)*progress,.16,0xf7ae66,".");
+      } else if (attack==="pounce" || attack==="charge") {
         const dx=e.wind.aim.x-e.x,dy=e.wind.aim.y-e.y;
         for (let i=1;i<=7;i++) {
           const t=i/8;
           sign(e.x+t*dx,e.y+t*dy,.15,i<progress*8?"*":"·",0xeeba61);
         }
-        arc(e.wind.aim.x,e.wind.aim.y,.76,.16,0xffc77a,"+",24);
+        arc(e.wind.aim.x,e.wind.aim.y,attack==="charge"?1.12:.76,.16,0xffc77a,"+",24);
       } else {
         const start=attack==="book"?.13:attack==="shot"?1.1:.12;
         for (let i=1;i<=15;i++) {
@@ -732,7 +734,7 @@
       const t=fx.age/fx.duration;
       if (fx.type==="nova" || fx.type==="slam") {
         const nova=fx.type==="nova";
-        const r=Math.max(.15,(nova?3.2:2.15)*t);
+        const r=Math.max(.15,(nova?3.2:fx.radius ?? 2.15)*t);
         arc(fx.x,fx.y,r,.24,nova?0xffda82:0xfe7357,"*",56);
         arc(fx.x,fx.y,r*.82,.13,nova?0xdf974f:0xd65f4e,"+",28);
       } else if (fx.type==="pickup") {
@@ -758,7 +760,7 @@
     textStyle(ctx,9/Math.min(1,viewport.scale));
     for (const e of battle.enemies) {
       if (!e.hp || !onScreen(e)) continue;
-      const inspecting=e.dormant && (e.kind==="sphinx" || e.kind==="kerum") && Math.hypot(player.x-e.x,player.y-e.y)<7;
+      const inspecting=e.dormant && (e.challenge || e.kind==="sphinx" || e.kind==="kerum") && Math.hypot(player.x-e.x,player.y-e.y)<7;
       if (!inspecting && !e.alert && e!==battle.target) continue;
       const lift=e.pounce ? .63*Math.sin(Math.PI*e.pounce.age/e.pounce.duration) : 0;
       const [x,y]=project(e.x,e.y,lift+(e.labelHeight ?? (e.large?5.86:e.model==="hound"?1.52:2.26)));
@@ -770,7 +772,8 @@
         continue;
       }
       const fill=Math.ceil(e.hp/e.maxHp*6);
-      const label=e.wind?"!":(e===battle.target || e.phase==="rise")?area.encounter.kinds[e.kind].name:"";
+      const warning=e.wind?.attack==="charge"?"Charge":e.wind?.attack==="stomp"?"Stomp":"!";
+      const label=e.wind?warning:(e===battle.target || e.phase==="rise")?area.encounter.kinds[e.kind].name:"";
       ctx.fillStyle="#190f16";
       ctx.fillRect(x-21,y-5,42,10);
       ctx.fillStyle=e.wind?"#ffd595":"#f4a193";
@@ -839,6 +842,7 @@
     if ((!flight || flight.swapped) && !ship.afloat && !car.occupied && onScreen(player)) actors.push(player);
     actors.sort((a,b)=>(a.x-b.x)*axisY+(a.y-b.y)*axisX);
     for (const actor of actors) drawActor(actor,animationTime);
+    MapClouds.draw(ctx,area,viewport,screenPoint,unproject,animationTime);
     combatLabels();
     if (marker?.blocked && time-marker.time<.45) {
       const [x,y]=project(marker.x,marker.y,.08);
@@ -1105,6 +1109,8 @@
     boatAction.title=action+" (F)";
     const hideFlightAction=!canFly();
     if(flightAction.hidden!==hideFlightAction) flightAction.hidden=hideFlightAction;
+    const hideChallenge=finished || expandedMap || Boolean(flight) || riding || !battle.enemies.some(fight.canChallenge);
+    if(challengeAction.hidden!==hideChallenge) challengeAction.hidden=hideChallenge;
     const storm=ship.afloat && !ship.cruise && Sailing.distance(ship,Sailing.wreck)<17;
     const character = flight ? "In flight" : battle.hp<=0 ? "Fallen" : car.occupied ? "Driving" : ship.attack?"Ship sinking" : ship.afloat && ship.cruise?"Cruise helm":ship.afloat?(storm?"Storm waters":"Under sail") : battle.dash ? "Veilstepping" :
       battle.target?.hp ? area.encounter.kinds[battle.target.kind].name : path.length ? "Walking" : "On foot";
@@ -1121,7 +1127,10 @@
     }
     const room=area.roomAt(camera.x,camera.y)?.name ?? area.regionName;
     const chartPosition=Math.floor(camera.x)+", "+Math.floor(camera.y);
-    const note = flight ? Aviation.title(flight) : ship.attack ? "Something’s got hold of the keel." : storm ? "Broken mast ahead. Give the wreck a wide berth." : "";
+    const defeated=battle.enemies.find(enemy=>enemy.challenge && !enemy.hp &&
+      Math.hypot(player.x-enemy.x,player.y-enemy.y)<8);
+    const note = flight ? Aviation.title(flight) : ship.attack ? "Something’s got hold of the keel." :
+      storm ? "Broken mast ahead. Give the wreck a wide berth." : defeated ? area.encounter.kinds[defeated.kind].name+" defeated." : "";
     if (note!==objective.textContent) objective.textContent=note;
     objective.hidden=!note || finished;
     const key = `${x},${y},${character},${room},${chartPosition},${nearby?.name},${boardable}`;
@@ -1285,6 +1294,7 @@
       book:["A very heavy book.", "We heard it hit the paving from the flower stall. By the time I looked up, Grgur was back on his plinth, looking innocent.", "The flower seller at the Golden Gate", "Struck by Grgur’s book"],
       prsut:["Pršut on the promenade.", "I picked up your lantern by the hoarding. Next time, duck when he lifts his arm.", "A passerby on Zapadna obala", "Struck by Kerum’s pršut"],
       sphinx:["About your sandal.", "The sphinx is back on its plinth. Your sandal’s still under one paw. I thought I’d leave it there.", "The sacristan at the Peristil", "Caught by the sphinx"],
+      jelacic:["Under the horse’s hooves.", "The square is quiet again. I left your lantern at the White Clock.", "A passerby on Ban Jelačić Square", "Defeated by Ban Jelačić"],
       street:["I kept your place.", "Someone brought your lantern back to the square. I’ve hung it by the door so you can find us again.", "The innkeeper on the Pjaca", "Fallen in Split"]
     };
     const [heading,note,sender,place]=letters[cause] || letters.street;
@@ -1882,7 +1892,7 @@
       return;
     }
     if (event.target===destinations) return;
-    if (!finished && event.code==="Space" && !event.target.closest(".map-panel button,#edit-character,#departure-sign,#flight-action,#teleport-zagreb") &&
+    if (!finished && event.code==="Space" && !event.target.closest(".map-panel button,#edit-character,#departure-sign,#flight-action,#challenge-action,#teleport-zagreb") &&
       !event.altKey && !event.ctrlKey && !event.metaKey) {
       event.preventDefault();
       cancelGesture();
@@ -1938,6 +1948,13 @@
     fullscreen.setAttribute("aria-pressed", String(Boolean(document.fullscreenElement)));
   });
   document.querySelector("#reset").addEventListener("click", reset);
+  challengeAction.addEventListener("click",()=>{
+    if(challengeAction.hidden || finished || flight || expandedMap) return;
+    if(!fight.challenge(battle.enemies.find(fight.canChallenge))) return;
+    path=[]; pendingMove=null; marker=null; aim=null;
+    canvas.focus({preventScroll:true});
+    updateHud();
+  });
   replay.addEventListener("click", reset);
   const wardrobe=Wardrobe.mount(player,portrait,showIdentity,()=>{
     if (finished || flight) return false;

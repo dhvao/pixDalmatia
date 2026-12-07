@@ -9,7 +9,7 @@ const root = path.resolve(process.argv[2] || path.join(__dirname, ".."));
 const read = name => fs.readFileSync(path.join(root, "dist", name), "utf8");
 const context = vm.createContext({ Math });
 for (const name of ["world.js","combat.js","dalmatia.js","grgur.js","sphinx.js","kerum.js","sailing.js","kastela.js",
-  "regional-art.js","traffic.js","city-plan.js","neighbourhoods.js","split.js","zagreb.js","aviation.js"])
+  "regional-art.js","traffic.js","city-plan.js","neighbourhoods.js","split.js","jelacic.js","zagreb.js","aviation.js"])
   vm.runInContext(read(name), context, {filename:name});
 const [c,world,city,sailing] = vm.runInContext("[Combat, World, Split, Sailing]",context);
 // A legal diagonal requires two open side cells, so cardinal flood fill suffices.
@@ -253,22 +253,75 @@ for (const [j,row] of city.rows.entries()) {
     assert(!area.standingPoint({x,y}),"The Ilica buildings must have solid footprints");
   assert(area.canTravel({x:4.5,y:45.5},{x:4.5,y:50.5}),"The passage beside the Ilica tower must stay open");
   assert(area.route(area.squareEntrance,7,36),"The White Clock must have a walkable approach");
-  const [first,second,third,east]=area.tramPoses(0);
-  assert(first.y===second.y && second.y===third.y && first.x>second.x && second.x>third.x);
-  assert(east.y>first.y && east.direction===1 && first.direction===-1);
-  const exits=new Set();
-  for(let time=0;time<=40;time+=.125) {
-    for(const tram of area.tramPoses(time)) {
-      if(tram.x<0) exits.add("Ilica");
-      else if(tram.x>=area.width) exits.add("Jurišićeva");
-      else if(tram.y>=area.height) exits.add("Praška");
-      else {
-        assert.equal(area.tile(Math.floor(tram.x),Math.floor(tram.y)),"f","Tram must stay on the paved tracks");
-        if(time%1===0) checkMesh(area.tramModel(tram),"Zagreb tram");
+  const rider=vm.runInContext("Jelacic",context);
+  const duelist={...area.squareEntrance,angle:0}, duel=c.create(duelist,city);
+  duel.enterArea(area,area.encounter);
+  const [boss]=duel.state.enemies;
+  const advance=(until,frames=300)=>{
+    for(let i=0;i<frames && !until();i++) duel.step(.025);
+    assert(until(),"The Ban Jelačić encounter did not reach the expected state");
+  };
+  for(let i=0;i<120;i++) duel.step(.025);
+  assert(boss.dormant && duel.state.hp===100 && duel.canChallenge(boss));
+  checkMesh(rider.model(boss),"Ban Jelačić at rest");
+  assert(duel.challenge(boss));
+  advance(()=>boss.phase==="hunt");
+  checkMesh(rider.model(boss),"Mounted boss off the pedestal");
+  Object.assign(duelist,{x:20.5,y:35.6});
+  advance(()=>boss.wind?.attack==="stomp");
+  assert(duel.cast("dash",{x:24,y:35.6}));
+  advance(()=>!boss.wind);
+  assert.equal(duel.state.hp,100,"Veilstep should clear the stomp radius");
+  Object.assign(duelist,{x:22.5,y:38.5});
+  advance(()=>boss.wind?.attack==="charge");
+  advance(()=>boss.charge);
+  advance(()=>!boss.charge);
+  assert.equal(duel.state.hp,72,"Standing in the charge lane should hurt once");
+  Object.assign(duelist,area.start);
+  duel.step(.025);
+  assert(boss.dormant && boss.hp===rider.kind.hp && !duel.challenge(boss),"Retreat must reset the duel");
+  Object.assign(duelist,area.squareEntrance);
+  assert(duel.challenge(boss));
+  advance(()=>boss.phase==="hunt");
+  // Hold a clear line from the south, using both spells to finish the fight.
+  for(let i=0;i<900 && boss.hp>0;i++) {
+    Object.assign(duelist,{x:boss.x,y:boss.y+2.6});
+    duel.state.hp=100;
+    duel.cast("bolt",boss);
+    if(boss.wind) duel.cast("nova",boss);
+    duel.step(.025);
+  }
+  assert.equal(boss.hp,0,"Both spells should be able to finish the duel");
+  assert.equal(duel.state.kills,1);
+  duel.enterArea(city,city.encounter);
+  duel.enterArea(area,area.encounter);
+  assert.equal(duel.state.enemies[0].hp,0,"Defeat persists while visiting Split");
+  // The two trams run a closed ring: they never leave the map and always ride
+  // the paved loop, meeting again after one lap.
+  const laps=area.tramPoses(0).map(tram=>tram.distance);
+  assert.equal(laps.length,2,"At most two trams");
+  const span=area.tramPoses(0)[1].distance-area.tramPoses(0)[0].distance;
+  assert(span>0 && span<area.tramLoopLength,"The trams share one loop");
+  for(let time=0;time<=80;time+=.125) {
+    const trams=area.tramPoses(time);
+    assert.equal(trams.length,2);
+    for(const tram of trams) {
+      assert(tram.x>=0 && tram.x<area.width && tram.y>=0 && tram.y<area.height,
+        "The loop must stay inside the map");
+      assert.equal(area.tile(Math.floor(tram.x),Math.floor(tram.y)),"f","Tram must stay on the paved tracks");
+      for(const side of [-1,1]) {
+        const x=tram.x-side*Math.sin(tram.angle)*.91, y=tram.y+side*Math.cos(tram.angle)*.91;
+        assert(area.walkable(Math.floor(x),Math.floor(y)),"Scenery must leave clearance beside the tram");
       }
+      if(time%1===0) checkMesh(area.tramModel(tram),"Zagreb tram");
     }
   }
-  assert.deepEqual(exits,new Set(["Ilica","Jurišićeva","Praška"]));
+  const first=area.tramPoses(0), later=area.tramPoses(40);
+  for(let i=0;i<2;i++) {
+    const a=first[i], b=later[i];
+    assert(Math.hypot(a.x-b.x,a.y-b.y)>2 || Math.abs(a.distance-b.distance)>2,
+      "Tram "+i+" must keep running");
+  }
   const flight=air.trip(true,false), grounded=air.pose(3.3), airborne=air.pose(4.7);
   assert.equal(city.tile(Math.floor(grounded.x),Math.floor(grounded.y)),"u");
   assert.equal(grounded.z,0);

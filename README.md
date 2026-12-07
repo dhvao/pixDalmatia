@@ -24,6 +24,8 @@ Choose **Split Airport · SPU Departures** in **Split map** and select **Walk he
 
 On the terminal forecourt, follow the **Zagreb departures** sign to the gold-bordered boarding pad, or click the sign to go there. Choose **Board flight to Zagreb** or press **F** once you are on foot near the pad. The jet taxis and takes off, then clouds give way to Kaptol and the cathedral. Open **Zagreb map** to walk to Dolac or Ban Jelačić Square. The **Zagreb** toolbar shortcut opens directly on the square. At **Kaptol · Return to Split**, choose **Return to Split** or press **F** to arrive back outside the terminal. [Zagreb layout](docs/maps.md#split-airport-to-zagreb) · [Guide to extending Zagreb](templates/split-authoring.md#extending-zagreb)
 
+Approach the equestrian statue in Zagreb and choose **Challenge Ban Jelačić** to fight the mounted boss. Watch for the charge lane and the stomp circle. The Ban attacks faster below half health and returns to his pedestal at full health if you leave the fight.
+
 ## Sailing from Split
 
 Open **Split map**, choose **Mandrač landing**, then **Walk here**. At the pier, choose **Board ship**. Click or tap open water to set a course, use the arrow keys to steer in short legs, or pick a destination on the chart. Along any reachable beach, quay or island shore, choose **Go ashore**. Your ship waits where you left it. **F** also boards and disembarks.

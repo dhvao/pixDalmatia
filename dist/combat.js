@@ -91,6 +91,15 @@ const Combat = (() => {
       state.castTime=0;
     }
     const inSight=(a,b)=>visible(a,b,area.sightGrid || area);
+    function canChallenge(enemy) {
+      return enemy?.challenge && enemy.dormant && enemy.hp>0 && state.hp>0 &&
+        dist(player,enemy.approach)<=3 && inSight(player,enemy);
+    }
+    function challenge(enemy) {
+      if (!canChallenge(enemy) || !state.enemies.includes(enemy)) return false;
+      encounter.awaken();
+      return true;
+    }
     function effect(type,where,duration,extra={}) {
       state.effects.push({type,...point(where),age:0,duration,...extra});
     }
@@ -109,11 +118,11 @@ const Combat = (() => {
       enemy.alert=true;
       effect("damage",enemy,.65,{amount,hostile:false});
       if (stagger) {
-        enemy.wind=null; enemy.pounce=null; enemy.stun=stagger;
+        enemy.wind=null; enemy.pounce=null; enemy.charge=null; enemy.stun=stagger;
         enemy.recovery=Math.max(enemy.recovery,.8);
       }
       if (!enemy.hp) {
-        enemy.wind=null; enemy.pounce=null;
+        enemy.wind=null; enemy.pounce=null; enemy.charge=null;
         enemy.fall=.46;
         state.kills++;
         if (state.target===enemy) state.target=null;
@@ -210,7 +219,7 @@ const Combat = (() => {
       if (state.hp>0 && state.quiet>5) state.hp=Math.min(100,state.hp+dt*3);
     }
     reset();
-    return {state,reset,cast,step,canBolt,enterArea};
+    return {state,reset,cast,step,canBolt,canChallenge,challenge,enterArea};
   }
   return {create,abilities,visible,stationaryThrower};
 })();

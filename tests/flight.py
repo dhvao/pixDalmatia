@@ -28,7 +28,7 @@ def exercise(page, reduced=False):
     split_view = camera_view(page)
     assert not page.locator("#flight-action").is_visible()
     page.evaluate("""()=>{
-      const plane=RegionalArt.plane, clouds=Aviation.clouds, tram=Zagreb.tramModel;
+      const plane=RegionalArt.plane, clouds=Aviation.clouds, tram=Zagreb.tramModel, rider=Zagreb.enemyModel;
       window.lifted=0;
       window.cloudCover=0;
       RegionalArt.plane=(mesh,x,y,angle,z=0)=>{
@@ -43,6 +43,10 @@ def exercise(page, reduced=False):
       Zagreb.tramModel=actor=>{
         tramDistances[actor.id]=actor.distance;
         return tram(actor);
+      };
+      Zagreb.enemyModel=actor=>{
+        window.ban=actor;
+        return rider(actor);
       };
       Object.assign(hero,{x:-57.5,y:-149.5});
     }""")
@@ -68,7 +72,7 @@ def exercise(page, reduced=False):
         assert page.evaluate("lifted===0")
     assert page.locator("#map-title").inner_text() == "Zagreb map"
     assert camera_view(page) == split_view
-    assert page.locator("#city-destination option").count() == 4
+    assert page.locator("#city-destination option").count() == 6
 
     chart(page, "Zagrebačka katedrala · Zagreb Cathedral", "Walk here")
     page.wait_for_function("hero.x===35.5 && hero.y===17.5")
@@ -77,6 +81,9 @@ def exercise(page, reduced=False):
     chart(page, "Trg bana Jelačića · Ban Jelačić Square", "Walk here")
     page.wait_for_function("hero.x===22.5 && hero.y===35.5", timeout=16000)
     assert page.locator("#room-name").text_content() == "Trg bana Jelačića"
+    chart(page, "Praška · Tram Quarter", "Walk here")
+    page.wait_for_function("hero.x===29.5 && hero.y===54.5", timeout=16000)
+    assert page.locator("#room-name").text_content() == "Praška"
     chart(page, "Kaptol · Return to Split", "Walk here")
     page.get_by_role("button", name="Return to Split").click()
     board.wait_for(timeout=15000)
@@ -102,6 +109,12 @@ def exercise(page, reduced=False):
     else:
         page.wait_for_function("""initial=>Object.entries(initial).some(([id,distance])=>
           Math.abs(tramDistances[id]-distance)>.5)""", arg=tram_distances)
+    challenge = page.get_by_role("button", name="Challenge Ban Jelačić")
+    challenge.wait_for()
+    assert page.evaluate("ban.dormant")
+    challenge.click()
+    page.wait_for_function("ban.phase==='hunt'")
+    assert not challenge.is_visible()
     page.get_by_role("button", name="Restart").click()
     reached(page, 18.5, 24.5)
     assert not errors, errors

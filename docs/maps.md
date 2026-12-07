@@ -116,7 +116,9 @@ Walk to **Split Airport · SPU Departures** at (−54,−150). The **Zagreb depa
 
 The miniature Kaptol square shows the cathedral’s twin Neo-Gothic spires, its main portal, and a fountain beside the approach. The model uses the complete twin-spire silhouette. [Zagreb Tourist Board cathedral reference](https://www.visitzagreb.hr/zagreb/zagreb-cathedral/?portfolioCats=99)
 
-The **Zagreb** toolbar shortcut lands at **Trg bana Jelačića** (22,35). Zagreb uses the same southeast camera angle and starting zoom as Split. Dolac Market (16,23) lies behind the north frontage, which includes Popović, Rado, Gavella and Kolmar. Manduševac and Gradska kavana mark the eastern end. Two tram tracks connect Ilica and Jurišićeva along the south edge, with a turn into Praška. [Zagreb architecture archive](https://www.arhitektura-zagreba.com/ulice/trg-bana-jelacica) · [City of Zagreb street plan](https://www.zagreb.hr/en/urbanisticki-plan-ure%C4%91enja-trg-bana-jelacica-petri/221143)
+The **Zagreb** toolbar shortcut lands at **Trg bana Jelačića** (22,35). Zagreb uses the same southeast camera angle and starting zoom as Split. Dolac Market (16,23) lies behind the north frontage, which includes Popović, Rado, Gavella and Kolmar. Manduševac and Gradska kavana mark the eastern end. [Zagreb architecture archive](https://www.arhitektura-zagreba.com/ulice/trg-bana-jelacica) · [City of Zagreb street plan](https://www.zagreb.hr/en/urbanisticki-plan-ure%C4%91enja-trg-bana-jelacica-petri/221143)
+
+Two blue trams loop around the blocks south of the square. Choose **Praška · Tram Quarter** to reach the central street and its courtyards, or **Petrinjska · East Courtyards** to reach the blocks past the eastern turn.
 
 From the cathedral, walk south to **Kaptol · Return to Split** and choose **Return to Split**. The cloud transition brings you back to the same public terminal approach in Split. [Extend the starter map](../templates/split-authoring.md#extending-zagreb)
 
