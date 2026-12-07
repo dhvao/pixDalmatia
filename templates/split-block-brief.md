@@ -46,7 +46,7 @@ for (let y = -10; y <= 0; y++) console.log(y, Split.rows[y-Split.north].slice(11
 
 Before the exercise, rows −7 through −1 read `pppppp`. Afterward, row −6 should read `pqqqmm`, rows −3 and −2 should read `pttqqq`, and the remaining courtyard rows should read `pqqqqq`.
 
-In the scratch game, expand **Split map**, select **Net Menders’ Rest**, and choose **Walk here**. At (114,-4) the location heading should show the new name. The olive should fill (112,-3) through (113,-2), the bench should fill (115,-6) and (116,-6), and you should be able to walk straight back to (114,-10). On the shipped map this exercise uses six formerly walkable tiles, so the checker should report **30,411 reachable mainland tiles**. A passing connectivity check alone cannot confirm you placed both props on the requested tiles.
+In the scratch game, expand **Split map**, select **Net Menders’ Rest**, and choose **Walk here**. At (114,-4) the location heading should show the new name. The olive should fill (112,-3) through (113,-2), the bench should fill (115,-6) and (116,-6), and you should be able to walk straight back to (114,-10). On the shipped map this exercise uses six formerly walkable tiles, so the checker should report **30,375 reachable mainland tiles**. A passing connectivity check alone cannot confirm you placed both props on the requested tiles.
 
 ## Brief for your own district
 
@@ -79,3 +79,7 @@ In the browser, use Split map → Walk here and check the arrival view.
 | Close detail | Lower the coloured surface slightly inside each pale rim. Hang three strips of fabric from the rail. |
 | Collision | Block (195,28) and (201,28). Leave the approach and the lane between vats open. |
 | Result | Dyers’ Court appears on the expanded map. Both the outward and return journey use the existing walking controls. |
+
+## Waterfront briefs
+
+For a shoreline extension, name the vessel that should reach it and give separate tiles for the sea approach and the public landing. For a moving landmark, identify the fixed footprint, the part that moves and the viewpoint where its motion should be visible. Hvar harbour and Hotel Marjan provide working examples. [Waterfront authoring notes](split-authoring.md#waterfront-examples)

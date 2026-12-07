@@ -13,3 +13,7 @@ The hand-edited game lives in `dist/`. Split is the playable world. Reload the b
 | Verification | [Testing](docs/testing.md), `node tools/check-content.cjs` and `sh tools/check-templates.sh` |
 
 Use integer indices for grid footprints and public map approaches. Add 0.5 when converting a tile to a walking target. Keep art, collision and the minimap in agreement. Inspect a new landmark at desktop and phone sizes. The working tree can contain untracked project files.
+
+## Waterfront references
+
+Hvar harbour and the Outer Mole exercise shoreline-based cruise docking. `tests/sailing.py` covers the round trip with independent vessel positions. Hotel Marjan pairs a baked tower and mast with a moving jib in `Dalmatia.craneJib`. The [waterfront checks](docs/testing.md#waterfront-checks) include the reduced-motion view.

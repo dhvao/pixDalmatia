@@ -16,13 +16,15 @@ Head east through Diocletian’s Palace, past the Peristil and Sv. Duje, to the 
 
 ## Sailing from Split
 
-Open **Split map**, choose **Mandrač landing**, then **Walk here**. At the pier, choose **Board ship**. Click or tap open water to set a course, use the arrow keys to steer in short legs, or pick a destination on the chart. Along any reachable beach, quay or island shore, choose **Go ashore**. Your ship waits where you left it. **F** also boards and disembarks.
+Open the **Sea chart**, choose **Mandrač landing**, then **Walk here**. At the pier, choose **Board ship**. Click or tap open water to set a course, use the arrow keys to steer in short legs, or pick a destination on the chart. Along any reachable beach, quay or island shore, choose **Go ashore**. Your ship waits where you left it. **F** also boards and disembarks.
 
-Choose **Split cruise berth** on the chart and sail alongside the liner. Press **F** or **Board cruise ship** to take the helm. Your small boat stays where you boarded. **Hvar harbour** leads to a long quay beside a stone square, a fortress and lavender fields. Choose **Dock cruise ship** to step ashore, then board again at the same spot. The liner can also dock at other shores with enough clear frontage, including Split’s Outer Mole. Return to the offshore berth to switch back to your waiting boat. The octopus leaves the cruise ship alone.
+Choose **Split cruise berth** on the chart and sail alongside the liner. Press **F** or **Board cruise ship** to take the helm. Your small boat stays where you boarded. **Hvar harbour** leads to a long quay beside a stone square, a fortress and lavender fields. Choose **Dock cruise ship** to step ashore, then board again at the same spot. The liner can also dock at other shores with enough clear frontage, including Split’s Outer Mole. Return to **Split cruise berth** and choose **Return to small boat** to take its tiller again. The octopus leaves the cruise ship alone.
 
 West of Matejuška, select **Hotel Marjan · Zapadna obala** to visit the construction site. A yellow tower crane swings slowly above the exposed concrete floors.
 
-St Nicholas Island has a red-roofed chapel and an olive grove. Gull Islet has a solitary stone chapel. Beyond them, rain and dark water mark the wreck of the *Sirena*. You can turn back from the outer storm. Sail close to its broken mast and the giant red octopus will take the ship down.
+St Nicholas Island has a red-roofed chapel and an olive grove. Gull Islet has a solitary stone chapel. Beyond them, rain and dark water mark the wreck of the *Sirena*. You can turn back from the outer storm. The giant red octopus can sink the small sailboat near the broken mast.
+
+![Hotel Marjan’s crane, the cruise ship off Split, and the Hvar waterfront in the game](docs/west-coast-and-hvar.jpg)
 
 ## Play
 
@@ -44,7 +46,8 @@ Open [the local game](http://127.0.0.1:8000).
 | --- | --- |
 | Walk or attack | Click, right-click or tap the ground. Select either sleeping statue to walk closer. Select the awakened figure to attack. |
 | Name and dress your character | Choose the portrait on the bottom bar. Pick headwear, cloak dye and lantern light, then **Save character**. Your name and appearance survive restart and reload in the same browser and address when local storage is available. |
-| Plan a walk | Expand **Split map**, choose a destination and **Walk here**, or click a walkable tile. |
+| Board or dock | Press **F** or use the action shown alongside a vessel or a suitable quay. |
+| Plan a walk | Expand the **Sea chart**, choose a destination and **Walk here**, or click a walkable tile. |
 | Scout | Move the mouse to a window edge, middle-drag or touch-drag. Right-click the minimap to scout. Press **Space** to follow the hero again. |
 | Step and zoom | Arrow keys step in screen-relative directions. The wheel zooms from 40% to 110%. |
 | Cast | **Q** Starbolt, **W** Ember Nova, **E** Veilstep. The footer buttons also cast. |
@@ -54,3 +57,5 @@ Open the sea chart to see the name of the place in view. At the helm, the spell 
 ## Build more of Split
 
 Start a local model with the [one-file courtyard exercise](templates/split-block-brief.md#first-exercise-for-a-local-model). For your own district, use the [fillable brief](templates/split-block-brief.md#brief-for-your-own-district) and [terrain guide](templates/split-authoring.md). The [Dyers’ Court patch](templates/split-dyers-court.patch) is a playable example of extending the eastern boundary. See the [template catalog](templates/README.md) for the optional character example and the [test guide](docs/testing.md) for verification.
+
+For the route from the offshore transfer to Hvar’s quay, see the [waterfront chart notes](docs/maps.md#split-to-hvar).

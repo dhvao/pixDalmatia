@@ -21,3 +21,9 @@ Choose **Peristil · Peristyle and Sphinx** on the city map. The statue wakes wi
 `dist/sphinx.js` models the granite haunches, jointed legs, curling tail, striped headdress and carved face. Distance travelled drives the walking gait so the paws stop stepping when a wall blocks the body. The pose lowers during windup and stretches in the air. `Split.sphinx` sets the resting point, the tile where the hero approaches, and the clear floor where the sphinx lands when it steps down. Keep that floor reachable so it can walk back to the plinth after a chase.
 
 ![The Peristil sphinx resting on its plinth, crouching beside the hero and springing forward](peristil-sphinx.jpg)
+
+## The character at sea
+
+Boarding puts the hero at the active vessel and replaces the spell controls with the helm. Docking the liner puts the hero on the nearest eligible landing, ready to explore on foot. The small boat remains at the offshore transfer point until you return to it.
+
+The wardrobe stores the saved name and appearance under `pixDalmatia.character.v1` in browser local storage. A new browser profile or a move from a local file to an HTTP address can start with the default Wayfarer. Choose **Edit** and **Save character** at the address you use to play.

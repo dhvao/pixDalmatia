@@ -108,7 +108,7 @@ node tools/check-content.cjs "$example_dir"
 xdg-open "$example_dir/dist/index.html"
 ```
 
-The example adds **12 columns** and **138 reachable tiles**, giving a total of **30,555** on the sample mainland. From the expanded city map, order travel to (199,26). Walk around both vats, try a click into a tub and return along the road to (191,24). Check the same approach on a narrow screen. The shipped city keeps its original bounds until you apply the example to a copy.
+The example adds **12 columns** and **138 reachable tiles**, giving a total of **30,519** on the sample mainland. From the expanded city map, order travel to (199,26). Walk around both vats, try a click into a tub and return along the road to (191,24). Check the same approach on a narrow screen. The shipped city keeps its original bounds until you apply the example to a copy.
 
 | Symptom | First check |
 | --- | --- |
@@ -118,3 +118,9 @@ The example adds **12 columns** and **138 reachable tiles**, giving a total of *
 | An open arch blocks the road | Check whether the overhead span stamped the entire rectangle. Mark just the supports. |
 | A new area is empty or clipped at the edge | Compare the new bounds, paving runs, object coordinates and the margin geometry. |
 | The tile count is correct but the destination looks wrong | Walk the actual approach. The checker validates connectivity and mesh data. A façade can still face away from the camera or hide the path. |
+
+## Waterfront examples
+
+For a liner destination, use Hvar harbour as the reference in `Sailing.stamp`. Leave a continuous walkable route from the quay into town, a long face along the water and enough open water for the liner to turn. Test both the approach and departure. Decorative moored hulls occupy water cells and can close an otherwise usable approach.
+
+For a moving waterfront prop, follow the Hotel Marjan crane. Keep the base in the baked city mesh, give the moving assembly a pivot in world coordinates and draw it with the existing scenery depth check. Inspect it at low zoom with motion both enabled and reduced.

@@ -4,7 +4,7 @@ Split is the only playable map. New games and restarts begin at the Pjaca (18,24
 
 The design takes the palace’s four gates and crossing streets, the Peristil and the octagonal cathedral from the historic centre. The play map shortens the routes between the Pjaca, Pazar and Riva. Building footprints, housing blocks, piers and boats are composed for the game’s scale. [Visit Split’s palace guide](https://visitsplit.com/en/448/diocletian-palace) · [Cathedral of Saint Domnius](https://visitsplit.com/en/527/cathedral-of-saint-domnius)
 
-| Walk to | Tile | What to look for |
+| Destination | Tile | What to look for |
 | --- | --- | --- |
 | Golden Gate | (45,10) | Northern approach with octagonal guard towers |
 | Iron Gate and Silver Gate | (24,24), (66,24) | The Decumanus crosses the palace from the Pjaca to Pazar. The palace pin marks the junction with the Cardo at (45,24). |
@@ -35,7 +35,7 @@ The design takes the palace’s four gates and crossing streets, the Peristil an
 | Mandrač landing | (17,62) | Board the striped-sail boat at the end of the pier. |
 | St Nicholas Island | (38,83) | Walk inland from the north jetty to the chapel and olives. |
 | Gull Islet | (108,105) | A small stone chapel stands alone above the landing. |
-| Wreck of the Sirena | (79,127) | The shaded circle on the chart marks the storm. A close approach to the wreck triggers the octopus. |
+| Wreck of the Sirena | (79,127) | The shaded circle on the chart marks the storm. The octopus attacks the small sailboat inside the storm. The liner can cross safely. |
 | Veli Varoš and Matejuška | (−8,31), (−8,51) | Senjska winds between shuttered houses to the fishing basin and its sheltering stone pier. |
 | Marjan | (−21,22), (−28,12) | From Prva Vidilica, follow the pine path past pale karst outcrops to the hill chapel of St Nicholas. |
 | Stadion Poljud and Sv. Ante | (9,−38), (−13,−36) | A south entrance leads between the shell roofs and onto the pitch. The monastery stands beside the bay. |
@@ -84,3 +84,13 @@ The Grgur Ninski encounter uses the plaza outside the Golden Gate. From the city
 
 
 Use the [district guide](../templates/split-authoring.md) and [fillable template](../templates/split-block-brief.md) for a complete extension recipe.
+
+## Split to Hvar
+
+Board at Mandrač (17,62) and select **Split cruise berth**. The small-boat approach is (21,70), alongside the liner at (21,74). Choose **Board cruise ship**. The sailboat keeps its position and heading for the return trip.
+
+Select **Hvar harbour** and follow the course to the water mark at (−35,98). Choose **Dock cruise ship** to bring the liner parallel to the quay and step ashore near (−35,105). From the harbour square, the inland lanes lead to Fortica and the lavender plots. Board again from the same quay. On the mainland, the Outer Mole also has room for the liner. Gull Islet’s narrow jetty suits the small boat.
+
+On Zapadna obala, the **Hotel Marjan** pin leads to the public waterfront at (−11,48). Zoom out to see the crane’s entire jib swing above the concrete floors.
+
+![Three gameplay views showing the Hotel Marjan construction site, the offshore cruise berth and Hvar town](west-coast-and-hvar.jpg)
