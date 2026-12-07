@@ -1,6 +1,6 @@
 # pixDalmatia · Split
 
-Explore Split in an isometric world drawn with coloured characters. New games and restarts begin on the Pjaca. The city and sea span **289 × 289 tiles**. There are **30,381 walkable tiles on the mainland** and **1,479 on the islands**.
+Explore Split in an isometric world drawn with coloured characters. New games and restarts begin on the Pjaca. The city and sea span **289 × 289 tiles**. There are **30,380 walkable tiles on the mainland** and **1,479 on the islands**.
 
 Follow the Riva west to the fishing boats at Matejuška. Turn inland through Veli Varoš and take Senjska to the pine-shaded terrace at Prva Vidilica. Paths through Marjan’s pines split for Bene on the north shore and the pebble beaches of Kašjuni and Kaštelet to the south. North of the old town, tree-lined roads lead between the Kineski zid apartment blocks and the Karamanova towers to Poljud’s south entrance. You can walk onto the pitch. One yellow Promet Split bus circles Spinut and pauses at the shelter. Two cars circulate farther east. Moving traffic can kill the player. The eastern shore ends at the striped bathing cabins and sand of Bačvice.
 
@@ -20,7 +20,7 @@ Open the **Sea chart**, choose **Mandrač landing**, then **Walk here**. At the 
 
 Choose **Split cruise berth** on the chart and sail alongside the liner. Press **F** or **Board cruise ship** to take the helm. Your small boat stays where you boarded. **Hvar harbour** leads to a long quay beside a stone square, a fortress and lavender fields. Choose **Dock cruise ship** to step ashore, then board again at the same spot. The liner can also dock at other shores with enough clear frontage, including Split’s Outer Mole. Return to **Split cruise berth** and choose **Return to small boat** to take its tiller again. The octopus leaves the cruise ship alone.
 
-West of Matejuška, select **Hotel Marjan · Zapadna obala** to visit the construction site. A yellow tower crane swings slowly above the exposed concrete floors.
+West of Matejuška, select **Hotel Marjan · Zapadna obala** to visit the construction site. A yellow tower crane swings slowly above the exposed concrete floors. Željko Kerum sits by the hoarding and throws pršut when you come close. Step out of the marked throw, then click or tap him to fight back.
 
 St Nicholas Island has a red-roofed chapel and an olive grove. Gull Islet has a solitary stone chapel. Beyond them, rain and dark water mark the wreck of the *Sirena*. You can turn back from the outer storm. The giant red octopus can sink the small sailboat near the broken mast.
 

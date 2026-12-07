@@ -701,7 +701,7 @@
     textStyle(ctx,9/Math.min(1,viewport.scale));
     for (const e of battle.enemies) {
       if (!e.hp || !onScreen(e)) continue;
-      const inspecting=e.kind==="sphinx" && e.dormant && Math.hypot(player.x-e.x,player.y-e.y)<7;
+      const inspecting=e.dormant && (e.kind==="sphinx" || e.kind==="kerum") && Math.hypot(player.x-e.x,player.y-e.y)<7;
       if (!inspecting && !e.alert && e!==battle.target) continue;
       const lift=e.pounce ? .63*Math.sin(Math.PI*e.pounce.age/e.pounce.duration) : 0;
       const [x,y]=project(e.x,e.y,lift+(e.labelHeight ?? (e.large?5.86:e.model==="hound"?1.52:2.26)));
@@ -1083,6 +1083,7 @@
       car:["At the crossing.", "We found your lantern beside the kerb. I left it with the shopkeeper on the corner.", "A neighbour in Split", "Struck by a car"],
       octopus:["One boat short.", "An oar came up in my sardine net this morning. I’ve put it by the steps. You can ask the octopus for the rest.", "Tonći, down at Mandrač", "Lost at sea · Red Shoal"],
       book:["A very heavy book.", "We heard it hit the paving from the flower stall. By the time I looked up, Grgur was back on his plinth, looking innocent.", "The flower seller at the Golden Gate", "Struck by Grgur’s book"],
+      prsut:["Pršut on the promenade.", "I picked up your lantern by the hoarding. Next time, duck when he lifts his arm.", "A passerby on Zapadna obala", "Struck by Kerum’s pršut"],
       sphinx:["About your sandal.", "The sphinx is back on its plinth. Your sandal’s still under one paw. I thought I’d leave it there.", "The sacristan at the Peristil", "Caught by the sphinx"],
       street:["I kept your place.", "Someone brought your lantern back to the square. I’ve hung it by the door so you can find us again.", "The innkeeper on the Pjaca", "Fallen in Split"]
     };

@@ -28,6 +28,41 @@ const Combat = (() => {
     }
     return true;
   }
+  // Fixed encounters wake on a clear approach and throw at the marked spot.
+  function stationaryThrower(enemy,player,{inSight,launch},kind,throwFrom) {
+    const restAngle=enemy.angle;
+    function stepEnemy(e,dt) {
+      if (!e.hp) { e.fall=Math.max(0,e.fall-dt); return; }
+      const distance=dist(e,player);
+      e.hurt=Math.max(0,e.hurt-dt);
+      e.release=Math.max(0,e.release-dt);
+      if (e.dormant) {
+        if (distance>4.25 || !inSight(e,player)) return;
+        e.dormant=false; e.alert=true; e.awakening=.85;
+      }
+      if (distance>8) {
+        e.dormant=true; e.alert=false; e.wind=null; e.recovery=0;
+        e.angle=restAngle; e.stun=0; e.release=0; e.awakening=0;
+        return;
+      }
+      if (e.awakening>0) { e.awakening=Math.max(0,e.awakening-dt); return; }
+      if (e.stun>0) { e.stun=Math.max(0,e.stun-dt); return; }
+      if (e.wind) {
+        e.wind.left-=dt;
+        if (e.wind.left<=0) {
+          launch(throwFrom(e),e.wind.aim,true,kind.attack);
+          e.release=.45; e.wind=null; e.recovery=kind.recovery;
+        }
+        return;
+      }
+      e.recovery=Math.max(0,e.recovery-dt);
+      if (!e.recovery && distance<=6.5 && inSight(e,player)) {
+        e.angle=Math.atan2(e.x-player.x,player.y-e.y);
+        e.wind={left:kind.windup,duration:kind.windup,aim:point(player)};
+      }
+    }
+    return {enemies:[enemy],stepEnemy};
+  }
   function create(player,startingArea) {
     const state={};
     let area=startingArea, encounter;
@@ -177,5 +212,5 @@ const Combat = (() => {
     reset();
     return {state,reset,cast,step,canBolt,enterArea};
   }
-  return {create,abilities,visible};
+  return {create,abilities,visible,stationaryThrower};
 })();

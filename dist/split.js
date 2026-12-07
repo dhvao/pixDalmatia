@@ -9,12 +9,14 @@ const Split = (() => {
   const surfaces=grid.map(row=>row.slice());
   const monument={x:43.5,y:6.5,approach:{x:43.5,y:8.5}};
   const sphinx={x:43.5,y:28,approach:{x:44.5,y:30.5},landing:{x:43.5,y:30.5}};
+  const kerum={x:-13.5,y:48.5,approach:{x:-11.5,y:49.5}};
+  const enemyTypes={grgur:Grgur,sphinx:Sphinx,kerum:Kerum};
   const encounter={
-    kinds:{...Grgur.kinds,sphinx:Sphinx.kind},
+    kinds:{...Grgur.kinds,sphinx:Sphinx.kind,kerum:Kerum.kind},
     create(area,player,helpers) {
-      const bishop=Grgur.create(area,player,helpers), cat=Sphinx.create(area,player,helpers);
-      return {enemies:[...bishop.enemies,...cat.enemies],stepEnemy(enemy,dt) {
-        (enemy.kind==="sphinx"?cat:bishop).stepEnemy(enemy,dt);
+      const spawns=Object.fromEntries(Object.entries(enemyTypes).map(([kind,type])=>[kind,type.create(area,player,helpers)]));
+      return {enemies:Object.values(spawns).flatMap(spawn=>spawn.enemies),stepEnemy(enemy,dt) {
+        spawns[enemy.kind].stepEnemy(enemy,dt);
       }};
     }
   };
@@ -210,6 +212,7 @@ const Split = (() => {
   for(const berth of Sailing.berths) sites.push({name:berth.name,sea:true,berth,
     approach:[Math.floor(berth.water.x),Math.floor(berth.water.y)]});
   sites.push({name:Sailing.wreck.name,sea:true,approach:[Math.floor(Sailing.wreck.x),Math.floor(Sailing.wreck.y)]});
+  fill(Math.floor(kerum.x),Math.floor(kerum.y),1,1,"m");
   const mooredHulls=new Set();
   for(const o of objects) if(o.type==="boat" || o.type==="ferry" || o.type==="seaRock") {
     for(let y=o.y;y<o.y+o.d;y++) for(let x=o.x;x<o.x+o.w;x++) mooredHulls.add(y*width+x);
@@ -297,15 +300,17 @@ const Split = (() => {
     Dalmatia.ground(mesh,surfaces,west,north);
     Dalmatia.hinterland(mesh,surfaces,west,north);
     for (const item of objects) Dalmatia.draw(mesh,item);
+    Kerum.chair(mesh,kerum);
     return mesh;
   }
   const crane=Dalmatia.craneAt(objects.find(o=>o.type==="hotelMarjan"));
   return {crane,width,height,west,north,rows,mooredHulls,tile,walkable,canTravel,standingPoint,route,roomAt,start,sites,mapColors,build,get drawSea(){return Dalmatia.drawSea;},
-    monument,sphinx,encounter,enemyModel:(actor,now)=>(actor.kind==="sphinx"?Sphinx:Grgur).model(actor,now),
-    projectileModel:shot=>Grgur.projectile(shot),
-    // Both low plinths block walking but allow sightlines and projectiles.
+    monument,sphinx,kerum,encounter,enemyModel:(actor,now)=>enemyTypes[actor.kind].model(actor,now),
+    projectileModel:shot=>(shot.type==="prsut"?Kerum:Grgur).projectile(shot),
+    // Low plinths and the chair block walking but allow sightlines and projectiles.
     sightGrid:{walkable:(x,y)=>walkable(x,y) || (x===Math.floor(monument.x) && y===Math.floor(monument.y)) ||
-      (x===Math.floor(sphinx.x) && (y===sphinx.y-1 || y===sphinx.y))},
+      (x===Math.floor(sphinx.x) && (y===sphinx.y-1 || y===sphinx.y)) ||
+      (x===Math.floor(kerum.x) && y===Math.floor(kerum.y))},
     sunShadows:mesh=>Dalmatia.sunShadows(mesh,width,height,west,north),
     theme:"coastal",paperTone:[.83,.84,.87,4,4,5],mapName:"Split map",regionName:"DALMATIA",objective:"Explore Split or board the ship at Mandrač landing"};
 })();

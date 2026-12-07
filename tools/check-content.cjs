@@ -8,7 +8,7 @@ const vm = require("node:vm");
 const root = path.resolve(process.argv[2] || path.join(__dirname, ".."));
 const read = name => fs.readFileSync(path.join(root, "dist", name), "utf8");
 const context = vm.createContext({ Math });
-for (const name of ["world.js","combat.js","dalmatia.js","grgur.js","sphinx.js","sailing.js","traffic.js","neighbourhoods.js","split.js"]) vm.runInContext(read(name), context, {filename:name});
+for (const name of ["world.js","combat.js","dalmatia.js","grgur.js","sphinx.js","kerum.js","sailing.js","traffic.js","neighbourhoods.js","split.js"]) vm.runInContext(read(name), context, {filename:name});
 const [c,world,city,sailing] = vm.runInContext("[Combat, World, Split, Sailing]",context);
 // A legal diagonal requires two open side cells, so cardinal flood fill suffices.
 function reachableFromStart(area,arrival=area.start) {
@@ -220,6 +220,52 @@ for (const [j,row] of city.rows.entries()) {
   visit.enterArea(city,city.encounter); assert.equal(visit.state.enemies[0],statue);
   visit.reset(); visit.enterArea(city,city.encounter);
   assert(visit.state.enemies[0].dormant && visit.state.enemies[0]!==statue);
+}
+// The chair is outside the hotel, with sightlines across the public waterfront.
+{
+  const visitor={x:-8.5,y:49.5,angle:0}, visit=c.create(visitor,city);
+  visit.enterArea(city,city.encounter);
+  const kerum=visit.state.enemies.find(e=>e.kind==="kerum");
+  const advance=seconds=>{for(let i=0;i<Math.ceil(seconds*60);i++) visit.step(1/60);};
+  const until=(condition,seconds,message)=>{
+    for(let i=0;i<seconds*60 && !condition();i++) visit.step(1/60);
+    assert(condition(),message);
+  };
+  assert(!city.walkable(Math.floor(kerum.x),Math.floor(kerum.y)));
+  assert(city.standingPoint(kerum.approach) && city.route(city.start,Math.floor(kerum.approach.x),Math.floor(kerum.approach.y)));
+  advance(1);
+  assert(kerum.dormant && !visit.canBolt(kerum));
+  Object.assign(visitor,{x:-17.5,y:47.5});
+  assert(city.standingPoint(visitor) && Math.hypot(kerum.x-visitor.x,kerum.y-visitor.y)<4.25);
+  advance(1);
+  assert(kerum.dormant,"Kerum must stay seated and idle out of sight");
+  checkMesh(city.enemyModel(kerum,0),"Seated Kerum");
+  Object.assign(visitor,kerum.approach);
+  until(()=>kerum.wind,2,"Kerum did not wind up near the chair");
+  checkMesh(city.enemyModel(kerum,1),"Kerum winding up");
+  visitor.y+=2;
+  until(()=>visit.state.shots.some(shot=>shot.type==="prsut"),2,"Kerum did not throw pršut");
+  const prsut=visit.state.shots.find(shot=>shot.type==="prsut");
+  assert(prsut.hostile);
+  checkMesh(city.projectileModel(prsut),"Thrown pršut");
+  advance(1.1);
+  assert.equal(visit.state.hp,100,"Sidestepping the marked throw must avoid damage");
+  Object.assign(visitor,kerum.approach);
+  until(()=>visit.state.hp<100,5,"Pršut must damage a stationary visitor");
+  Object.assign(visitor,{x:-4.5,y:49.5});
+  advance(.1);
+  assert(kerum.dormant && !kerum.alert);
+  Object.assign(visitor,kerum.approach);
+  until(()=>kerum.wind,2,"Kerum did not reactivate");
+  assert(visit.cast("nova"));
+  until(()=>kerum.stun>0,1,"Nova must interrupt the throw");
+  assert(!kerum.wind);
+  visit.state.target=kerum;
+  until(()=>{if(kerum.hp && !visit.state.cooldown.bolt) visit.cast("bolt");return !kerum.hp;},8,"Cannot defeat Kerum");
+  assert.equal(visit.state.kills,1);
+  assert.equal(visit.state.target,null);
+  visit.reset(); visit.enterArea(city,city.encounter);
+  assert(visit.state.enemies.some(e=>e.kind==="kerum" && e.dormant && e.hp===e.maxHp));
 }
 // Let a whole pounce play out, then dodge another after the aim is locked.
 {

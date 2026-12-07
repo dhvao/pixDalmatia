@@ -9,44 +9,15 @@ const Grgur = (() => {
   const scale=1.23;
   const cheek=metal([164,151,112]), beard=metal([83,96,81]), recess=metal([48,57,49]);
   const glow=metal([255,202,94]);
-  function create(area,player,{dist,point,inSight,launch}) {
+  function create(area,player,helpers) {
     const {x,y,approach}=area.monument;
     const statue={id:0,kind:"grgur",model:"grgur",x,y,approach,large:true,angle:-.32,
       hp:kind.hp,maxHp:kind.hp,dormant:true,alert:false,hurt:0,fall:0,stun:0,
       wind:null,recovery:0,awakening:0,release:0};
-    function stepEnemy(e,dt) {
-      if (!e.hp) { e.fall=Math.max(0,e.fall-dt); return; }
-      const distance=dist(e,player);
-      e.hurt=Math.max(0,e.hurt-dt);
-      e.release=Math.max(0,e.release-dt);
-      if (e.dormant) {
-        if (distance>4.25 || !inSight(e,player)) return;
-        e.dormant=false; e.alert=true; e.awakening=.85;
-      }
-      if (distance>8) {
-        e.dormant=true; e.alert=false; e.wind=null; e.recovery=0;
-        e.angle=-.32; e.stun=0; e.release=0; e.awakening=0;
-        return;
-      }
-      if (e.awakening>0) { e.awakening=Math.max(0,e.awakening-dt); return; }
-      if (e.stun>0) { e.stun=Math.max(0,e.stun-dt); return; }
-      if (e.wind) {
-        e.wind.left-=dt;
-        if (e.wind.left<=0) {
-          const hand={x:e.x+scale*(.74*Math.cos(e.angle)-.52*Math.sin(e.angle)),
-            y:e.y+scale*(.74*Math.sin(e.angle)+.52*Math.cos(e.angle))};
-          launch(hand,e.wind.aim,true,"book");
-          e.release=.45; e.wind=null; e.recovery=kind.recovery;
-        }
-        return;
-      }
-      e.recovery=Math.max(0,e.recovery-dt);
-      if (!e.recovery && distance<=6.5 && inSight(e,player)) {
-        e.angle=Math.atan2(e.x-player.x,player.y-e.y);
-        e.wind={left:kind.windup,duration:kind.windup,aim:point(player)};
-      }
-    }
-    return {enemies:[statue],stepEnemy};
+    return Combat.stationaryThrower(statue,player,helpers,kind,e=>({
+      x:e.x+scale*(.74*Math.cos(e.angle)-.52*Math.sin(e.angle)),
+      y:e.y+scale*(.74*Math.sin(e.angle)+.52*Math.cos(e.angle))
+    }));
   }
 
   function codex(mesh,x,y,z,angle,w,d,h) {
