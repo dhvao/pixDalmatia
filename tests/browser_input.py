@@ -111,7 +111,20 @@ def camera_checks(page):
     for _ in range(4): page.mouse.wheel(0,-100)
     page.wait_for_function("()=>document.querySelector('#zoom-value').textContent==='ZOOM 110%'")
     for _ in range(9): page.mouse.wheel(0,100)
-    page.wait_for_function("()=>document.querySelector('#zoom-value').textContent==='ZOOM 40%'")
+    phone = page.viewport_size["width"]<600
+    page.wait_for_function("value=>document.querySelector('#zoom-value').textContent===value",
+                           arg="ZOOM 20%" if phone else "ZOOM 40%")
+    if phone:
+        zoom_out=page.get_by_role("button",name="Zoom game out")
+        zoom_in=page.get_by_role("button",name="Zoom game in")
+        assert zoom_out.is_disabled()
+        zoom_in.tap()
+        assert page.locator("#camera-zoom-value").text_content()=="30%"
+        zoom_out.tap()
+        assert page.locator("#camera-zoom-value").text_content()=="20%"
+        # Keep the same camera scale for the sea animation samples.
+        zoom_in.tap()
+        zoom_in.tap()
 
 
 def sea_checks(page):

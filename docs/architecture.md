@@ -1,22 +1,20 @@
-# How Split runs
+# How pixDalmatia runs
 
-The HTML loads classic scripts with relative paths. `world.js` supplies the projection axes, mesh primitives, avatar and pathfinding. `dalmatia.js` draws the city architecture. `split.js`, `neighbourhoods.js` and `city-plan.js` build the city. `city-life.js` supplies pedestrian routes and models. `grgur.js`, `sphinx.js` and `kerum.js` supply the encounters. `combat.js` handles combat, `wardrobe.js` handles the editor, and `game.js` starts the run at `Split.start`.
+The HTML loads classic scripts with relative paths. `world.js` supplies the projection axes, mesh primitives, avatar and walking rules. `dalmatia.js` draws the city architecture. `split.js`, `neighbourhoods.js` and `city-plan.js` build Split. `zagreb.js` supplies Kaptol. `grgur.js`, `sphinx.js` and `kerum.js` supply the encounters. `combat.js` handles combat, `wardrobe.js` handles the editor, and `game.js` starts the run at `Split.start`.
 
 ## Static city and moving figures
 
-`Split.build()` emits the ground, city margins and the mesh for each placed object. At startup `bakeWorld` projects the terrain, samples directional shadows and writes depth, glyph and colour buffers. When a pan reveals new ground, the renderer can draw a one-pixel-per-cell colour map immediately. It spends about two milliseconds per frame assembling visible 40 × 32-cell pages from cached letter stamps. Recent pages stay in memory for the trip back. Restart reuses the static terrain. Open water is drawn underneath those pages with a repeating field of ripples and glints. Its position follows the world coordinates during panning and zooming. Reduced-motion mode holds the glints still.
+Each area’s `build()` emits the ground and mesh for its placed objects. `bakeWorld` projects the terrain, samples directional shadows and writes depth, glyph and colour buffers. The renderer caches the baked terrain for each visited area. When a pan reveals new ground, it can draw a one-pixel-per-cell colour map immediately while assembling visible 40 × 32-cell pages. On an area switch it discards the visible page cache and chart bitmap. Open water is drawn underneath Split’s pages with a repeating field of ripples and glints. Reduced-motion mode holds the glints still.
 
 Each frame advances walking, combat and the camera. `World.avatar`, `Grgur.model` and `Sphinx.model` receive position, rotation and pose. Animated figures and airborne books use smaller depth buffers. The renderer sorts the hero, enemies and books by ground depth and compares each figure glyph against the baked scenery depth at its screen position. The hidden portions of the hero’s silhouette invert the scenery pixels along their edge. The original pose supplies the contour, including in gaps between palm fronds. The same surviving glyphs feed actor picking. The hero’s nameplate stays visible for navigation. The glyph painter assembles shaded letters into a small bitmap shared by the world and portrait rendering paths. Each sleeping statue reuses its rendered pose and picking mask until it wakes.
 
-Pedestrians follow short public routes through markets, parks, streets and beaches. They use the walking grid and render with the same ground-depth sorting as the player. The game only builds meshes for pedestrians in view. Reduced motion holds their positions and poses. Their glyphs are excluded from the picking mask so a pointer order can reach the paving or enemy behind them.
-
 ## Map and controls
 
-Integer cells govern collision. Continuous positions describe the hero and projectiles. World height is Z. Clicks unproject onto the ground and `floorNear` allows a small tolerance around walkable edges. The hero occupies a 0.48-tile square at the feet. `Split.standingPoint` adjusts edge clicks just enough to fit within the chosen cell. `Split.canTravel` sweeps that footprint along each proposed segment. Direct walking, connections to the pathfinder’s route, and Veilstep use this check. Adjacent tile centres from the pathfinder provide clearance even in a one-tile passage. Both low plinths block walking. The separate sight grid lets statues see across them and projectiles clear them. The expanded map offers public approach tiles from `Split.sites`.
+Integer cells govern collision. Continuous positions describe the hero and projectiles. World height is Z. Clicks unproject onto the ground and `floorNear` allows a small tolerance around walkable edges. The hero occupies a 0.48-tile square at the feet. `World.walking` supplies each area’s `standingPoint` and `canTravel`. These adjust edge clicks and sweep the foot profile along each proposed segment. Direct walking, connections to the pathfinder’s route, and Veilstep use this check. Adjacent tile centres from the pathfinder provide clearance even in a one-tile passage. Both monument plinths block walking. The separate sight grid lets statues see across them and projectiles clear them. The expanded map offers public approach tiles from the current area’s `sites`. It uses a cached terrain chart and the same map transform to draw streets, pins and travel routes and to resolve taps.
 
 The streets in `neighbourhoods.js` stamp the road loops used by `traffic.js`, including the coach, minibus and flatbed routes in `kastela.js`. Each vehicle follows rounded corners. Collision checks sample its oriented body against the player’s movement through the frame. Buses pause at their designated stops.
 
-The parked 4×4 shares the traffic renderer. Manual controls integrate acceleration and heading. Selected roads use the tile pathfinder with turning clearance and a test for clear shortcuts. Each driven step checks the oriented body against scenery and moving vehicles. The parked-car map pin resolves to a walkable door position.
+The parked 4×4 shares the traffic renderer. Manual controls integrate acceleration and heading. All flat walking surfaces can support the 4×4 where its body fits. Click routes check the oriented body along straight legs and look for clearance at turn points. Each driven step checks the same footprint against scenery and moving vehicles. The parked-car map pin resolves to a walkable door position.
 
 The expanded map and character editor pause simulation. The editor keeps a separate draft and returns focus when closed. A saved appearance lives on the player and in browser storage. Restart resets the encounter and position while keeping the appearance.
 
@@ -36,6 +34,16 @@ The shoreline survey tries eight orientations at each walkable coastal tile. It 
 
 `neighbourhoods.js` places the hotel on Zapadna obala. `Dalmatia.draw` builds the concrete frame and fixed mast. `Dalmatia.craneAt` locates the pivot and `Dalmatia.craneJib` builds the turning arm, counterweights and suspended hook for each rendered pose. The game supplies a fixed animation time when reduced motion is enabled.
 
-## Split Airport
+`Kerum` shares the stationary thrower logic with Grgur. His chair footprint blocks movement and leaves a sightline to the public waterfront. `Split.projectileModel` dispatches the pršut and book projectiles to their own meshes.
 
-`Kastela.terrain` joins the north shore of the bay to Split at Solin. `Kastela.build` stamps the runway and apron as solid airfield surfaces, with their markings and aircraft drawn by `RegionalArt`. The public chart point `Kastela.departures` lies on walkable paving by the terminal entrance and can serve as the meeting point for a future boarding interaction.
+## Brodosplit
+
+`Kastela.shipyard` stamps the two slipways, fitting quay and entrance north of Poljud. `RegionalArt.draw` builds the gantry girders, luffing jib, hulls and assembly hall. Only the gantry feet occupy solid tiles, leaving the space below the truss available to walk or drive where there is clearance. The public chart point is (34,−98).
+
+## Flight and changing areas
+
+`Kastela.build` stamps the runway and apron as solid surfaces. `Kastela.departures` is the public terminal gate. The painted pad and the clickable **Zagreb departures** sign share that position with the boarding action. `Aviation.pose` moves the departing aircraft from the apron to the runway, then raises its Z position. `RegionalArt.plane` draws that aircraft and the static apron jet. `Aviation.trip` supplies the phase timings and `Aviation.clouds` paints screen-space clouds over the scene.
+
+`beginFlight` pauses movement and blocks scene input until the transition clears. `stepFlight` calls `enterArea` under opaque cloud cover. The switch moves the existing player, reloads the chart and resets transient paths, camera and combat effects. Vehicles and sailing remain attached to Split. Appearance and health travel with the player. The return action at Kaptol uses the same cloud transition to reach the Split terminal. Reduced motion uses a short cloud fade in both directions. Restart cancels a flight and starts back at the Pjaca.
+
+`Zagreb` defines the grid and cathedral geometry in one file. `ground` controls drawn surfaces and `grid` adds solid footprints on top. The map reads the final `rows`, and `World.walking` reads the same `tile` function for movement. The starter area has its own approach sites, room names and backdrop. [Zagreb authoring guide](../templates/split-authoring.md#extending-zagreb)

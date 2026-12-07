@@ -65,6 +65,8 @@ const Traffic=(()=>{
   }
   function driving(area) {
     const car={vehicle:"rover",length:2.72,width:1.25};
+    const radius=Math.hypot(car.length,car.width)/2;
+    const ground=area.walkable;
     function reset() {
       Object.assign(car,{x:27.5,y:-19.5,angle:0,speed:0,occupied:false,route:[],avoidWait:0});
     }
@@ -72,7 +74,7 @@ const Traffic=(()=>{
       const radius=Math.hypot(p.length,p.width)/2;
       for(let y=Math.floor(p.y-radius);y<=Math.floor(p.y+radius);y++)
         for(let x=Math.floor(p.x-radius);x<=Math.floor(p.x+radius);x++)
-          if(!["r","v"].includes(area.tile(x,y)) &&
+          if(!ground(x,y) &&
               overlap(p,{x:x+.5,y:y+.5,length:1,width:1,angle:0})) return false;
       return !traffic.some(v=>overlap(p,v));
     }
@@ -99,74 +101,95 @@ const Traffic=(()=>{
       if(!door) return false;
       car.speed=0; car.route=[]; car.occupied=false; Object.assign(player,door); return true;
     }
-    // Reserve room to rotate at junctions. On an open straight the shortcut
-    // joins several tile centres, keeping the nose steady between turns.
-    const roadCells=new Map(), radius=Math.hypot(car.length,car.width)/2;
-    function clearRoad(p) {
+    // Reserve room at turns. Straight legs can use narrower ground if the
+    // car's oriented footprint clears the whole way.
+    const turnCells=new Map();
+    function canTurnFreely(p) {
       for(let y=Math.floor(p.y-radius);y<=Math.floor(p.y+radius);y++)
         for(let x=Math.floor(p.x-radius);x<=Math.floor(p.x+radius);x++) {
-          if(["r","v"].includes(area.tile(x,y))) continue;
+          if(ground(x,y)) continue;
           const dx=Math.max(x-p.x,0,p.x-x-1),dy=Math.max(y-p.y,0,p.y-y-1);
           if(dx*dx+dy*dy<radius*radius) return false;
         }
       return true;
     }
-    function roadCell(x,y) {
+    function turnCell(x,y) {
+      if(!ground(x,y)) return false;
       const id=y*area.width+x;
-      if(!roadCells.has(id)) roadCells.set(id,clearRoad({x:x+.5,y:y+.5}));
-      return roadCells.get(id);
+      if(!turnCells.has(id)) turnCells.set(id,canTurnFreely({x:x+.5,y:y+.5}));
+      return turnCells.get(id);
     }
-    function nearestRoad(goal,reach,walkable=roadCell) {
+    function nearestTurn(goal,reach,usable) {
       let best=null,nearest=reach;
       for(let y=Math.floor(goal.y-reach);y<=goal.y+reach;y++)
         for(let x=Math.floor(goal.x-reach);x<=goal.x+reach;x++) {
-          const gap=Math.hypot(x+.5-goal.x,y+.5-goal.y);
-          if(gap<=nearest && walkable(x,y)) {best={x:x+.5,y:y+.5};nearest=gap;}
+          const point={x:x+.5,y:y+.5};
+          const gap=Math.hypot(point.x-goal.x,point.y-goal.y);
+          if(gap<=nearest && turnCell(x,y) && usable(point)) {best=point;nearest=gap;}
         }
       return best;
     }
-    function clearLeg(a,b,free=clearRoad) {
-      const steps=Math.max(1,Math.ceil(Math.hypot(b.x-a.x,b.y-a.y)*4));
+    function clearLeg(a,b,free,spacing=.25) {
+      const steps=Math.max(1,Math.ceil(Math.hypot(b.x-a.x,b.y-a.y)/spacing));
       for(let i=1;i<=steps;i++)
         if(!free({x:a.x+(b.x-a.x)*i/steps,y:a.y+(b.y-a.y)*i/steps})) return false;
       return true;
     }
+    const headingError=(from,to)=>Math.atan2(Math.sin(to-from),Math.cos(to-from));
+    function clearStraight(from,to,obstacles,heading=from.angle) {
+      if(Math.hypot(to.x-from.x,to.y-from.y)<.025) return true;
+      const angle=Math.atan2(to.y-from.y,to.x-from.x);
+      const delta=headingError(heading,angle);
+      const steps=Math.max(1,Math.ceil(Math.abs(delta)*radius/.12));
+      for(let i=1;i<=steps;i++) {
+        if(!fits({...car,...from,angle:heading+i*delta/steps},obstacles)) return false;
+      }
+      return clearLeg(from,to,p=>fits({...car,...p,angle},obstacles),.12);
+    }
     function driveTo(point,landmark=false,obstacles=[]) {
       if(!car.occupied || !point) return false;
-      const tile=area.tile(Math.floor(point.x),Math.floor(point.y));
-      if(!landmark && !["r","v"].includes(tile)) return false;
+      const open=ground(Math.floor(point.x),Math.floor(point.y));
+      if(!open && !landmark) return false;
+      if(open && clearStraight(car,point,obstacles)) {car.route=[point];return true;}
       const trafficFree=p=>obstacles.every(v=>{
         const dx=p.x-v.x,dy=p.y-v.y,cs=Math.cos(v.angle),sn=Math.sin(v.angle);
         const u=Math.max(0,Math.abs(dx*cs+dy*sn)-v.length/2);
         const n=Math.max(0,Math.abs(dy*cs-dx*sn)-v.width/2);
         return u*u+n*n>=radius*radius;
       });
-      const free=p=>clearRoad(p) && trafficFree(p);
-      const walkable=(x,y)=>roadCell(x,y) && trafficFree({x:x+.5,y:y+.5});
-      const goal=free(point)?point:nearestRoad(point,landmark?12:2.6,walkable);
+      const free=p=>canTurnFreely(p) && trafficFree(p);
+      const walkable=(x,y)=>turnCell(x,y) && trafficFree({x:x+.5,y:y+.5});
+      const reach=landmark?12:2.6;
+      const pointFree=free(point);
+      const approach=open && !pointFree ? nearestTurn(point,reach,p=>
+        trafficFree(p) && clearStraight(p,point,obstacles,Math.atan2(point.y-p.y,point.x-p.x))) : null;
+      const goal=approach || (pointFree?point:nearestTurn(point,reach,trafficFree));
       if(!goal) return false;
-      if(clearLeg(car,goal,free)) {car.route=[goal]; return true;}
-      const start=nearestRoad(car,3,walkable), end=nearestRoad(goal,2,walkable);
+      if(clearStraight(car,goal,obstacles)) {car.route=approach?[goal,point]:[goal];return true;}
+      const start=nearestTurn(car,3,p=>trafficFree(p) && clearStraight(car,p,obstacles));
+      const end=nearestTurn(goal,2,p=>trafficFree(p) && clearLeg(p,goal,free));
       if(!start || !end) return false;
       const route=World.routeOn({width:area.width,walkable},start,Math.floor(end.x),Math.floor(end.y));
       if(!route) return false;
-      const points=[start,...route,goal], turns=[];
-      let anchor=car;
+      const points=[...route,goal], turns=[];
+      if(Math.hypot(start.x-car.x,start.y-car.y)>.025) turns.push(start);
+      let anchor=start;
       for(let i=0;i<points.length;) {
         let j=i;
         while(j+1<points.length && clearLeg(anchor,points[j+1],free)) j++;
         if(Math.hypot(points[j].x-anchor.x,points[j].y-anchor.y)>.025) turns.push(points[j]);
         anchor=points[j]; i=j+1;
       }
+      if(approach) turns.push(point);
       car.route=turns; return true;
     }
-    function followRoad(dt,traffic) {
+    function followRoute(dt,traffic) {
       const target=car.route[0], dx=target.x-car.x,dy=target.y-car.y, gap=Math.hypot(dx,dy);
       if(gap<.025) {car.route.shift(); if(!car.route.length) car.speed=0;return;}
-      const desired=Math.atan2(dy,dx), error=Math.atan2(Math.sin(desired-car.angle),Math.cos(desired-car.angle));
+      const desired=Math.atan2(dy,dx), error=headingError(car.angle,desired);
       const turn=Math.max(-5.6*dt,Math.min(5.6*dt,error));
       const speed=Math.min(9.5,Math.max(1.3,Math.sqrt(30*gap)),Math.max(0,car.speed)+17*dt);
-      const travel=Math.abs(error-turn)>.35?0:Math.min(speed*dt,gap);
+      const travel=Math.abs(error)>.001?0:Math.min(speed*dt,gap);
       car.avoidWait=Math.max(0,car.avoidWait-dt);
       // Look past the bumper while there is still room to turn around a
       // stopped bus or an oncoming car. Recheck if the traffic keeps moving.
@@ -176,7 +199,7 @@ const Traffic=(()=>{
         car.avoidWait=.6;
         if(driveTo(car.route.at(-1),false,traffic)) return;
       }
-      const n=Math.max(1,Math.ceil(travel/.12));
+      const n=Math.max(1,Math.ceil((travel+Math.abs(turn)*radius)/.12));
       for(let i=0;i<n;i++) {
         const next={...car,x:car.x+travel/n*dx/gap,y:car.y+travel/n*dy/gap,angle:car.angle+turn/n};
         if(!fits(next,traffic)) {
@@ -199,7 +222,7 @@ const Traffic=(()=>{
       if(!car.occupied) return;
       if(throttle || steer) car.route=[];
       if(car.route.length) {
-        followRoad(dt,traffic);
+        followRoute(dt,traffic);
         Object.assign(player,{x:car.x,y:car.y,angle:car.angle-Math.PI/2});
         return;
       }

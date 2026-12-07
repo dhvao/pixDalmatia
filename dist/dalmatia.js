@@ -24,13 +24,13 @@ const Dalmatia = (() => {
   const foliage=[mat([94,139,95]),mat([115,155,98]),mat([142,167,97])];
   const canvasCloth=[mat([205,107,83]),mat([225,181,94]),mat([108,156,147])];
 
-  function ground(mesh,rows,west,north) {
+  function ground(mesh,rows,west,north,{shoreline=true}={}) {
     const height=rows.length,width=rows[0].length;
     const wet=(x,y)=>(rows[y]?.[x]??"~")==="~";
     const coast=new Map(), stride=width+1;
     // Move shared corners on natural shores towards the local contour.
     // Each adjoining top and both ends of the tidal shelf use the same vertex.
-    for(let y=0;y<=height;y++) for(let x=0;x<=width;x++) {
+    if(shoreline) for(let y=0;y<=height;y++) for(let x=0;x<=width;x++) {
       const cells=[rows[y-1]?.[x-1],rows[y-1]?.[x],rows[y]?.[x],rows[y]?.[x-1]];
       const dry=cells.filter(c=>c && c!=="~");
       if(!dry.length || dry.length===4 || dry.some(c=>!"egab".includes(c))) continue;
@@ -813,17 +813,166 @@ const Dalmatia = (() => {
       lathe(mesh,cx,cy,1.83,[[0,1.15],[.17,1.20],[.23,1.12],[.54,.65],[.69,.085]],16,chalk);
       return;
     }
+    if(type==="campusLectureTerrace") {
+      const step=mat([211,191,156],"ashlar"), brick=mat([150,103,80],"brick");
+      block(0,0,.06,w-.12,d-.11,.29,step);
+      block(0,d/2-1.03,.35,w-1.14,1.72,.13,brick);
+      for(let row=0;row<5;row++) {
+        const depth=d-2.18-row*.67;
+        block(0,-d/2+.09+depth/2,.35+row*.30,w-.52,depth,.30,step);
+        for(const side of [-1,1]) block(side*(w/2-.48),-d/2+.41+(4-row)*.67,.65+row*.30,.35,.70,.12,brick);
+      }
+      for(const u of [-.85,.85]) block(u,-d/2+.30,1.85,.16,.18,.79,iron);
+      block(0,-d/2+.30,2.60,1.88,.10,.11,iron);
+      return;
+    }
+    if(type==="campusGlasshouse") {
+      const frame=mat([216,224,181]), glass=mat([101,161,143]), shaded=mat([54,114,102]);
+      block(0,0,.055,w-.10,d-.14,.32,limestone);
+      const span=(w-.30)/3;
+      for(let bay=0;bay<3;bay++) {
+        const u=(bay-1)*span;
+        block(u,0,.37,span-.05,d-.29,2.19,shaded);
+        const a=[cx+u-span/2,cy-d/2+.16,2.56], b=[cx+u+span/2,cy-d/2+.16,3.50];
+        const c=[b[0],cy+d/2-.16,b[2]], e=[a[0],c[1],a[2]];
+        surface(mesh,[a,b,c,e],glass);
+        surface(mesh,[c,e,[e[0],e[1],2.52],[c[0],c[1],2.52]],shaded);
+        for(const side of [-1,1]) block(u+side*(span/2-.06),0,2.56,.13,d-.21,side===1?.98:.17,frame);
+        for(let j=0;j<5;j++) block(u+(j-2)*span*.22,d/2-.122,.42,.065,.09,2.15,frame);
+      }
+      for(let j=0;j<8;j++) block(w/2-.082,(j-3.5)*.73,.38,.10,.065,2.22,frame);
+      block(0,d/2-.077,.38,.73,.10,1.61,voidInk);
+      block(0,d/2-.071,1.99,1.21,.14,.13,frame);
+      return;
+    }
+    if(type==="campusSundial") {
+      const copper=mat([161,119,74]), water=mat([57,130,142]);
+      const radius=Math.min(w,d)*.45;
+      lathe(mesh,cx,cy,.06,[[0,radius],[.25,radius],[.39,radius-.13]],20,limestone);
+      lathe(mesh,cx,cy,.445,[[0,radius-.26],[.028,radius-.26]],20,water);
+      lathe(mesh,cx,cy,.48,[[0,1.12],[.12,1.12],[.19,1.03]],16,granite);
+      for(let i=0;i<12;i++) {
+        const a=i*Math.PI/6;
+        box(mesh,cx+.83*Math.cos(a),cy+.83*Math.sin(a),.68,.23,.09,.035,copper,1,a);
+      }
+      surface(mesh,[[cx-.47,cy+.30,.70],[cx+.48,cy-.30,.70],[cx+.30,cy-.19,2.01],[cx+.30,cy-.19,2.01]],copper);
+      surface(mesh,[[cx+.30,cy-.19,2.01],[cx+.48,cy-.30,.70],[cx-.47,cy+.30,.70],[cx-.47,cy+.30,.70]],copper);
+      return;
+    }
     if(type==="campusLibrary") {
-      const concrete=mat([219,216,196],"stucco"), amber=mat([192,147,87]);
-      block(0,0,.05,w-.26,d-.23,3.60,concrete);
-      block(0,d/2-.06,.23,w-.60,.13,2.23,tealGlass);
-      for(let i=0;i<14;i++) block((i-6.5)*.78,d/2+.025,.27,.12,.13,2.25,iron);
-      block(0,d/2-.27,2.60,w+.03,1.32,.17,concrete);
-      block(-2.21,-.55,3.62,6.93,d*.74,1.77,concrete);
-      block(-2.21,d*.20,4.15,6.40,.07,.68,tealGlass);
-      for(let i=0;i<12;i++) block(-5.10+i*.53,d*.20+.085,3.92,.105,.12,1.31,amber);
-      block(2.85,-.45,3.62,3.10,3.87,1.05,tealGlass);
-      block(2.85,-.45,4.66,3.36,4.08,.15,concrete);
+      const concrete=mat([228,231,220],"stucco"), glass=mat([62,116,142]), trim=mat([159,181,181]);
+      block(0,-.20,.06,w-.30,d-.55,.25,concrete);
+      block(0,-.55,.27,9.68,4.18,2.16,glass);
+      for(const u of [-4.35,-2.08,2.08,4.35]) block(u,1.91,.27,.22,.24,2.16,trim);
+      block(-2.94,-.25,2.43,5.68,5.25,3.58,glass);
+      block(3.05,-.59,2.43,5.45,4.46,2.56,glass);
+      for(const [u,n,l,span,top] of [[-2.94,-.25,5.68,5.25,6.01],[3.05,-.59,5.45,4.46,4.99]]) {
+        block(u,n,top,l+.13,span+.09,.14,concrete);
+        block(u,n,2.43,l+.13,span+.09,.19,concrete);
+        for(let z=3.22;z<top;z+=.83) block(u,n,z,l+.03,span+.03,.075,trim);
+        for(let i=1;i<10;i++) block(u+(i/10-.5)*l,n+span/2,2.63,.045,.06,top-2.63,trim);
+        for(let i=1;i<7;i++) block(u+l/2,n+(i/7-.5)*span,2.63,.06,.045,top-2.63,trim);
+      }
+      // The white folded shell cuts diagonally across the darker glazing.
+      const p=(u,n,z)=>[cx+u,cy+n,z];
+      const fold=[p(-5.75,2.44,5.94),p(-.13,2.44,3.57),p(-.13,-2.87,3.57),p(-5.75,-2.87,5.94)];
+      surface(mesh,[...fold].reverse(),concrete);
+      surface(mesh,[fold[0],fold[1],p(-.13,2.44,2.61),p(-5.75,2.44,2.61)],concrete);
+      block(.05,1.52,.29,2.18,.13,1.68,voidInk);
+      block(.05,1.60,.31,.045,.08,1.64,trim);
+      return;
+    }
+    if(type==="campusFaculties") {
+      const facade=mat([193,206,201]), cool=mat([75,116,139]), warm=mat([177,97,70],"stucco");
+      block(0,-.08,.05,w-.25,d-.23,3.88,cool);
+      block(-2.13,-.12,.05,1.07,d-.20,4.84,warm);
+      block(1.22,-.40,3.88,2.36,2.76,1.13,facade);
+      for(const z of [1.19,2.45,3.91]) block(0,-.05,z,w-.11,d-.16,.15,facade);
+      for(let i=0;i<12;i++) block(-2.66+i*.48,d/2-.081,1.34,.074,.22,2.57,facade);
+      for(let i=0;i<8;i++) block(w/2-.112,-1.72+i*.52,.09,.22,.073,3.82,facade);
+      block(.86,d/2-.13,.10,1.89,.20,1.04,voidInk);
+      block(.86,d/2-.47,1.19,2.25,.90,.13,facade);
+      return;
+    }
+    if(type==="campusFesb") {
+      const concrete=mat([220,211,188],"stucco"), slate=mat([83,95,103]), blue=mat([95,149,170]);
+      block(.33,-.67,.05,w-.90,d-1.53,4.40,concrete);
+      block(-2.48,-.58,.06,.78,d-1.59,5.06,slate);
+      block(.52,d/2-.68,.06,4.71,1.08,1.77,tealGlass);
+      block(.49,d/2-.49,1.83,4.84,.80,.21,concrete);
+      for(const z of [2.44,3.59]) {
+        block(.35,d/2-1.39,z,4.86,.12,.62,blue);
+        block(w/2-.12,-.72,z,.12,d-1.79,.62,blue);
+        for(let i=0;i<9;i++) block(w/2-.04,-3.37+i*.65,z,.13,.053,.62,slate);
+        for(let i=0;i<7;i++) block(-1.76+i*.68,d/2-1.30,z,.061,.07,.62,slate);
+      }
+      for(let i=0;i<3;i++) block(.2+i*.73,-1.02,4.46,.41,2.95,.13,blue);
+      return;
+    }
+    if(type==="campusResidence") {
+      const shell=mat([228,223,201],"stucco"), pineGreen=mat([82,132,119]), yellow=mat([218,165,83]);
+      block(.14,-.23,.06,w-.50,d-.64,6.21,shell);
+      block(-2.33,-.20,.06,1.13,d-.53,6.74,pineGreen);
+      block(0,d/2-.23,.11,w-.75,.22,1.21,tealGlass);
+      block(.14,d/2-.26,1.39,w-.49,.46,.15,pineGreen);
+      for(let j=0;j<5;j++) {
+        const z=1.75+j*.85;
+        for(let i=0;i<6;i++) {
+          block(-1.78+i*.82,d/2-.48,z,.49,.17,.50,tealGlass);
+          block(-1.78+i*.82,d/2-.32,z+.48,.66,.27,.085,(i+j)%4===0?yellow:shell);
+        }
+        for(let i=0;i<7;i++) block(w/2-.085,-2.73+i*.86,z,.13,.48,.49,tealGlass);
+      }
+      block(.15,-.22,6.27,w-.34,d-.46,.16,shell);
+      block(-2.33,d/2-.45,1.61,.50,.13,4.65,tealGlass);
+      return;
+    }
+    if(type==="splitCruiser") {
+      const concrete=mat([218,205,178],"stucco"), rib=mat([187,174,150]);
+      for(let bay=0;bay<3;bay++) {
+        const dy=-4+bay*4, floors=9-bay*2, setback=bay*.58, edge=w/2-.67-setback;
+        block(-setback/2,dy,.06,w-1.26-setback,3.95,1.38+floors*.91,concrete);
+        block(edge-.18,dy-1.36,.06,.81,.79,1.92+floors*.91,rib);
+        block(edge+.205,dy-1.36,1.45,.062,.28,floors*.91-.27,tealGlass);
+        block(-.81,dy+1.07,.063,4.46,1.36,1.13,iron);
+        for(let j=0;j<floors;j++) {
+          const z=1.43+j*.91;
+          block(edge+.08,dy+.43,z+.19,.09,2.43,.59,voidInk);
+          block(edge+.33,dy+.43,z,.71,2.63,.17,concrete);
+          block(edge+.63,dy+.43,z+.17,.14,2.63,.25,rib);
+          block(edge+.43,dy+.23,z+.42,.15,.62,.29,canvasCloth[(bay+j)%canvasCloth.length]);
+          block(-1.37,dy+1.98,z+.29,1.32,.10,.56,tealGlass);
+        }
+      }
+      return;
+    }
+    if(type==="splitLoggias") {
+      const concrete=mat([207,181,156],"stucco"), beam=mat([227,209,177]);
+      block(-.21,-.23,.057,w-.55,d-.50,4.16,concrete);
+      block(-.52,-1.09,4.21,w-1.18,d-2.18,1.08,concrete);
+      block(-1.06,-2.03,5.29,w-2.28,d-4.14,1.06,concrete);
+      for(let j=0;j<5;j++) {
+        const z=.87+j*1.05, inset=Math.max(0,j-2)*.86, front=d/2-.31-inset;
+        block(-.39,front,z,w-.89-inset,.12,.7,voidInk);
+        block(-.39,front+.16,z-.15,w-.71-inset,.56,.16,beam);
+        for(let i=0;i<4;i++) {
+          block(-2.39+i*(1.13-inset*.19),front+.24,z,.12,.29,.73,beam);
+          block(-1.99+i*(1.13-inset*.19),front+.24,z+.36,.64-inset*.16,.08,.27,
+            canvasCloth[(i+j)%canvasCloth.length]);
+        }
+        block(w/2-.44-inset*.66,-.58-inset/2,z,.12,d-1.54-inset,.65,tealGlass);
+      }
+      return;
+    }
+    if(type==="splitPrima") {
+      const facade=mat([214,180,130],"stucco"), rust=mat([158,90,63]), glass=mat([77,114,119]);
+      block(0,-.19,.06,w-.23,d-.55,2.58,facade);
+      block(0,-.29,2.64,w-.15,d-.65,.28,rust);
+      block(-.03,d/2-.32,.12,w-.44,.17,1.33,glass);
+      block(0,d/2-.32,1.56,w-.11,.61,.17,rust);
+      for(let i=0;i<7;i++) block((i-3)*1.21,d/2-.12,.08,.16,.14,1.47,facade);
+      for(let i=0;i<15;i++) block((i-7)*.49,d/2-.34,1.81,.09,.18,.78,rust);
+      block(w/2-.11,.23,.14,.15,1.24,1.24,glass);
       return;
     }
     if(type==="splitSlab") {

@@ -6,9 +6,12 @@
   const minimap = document.querySelector("#minimap");
   const mapPanel = document.querySelector(".map-panel");
   const mapToggle = document.querySelector("#map-toggle");
-  const mapDetail=document.querySelector("#map-detail");
+  const mapViews={nearby:document.querySelector("#map-nearby"),
+    full:document.querySelector("#map-overview"),oldTown:document.querySelector("#map-detail")};
+  const mapZoomIn=document.querySelector("#map-zoom-in"), mapZoomOut=document.querySelector("#map-zoom-out");
   let expandedMap = false;
-  let oldTownDetail=false;
+  let mapMode="nearby", mapCenter, mapZoom=3, mapGesture=null;
+  const chartScales=[2.5,3.4,4.7,6.5,9,12.5,17];
   const oldTown={west:0,north:0,width:84,height:58};
   const destinations=document.querySelector("#city-destination");
   const mapContext = minimap.getContext("2d");
@@ -16,14 +19,20 @@
   const status = document.querySelector("#character-status");
   const coordinates = document.querySelector("#coordinates");
   const zoomLabel = document.querySelector("#zoom-value");
+  const cameraZoomOut=document.querySelector("#camera-zoom-out"), cameraZoomIn=document.querySelector("#camera-zoom-in");
+  const cameraZoomValue=document.querySelector("#camera-zoom-value");
+  const phoneZoom=window.matchMedia("(max-width: 680px), (pointer: coarse)");
+  const minimumZoom=()=>phoneZoom.matches ? .2 : .4;
+  const maximumZoom=1.1;
   const fullscreen = document.querySelector("#fullscreen");
+  const teleportZagreb = document.querySelector("#teleport-zagreb");
   const complete = document.querySelector("#complete");
   const stage=canvas.closest("main"), controls=document.querySelector("#controls");
   const replay = document.querySelector("#replay");
 
   const {axisX,axisY,slope,rise,noise}=World;
-  const area=Split;
-  const cityLife=CityLife.create(area);
+  let area=Split;
+  const bakedAreas=new Map();
   const terrainPages = new Map();
   const pageColumns=40, pageRows=32;
   let terrainOverview;
@@ -38,11 +47,11 @@
   const roomName = document.querySelector("#room-name");
   const playerLabel = document.querySelector("#player-label");
   const player = { ...area.start, angle: -.25, appearance:Wardrobe.read() };
-  const voyage=Sailing.create(area);
+  const voyage=Sailing.create(Split);
   let ship=voyage.active;
-  const traffic=Traffic.create(), drive=Traffic.driving(area), car=drive.car;
+  const traffic=Traffic.create(), drive=Traffic.driving(Split), car=drive.car;
   const carSite={name:"Parked 4×4",approach:[]};
-  const sites=[...area.sites,carSite];
+  let sites=[];
   const driveInputs=new Map();
   const driveControls=document.querySelector("#drive-controls");
   function markCar() {
@@ -52,6 +61,11 @@
   markCar();
   const trafficGrid={columns:106,rows:92,cellX:2.35,cellY:2.5};
   const boatAction=document.querySelector("#boat-action");
+  const flightAction=document.querySelector("#flight-action");
+  const departureSign=document.querySelector("#departure-sign");
+  const jet={aircraft:true,...Aviation.departureJet};
+  const planeGrid={columns:232,rows:176,cellX:2.65,cellY:3.05};
+  let flight=null;
   const helm=document.querySelector("#helm"), skillbar=document.querySelector(".skillbar");
   const needle=helm.querySelector("i"), helmHeading=document.querySelector("#helm-heading"), helmCourse=document.querySelector("#helm-course");
   const compassPoints=["N","NE","E","SE","S","SW","W","NW"];
@@ -59,7 +73,7 @@
   const shipGrid={columns:84,rows:77,cellX:2.65,cellY:3.25};
   const cruiseGrid={columns:148,rows:108,cellX:4,cellY:4.2};
   const octopusGrid={columns:175,rows:110,cellX:3.9,cellY:3.9};
-  const fight = Combat.create(player,area);
+  const fight = Combat.create(player,Split);
   const battle = fight.state;
   const skillButtons = Object.fromEntries(Object.keys(Combat.abilities).map(id => [id,{
     button: document.querySelector("#skill-"+id), timer: document.querySelector("#timer-"+id)
@@ -282,6 +296,19 @@
     target.textBaseline = "middle";
   }
 
+  function loadWorld() {
+    const saved=bakedAreas.get(area);
+    if(saved) {
+      ({left,top,still,terrainOverview}=saved);
+      Object.assign(world,saved.dimensions);
+    } else bakeWorld();
+    overlay.clear();
+    restingFigures=new WeakMap();
+    paintedActors.length=0;
+    terrainPages.clear();
+    mapCache=null;
+  }
+
   function bakeWorld() {
     const geometry=area.build();
     left=Infinity; top=Infinity;
@@ -301,8 +328,6 @@
     sampleSunShadow=area.sunShadows?.(geometry);
     raster(still,geometry);
     sampleSunShadow=null;
-    overlay.clear();
-    restingFigures=new WeakMap();
     terrainOverview=document.createElement("canvas");
     terrainOverview.width=world.columns; terrainOverview.height=world.rows;
     const brush=terrainOverview.getContext("2d");
@@ -317,8 +342,7 @@
       image.data[j+3]=255;
     }
     brush.putImageData(image,0,0);
-    paintedActors.length=0;
-    terrainPages.clear();
+    bakedAreas.set(area,{left,top,still,terrainOverview,dimensions:{columns:world.columns,rows:world.rows}});
   }
 
   function terrainPage(col0,row0,cols,rows) {
@@ -378,7 +402,7 @@
     cameraButton.textContent=locked ? "Following you" : "Find me";
     cameraButton.setAttribute("aria-pressed",String(locked));
     cameraButton.title=locked ? "Unlock camera for scouting" : "Lock camera to your character (Space)";
-    mapHelp.textContent=locked && car.occupied ? "Click a road to drive there." : locked ? "Pick a landing or a street to travel there." : "Pick a spot to look around. Choose Find me to return.";
+    updateMapHelp();
     lastDraw=-Infinity;
     mapStamp=-Infinity;
   }
@@ -392,23 +416,45 @@
   }
 
   function follow() {
-    if (camera.locked) {
+    const flying=flight?.animate && !flight.swapped;
+    if(flying) {
+      camera.x=jet.x;
+      camera.y=jet.y;
+    } else if (camera.locked) {
       const focus=ship.attack ? .24*Math.min(1,ship.attack) : 0;
       camera.x=player.x+(Sailing.wreck.x-player.x)*focus;
       camera.y=player.y+(Sailing.wreck.y-player.y)*focus;
     }
-    const [u,v] = project(camera.x,camera.y);
-    viewport.dx = viewport.width*.5 - u*viewport.scale;
-    viewport.dy = viewport.height*(viewport.width<750 ? .61 : .59) - v*viewport.scale;
+    const [u,v] = project(camera.x,camera.y,flying?jet.z*.80:0);
+    const frame=camera.locked && area.cameraFrame;
+    viewport.dx = viewport.width*(frame?frame[0]:.5) - u*viewport.scale;
+    viewport.dy = viewport.height*(frame?frame[1]:viewport.width<750?.61:.59) - v*viewport.scale;
     const [px,py] = screenPoint(player.x,player.y,2.56);
-    playerLabel.hidden=!!ship.attack || px<12 || px>viewport.width-12 || py<18 || py>viewport.height;
+    playerLabel.hidden=!!flight || !!ship.attack || px<12 || px>viewport.width-12 || py<18 || py>viewport.height;
     playerLabel.style.left = `${px}px`;
     playerLabel.style.top = `${py-6}px`;
+    updateDepartureSign();
+  }
+
+  function updateDepartureSign() {
+    const {x,y}=Aviation.departures;
+    const [sx,sy]=screenPoint(x,y,.75);
+    const visible=area===Split && !ship.afloat && !flight && !finished && !canFly() &&
+      sx>=13 && sx<=viewport.width-13 && sy>=42 && sy<=viewport.height-12;
+    departureSign.hidden=!visible;
+    if(visible) {
+      const left=Math.max(84,Math.min(viewport.width-84,sx));
+      departureSign.style.left=`${left}px`;
+      departureSign.style.top=`${sy}px`;
+      departureSign.style.setProperty("--sign-arrow", `${sx-left}px`);
+    }
   }
 
   function resize() {
     const { width,height } = canvas.getBoundingClientRect();
     if (!width || !height) return;
+    zoom=Math.max(zoom,minimumZoom());
+    updateCameraZoom();
     const dpr = Math.min(window.devicePixelRatio || 1,2);
     const base = Math.min(76, Math.max(31, Math.min(width/(width<750 ? 9.6 : 18),height/10.9)));
     viewport = {width,height,dpr,base,scale:base*zoom/unit};
@@ -416,6 +462,7 @@
     canvas.width = Math.round(width*dpr);
     canvas.height = Math.round(height*dpr);
     follow();
+    if(expandedMap) sizeMap();
     lastDraw = -Infinity;
   }
 
@@ -441,21 +488,27 @@
     const isPlayer = actor === player;
     const isProjectile = Boolean(actor.type);
     const crane=actor===area.crane;
-    const grid=crane || actor.cruise ? cruiseGrid : actor.vehicle ? trafficGrid :
+    const scenery=crane || actor.aircraft;
+    const grid=actor.aircraft ? planeGrid : crane || actor.cruise ? cruiseGrid : actor.vehicle ? trafficGrid :
       actor.maritime ? (actor.attack?octopusGrid:shipGrid) : actor.large ? monumentGrid : hero;
     if(!actorBuffers.has(grid)) actorBuffers.set(grid,buffer(grid));
     const pixels=actorBuffers.get(grid);
-    const [footX,footY] = project(actor.x,actor.y,crane?actor.z:0);
-    const anchorX = grid.columns*grid.cellX/2, anchorY = grid.rows*grid.cellY*(crane || actor.maritime || actor.vehicle ? .56 : .82);
+    const [footX,footY] = project(actor.x,actor.y,scenery?actor.z:0);
+    const anchorX = grid.columns*grid.cellX/2, anchorY = grid.rows*grid.cellY*(scenery || actor.maritime || actor.vehicle ? .56 : .82);
     function localProject(x,y,z) {
       const [px,py,depth] = project(x,y,z);
-      const collapse=crane || isPlayer || isProjectile || actor.vehicle || actor.pedestrian || actor.hp ? 0 : 1-actor.fall/.46;
+      const collapse=scenery || isPlayer || isProjectile || actor.vehicle || actor.hp ? 0 : 1-actor.fall/.46;
       return [px-footX+anchorX+(footY-py)*collapse*.24,
         (py-footY)*(1-collapse*.92)+anchorY,depth];
     }
     const pose = {cast:Math.sin(Math.PI*battle.castTime/.38),dash:battle.dash ? 1 : 0};
-    const model = crane ? Dalmatia.craneJib(actor,now) : actor.vehicle ? Traffic.model(actor) : actor.cruise ? Sailing.liner(actor,now) : actor.maritime ? Sailing.vessel(actor,now) : isPlayer ? World.avatar(player,now,path.length>0,pose) :
-      isProjectile ? area.projectileModel(actor) : actor.pedestrian ? CityLife.model(actor) : area.enemyModel(actor,now);
+    let plane;
+    if(actor.aircraft) {
+      plane=[];
+      RegionalArt.plane(plane,actor.x,actor.y,actor.angle,actor.z);
+    }
+    const model = plane || (crane ? Dalmatia.craneJib(actor,now) : actor.vehicle ? Traffic.model(actor) : actor.cruise ? Sailing.liner(actor,now) : actor.maritime ? Sailing.vessel(actor,now) : isPlayer ? World.avatar(player,now,path.length>0,pose) :
+      isProjectile ? area.projectileModel(actor) : area.enemyModel(actor,now));
     const ox = footX-anchorX, oy = footY-anchorY;
     // A resting monument has a fixed pose, position and scenery depth.
     const resting=actor.dormant && restingFigures.get(model);
@@ -492,7 +545,7 @@
       ctx.fill(hiddenEdge);
       ctx.restore();
     }
-    if (!crane && !isProjectile && !actor.vehicle && !actor.pedestrian) {
+    if (!scenery && !isProjectile && !actor.vehicle) {
       const glyphs=pixels.glyphs.slice();
       paintedActors.push({actor,ox,oy,grid,glyphs});
       if (actor.dormant) {
@@ -509,10 +562,7 @@
     }
     const flash=isPlayer ? battle.hurt : actor.hurt;
     const flashInk=flash>.12 && !motionPreference.matches ? (isPlayer ? 0xe29a89 : 0xffdfbd) : undefined;
-    const crowdFade=actor.pedestrian && Math.hypot(actor.x-player.x,actor.y-player.y)<.84;
-    if (crowdFade) ctx.globalAlpha=.46;
-    paintFigure(ctx,grid,pixels,ox,oy,flashInk,crane || actor.large || actor.maritime || actor.vehicle,!crane);
-    if (crowdFade) ctx.globalAlpha=1;
+    paintFigure(ctx,grid,pixels,ox,oy,flashInk,scenery || actor.large || actor.maritime || actor.vehicle,!scenery);
   }
 
   // Compose the fine ASCII body into one small bitmap per actor. Letters are
@@ -627,8 +677,9 @@
   }
 
   function onScreen(entity) {
-    const [x,y]=screenPoint(entity.x,entity.y,entity===area.crane?entity.z:0);
-    const margin=unit*viewport.scale*(entity.cruise || entity===area.crane?7:3);
+    if(!entity) return false;
+    const [x,y]=screenPoint(entity.x,entity.y,entity===area.crane || entity.aircraft?entity.z:0);
+    const margin=unit*viewport.scale*(entity.cruise || entity===area.crane || entity.aircraft?7:3);
     return x>-margin && y>-margin && x<viewport.width+margin && y<viewport.height+margin;
   }
 
@@ -760,8 +811,13 @@
     ctx.setTransform(dpr,0,0,dpr,0,0);
     ctx.clearRect(0,0,width,height);
     ctx.setTransform(dpr*scale,0,0,dpr*scale,dpr*dx,dpr*dy);
-    area.drawSea(ctx,-dx/scale,-dy/scale,width/scale,height/scale,animationTime);
-    seaSurface(animationTime);
+    if(area.drawSea) {
+      area.drawSea(ctx,-dx/scale,-dy/scale,width/scale,height/scale,animationTime);
+      seaSurface(animationTime);
+    } else {
+      ctx.fillStyle=area.background;
+      ctx.fillRect(-dx/scale,-dy/scale,width/scale,height/scale);
+    }
     drawTerrain();
     textStyle(ctx,world.cellX*1.50);
     for (const [i,{glyph,rgb}] of overlay) {
@@ -771,14 +827,12 @@
       output(ctx,i,glyph,rgb);
     }
     const actors=battle.enemies.filter(e=>(e.hp>0 || e.fall>0) && onScreen(e));
-    for (const person of cityLife.at(animationTime)) if (onScreen(person)) actors.push(person);
     for (const shot of battle.shots) if (shot.type && onScreen(shot)) actors.push(shot);
-    for(const vehicle of traffic.vehicles) if(onScreen(vehicle)) actors.push(vehicle);
-    if(onScreen(area.crane)) actors.push(area.crane);
-    if(onScreen(voyage.cruise)) actors.push(voyage.cruise);
-    if(onScreen(voyage.boat)) actors.push(voyage.boat);
-    if(onScreen(car)) actors.push(car);
-    if (!ship.afloat && !car.occupied && onScreen(player)) actors.push(player);
+    if(area===Split) {
+      for(const vehicle of traffic.vehicles) if(onScreen(vehicle)) actors.push(vehicle);
+      for(const object of [area.crane,voyage.cruise,voyage.boat,car,jet]) if(onScreen(object)) actors.push(object);
+    }
+    if ((!flight || flight.swapped) && !ship.afloat && !car.occupied && onScreen(player)) actors.push(player);
     actors.sort((a,b)=>(a.x-b.x)*axisY+(a.y-b.y)*axisX);
     for (const actor of actors) drawActor(actor,animationTime);
     combatLabels();
@@ -787,6 +841,10 @@
       textStyle(ctx,15);
       ctx.fillStyle="#f3947b";
       ctx.fillText("x",x,y);
+    }
+    if(flight) {
+      ctx.setTransform(dpr,0,0,dpr,0,0);
+      Aviation.clouds(ctx,width,height,flight);
     }
   }
 
@@ -833,134 +891,185 @@
     return x>=west && y>=north && x<west+width && y<north+height;
   }
   function mapLayout() {
-    const {west,north,width,height}=expandedMap && oldTownDetail ? oldTown : area;
-    const size=Math.min((minimap.width-20)/width,(minimap.height-18)/height);
+    const w=minimap.width-20, h=minimap.height-18;
+    let {west,north,width,height}=expandedMap && mapMode==="oldTown"?oldTown:area;
+    let size=Math.min(w/width,h/height);
+    if(expandedMap && mapMode==="nearby") {
+      size=chartScales[mapZoom];
+      width=w/size;
+      height=h/size;
+      west=Math.max(area.west,Math.min(area.west+area.width,mapCenter.x))-width/2;
+      north=Math.max(area.north,Math.min(area.north+area.height,mapCenter.y))-height/2;
+    }
     return {west,north,width,height,size,left:(minimap.width-width*size)/2-west*size,
       top:(minimap.height-height*size)/2-north*size};
   }
 
   function drawMinimap() {
-    const small = mapContext;
-    const layout=mapLayout();
+    const g=mapContext, layout=mapLayout();
     const {size,left,top,west,north,width,height}=layout;
+    const px=x=>left+x*size, py=y=>top+y*size;
+    const overview=expandedMap && mapMode==="full";
+    const playerInView=onMap(player.x,player.y,layout);
     if (!mapCache) {
       mapCache=document.createElement("canvas");
-      mapCache.width=minimap.width; mapCache.height=minimap.height;
-      const g=mapCache.getContext("2d");
-      g.fillStyle="#e4d7b8";
-      g.fillRect(0,0,minimap.width,minimap.height);
-      area.rows.forEach((row, j) => Array.from(row).forEach((tile, i) => {
-        const x=area.west+i, y=area.north+j;
-        if (tile === " " || !onMap(x,y,layout)) return;
-        g.fillStyle = area.mapColors ? area.mapColors[tile] : tile === "#" ? "#3d3932" : tile === "~" ? "#38656a" : "+-".includes(tile) ? "#ae865a" : "#867c69";
-        g.fillRect(left+x*size,top+y*size,size+.3,size+.3);
-      }));
+      mapCache.width=area.width;
+      mapCache.height=area.height;
+      const terrain=mapCache.getContext("2d");
+      area.rows.forEach((row,y)=>{
+        for(let x=0;x<row.length;) {
+          const code=row[x];
+          let end=x+1;
+          while(row[end]===code) end++;
+          terrain.fillStyle=area.mapColors[code];
+          terrain.fillRect(x,y,end-x,1);
+          x=end;
+        }
+      });
     }
-    small.clearRect(0,0,minimap.width,minimap.height);
-    small.drawImage(mapCache,0,0);
-    if(onMap(Sailing.wreck.x,Sailing.wreck.y,layout)) {
-      small.beginPath();
-      small.arc(left+Sailing.wreck.x*size,top+Sailing.wreck.y*size,17*size,0,2*Math.PI);
-      small.fillStyle="#40253870";small.fill();
-      small.strokeStyle="#e09e8166";small.lineWidth=1;small.stroke();
+    g.fillStyle=expandedMap?"#2a5260":"#e4d7b8";
+    g.fillRect(0,0,minimap.width,minimap.height);
+    g.save();
+    g.beginPath();
+    g.rect(px(west),py(north),width*size,height*size);
+    g.clip();
+    g.imageSmoothingEnabled=size<1;
+    g.drawImage(mapCache,px(area.west),py(area.north),area.width*size,area.height*size);
+    if(expandedMap) {
+      const step=overview?40:10;
+      g.beginPath();
+      for(let x=Math.ceil(west/step)*step;x<west+width;x+=step) {
+        g.moveTo(px(x),py(north)); g.lineTo(px(x),py(north+height));
+      }
+      for(let y=Math.ceil(north/step)*step;y<north+height;y+=step) {
+        g.moveTo(px(west),py(y)); g.lineTo(px(west+width),py(y));
+      }
+      g.strokeStyle="#183b471f"; g.lineWidth=1; g.stroke();
+    }
+    if(area===Split) {
+      g.beginPath();
+      g.arc(px(Sailing.wreck.x),py(Sailing.wreck.y),17*size,0,2*Math.PI);
+      g.fillStyle="#40253870"; g.fill();
+      g.strokeStyle="#e09e8199"; g.lineWidth=1; g.stroke();
     }
     if (viewport) {
-      small.save();
-      small.beginPath();
-      small.rect(left+west*size,top+north*size,width*size,height*size);
-      small.clip();
-      small.beginPath();
-      const corners=[[0,0],[viewport.width,0],[viewport.width,viewport.height],[0,viewport.height]];
-      corners.forEach(([sx,sy],i)=>{
+      g.beginPath();
+      for(const [sx,sy] of [[0,0],[viewport.width,0],[viewport.width,viewport.height],[0,viewport.height]]) {
         const pos=unproject(sx,sy);
-        if (!i) small.moveTo(left+pos.x*size,top+pos.y*size);
-        else small.lineTo(left+pos.x*size,top+pos.y*size);
-      });
-      small.closePath();
-      small.strokeStyle=camera.locked?"#c0d4b3":"#ffcf80";
-      small.lineWidth=1.4;
-      small.stroke();
-      small.restore();
+        g.lineTo(px(pos.x),py(pos.y));
+      }
+      g.closePath();
+      g.fillStyle=camera.locked?"#ffefce20":"#ffcf8038"; g.fill();
+      g.strokeStyle=camera.locked?"#fff0c6bb":"#ffcf80";
+      g.lineWidth=1.2; g.stroke();
     }
-    const diamond = (point, fill, radius) => {
+    const route=car.occupied?car.route:ship.afloat?ship.course:path;
+    if(expandedMap && route.length) {
+      g.beginPath();
+      g.moveTo(px(player.x),py(player.y));
+      for(const point of route) g.lineTo(px(point.x),py(point.y));
+      g.lineJoin="round"; g.lineCap="round";
+      g.strokeStyle="#263f3d"; g.lineWidth=3.7; g.stroke();
+      g.strokeStyle="#f8d58d"; g.lineWidth=2; g.stroke();
+    }
+    g.restore();
+
+    const diamond=(point,fill,radius)=>{
       if (!onMap(point.x,point.y,layout)) return;
-      const x = left + point.x * size, y = top + point.y * size;
-      small.beginPath();
-      small.moveTo(x, y - radius);
-      small.lineTo(x + radius, y);
-      small.lineTo(x, y + radius);
-      small.lineTo(x - radius, y);
-      small.closePath();
-      small.fillStyle = fill;
-      small.fill();
+      const x=px(point.x), y=py(point.y);
+      g.beginPath();
+      g.moveTo(x,y-radius); g.lineTo(x+radius,y);
+      g.lineTo(x,y+radius); g.lineTo(x-radius,y);
+      g.closePath(); g.fillStyle=fill; g.fill();
     };
-    if (expandedMap) for (const enemy of battle.enemies) {
-      if (enemy.hp && !enemy.dormant) diamond(enemy,"#db746c",2.7);
-    }
-    if (expandedMap) {
-      small.save();
-      small.font="bold 8px monospace";
-      small.textBaseline="bottom";
-      small.textAlign="center";
-      const labels=sites.map((site,index)=>{
-        const [tx,ty]=site.approach, px=left+(tx+.5)*size, py=top+(ty+.5)*size;
-        const [dx,dy]=site.labelOffset || [0,0];
-        const w=small.measureText(site.name).width+5;
-        const x=Math.max(w/2,Math.min(minimap.width-w/2,px+dx));
-        return {site,px,py,x,y:py-4+dy,w,selected:index===destinations.selectedIndex};
-      }).filter(({site})=>(site!==carSite || !car.occupied) && onMap(...site.approach,layout));
-      // Keep every pin visible. On the regional chart give the selected name
-      // first choice of space, then fit nearby names above or below their pins.
-      const shown=[];
-      for (const label of [...labels].sort((a,b)=>Number(b.selected)-Number(a.selected))) {
-        const shifts=oldTownDetail?[0]:[0,11,-11,22,-22];
-        for (const dy of shifts) {
-          const y=Math.max(10,Math.min(minimap.height-2,label.y+dy));
-          if (!oldTownDetail && shown.some(r=>Math.abs(r.x-label.x)<(r.w+label.w)/2+2 && Math.abs(r.y-y)<11)) continue;
-          shown.push({...label,y}); break;
+    if(expandedMap) {
+      mapViews.nearby.setAttribute("aria-pressed",String(mapMode==="nearby" && playerInView));
+      const visible=sites.flatMap((site,index)=>{
+        const [x,y]=site.approach, point={x:x+.5,y:y+.5};
+        return (site!==carSite || !car.occupied) && onMap(point.x,point.y,layout)
+          ? [{site,point,selected:index===destinations.selectedIndex}] : [];
+      });
+      for(const {point,selected} of visible)
+        diamond(point,selected?"#ffe7aa":"#725748",selected?4.5:overview?1.6:2.8);
+      g.save();
+      g.font="600 11px system-ui";
+      g.textBaseline="middle";
+      g.textAlign="center";
+      const labels=[];
+      const prominent=["Dioklecijanova palača","Telegrin","Stadion Poljud","Bačvice","Žnjan","Split Airport","Salona"];
+      visible.sort((a,b)=>Number(b.selected)-Number(a.selected) ||
+        Number(Boolean(b.site.mapOverview))-Number(Boolean(a.site.mapOverview)));
+      for(const {site,point,selected} of visible) {
+        if(overview && !selected && !site.mapOverview && !site.port && !prominent.includes(site.name)) continue;
+        const x=px(point.x),y=py(point.y),w=Math.ceil(g.measureText(site.name).width)+10;
+        const [dx,dy]=!overview && site.labelOffset || [0,0];
+        const u=Math.max(w/2+4,Math.min(minimap.width-w/2-4,x+dx));
+        for(const shift of [0,17,-17,34,-34]) {
+          const v=Math.max(11,Math.min(minimap.height-11,y-12+dy+shift));
+          if(u+w/2>minimap.width-38 && v<45) continue;
+          if(labels.some(label=>Math.abs(label.u-u)<(label.w+w)/2+3 && Math.abs(label.v-v)<17)) continue;
+          labels.push({site,x,y,u,v,w,selected});
+          break;
         }
       }
-      for (const {px,py,x,y,w,selected} of shown) {
-        small.beginPath();
-        small.moveTo(px,py);
-        small.lineTo(Math.max(x-w/2,Math.min(px,x+w/2)),Math.max(y-8,Math.min(py,y+1)));
-        small.strokeStyle=selected?"#fff6ad":"#483a26";
-        small.lineWidth=selected?1.5:1;
-        small.stroke();
+      for(const {site,x,y,u,v,w,selected} of labels) {
+        g.strokeStyle=selected?"#ffe7aa":"#334640";
+        g.lineWidth=1;
+        g.beginPath(); g.moveTo(x,y); g.lineTo(u,v); g.stroke();
+        g.fillStyle=selected?"#ffe7aa":"#24453e";
+        g.fillRect(u-w/2,v-7,w,15);
+        g.fillStyle=selected?"#273f37":"#fff1cf";
+        g.fillText(site.name,u,v+.5);
       }
-      for (const {site,selected} of labels) {
-        const [tx,ty]=site.approach;
-        diamond({x:tx+.5,y:ty+.5},selected?"#fff6ad":"#efd69e",selected?3.5:2.5);
+      for (const enemy of battle.enemies) {
+        if (enemy.hp && !enemy.dormant) diamond(enemy,"#db746c",3.4);
       }
-      for (const {site,x,y,w,selected} of shown) {
-        small.fillStyle=selected?"#ffe5a3":"#192920f5";
-        small.fillRect(x-w/2,y-8,w,9);
-        small.fillStyle=selected?"#302b20":"#fff0c5";
-        small.fillText(site.name,x,y+1);
-      }
-      small.restore();
+      // North arrow and a scale in game tiles.
+      const x=minimap.width-25,y=22;
+      g.fillStyle="#25434b"; g.beginPath(); g.arc(x,y,14,0,2*Math.PI); g.fill();
+      g.fillStyle="#fff0c9"; g.font="600 10px system-ui"; g.fillText("N",x,y-5);
+      g.beginPath(); g.moveTo(x,y+1); g.lineTo(x+4,y+9); g.lineTo(x,y+7); g.lineTo(x-4,y+9); g.fill();
+      const tiles=[5,10,20,40,80,160].find(n=>n*size>=36) || 160;
+      const bar=tiles*size, by=minimap.height-13;
+      g.fillStyle="#24434a"; g.fillRect(12,by-18,Math.max(45,bar+12),24);
+      g.strokeStyle="#fff0c9"; g.beginPath();
+      g.moveTo(18,by-3); g.lineTo(18,by); g.lineTo(18+bar,by); g.lineTo(18+bar,by-3);
+      g.stroke();
+      g.fillStyle="#fff0c9";
+      g.fillText(tiles+" tiles",18+bar/2,by-9);
+      g.restore();
     }
-    diamond(voyage.cruise,"#fff2ce",5);
-    diamond(voyage.boat,"#f4bb6e",4);
-    if(car.occupied && car.route.length) diamond(car.route.at(-1),"#f8d892",3);
-    if(ship.afloat && ship.course.length) diamond(ship.course[ship.course.length-1],"#fff4bc",3);
-    diamond(player, "#88ebd6", 5.5);
+    if(area===Split) {
+      diamond(voyage.cruise,"#fff2ce",4.5);
+      diamond(voyage.boat,"#f4bb6e",3.6);
+    }
+    if(route.length) diamond(route.at(-1),"#ffe4a2",3);
+    if(playerInView) {
+      g.beginPath(); g.arc(px(player.x),py(player.y),expandedMap?5.9:5.1,0,2*Math.PI);
+      g.fillStyle="#84e8d3"; g.fill();
+      g.strokeStyle="#21453e"; g.lineWidth=2; g.stroke();
+      g.beginPath(); g.arc(px(player.x),py(player.y),2.1,0,2*Math.PI);
+      g.fillStyle="#faffed"; g.fill();
+    }
   }
 
   function updateHud() {
     const x = Math.floor(player.x), y = Math.floor(player.y);
     const hp=Math.ceil(battle.hp);
-    const nearby=ship.afloat?voyage.nearbyPort():ship.port;
-    const transfer=voyage.canTransfer();
+    const inSplit=area===Split;
+    const nearby=inSplit && (ship.afloat?voyage.nearbyPort():ship.port);
+    const transfer=inSplit && voyage.canTransfer();
     const riding=ship.afloat || car.occupied;
+    teleportZagreb.hidden=!inSplit;
+    teleportZagreb.disabled=riding || Boolean(flight);
     driveControls.hidden=!car.occupied;
     if(skillbar.hidden!==riding) {
       skillbar.hidden=riding;
       helm.hidden=!riding;
-      canvas.title=car.occupied?"Click a road or drive with WASD or arrows. Press F to park.":ship.afloat?"Select open water to set a course":"Select the ground to walk or a foe to attack";
+      canvas.title=car.occupied?"Click open ground or drive with WASD or arrows. Press F to park.":ship.afloat?"Select open water to set a course":"Select the ground to walk or a foe to attack";
       if(car.occupied) canvas.setAttribute("aria-label",canvas.title);
       else if(ship.afloat) canvas.setAttribute("aria-label","Sail the Adriatic. Select open water to set a course. Press F to board, dock or go ashore when an action appears.");
-      else canvas.setAttribute("aria-label","Walk through Split. Select the ground to move or a foe to attack. Q casts Starbolt, W casts Ember Nova, and E casts Veilstep.");
+      else labelWalkingCanvas();
     }
     if(ship.afloat) {
       // The boat model faces south at zero rotation. The compass face has north at the top.
@@ -978,19 +1087,22 @@
     }
     if(car.occupied) {
       helmHeading.textContent="At the wheel";
-      helmCourse.textContent="Click a road · WASD or arrows";
+      helmCourse.textContent="Click open ground · WASD or arrows";
       needle.style.transform="rotate("+(car.angle*180/Math.PI+90)+"deg)";
     }
-    const enterable=!ship.afloat && drive.canEnter(player);
-    const boardable=!car.occupied && (voyage.canBoard(player) || voyage.canBoard(player,voyage.cruise));
-    const hideBoatAction=finished || expandedMap || !!ship.attack || !(ship.afloat?(nearby || transfer):boardable || enterable || car.occupied);
+    const enterable=inSplit && !ship.afloat && drive.canEnter(player);
+    const cruiseBoardable=inSplit && voyage.canBoard(player,voyage.cruise);
+    const boardable=inSplit && !car.occupied && (voyage.canBoard(player) || cruiseBoardable);
+    const hideBoatAction=finished || expandedMap || !!flight || !!ship.attack || !(ship.afloat?(nearby || transfer):boardable || enterable || car.occupied);
     if(boatAction.hidden!==hideBoatAction) boatAction.hidden=hideBoatAction;
     const action=car.occupied?"Park and get out":enterable?"Drive 4×4":
-      ship.afloat && ship.cruise?(nearby && !nearby.land?"Return to small boat":"Dock cruise ship"):(transfer || voyage.canBoard(player,voyage.cruise))?"Board cruise ship":ship.afloat?"Go ashore":"Board ship";
+      ship.afloat && ship.cruise?(nearby && !nearby.land?"Return to small boat":"Dock cruise ship"):(transfer || cruiseBoardable)?"Board cruise ship":ship.afloat?"Go ashore":"Board ship";
     if(boatAction.textContent!==action)boatAction.textContent=action;
     boatAction.title=action+" (F)";
+    const hideFlightAction=!canFly();
+    if(flightAction.hidden!==hideFlightAction) flightAction.hidden=hideFlightAction;
     const storm=ship.afloat && !ship.cruise && Sailing.distance(ship,Sailing.wreck)<17;
-    const character = battle.hp<=0 ? "Fallen" : car.occupied ? "Driving" : ship.attack?"Ship sinking" : ship.afloat && ship.cruise?"Cruise helm":ship.afloat?(storm?"Storm waters":"Under sail") : battle.dash ? "Veilstepping" :
+    const character = flight ? "In flight" : battle.hp<=0 ? "Fallen" : car.occupied ? "Driving" : ship.attack?"Ship sinking" : ship.afloat && ship.cruise?"Cruise helm":ship.afloat?(storm?"Storm waters":"Under sail") : battle.dash ? "Veilstepping" :
       battle.target?.hp ? area.encounter.kinds[battle.target.kind].name : path.length ? "Walking" : "On foot";
     if (hpBar.value!==hp) {
       hpBar.value=hp;
@@ -1000,24 +1112,25 @@
       const wait=battle.cooldown[id];
       const text=wait>0 ? Math.ceil(wait*10)/10+"s" : Combat.abilities[id].role;
       if (timer.textContent!==text) timer.textContent=text;
-      const disabled=riding || finished || wait>0 || Boolean(battle.dash) || expandedMap;
+      const disabled=riding || finished || wait>0 || Boolean(battle.dash) || expandedMap || Boolean(flight);
       if (button.disabled!==disabled) button.disabled=disabled;
     }
-    const room=area.roomAt(camera.x,camera.y)?.name ?? "Split";
+    const room=area.roomAt(camera.x,camera.y)?.name ?? area.regionName;
     const chartPosition=Math.floor(camera.x)+", "+Math.floor(camera.y);
+    const note = flight ? Aviation.title(flight) : ship.attack ? "Something’s got hold of the keel." : storm ? "Broken mast ahead. Give the wreck a wide berth." : "";
+    if (note!==objective.textContent) objective.textContent=note;
+    objective.hidden=!note || finished;
     const key = `${x},${y},${character},${room},${chartPosition},${nearby?.name},${boardable}`;
     if (key === lastHud) return;
     lastHud = key;
     roomName.textContent = room;
     if (status.textContent !== character) status.textContent = character;
     coordinates.textContent=chartPosition;
-    const note = ship.attack ? "Something’s got hold of the keel." : storm ? "Broken mast ahead. Give the wreck a wide berth." : "";
-    if (note!==objective.textContent) objective.textContent=note;
-    objective.hidden=!note || finished;
-    drawMinimap();
+    if(!flight) drawMinimap();
   }
 
   function reset() {
+    finishFlight();
     driveInputs.clear(); drive.reset(); markCar();
     traffic.reset();
     voyage.reset();ship=voyage.active;boarding=false;sailAfterBoard=null;walkAfterLanding=null;
@@ -1026,9 +1139,7 @@
     complete.hidden=true;
     stage.inert=false; controls.inert=false;
     player.angle=-.25;
-    zoom=1;
-    zoomLabel.textContent="ZOOM 100%";
-    startInSplit();
+    enterArea(Split,Split.start,1);
   }
 
   function move(dt) {
@@ -1055,7 +1166,19 @@
     }
   }
 
-  function startInSplit() {
+  function enterArea(next,arrival,arrivalZoom=zoom) {
+    if(next!==area || !still) {
+      area=next;
+      loadWorld();
+      sites=area===Split?[...area.sites,carSite]:area.sites;
+      destinations.replaceChildren(...sites.map((site,index)=>new Option(site.title || site.name,String(index))));
+      mapViews.oldTown.hidden=area!==Split;
+      document.querySelector("#map-title").textContent=area.mapName;
+      minimap.setAttribute("aria-label",area.mapName+". Select a point to travel.");
+      flightAction.textContent=area===Split?"Board flight to Zagreb":"Return to Split";
+      flightAction.title=flightAction.textContent+" (F)";
+      labelWalkingCanvas();
+    }
     fight.enterArea(area,area.encounter);
     cancelGesture();
     pendingMove=null;
@@ -1064,16 +1187,79 @@
     hovered=null;
     marker=null;
     chaseTimer=0;
-    Object.assign(player,area.start);
+    zoom=arrivalZoom;
+    Object.assign(player,arrival);
     setCameraLocked(true);
-    if (!still) bakeWorld();
-    mapCache=null;
     lastHud="";
     resize();
     setMapExpanded(false);
     updateHud();
     canvas.focus({preventScroll:true});
   }
+
+  function labelWalkingCanvas() {
+    canvas.setAttribute("aria-label",area.mapName.replace(/ map$/,"")+
+      ". Select the ground to walk. Q casts Starbolt, W casts Ember Nova, and E casts Veilstep.");
+  }
+
+  function canFly() {
+    if(finished || flight || expandedMap || ship.afloat || car.occupied || battle.dash) return false;
+    const gate=area===Split?Aviation.departures:Zagreb.start;
+    return Math.hypot(player.x-gate.x,player.y-gate.y)<=2.1 && area.canTravel(player,gate);
+  }
+
+  function beginFlight() {
+    if(!canFly()) return;
+    flight=Aviation.trip(area===Split,motionPreference.matches);
+    canvas.inert=true;
+    mapPanel.hidden=true;
+    cancelGesture();
+    setCameraLocked(true);
+    Object.assign(jet,Aviation.departureJet);
+    path=[];
+    pendingMove=null;
+    marker=null;
+    hovered=null;
+    boarding=false;
+    flightAction.hidden=true;
+    updateHud();
+  }
+
+  function finishFlight() {
+    flight=null;
+    Object.assign(jet,Aviation.departureJet);
+    canvas.inert=false;
+    mapPanel.hidden=false;
+    lastHud="";
+  }
+
+  function stepFlight(dt) {
+    flight.elapsed+=dt;
+    if(!flight.swapped && flight.elapsed>=flight.handoff) {
+      flight.swapped=true;
+      const next=flight.outbound?Zagreb:Split;
+      enterArea(next,flight.outbound?Zagreb.start:Aviation.departures,flight.outbound?.55:1);
+    }
+    if(flight.animate && !flight.swapped) Object.assign(jet,Aviation.pose(flight.elapsed));
+    if(flight.elapsed>=flight.duration) {
+      finishFlight();
+      canvas.focus({preventScroll:true});
+    }
+  }
+
+  flightAction.addEventListener("click",beginFlight);
+  teleportZagreb.addEventListener("click",()=>{
+    if(area!==Split || finished || flight || ship.afloat || car.occupied) return;
+    boarding=false;
+    sailAfterBoard=null;
+    walkAfterLanding=null;
+    enterArea(Zagreb,Zagreb.start,.55);
+  });
+  departureSign.addEventListener("click",()=>{
+    if(area!==Split || flight || finished || !moveTo(Aviation.departures)) return;
+    setCameraLocked(true);
+    canvas.focus({preventScroll:true});
+  });
 
   function endRun() {
     finished=true;
@@ -1138,7 +1324,8 @@
     if (wardrobe.open) { requestAnimationFrame(tick); return; }
     time += dt;
     if (marker && time - marker.time > (marker.blocked ? .45 : 2.4)) marker = null;
-    if (!finished && !expandedMap) {
+    if(flight) stepFlight(dt);
+    else if (!finished && !expandedMap) {
       const walkingFrom=ship.afloat || car.occupied?null:{x:player.x,y:player.y};
       if(ship.afloat) {
         const wasAttacking=ship.attack>0;
@@ -1161,7 +1348,7 @@
           moveTo(destination);
         }
         if(!ship.afloat && !car.occupied) move(dt);
-        const hit=traffic.step(dt,walkingFrom,player,car);
+        const hit=area===Split && traffic.step(dt,walkingFrom,player,car);
         if(hit) {
           battle.hp=0; battle.fatalHit=hit; endRun();
         } else if(boarding && !path.length && voyage.board(player,boarding)) {
@@ -1176,13 +1363,14 @@
       }
     }
     updateHud();
-    if (viewport && !finished && !expandedMap && (edge.x || edge.y)) {
+    if (viewport && !flight && !finished && !expandedMap && (edge.x || edge.y)) {
       panCamera(edge.x*dt*760,edge.y*dt*760);
     }
     const redraw=lastDraw===-Infinity;
     const intervals=Math.floor((stamp-lastDraw+.5)/frameInterval);
     if (viewport && (redraw || (!expandedMap && !finished && intervals>=1))) {
-      viewport.scale=viewport.base*zoom/unit;
+      const viewZoom=flight?.animate && !flight.swapped?Math.min(.63,zoom):zoom;
+      viewport.scale=viewport.base*viewZoom/unit;
       follow();
       paint();
       if (mapStamp===-Infinity || (!camera.locked && stamp-mapStamp>=100)) { drawMinimap(); mapStamp=stamp; }
@@ -1240,6 +1428,8 @@
   }
   function operateVehicle() {
     if(finished || expandedMap || ship.attack)return;
+    if(canFly()) {beginFlight();return;}
+    if(flight || area!==Split) return;
     if(car.occupied) {
       if(!drive.leave(player,traffic.vehicles)) return;
       driveInputs.clear(); markCar();
@@ -1265,7 +1455,7 @@
     }
     if(ship.afloat)return steer(destination);
     boarding=false;sailAfterBoard=null;walkAfterLanding=null;
-    if(destination && localPort(player)!==localPort(destination))return false;
+    if(area===Split && destination && localPort(player)!==localPort(destination))return false;
     if (!destination) return false;
     destination=area.standingPoint(destination);
     if (!destination) return false;
@@ -1433,45 +1623,101 @@
   document.documentElement.addEventListener("pointerleave",()=>{ edge={x:0,y:0}; });
   canvas.addEventListener("contextmenu", event => event.preventDefault());
 
-  canvas.addEventListener("wheel", event => {
-    if (!viewport || finished || event.ctrlKey || event.metaKey || event.deltaY === 0) return;
-    event.preventDefault();
-    const next = Math.min(1.1, Math.max(.4, Math.round((zoom - Math.sign(event.deltaY) * .10) * 10) / 10));
+  function updateCameraZoom() {
+    const percent=Math.round(zoom*100)+"%";
+    zoomLabel.textContent="ZOOM "+percent;
+    cameraZoomValue.value=percent;
+    cameraZoomOut.disabled=zoom<=minimumZoom();
+    cameraZoomIn.disabled=zoom>=maximumZoom;
+  }
+
+  function changeCameraZoom(step) {
+    if (!viewport || finished || flight || expandedMap) return;
+    const next = Math.min(maximumZoom,Math.max(minimumZoom(),Math.round((zoom+step*.10)*10)/10));
     if (next === zoom) return;
     zoom = next;
     mapStamp=-Infinity;
     hovered = null;
-    zoomLabel.textContent = `ZOOM ${Math.round(zoom * 100)}%`;
+    updateCameraZoom();
     lastDraw = -Infinity;
+  }
+
+  cameraZoomOut.addEventListener("click",()=>changeCameraZoom(-1));
+  cameraZoomIn.addEventListener("click",()=>changeCameraZoom(1));
+  canvas.addEventListener("wheel", event => {
+    if (!viewport || finished || event.ctrlKey || event.metaKey || event.deltaY === 0) return;
+    event.preventDefault();
+    changeCameraZoom(-Math.sign(event.deltaY));
   }, { passive: false });
 
-  function sizeMap(open) {
-    minimap.width=open && !oldTownDetail?520:300;
-    minimap.height=open?(oldTownDetail?210:Math.round(500*area.height/area.width)+18):186;
-    mapCache=null;
+  function sizeMap() {
+    const width=expandedMap?minimap.parentElement.clientWidth:300;
+    const height=expandedMap?Math.round(Math.min(500,viewport.height*.54,width*.76)):186;
+    if(minimap.width!==width) minimap.width=width;
+    if(minimap.height!==height) minimap.height=height;
   }
 
-  function setDetail(enabled) {
-    oldTownDetail=enabled;
-    const [x,y]=sites[destinations.selectedIndex].approach;
-    if (enabled && !onMap(x,y,oldTown)) destinations.selectedIndex=0;
-    mapDetail.setAttribute("aria-pressed",String(enabled));
-    updateMapAction();
-    sizeMap(expandedMap);
+  function updateMapHelp() {
+    const action=!camera.locked?"look around":car.occupied?"drive":ship.afloat?"sail":"travel";
+    const hint=mapMode==="nearby"?"Drag the map to pan. Tap to "+action+".":"Tap the map to "+action+".";
+    if(mapHelp.textContent!==hint) mapHelp.textContent=hint;
+  }
+
+  function setMapView(mode) {
+    mapMode=mode;
+    for(const [view,button] of Object.entries(mapViews)) button.setAttribute("aria-pressed",String(view===mode));
+    minimap.toggleAttribute("data-pannable",mode==="nearby");
+    mapZoomIn.disabled=mode==="nearby" && mapZoom===chartScales.length-1;
+    mapZoomOut.disabled=mode==="full";
+    updateMapHelp();
     drawMinimap();
   }
-  mapDetail.addEventListener("click",()=>setDetail(!oldTownDetail));
+
+  function showNearby() {
+    mapCenter={x:player.x,y:player.y};
+    mapZoom=3;
+    setMapView("nearby");
+  }
+
+  function changeMapZoom(step,anchor={x:minimap.width/2,y:minimap.height/2}) {
+    if(step<0 && (mapMode!=="nearby" || mapZoom===0)) {
+      if(mapMode!=="full") setMapView("full");
+      return;
+    }
+    const {left,top,size,west,north,width,height}=mapLayout();
+    const maxZoom=chartScales.length-1;
+    const next=chartScales.findIndex(scale=>scale>size*1.1);
+    const index=mapMode==="nearby"?Math.min(mapZoom+step,maxZoom):next===-1?maxZoom:next;
+    if(mapMode==="nearby" && index===mapZoom) return;
+    const x=Math.max(west,Math.min(west+width,(anchor.x-left)/size));
+    const y=Math.max(north,Math.min(north+height,(anchor.y-top)/size));
+    mapZoom=index;
+    mapCenter={x:x+(minimap.width/2-anchor.x)/chartScales[index],
+      y:y+(minimap.height/2-anchor.y)/chartScales[index]};
+    setMapView("nearby");
+  }
+
+  mapViews.nearby.addEventListener("click",showNearby);
+  mapViews.full.addEventListener("click",()=>setMapView("full"));
+  mapViews.oldTown.addEventListener("click",()=>setMapView("oldTown"));
+  mapZoomIn.addEventListener("click",()=>changeMapZoom(1));
+  mapZoomOut.addEventListener("click",()=>changeMapZoom(-1));
 
   function setMapExpanded(open) {
-    if (expandedMap!==open) sizeMap(open);
-    expandedMap = open;
-    if(open) driveInputs.clear();
-    edge={x:0,y:0};
+    if(open && flight) return;
+    const changed=expandedMap!==open;
+    expandedMap=open;
     mapPanel.classList.toggle("expanded",open);
+    if(changed) sizeMap();
+    if(open && changed) {
+      driveInputs.clear();
+      showNearby();
+    } else drawMinimap();
+    if(!open) endMapGesture();
+    edge={x:0,y:0};
     updateMapAction();
-    drawMinimap();
     mapToggle.setAttribute("aria-expanded",String(open));
-    mapToggle.setAttribute("aria-label",(open ? "Collapse " : "Expand ")+(area.mapName).toLowerCase());
+    mapToggle.setAttribute("aria-label",(open?"Collapse ":"Expand ")+area.mapName.toLowerCase());
   }
 
   for (const [id,{button}] of Object.entries(skillButtons)) {
@@ -1487,21 +1733,28 @@
     const submit=document.querySelector("#city-directions button");
     submit.disabled=!!(car.occupied && (site?.sea || site?.port || site===carSite));
     if(car.occupied) {submit.textContent="Drive nearby";return;}
-    const bySea=ship.afloat || site?.sea || (site && localPort({x:site.approach[0],y:site.approach[1]})!==localPort(player));
+    const bySea=area===Split && (ship.afloat || site?.sea || (site && localPort({x:site.approach[0],y:site.approach[1]})!==localPort(player)));
     submit.textContent=bySea?"Sail here":"Walk here";
   }
   destinations.addEventListener("change",()=>{
     updateMapAction();
     const [x,y]=sites[destinations.selectedIndex].approach;
-    if (oldTownDetail && !onMap(x,y,oldTown)) setDetail(false);
-    else drawMinimap();
+    if(mapMode==="oldTown" && !onMap(x,y,oldTown)) setMapView("full");
+    else {
+      if(mapMode==="nearby" && !onMap(x+.5,y+.5,mapLayout())) mapCenter={x:x+.5,y:y+.5};
+      drawMinimap();
+    }
   });
-  for (const [index,site] of sites.entries()) destinations.add(new Option(site.title || site.name,String(index)));
   document.querySelector("#city-directions").addEventListener("submit",event=>{
     event.preventDefault();
     if (finished) return;
     const site=sites[destinations.selectedIndex], [x,y]=site.approach;
     setCameraLocked(true); setMapExpanded(false);
+    if(area!==Split) {
+      moveTo({x:x+.5,y:y+.5});
+      canvas.focus({preventScroll:true});
+      return;
+    }
     const berth=site.berth;
     const goal=berth?(ship.cruise?berth.water:berth.tender):site.sea?Sailing.wreck:site.port?.water;
     if(ship.cruise && site.port && (ship.afloat || localPort(player)!==site.port)) {
@@ -1527,28 +1780,74 @@
     setMapExpanded(false);
     canvas.focus({preventScroll:true});
   });
-  minimap.addEventListener("contextmenu",event=>event.preventDefault());
-  mapToggle.addEventListener("click",() => setMapExpanded(!expandedMap));
-  minimap.addEventListener("pointerdown",event => {
-    if (finished || ![0,2].includes(event.button)) return;
-    event.preventDefault();
-    const rect = minimap.getBoundingClientRect();
+  function mapPixel(event) {
+    const rect=minimap.getBoundingClientRect();
+    return {x:(event.clientX-rect.left)*minimap.width/rect.width,
+      y:(event.clientY-rect.top)*minimap.height/rect.height};
+  }
+
+  function chooseMapPoint(pixel,scout) {
     const layout=mapLayout();
     const {size,left,top}=layout;
-    const x = Math.floor(((event.clientX-rect.left)*minimap.width/rect.width-left)/size);
-    const y = Math.floor(((event.clientY-rect.top)*minimap.height/rect.height-top)/size);
-    if (!onMap(x,y,layout)) return;
-    if (!camera.locked || event.button===2 || event.shiftKey) {
+    const worldX=(pixel.x-left)/size, worldY=(pixel.y-top)/size;
+    if(!onMap(worldX,worldY,layout) || !onMap(worldX,worldY,area)) return;
+    const point=car.occupied && camera.locked && !scout?{x:worldX,y:worldY}:
+      {x:Math.floor(worldX)+.5,y:Math.floor(worldY)+.5};
+    if (!camera.locked || scout) {
       setCameraLocked(false);
-      camera.x=x+.5; camera.y=y+.5;
-      setMapExpanded(false);
-      canvas.focus({preventScroll:true});
-    } else if (ship===voyage.boat && ship.afloat && Sailing.distance({x:x+.5,y:y+.5},voyage.cruise)<3) {
-      steer(voyage.cruise.berth.tender);setMapExpanded(false);
-    } else if (moveTo({x:x+.5,y:y+.5})) {
-      setMapExpanded(false);
-      canvas.focus({preventScroll:true});
-    }
+      camera.x=point.x; camera.y=point.y;
+    } else if (ship===voyage.boat && ship.afloat && Sailing.distance(point,voyage.cruise)<3) {
+      steer(voyage.cruise.berth.tender);
+    } else if (!moveTo(point)) return;
+    setMapExpanded(false);
+    canvas.focus({preventScroll:true});
+  }
+
+  function endMapGesture() {
+    if(!mapGesture) return;
+    const id=mapGesture.id;
+    mapGesture=null;
+    minimap.removeAttribute("data-dragging");
+    if(minimap.hasPointerCapture(id)) minimap.releasePointerCapture(id);
+  }
+
+  minimap.addEventListener("contextmenu",event=>event.preventDefault());
+  minimap.addEventListener("wheel",event=>{
+    if(!expandedMap || !event.deltaY) return;
+    event.preventDefault();
+    changeMapZoom(event.deltaY<0?1:-1,mapPixel(event));
+  },{passive:false});
+  mapToggle.addEventListener("click",()=>setMapExpanded(!expandedMap));
+  minimap.addEventListener("pointerdown",event=>{
+    if(finished || mapGesture || ![0,2].includes(event.button)) return;
+    event.preventDefault();
+    const pixel=mapPixel(event), scout=event.button===2 || event.shiftKey;
+    if(!expandedMap || scout) { chooseMapPoint(pixel,scout); return; }
+    const {west,north,width,height,size}=mapLayout();
+    mapGesture={id:event.pointerId,start:pixel,x:west+width/2,y:north+height/2,size,dragging:false};
+    if(mapMode==="nearby") minimap.setPointerCapture(event.pointerId);
+  });
+  minimap.addEventListener("pointermove",event=>{
+    if(mapGesture?.id!==event.pointerId) return;
+    const pixel=mapPixel(event);
+    const dx=pixel.x-mapGesture.start.x, dy=pixel.y-mapGesture.start.y;
+    if(!mapGesture.dragging && Math.hypot(dx,dy)<5) return;
+    mapGesture.dragging=true;
+    if(mapMode!=="nearby") return;
+    minimap.setAttribute("data-dragging","");
+    mapCenter={x:mapGesture.x-dx/mapGesture.size,y:mapGesture.y-dy/mapGesture.size};
+    drawMinimap();
+  });
+  minimap.addEventListener("pointerup",event=>{
+    if(mapGesture?.id!==event.pointerId) return;
+    const {dragging}=mapGesture;
+    endMapGesture();
+    if(!dragging) chooseMapPoint(mapPixel(event),false);
+  });
+  minimap.addEventListener("pointercancel",endMapGesture);
+  minimap.addEventListener("lostpointercapture",endMapGesture);
+  minimap.addEventListener("pointerleave",()=>{
+    if(mapGesture && !minimap.hasPointerCapture(mapGesture.id)) endMapGesture();
   });
 
   const keyboardMoves = {
@@ -1571,18 +1870,20 @@
     button.addEventListener("pointerup",event=>driveInputs.delete(event.pointerId));
   }
   document.addEventListener("keydown", event => {
-    if (wardrobe.open || event.target===destinations || (event.target.id==="edit-character" && event.code==="Space")) return;
-    if (!finished && event.code==="Space" && !event.altKey && !event.ctrlKey && !event.metaKey) {
+    if (wardrobe.open || flight) return;
+    if (expandedMap && event.key === "Escape") {
+      setMapExpanded(false);
+      mapToggle.focus();
+      return;
+    }
+    if (event.target===destinations) return;
+    if (!finished && event.code==="Space" && !event.target.closest(".map-panel button,#edit-character,#departure-sign,#flight-action,#teleport-zagreb") &&
+      !event.altKey && !event.ctrlKey && !event.metaKey) {
       event.preventDefault();
       cancelGesture();
       setCameraLocked(true);
       setMapExpanded(false);
       canvas.focus({preventScroll:true});
-      return;
-    }
-    if (expandedMap && event.key === "Escape") {
-      setMapExpanded(false);
-      mapToggle.focus();
       return;
     }
     if (finished && event.key === "Tab") {
@@ -1634,13 +1935,14 @@
   document.querySelector("#reset").addEventListener("click", reset);
   replay.addEventListener("click", reset);
   const wardrobe=Wardrobe.mount(player,portrait,showIdentity,()=>{
-    if (finished) return false;
+    if (finished || flight) return false;
     if (expandedMap) setMapExpanded(false);
     driveInputs.clear(); cancelGesture(); ignoreEdge=true;
     return true;
   });
   showIdentity();
-  startInSplit();
+  enterArea(Split,Split.start);
   new ResizeObserver(resize).observe(canvas);
+  phoneZoom.addEventListener("change",resize);
   requestAnimationFrame(tick);
 })();

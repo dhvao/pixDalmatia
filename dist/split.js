@@ -210,7 +210,7 @@ const Split = (() => {
   sites.push(...CityPlan.sites,...Neighbourhoods.sites);
   sites.push(...Kastela.sites);
   Sailing.stamp(fill,place);
-  RegionalArt.touchups({fill,place,tile:(x,y)=>grid[y-north]?.[x-west]});
+  RegionalArt.touchups({place,tile:(x,y)=>grid[y-north]?.[x-west]});
   for (const port of Sailing.ports) sites.push({name:port.name,port,approach:[Math.floor(port.land.x),Math.floor(port.land.y)],labelOffset:[0,-3]});
   for(const berth of Sailing.berths) sites.push({name:berth.name,sea:true,berth,
     approach:[Math.floor(berth.water.x),Math.floor(berth.water.y)]});
@@ -223,41 +223,7 @@ const Split = (() => {
   const rows=grid.map(r=>r.join(""));
   const tile=(x,y)=>rows[y-north]?.[x-west] ?? " ";
   const walkable=(x,y)=>"pskqjgabrve".includes(tile(x,y));
-  // Sweep the hero's boot footprint along the segment. Within each tile row,
-  // only the interval where the boots overlap that row can touch its walls.
-  const halfWidth=.24;
-  function canTravel(from,to) {
-    const pad=halfWidth-1e-8, dx=to.x-from.x, dy=to.y-from.y;
-    const firstRow=Math.floor(Math.min(from.y,to.y)-pad);
-    const lastRow=Math.floor(Math.max(from.y,to.y)+pad);
-    for (let y=firstRow;y<=lastRow;y++) {
-      let enter=0, leave=1;
-      if (dy!==0) {
-        const a=(y-pad-from.y)/dy, b=(y+1+pad-from.y)/dy;
-        enter=Math.max(0,Math.min(a,b)); leave=Math.min(1,Math.max(a,b));
-      }
-      const x1=from.x+enter*dx, x2=from.x+leave*dx;
-      const right=Math.floor(Math.max(x1,x2)+pad);
-      for (let x=Math.floor(Math.min(x1,x2)-pad);x<=right;x++) {
-        if (!walkable(x,y)) return false;
-      }
-    }
-    return true;
-  }
-
-  // Preserve fractional clicks on open paving. At a solid edge slide the
-  // landing spot just far enough into its own tile for both boots to fit.
-  function standingPoint(point) {
-    const x=Math.floor(point.x), y=Math.floor(point.y);
-    if (!walkable(x,y)) return null;
-    if (canTravel(point,point)) return point;
-    const insetX=Math.max(x+halfWidth,Math.min(x+1-halfWidth,point.x));
-    const insetY=Math.max(y+halfWidth,Math.min(y+1-halfWidth,point.y));
-    const options=[{x:insetX,y:point.y},{x:point.x,y:insetY}];
-    options.sort((a,b)=>Math.hypot(a.x-point.x,a.y-point.y)-Math.hypot(b.x-point.x,b.y-point.y));
-    return options.find(p=>canTravel(p,p)) || {x:insetX,y:insetY};
-  }
-  const route=(from,x,y)=>World.routeOn({width,walkable},from,x,y);
+  const {canTravel,standingPoint,route}=World.walking({width,walkable});
   function roomAt(x,y) {
     for(const berth of Sailing.berths) if(Sailing.distance({x,y},berth.water)<2) return {name:berth.name};
     for(const p of Sailing.ports) if(Math.hypot(x-p.land.x,y-p.land.y)<1.5) return {name:p.name};
@@ -310,7 +276,7 @@ const Split = (() => {
   return {crane,width,height,west,north,rows,mooredHulls,tile,walkable,canTravel,standingPoint,route,roomAt,start,sites,mapColors,build,get drawSea(){return Dalmatia.drawSea;},
     monument,sphinx,kerum,encounter,enemyModel:(actor,now)=>enemyTypes[actor.kind].model(actor,now),
     projectileModel:shot=>(shot.type==="prsut"?Kerum:Grgur).projectile(shot),
-    // Low plinths and the chair block walking but allow sightlines and projectiles.
+    // Low plinths and the chair block movement while leaving sightlines open.
     sightGrid:{walkable:(x,y)=>walkable(x,y) || (x===Math.floor(monument.x) && y===Math.floor(monument.y)) ||
       (x===Math.floor(sphinx.x) && (y===sphinx.y-1 || y===sphinx.y)) ||
       (x===Math.floor(kerum.x) && y===Math.floor(kerum.y))},

@@ -21,8 +21,15 @@ const CityPlan=(()=>{
     {name:"Zenta",title:"Zenta · Marina and breakwater",approach:[210,72],bounds:[205,63,218,84]},
     {name:"Trstenik",title:"Trstenik · Cove and promenade",approach:[225,64],bounds:[218,57,233,77]},
     {name:"Žnjan",title:"Žnjan · Beach and recreation park",approach:[247,72],bounds:[233,58,265,84]},
-    {name:"Split 3",title:"Split 3 · Ulica Ruđera Boškovića",approach:[215,27],bounds:[203,17,227,44]},
-    {name:"Kampus",title:"Kampus · University Library",approach:[215,-24],bounds:[204,-35,225,-18]},
+    {name:"Krstarica",title:"Krstarica · Split 3’s Cruiser apartments",approach:[212,30],bounds:[204,20,213,32]},
+    {name:"Prima 3",title:"Prima 3 · Split 3 shopping arcade",approach:[221,33],bounds:[218,30,226,34]},
+    {name:"Papandopulova",title:"Papandopulova · Terraced apartments",approach:[222,45],bounds:[220,34,227,46]},
+    {name:"Split 3",title:"Split 3 · Ulica Ruđera Boškovića",approach:[215,27],bounds:[203,17,227,44],mapOverview:true},
+    {name:"Kampus West",title:"Kampus West · Garden and lecture terrace",approach:[186,-12],bounds:[168,-29,198,-4]},
+    {name:"Kampus",title:"Kampus · University Library",approach:[215,-24],bounds:[204,-37,227,-18],mapOverview:true},
+    {name:"FESB",title:"FESB · Engineering faculty",approach:[221,-2],bounds:[219,-12,227,-1]},
+    {name:"Zgrada tri fakulteta",title:"Zgrada tri fakulteta · Three Faculties Building",approach:[209,-5],bounds:[205,-12,213,-3]},
+    {name:"Studentski dom",title:"Studentski dom · Campus residence",approach:[221,8],bounds:[219,0,227,10]},
     {name:"Mertojak",title:"Mertojak · Neighbourhood park",approach:[245,28],bounds:[235,20,252,43]}
   ];
   const streets=[
@@ -129,17 +136,47 @@ const CityPlan=(()=>{
     fixtures("bollard",[[207,78],[211,74],[216,78],[212,81]],1,1,"m");
     fixtures("lanternPost",[[207,72],[214,72],[221,66],[232,68],[240,69],[253,71]],1,1,"m");
 
-    // A low pedestrian spine runs north-south from the campus to the coast.
+    // Ruđera Boškovića links the library forecourt, Split 3 and the coast.
     landscape(213,-32,6,94,"q");
+    landscape(205,-27,21,8,"q");
+    landscape(205,-12,22,22,"g");
+    landscape(213,-12,6,22,"q");
+    landscape(205,-6,22,3,"q");
+    landscape(217,7,9,3,"q");
     place("campusLibrary",209,-33,12,6,"h");
-    place("splitSlab",204,20,7,12,"h",0);
+    place("campusFaculties",206,-11,7,5,"h");
+    place("campusFesb",220,-11,6,8,"h");
+    place("campusResidence",219,0,7,7,"h");
+    landscape(211,17,9,29,"q");
+    landscape(203,32,24,2,"q");
+    place("splitCruiser",204,20,7,12,"h");
     place("splitSlab",220,19,6,11,"h",1);
     place("splitSlab",204,35,7,10,"h",2);
-    place("splitSlab",220,34,6,10,"h",0);
-    place("produceHall",218,30,8,3,"h");
-    fixtures("cafe",[[204,-23,1],[221,-24,0],[216,22,2],[211,33,0],[216,41,1],[239,38,2]],3,2,"m");
+    place("splitLoggias",220,34,6,10,"h");
+    place("splitPrima",218,30,8,3,"h");
+    fixtures("cafe",[[204,-23,1],[222,-24,0],[211,33,0],[216,41,1],[239,38,2]],3,2,"m");
     fixtures("stonePlanter",[[212,-24],[220,-24],[214,-18],[214,19],[217,26],[213,35],[217,39],[213,47]],1,1,"m");
-    fixtures("bikeRack",[[209,-24],[219,-21],[221,34],[214,52],[252,69]],2,1,"m");
+    fixtures("streetTree",[[208,-25,2],[222,-26,7],[212,-4,3],[219,-3,5],[207,0,2],[223,8,3],
+      [212,21,4],[218,25,3],[217,35,5],[212,43,6]],1,1,"t");
+    fixtures("bench",[[209,-23],[210,-3],[214,5],[216,20],[216,37],[223,44]],2,1,"m");
+    fixtures("bikeRack",[[219,-21],[217,-4],[219,9],[214,52],[252,69]],2,1,"m");
+    fixtures("waypost",[[216,-22,0],[214,18,1],[217,45,2]],1,1,"m");
+
+    // The west garden gives the campus an approach from the residential blocks.
+    landscape(168,-29,30,25,"g");
+    landscape(169,-21,27,3,"q");
+    landscape(176,-27,3,22,"q");
+    landscape(186,-24,3,17,"q");
+    landscape(173,-9,24,3,"q");
+    lane([[195,-19],[197,-22],[198,-23]],2,"v");
+    landscape(204,-24,5,3,"v");
+    place("campusLectureTerrace",169,-27,7,6,"c");
+    place("campusGlasshouse",189,-24,7,6,"h");
+    place("campusSundial",189,-14,6,5,"c");
+    fixtures("gardenBeds",[[178,-25,1],[182,-23,2],[169,-14,3],[174,-11,1],[181,-8,0],[193,-7,2]],3,2,"m");
+    fixtures("olive",[[171,-17,1],[177,-7,2],[191,-29,3]],2,2,"t");
+    fixtures("bench",[[171,-20],[178,-22],[185,-20],[191,-17],[194,-11],[182,-6]],2,1,"m");
+    fixtures("waypost",[[195,-20,1],[175,-8,2]],1,1,"m");
     for(const [x,y,w,d] of [[235,22,15,19],[235,-34,12,10],[207,-59,14,11],[240,-62,8,12]])
       landscape(x,y,w,d,"g");
     lane([[238,24],[240,28],[245,28],[247,32],[245,36],[237,39]],2,"v");
@@ -156,6 +193,7 @@ const CityPlan=(()=>{
     for(let row=-93;row<59;row+=9) for(let col=194;col<258;col+=10) {
       const n=World.noise(col,row,303), x=col+Math.floor(n*3), y=row+Math.floor(n*2);
       const w=5+Math.floor(n*3), d=3+Math.floor(n*3), v=Math.floor(n*4);
+      if(x<227 && x+w>203 && y<46 && y+d>-38) continue;
       if(!clear(x,y,w,d)) continue;
       place(row>=44?"house":homes[v],x,y,w,d,"h",Math.floor(n*33));
       fixtures(n>.42?"streetTree":"gardenBeds",[[x+1,y+d+1,v]],n>.42?1:3,n>.42?1:2,n>.42?"t":"m");

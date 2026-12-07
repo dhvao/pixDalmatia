@@ -87,7 +87,7 @@ For a rectangular district, put its public approach and naming rectangle togethe
 
 `bounds` means `[west,north,east,south]`. This example covers x 265–276 and y 19–36. `roomAt` returns the first matching bounded site and uses the broader neighbourhood names elsewhere. If two bounds overlap, put the smaller intended district first and retest the older pin. The optional `title` supplies the longer name in the destination list. Adjust `labelOffset` in minimap pixels to move a label while keeping its walking target fixed.
 
-The full city map includes all destinations. **Old Town detail** covers x 0–83 and y 0–57. Inspect an eastern extension in the full view. Selecting an eastern destination in the list switches to that view automatically.
+The expanded map starts near the player. Selecting a destination outside the local view pans the chart to its approach. **Full map** covers the entire region. **Old Town detail** covers x 0–83 and y 0–57 and switches to the full view when you select a destination outside that area.
 
 Run from the project root:
 
@@ -108,7 +108,7 @@ node tools/check-content.cjs "$example_dir"
 xdg-open "$example_dir/dist/index.html"
 ```
 
-The example adds **12 columns** and **138 reachable tiles**, giving a total of **59,426** on the sample mainland. From the expanded city map, order travel to (271,26). Walk around both vats, try a click into a tub and return along the road to (263,24). Check the same approach on a narrow screen.
+The example adds **12 columns** and **138 reachable tiles**, giving a total of **59,549** on the sample mainland. From the expanded city map, order travel to (271,26). Walk around both vats, try a click into a tub and return along the road to (263,24). Check the same approach on a narrow screen.
 
 | Symptom | First check |
 | --- | --- |
@@ -124,3 +124,15 @@ The example adds **12 columns** and **138 reachable tiles**, giving a total of *
 For a liner destination, use Hvar harbour as the reference in `Sailing.stamp`. Leave a continuous walkable route from the quay into town, a long face along the water and enough open water for the liner to turn. Test both the approach and departure. Decorative moored hulls occupy water cells and can close an otherwise usable approach.
 
 For a moving waterfront prop, follow the Hotel Marjan crane. Keep the base in the baked city mesh, give the moving assembly a pivot in world coordinates and draw it with the existing scenery depth check. Inspect it at low zoom with motion both enabled and reduced.
+
+## Extending Zagreb
+
+Start in `dist/zagreb.js`. It contains the entire 30 × 26 Kaptol map. Coordinates begin at (0,0). Arrival and the return action use the centre of tile (15,22). The cathedral takes up x 10–19 and y 4–15. Its public approach is (15,17).
+
+1. Describe one plot with integer west, north, width and depth, then choose a public tile connected to the existing paving. For a small model, provide `dist/zagreb.js` and the [first Kaptol exercise](split-block-brief.md#first-kaptol-exercise) as a format to follow.
+2. Add a `sites` entry with its name, approach and, if desired, half-open `bounds`. The game uses this entry for walk orders and the location heading. Put specific names before larger overlapping bounds.
+3. Place ground before props. `fill` paints both the visible surface and the walk grid. `place` leaves the surface underneath and marks the footprint. Use `g`, `p` or `q` for walkable ground and `h`, `c`, `m` or `t` for solid props. Reuse `bench`, `olive`, `lanternPost` and other appropriately sized props in `Dalmatia.draw`.
+4. To grow beyond the starter map, increase `width` or `height` and extend an existing walk into the added ground. Keep the origin and the two original approaches stable. A custom building can add its own mesh branch in `Zagreb.build()`.
+5. Run `node tools/check-content.cjs`. Fly to Zagreb and walk from Kaptol to the new destination, then return. The check validates tile connectivity and mesh data. Inspect the new view at typical desktop and phone zooms to verify how the building reads in play.
+
+When the assignment is a map extension, keep it entirely in `zagreb.js` if the existing art is sufficient. The area switch and the flight animation will pick up the new ground and destinations on the next reload.

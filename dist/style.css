@@ -17,6 +17,13 @@ button:focus-visible,select:focus-visible,#dungeon:focus-visible {outline:2px so
 .player-label {position:absolute;transform:translate(-50%,-100%);pointer-events:none;background:#17343aee;color:#fff1cf;
   border-bottom:2px solid #cfb278;padding:2px 6px;max-width:19ch;text-align:center;overflow-wrap:anywhere;font:italic 13px/1.1 var(--serif)}
 .player-label::after {content:"";position:absolute;top:100%;left:calc(50% - 3px);border:3px solid transparent;border-top-color:#cfb278}
+#departure-sign {position:absolute;transform:translate(-50%,-100%);padding:6px 9px;width:164px;min-height:34px;
+  color:#fff0cb;background:#173b46;border:1px solid #e7bc73;border-bottom-width:2px;
+  box-shadow:0 2px 5px #17252c9e;white-space:nowrap;font:600 13px var(--serif)}
+#departure-sign span {color:#f3c974;margin-right:4px}
+#departure-sign::after {content:"";position:absolute;top:100%;left:calc(50% - 7px + var(--sign-arrow));border:7px solid transparent;border-top-color:#e7bc73}
+#departure-sign:hover {background:#285260}
+.stage:has(.map-panel.expanded) #departure-sign {visibility:hidden}
 
 /* A portable chart opens over the map. Bare corners leave the city in view. */
 .map-panel {position:absolute;right:16px;bottom:13px;width:146px;padding:6px 8px 4px;color:var(--ink);background:var(--paper);
@@ -28,26 +35,43 @@ button:focus-visible,select:focus-visible,#dungeon:focus-visible {outline:2px so
 #minimap {display:block;width:100%;height:auto;background:#728d83;cursor:crosshair;touch-action:manipulation;outline:1px solid #938768}
 #camera-lock {width:100%;border:0;background:none;padding:5px 1px 2px;font:11px var(--mono)}
 #camera-lock[aria-pressed="false"] {color:#934826;text-decoration:underline}
-.chart-position,#city-directions,#map-detail,.map-instruction {display:none}
-.map-panel.expanded {z-index:3;bottom:50%;right:50%;width:min(650px,94%,96vh);transform:translate(50%,50%);
+.chart-position,#city-directions,.map-tools,.map-magnify,.map-instruction,.camera-zoom {display:none}
+.camera-zoom {grid-template-columns:1fr auto 1fr;align-items:center;gap:3px;margin:3px 0 1px;padding-top:4px;border-top:1px solid #b6a681}
+.camera-zoom button {min-height:40px;border:1px solid #a09576;background:#faf1da;padding:0;font:18px/1 var(--mono);touch-action:manipulation}
+.camera-zoom button:disabled {opacity:.48;cursor:default}
+.camera-zoom output {min-width:32px;text-align:center;font:11px var(--mono)}
+@media(max-width:680px), (pointer:coarse) {
+  .map-panel:not(.expanded) .camera-zoom {display:grid}
+}
+.map-panel.expanded {z-index:3;bottom:50%;right:50%;width:min(730px,94%);transform:translate(50%,50%);
   padding:14px;max-height:94%;overflow:auto;box-shadow:0 7px 32px #16232291,inset 0 0 0 4px #e3d2aa}
-.expanded #map-toggle {font-size:24px}
-.expanded #minimap {width:auto;height:auto;max-width:100%;max-height:49dvh;margin-inline:auto}
-.expanded #map-detail {display:block;margin:3px 0 7px;padding:5px 8px;font:12px var(--mono);border:1px solid #9a9679;background:#f6ecd3}
-#map-detail[aria-pressed="true"] {background:#365850;color:#ffefc9}
-.expanded .map-instruction {display:block;font:12px/1.6 var(--mono);margin:6px 0}
-.legend-person,.legend-foe {display:inline-block;width:7px;height:7px;background:#6bdac0;border:1px solid #396a61;transform:rotate(45deg)}
-.legend-foe {margin-left:8px;background:#db746c;border-color:#954e49}
+.expanded #map-toggle {font-size:25px;padding-bottom:8px}
+.map-sheet {position:relative}
+.expanded #minimap {touch-action:none}
+.expanded #minimap[data-pannable] {cursor:grab}
+.expanded #minimap[data-dragging] {cursor:grabbing}
+.expanded .map-tools {display:flex;flex-wrap:wrap;gap:4px;margin:0 0 8px}
+.map-tools button,.map-magnify button {min-height:34px;padding:4px 9px;border:1px solid #a09576;background:#faf1da;font:12px var(--mono)}
+.map-tools button[aria-pressed="true"] {background:#32574f;border-color:#32574f;color:#fff1cb}
+.expanded .map-magnify {display:flex;position:absolute;right:8px;bottom:8px;box-shadow:0 2px 5px #15313675}
+.map-magnify button {min-width:35px;font-size:18px;line-height:1}
+.map-magnify button+button {border-left:0}
+.map-magnify button:disabled {color:#8f8570;cursor:default}
+.expanded .map-instruction {display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 12px;font:11px/1.6 var(--mono);margin:6px 0}
+.legend-person,.legend-foe {display:inline-block;width:8px;height:8px;background:#84e8d3;border:1px solid #396a61;border-radius:50%}
+.legend-foe {background:#db746c;border-color:#954e49;border-radius:0;transform:rotate(45deg)}
 .expanded #city-directions,.expanded .chart-position {display:flex;align-items:center;justify-content:space-between;gap:8px}
 #city-directions select,#city-directions button {color:var(--ink);background:#fcf2da;border:1px solid #948c70;padding:7px;font:13px var(--mono)}
 #city-directions select {min-width:0;flex:1}
 #city-directions button {color:var(--ivory);background:#335449}
 .expanded .chart-position {border-top:1px solid #baad8d;padding-top:5px;font:italic 15px var(--serif)}
 .coordinates {font:11px var(--mono)}
-.helm-note,#boat-action {position:absolute;bottom:16px;left:50%;transform:translateX(-50%);margin:0;padding:8px 15px;
+.helm-note,#boat-action,#flight-action {position:absolute;bottom:16px;left:50%;transform:translateX(-50%);margin:0;padding:8px 15px;
   max-width:min(375px,70%);text-align:center;background:var(--paper);color:var(--ink);font:italic 16px/1.2 var(--serif);box-shadow:1px 2px 0 #22382e70}
 .helm-note {pointer-events:none}
-#boat-action {z-index:2;background:#1d464b;color:#fff0cb;border:1px solid #d2b982;font:600 14px var(--serif)}
+#boat-action,#flight-action {z-index:2;background:#1d464b;color:#fff0cb;border:1px solid #d2b982;font:600 14px var(--serif)}
+#boat-action:not([hidden])+#flight-action:not([hidden]) {bottom:56px}
+.stage:has(canvas[inert]) .helm-note {left:50%;transform:translateX(-50%);bottom:8%;width:max-content;max-width:90%}
 .stage:has(.map-panel.expanded) .helm-note {display:none}
 
 /* A single instrument rail for the traveller, spells and view controls. */
@@ -90,6 +114,8 @@ button:focus-visible,select:focus-visible,#dungeon:focus-visible {outline:2px so
 .zoom {font:10px var(--mono);color:var(--muted);white-space:nowrap}
 .toolbar {gap:5px}
 .tool-button {min-height:36px;padding:4px 7px;color:var(--ivory);background:none;border:1px solid #64726b;display:flex;align-items:center;gap:5px;font:12px var(--serif)}
+#teleport-zagreb {width:auto}
+#teleport-zagreb:disabled {opacity:.55;cursor:default}
 .tool-button:first-child span:first-child {font:17px/1 var(--mono)}
 .fullscreen-icon {width:12px;height:12px;border:1px dashed var(--brass)}
 noscript {position:absolute;top:45%;background:var(--paper);color:var(--ink);padding:1em}
@@ -139,11 +165,12 @@ noscript {position:absolute;top:45%;background:var(--paper);color:var(--ink);pad
   .skill-mark {width:25px;height:25px;background-size:75px 25px}
   .nova .skill-mark {background-position:-25px center}.dash .skill-mark {background-position:-50px center}
   .skill kbd {font-size:8px}.skill small {font-size:9px}
-  .map-panel {width:112px;right:9px;bottom:8px;padding:4px 5px 2px}
+  .map-panel {width:124px;right:9px;bottom:8px;padding:4px 5px 2px}
   #map-toggle {font-size:14px}
   #camera-lock {font-size:10px;min-height:23px}
-  .helm-note,#boat-action {left:9px;transform:none;bottom:10px;max-width:calc(100% - 139px);font-size:14px}
+  .helm-note,#boat-action,#flight-action {left:9px;transform:none;bottom:10px;max-width:calc(100% - 151px);font-size:14px}
   .map-panel.expanded {width:94%;padding:10px}
+  .map-magnify button {min-height:42px;min-width:42px}
   .complete-card {padding:17px 18px}.postage i {width:60px;height:55px;background-size:180px 55px}
   .complete[data-cause="sphinx"] .postage i {background-position:-60px 0}.complete[data-cause="book"] .postage i {background-position:-120px 0}
 }

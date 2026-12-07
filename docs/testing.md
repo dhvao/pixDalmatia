@@ -1,4 +1,4 @@
-# Testing Split
+# Testing pixDalmatia
 
 Run these commands from the project root. The browser suites use Python Playwright with Firefox installed. The game itself needs only a browser.
 
@@ -10,12 +10,13 @@ python3 tests/split_city.py
 python3 tests/sailing.py
 python3 tests/traffic.py
 python3 tests/driving.py
+python3 tests/flight.py
 python3 tests/wardrobe.py
 ```
 
-The content checker flood-fills from the Pjaca and each island landing, validates every walkable tile, checks every named approach and the four palace gates, checks body clearance on routes to every landmark, tests a diagonal past a palm and a dash toward its trunk, builds the city and actor meshes, and simulates both monument encounters. The sphinx checks cover its first pounce, a sidestep, a return to its plinth, a stun, defeat and restart. The sailing checks trace island crossings, dock the cruise ship at Hvar and the Outer Mole, confirm the small boat stays at its mooring, and verify that only the small boat sinks at the wreck. The browser sailing suite switches vessels, docks at Hvar, returns to the waiting small boat, visits St Nicholas Island and Gull Islet, disembarks and reboards at an ordinary shore, and restarts after the sinking. The driving suite operates the 4×4 with street clicks, chart clicks, keys and pedals, then parks and re-enters it. The template checker applies each example to an isolated copy and repeats the content check.
+The content checker flood-fills from the Pjaca and each island landing, validates every walkable tile, checks every named approach and the four palace gates, checks body clearance on routes to every landmark, tests a diagonal past a palm and a dash toward its trunk, builds the city and actor meshes, and simulates Grgur, the sphinx and Kerum. The sphinx checks cover its first pounce, a sidestep, a return to its plinth, a stun, defeat and restart. The sailing checks trace island crossings, dock the cruise ship at Hvar and the Outer Mole, confirm the small boat stays at its mooring, and verify that only the small boat sinks at the wreck. The browser sailing suite switches vessels, docks at Hvar, returns to the waiting small boat, visits St Nicholas Island and Gull Islet, disembarks and reboards at an ordinary shore, and restarts after the sinking. The driving suite operates the 4×4 on roads and open paving with street clicks, chart clicks, keys and pedals, then parks and re-enters it. The template checker applies each example to an isolated copy and repeats the content check.
 
-The browser suites cover fractionally aimed clicks, routing, camera panning and follow, touch input, the 40% and 110% zoom limits, animated and reduced-motion sea highlights across the map edge, the reversed outline behind a warehouse and palm fronds, its disappearance in an open view, city navigation via the fish market, Prokurative and Voćni trg, selecting both statues and fighting them, and restart. The wardrobe suite checks saved and cancelled edits, keyboard entry, name validation, preview rotation, persistence across reloads, and unavailable or invalid browser storage. Desktop and narrow viewports are exercised.
+The browser suites cover fractionally aimed clicks, routing, camera panning and follow, touch input, the 40% desktop and 20% phone zoom limits, the 110% maximum, the phone zoom buttons, animated and reduced-motion sea highlights across the map edge, the reversed outline behind a warehouse and palm fronds, its disappearance in an open view, city navigation via the fish market, Prokurative and Voćni trg, selecting both statues and fighting them, and restart. The wardrobe suite checks saved and cancelled edits, keyboard entry, name validation, preview rotation, persistence across reloads, and unavailable or invalid browser storage. Desktop and narrow viewports are exercised.
 
 For new scenery, walk the actual approach and try a click inside a solid footprint. Check the whole silhouette at 50% zoom and the street face at 100%. For a new attack, try standing still, stepping sideways and moving behind a wall before release.
 
@@ -28,3 +29,14 @@ To measure camera performance, close the other browser suites and run `python3 t
 | Run `python3 tests/sailing.py` | Board at Mandrač, transfer offshore, dock and reboard at Hvar, then return to the small boat at its original coordinates. The suite runs at desktop and phone sizes. |
 | Run `node tools/check-content.cjs` | The liner docks at the Outer Mole, cannot land at Gull Islet’s narrow jetty and can wait over the wreck without an attack. The crane produces valid meshes at two different angles. |
 | Visit **Hotel Marjan · Zapadna obala** at 50% zoom | The mast stays on its footing while the arm slews and the hook rises and falls. With the browser’s reduced-motion preference enabled, the moving assembly holds still. |
+| Visit **Brodosplit · Škver shipyard** at 40% zoom | Walk from the entrance to **Škver fitting quay** for the view of both gantries and the jib crane. The gantry feet and hulls block movement. |
+| Visit **Hotel Marjan · Zapadna obala** from Matejuška | Kerum is seated until you approach his chair. The content check covers sightlines, throws, dodging, defeat and restart. |
+
+## Flight checks
+
+| Check | Expected result |
+| --- | --- |
+| `node tools/check-content.cjs` | Zagreb’s ground connects to Kaptol, the cathedral approach is walkable, and the church footprint is solid. The jet mesh follows its altitude and the handoff has full cloud cover. |
+| `python3 tests/flight.py` | Follow the terminal’s **Zagreb departures** sign, board the jet, and walk to the cathedral on the Zagreb chart. Return to the same entrance and restart from an active flight. Runs at desktop and phone sizes. |
+| Visit with reduced motion enabled | Boarding and arrival use a short cloud fade with the moving camera held still. The browser suite also boards using **F** in this mode. |
+| Visit **Kampus West · Garden and lecture terrace** | The main garden walk stays open between the lecture terrace, glasshouse and sundial. Use the east crossing to continue to the university library. |

@@ -46,7 +46,23 @@ for (let y = -10; y <= 0; y++) console.log(y, Split.rows[y-Split.north].slice(11
 
 Before the exercise, rows −7 through −1 read `pppppp`. Afterward, row −6 should read `pqqqmm`, rows −3 and −2 should read `pttqqq`, and the remaining courtyard rows should read `pqqqqq`.
 
-In the scratch game, expand **Split map**, select **Net Menders’ Rest**, and choose **Walk here**. At (114,-4) the location heading should show the new name. The olive should fill (112,-3) through (113,-2), the bench should fill (115,-6) and (116,-6), and you should be able to walk straight back to (114,-10). On the shipped map this exercise uses six formerly walkable tiles, so the checker should report **30,375 reachable mainland tiles**. A passing connectivity check alone cannot confirm you placed both props on the requested tiles.
+In the scratch game, expand **Split map**, select **Net Menders’ Rest**, and choose **Walk here**. At (114,-4) the location heading should show the new name. The olive should fill (112,-3) through (113,-2), the bench should fill (115,-6) and (116,-6), and you should be able to walk straight back to (114,-10). On the shipped map this exercise uses six formerly walkable tiles, so the checker should report **59,405 reachable mainland tiles**. A passing connectivity check alone cannot confirm you placed both props on the requested tiles.
+
+## First Kaptol exercise
+
+Give a smaller model the prompt below and `dist/zagreb.js`. The whole change fits in a site and three placement calls. Try it in a scratch copy before applying it to your game.
+
+```text
+Add a named court called Olive Seat to the Kaptol map in dist/zagreb.js.
+Edit only that file. The court covers x=2–4 and y=7–12 on the west lawn.
+Add one entry to sites with approach [3,10] and bounds [2,7,5,13].
+Immediately before const rows, pave the court with fill(2,7,3,6,"q"),
+place a 2×2 olive at (2,7) using code t, and place a 2×1 bench at
+(2,12) using code m. Leave x=4 and the approach tile open.
+Keep the cathedral and arrival point where they are.
+```
+
+Run `node tools/check-content.cjs` from the project root. In the game, fly from Split to Zagreb, open **Zagreb map**, and select **Olive Seat**. Walking there should display the court name. For columns 2–4, rows 7 and 8 should read `ttq`, rows 9–11 should read `qqq`, and row 12 should read `mmq`. Walk back to **Kaptol · Return to Split** and check that the return action still appears. [Kaptol terrain guide](split-authoring.md#extending-zagreb)
 
 ## Brief for your own district
 

@@ -12,6 +12,8 @@ const Kastela=(()=>{
   ];
   const departures={x:-53.5,y:-149.5};
   const runway={x:-60,y:-177,length:76,width:5.8,angle:Math.atan2(-.62,.78)};
+  const departureJet={x:-64,y:-167,angle:.16,z:0};
+  const brodosplit={name:"Brodosplit",title:"Brodosplit · Škver shipyard",approach:[34,-98],bounds:[19,-119,63,-93],mapOverview:true};
   const sites=[
     {name:"Split Airport",title:"Split Airport · SPU Departures",
       approach:[Math.floor(departures.x),Math.floor(departures.y)],bounds:[-69,-154,-39,-146]},
@@ -20,7 +22,8 @@ const Kastela=(()=>{
     ...villages.map(({name,x,shore})=>({name,approach:[x,shore-3],bounds:[x-8,shore-12,x+9,shore+2]})),
     {name:"Salona",title:"Salona · Amphitheatre ruins",approach:[126,-152],bounds:[120,-159,134,-149]},
     {name:"Solin",title:"Solin · Head of Kaštela Bay",approach:[135,-122],bounds:[127,-129,146,-114]},
-    {name:"Brodosplit",title:"Brodosplit · Shipyard quay",approach:[34,-98],bounds:[28,-109,42,-94]}
+    {name:"Škver fitting quay",approach:[36,-115],bounds:[36,-118,40,-113]},
+    brodosplit
   ];
   const traffic=[
     {line:[[-63,-144],[-40,-144],[-30,-147],[-22,-146],[-24,-140],[-55,-136],[-64,-137]],
@@ -133,13 +136,45 @@ const Kastela=(()=>{
     set("marketKiosk",137,-121,2,2,"h",1);
 
     airport({fill,place,tile,tint,set});
+    shipyard({fill,place});
+  }
+
+  function shipyard({fill,place}) {
+    fill(20,-105,39,10,"k");
+    fill(22,-95,39,2,"v");
+    fill(20,-114,13,9,"j");
+    fill(24,-110,11,5,"j");
+    fill(36,-118,15,13,"j");
+    fill(55,-111,7,9,"j");
+    fill(32,-104,4,10,"q");
+
+    // Longways rails and cradles frame the two construction slips.
+    place("skverSlipway",23,-114,9,16,null);
+    place("skverSlipway",38,-118,11,19,null);
+    place("skverHull",24,-111,6,13,"c");
+    place("skverHull",41,-116,6,14,"c",1);
+    for(const [x,y,w,d,v] of [[20,-108,13,5,0],[36,-112,15,6,1]]) {
+      place("yardGantry",x,y,w,d,null,v);
+      for(const px of [x,x+w-2]) for(const py of [y,y+d-2]) fill(px,py,2,2,"c");
+    }
+    place("skverJib",57,-110,3,3,"c");
+
+    place("skverHall",47,-100,12,5,"h");
+    place("wharfStore",20,-99,4,3,"h");
+    place("skverSteel",30,-100,2,2,"m");
+    place("skverSteel",51,-105,3,2,"m");
+    place("ferry",51,-115,11,3,null);
+    for(const [x,y] of [[22,-113],[32,-113],[37,-117],[49,-117],[54,-105],[61,-110]])
+      place("bollard",x,y,1,1,"m");
+    place("waypost",32,-96,1,1,"m",1);
+    place("bench",36,-97,2,1,"m");
   }
 
   function airport({fill,place,tile,tint,set}) {
     const {x,y,length,width,angle}=runway,c=Math.cos(angle),s=Math.sin(angle);
     for(let j=-205;j<=-161;j++) for(let i=-94;i<=-29;i++)
       if(tile(i,j)==="g") fill(i,j,1,1,"i");
-    fill(-72,-172,36,12,"f");
+    fill(-72,-174,36,14,"f");
     // Angled taxi connector from the apron to the middle of the runway.
     for(let j=-191;j<=-167;j++) for(let i=-54;i<=-42;i++) {
       const t=Math.max(0,Math.min(1,(j+.5+189)/22));
@@ -153,6 +188,7 @@ const Kastela=(()=>{
     place("apronGuides",-72,-172,36,12,null);
     place("airportTerminal",-67,-160,25,9,"h");
     tint(-69,-151,31,6,"q");
+    place("boardingMark",departures.x-1.5,departures.y-1.5,3,3,null);
     place("airportFootbridge",-45,-151,3,10,null);
     fill(-45,-151,1,1,"c"); fill(-43,-151,1,1,"c");
     fill(-45,-142,3,1,"c");
@@ -172,7 +208,6 @@ const Kastela=(()=>{
     place("airportHangar",-38,-175,8,6,"h");
     place("airportTower",-38,-161,3,3,"c");
     place("airportHangar",-77,-161,6,4,"h",1);
-    place("parkedJet",-69,-170,10,6,null,.16);
     place("parkedJet",-56,-168,10,6,null,.09);
     place("baggageTrain",-62,-162,5,2,null);
     place("baggageTrain",-44,-164,5,2,null);
@@ -187,5 +222,5 @@ const Kastela=(()=>{
       return x>=116?"Solin":villages.reduce((a,b)=>Math.abs(x-a.x)<Math.abs(x-b.x)?a:b).name;
     }
   }
-  return {departures,runway,sites,streets,traffic,terrain,build,district};
+  return {departures,runway,departureJet,brodosplit,sites,streets,traffic,terrain,build,district};
 })();

@@ -1,19 +1,11 @@
 """Walk the coast road and the historic center through the shipped browser controls."""
 from playwright.sync_api import sync_playwright
 from browser_input import ENTRY, PROBE, reached
+from sailing import chart_point
 
 
 def walk_to(page,x,y):
-    page.locator("#map-toggle").click()
-    point=page.evaluate("""([x,y])=>{
-        const m=document.querySelector('#minimap'), b=m.getBoundingClientRect();
-        const detail=document.querySelector('#map-detail').getAttribute('aria-pressed')==='true';
-        const w=detail?84:Split.width, h=detail?58:Split.height;
-        const k=Math.min((m.width-20)/w,(m.height-18)/h);
-        return [Math.round(b.x+((m.width-w*k)/2+(x+.5-(detail?0:Split.west))*k)*b.width/m.width),
-                Math.round(b.y+((m.height-h*k)/2+(y+.5-(detail?0:Split.north))*k)*b.height/m.height)];
-    }""",[x,y])
-    page.mouse.click(*point)
+    chart_point(page,x,y)
     page.wait_for_function("([x,y])=>Math.hypot(hero.x-x-.5,hero.y-y-.5)<.09",
                            arg=[x,y],timeout=65000)
 

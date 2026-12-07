@@ -32,7 +32,7 @@ const Neighbourhoods=(()=>{
     {name:"Tvrđava Gripe",title:"Tvrđava Gripe · Maritime museum",approach:[90,-16],bounds:[75,-38,104,-9]},
     {name:"Bačvice",title:"Bačvice · Sandy beach and bathing pavilion",approach:[163,59],bounds:[151,53,175,80]}
   ];
-  const reservedSites=[...sites,...CityPlan.sites];
+  const reservedSites=[...sites,...CityPlan.sites,Kastela.brodosplit];
   // Piecewise linear shore profiles in world tiles, west to east.
   const upper=[[-90,11],[-86,3],[-80,0],[-76,-6],[-69,-8],[-62,-13],[-56,-11],[-49,-14],[-42,-7],[-36,-7],[-34,-19],[-31,-26],[-27,-22],[-24,-19],[-21,-24],[-19,-37],[-17,-44],[-12,-46],
     [-7,-50],[-4,-63],[3,-68],[11,-69],[16,-80],[21,-94],[32,-102],[44,-99],
@@ -106,7 +106,8 @@ const Neighbourhoods=(()=>{
         const [x,y]=cell.split(",").map(Number);
         if("gpvskqabe".includes(tile(x,y))) fill(x,y,1,1,"r");
       }
-      const crossings=[[5,-25,0],[17,-13,0],[57,-11,0],[116,-41,0],[97,24,0],[137,39,0],[159,13,Math.PI/2]];
+      const crossings=[[5,-25,0],[17,-13,0],[57,-11,0],[116,-41,0],[97,24,0],[137,39,0],[159,13,Math.PI/2],
+        [201,-23,Math.PI/2],[215,-17,0],[215,13,0],[215,50,0]];
       for(const [x,y,angle] of marks) {
         const tx=Math.floor(x), ty=Math.floor(y);
         if(tile(tx,ty)==="r" && !crossroads.has(key(tx,ty)) &&

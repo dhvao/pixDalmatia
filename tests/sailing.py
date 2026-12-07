@@ -11,13 +11,15 @@ def chart(page,name,action):
 
 def chart_point(page,x,y):
     page.locator("#map-toggle").click()
+    page.get_by_role("button",name="Full map",exact=True).click()
     # Preserve the requested chart tile even when a phone packs two tiles
     # into one physical pixel. Use the same pointer handler as a chart tap.
     page.locator("#minimap").evaluate("""(m,[x,y])=>{
         const b=m.getBoundingClientRect(), s=Math.min((m.width-20)/Split.width,(m.height-18)/Split.height);
         const clientX=b.x+((m.width-Split.width*s)/2+(x+.5-Split.west)*s)*b.width/m.width;
         const clientY=b.y+((m.height-Split.height*s)/2+(y+.5-Split.north)*s)*b.height/m.height;
-        m.dispatchEvent(new PointerEvent('pointerdown',{clientX,clientY,button:0,bubbles:true,cancelable:true}));
+        for(const type of ['pointerdown','pointerup'])
+            m.dispatchEvent(new PointerEvent(type,{clientX,clientY,button:0,bubbles:true,cancelable:true}));
     }""",[x,y])
 
 

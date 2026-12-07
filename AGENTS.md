@@ -1,13 +1,16 @@
 # Working on pixDalmatia
 
-The hand-edited game lives in `dist/`. Split is the playable world. Reload the browser after an edit. Keep the same relative scripts working over HTTP and when opened directly from disk.
+The hand-edited game lives in `dist/`. Split is the starting world and Kaptol is the starter map for Zagreb. Reload the browser after an edit. Keep the same relative scripts working over HTTP and when opened directly from disk.
 
 | Task | Start here |
 | --- | --- |
 | More city | [First courtyard exercise and district brief](templates/split-block-brief.md), [terrain guide](templates/split-authoring.md), then `dist/split.js` |
+| More Zagreb | [Kaptol exercise](templates/split-block-brief.md#first-kaptol-exercise) and [Zagreb terrain guide](templates/split-authoring.md#extending-zagreb), then `dist/zagreb.js` |
 | Architecture or harbour art | `dist/dalmatia.js` contains the geometry kit. [Map and terrain notes](docs/maps.md) list the landmarks. |
 | Sailing, islands and wreck | `dist/sailing.js` owns the ports, ship navigation, hull and octopus poses. `dist/dalmatia.js` draws the chapels and wreck. |
-| Statues and combat | `dist/grgur.js` animates the bishop and `dist/sphinx.js` the Peristil sphinx. `dist/combat.js` owns hits, recovery and projectiles. |
+| Boarding, takeoff or clouds | `dist/aviation.js` owns the timeline. `dist/kastela.js` supplies the terminal gate and runway. `dist/game.js` switches areas. [Flight checks](docs/testing.md#flight-checks) cover both directions. |
+| Encounters | `dist/grgur.js` animates the bishop, `dist/sphinx.js` the Peristil sphinx, and `dist/kerum.js` the seated character at Hotel Marjan. `dist/combat.js` owns hits, recovery and projectiles. |
+| Brodosplit | `shipyard` in `dist/kastela.js` stamps the quay, slips and crane feet. `dist/regional-art.js` draws the cranes, hulls and hall. |
 | Playable character | `World.avatar` and the appearance catalogs in `dist/world.js`, then `dist/wardrobe.js`. [Character notes](docs/characters.md) |
 | Mouse, keyboard, camera, picking or HUD | `dist/game.js` and [architecture](docs/architecture.md) |
 | Verification | [Testing](docs/testing.md), `node tools/check-content.cjs` and `sh tools/check-templates.sh` |

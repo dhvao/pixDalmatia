@@ -14,17 +14,7 @@ const RegionalArt=(()=>{
     2:["111","001","111","100","111"],3:["111","001","111","001","111"],
     S:["111","100","111","001","111"],P:["110","101","110","100","100"],U:["101","101","101","101","111"]};
 
-  function touchups({fill,place,tile}) {
-    fill(29,-103,12,6,"k");
-    fill(31,-107,3,5,"j");
-    place("yardGantry",33,-103,7,4,null);
-    for(const px of [33,39]) {
-      fill(px,-103,1,1,"c");
-      fill(px,-100,1,1,"c");
-    }
-    place("airportHangar",36,-98,6,3,"h",1);
-    place("ferry",34,-107,9,3,null);
-    place("bollard",32,-105,1,1,"m");
+  function touchups({place,tile}) {
     const props=[
       ["marketKiosk",7,-6,2,2,"h",1],["marketKiosk",72,-75,2,2,"h",0],
       ["coachShelter",119,-95,5,2,null,0],["wharfStore",88,65,4,2,"h",0],
@@ -108,6 +98,16 @@ const RegionalArt=(()=>{
           block(a+2.95,d*.29,.064,.059,2.5,.014,white);
         }
         return true;
+      case "boardingMark":
+        block(0,0,.055,2.45,2.42,.013,navy);
+        for(const side of [-1,1]) {
+          block(side*1.17,0,.070,.10,2.42,.009,gold);
+          block(0,side*1.16,.070,2.41,.10,.009,gold);
+        }
+        block(0,0,.071,.19,1.53,.012,white);
+        block(0,-.09,.073,1.60,.20,.012,white);
+        block(0,.59,.073,.70,.15,.012,white);
+        return true;
       case "airportTerminal": {
         const front=d/2, back=-d/2+.14;
         block(0,-.10,.05,w-.32,d-.22,.31,limestone);
@@ -167,21 +167,132 @@ const RegionalArt=(()=>{
             block(u*w+1.16,n*.94,.064,2.31,.052,.014,white);
         }
         return true;
-      case "yardGantry": {
-        const orange=mat([218,140,60]);
-        for(const side of [-1,1]) for(const rail of [-1,1]) {
-          const u=side*(w/2-.5), n=rail*(d/2-.5);
-          block(u,n,.05,.49,.53,.31,iron);
-          beam(mesh,at(u,n,.32),at(u-side*.80,rail*.95,5.18),.145,orange);
-          beam(mesh,at(u,n,.97),at(u-side*.69,-rail*.92,4.56),.065,orange);
+      case "skverSlipway":
+        for(const u of [-w*.42,w*.42]) {
+          block(u,0,.057,.22,d-.22,.058,iron);
+          for(let n=-d/2+.55;n<d/2;n+=1.40) block(u,n,.06,.69,.24,.045,zinc);
         }
-        block(0,0,5.15,w+.52,1.05,.58,orange);
-        block(0,.17,5.72,w-.30,.25,.13,iron);
-        block(.72,.47,4.69,.95,.76,.51,navy);
-        block(.72,.29,1.99,.047,.049,2.71,iron);
-        block(.72,.29,1.92,.34,.18,.16,orange);
+        for(const n of [-d/2+.21,d/2-.22]) block(0,n,.059,w-.21,.14,.018,gold);
+        return true;
+      case "skverHull": {
+        const primer=mat([153,79,66],"stucco"), plate=mat([86,111,121],"fine");
+        const deck=v?apron:primer, deckHeight=v?2.92:1.14, end=d/2-.22;
+        const sections=[[-end,.045],[-d*.35,.69],[-d*.20,.97],[0,1],[d*.29,.96],[end,.62]];
+        const p=(i,side,z,scale)=>at(side*w*.47*sections[i][1]*scale,sections[i][0],z);
+        for(let i=1;i<sections.length;i++) {
+          for(const sign of [-1,1]) {
+            for(const [lo,hi,lower,upper,material] of [[.58,1.09,.48,.83,primer],[1.09,1.75,.83,1,primer],[1.75,2.94,1,1,plate]]) {
+              both(mesh,[p(i-1,sign,lo,lower),p(i,sign,lo,lower),p(i,sign,hi,upper),p(i-1,sign,hi,upper)],material);
+            }
+            beam(mesh,p(i-1,sign,2.95,1),p(i,sign,2.95,1),.075,zinc);
+          }
+          both(mesh,[p(i-1,-1,deckHeight,.93),p(i-1,1,deckHeight,.93),
+            p(i,1,deckHeight,.93),p(i,-1,deckHeight,.93)],deck);
+        }
+        for(const i of [0,sections.length-1])
+          both(mesh,[p(i,-1,.58,.48),p(i,1,.58,.48),p(i,1,2.94,1),p(i,-1,2.94,1)],plate);
+        for(const n of [-d*.30,-d*.12,d*.10,d*.31]) {
+          block(0,n,.05,w*.79,.37,.50,wood);
+          if(!v) {
+            block(0,n,1.12,w*.75,.12,.93,zinc);
+            block(0,n,2.49,w*.91,.14,.13,zinc);
+          }
+        }
+        if(v) {
+          block(0,d*.22,2.96,w*.77,d*.29,1.12,white);
+          block(0,d*.18,3.96,w*.79,d*.23,.58,glass);
+          block(0,d*.18,4.53,w*.84,d*.25,.16,white);
+          block(-w*.21,d*.32,4.13,.66,.74,1.44,primer);
+          block(-w*.21,d*.32,5.52,.73,.81,.18,iron);
+          block(0,-d*.23,2.94,w*.33,1.41,.24,zinc);
+        } else for(const n of [-1.20,.05,1.32]) block(0,n,1.16,1.17,.76,.51,iron);
         return true;
       }
+      case "yardGantry": {
+        const top=v?14.6:12.6;
+        const green=mat([72,148,103]), brace=mat([121,173,131]);
+        const girder=v?white:green;
+        for(const side of [-1,1]) {
+          const u=side*(w/2-1);
+          const leg=(rail,z)=>at(u-side*.98*z/top,rail*(d/2-.91-(d/2-1.58)*z/top),z);
+          for(const rail of [-1,1]) {
+            block(u,rail*(d/2-.91),.059,1.24,1.12,.39,iron);
+            beam(mesh,leg(rail,.38),leg(rail,top),.23,green);
+          }
+          for(let z=1.10;z+2.85<top;z+=2.85) {
+            beam(mesh,leg(-1,z),leg(1,z),.12,green);
+            beam(mesh,leg(-1,z),leg(1,z+2.85),.095,brace);
+            beam(mesh,leg(1,z),leg(-1,z+2.85),.095,brace);
+          }
+        }
+        const edge=w/2+.12, rise=1.42;
+        for(const rail of [-1,1]) {
+          const n=rail*.67;
+          block(0,n,top,edge*2,.28,.25,girder);
+          block(0,n,top+rise,edge*2,.28,.22,girder);
+          for(let u=-edge;u<edge-.05;u+=1.54) {
+            const end=Math.min(edge,u+1.54);
+            beam(mesh,at(u,n,top+.17),at(end,n,top+rise),.083,brace);
+            beam(mesh,at(u,n,top+rise),at(end,n,top+rise),.082,girder);
+          }
+        }
+        block(0,0,top-.15,w+.23,1.59,.18,green);
+        block(w*.30,.74,top-.86,1.35,1.08,.82,green);
+        block(w*.30,1.28,top-.67,1.15,.05,.49,glass);
+        const trolley=v?-.87:1.42;
+        block(trolley,0,top-.78,1.04,1.03,.61,iron);
+        for(const u of [trolley-.13,trolley+.13]) block(u,0,5.77,.042,.046,top-6.49,iron);
+        block(trolley,0,5.61,.37,.25,.23,gold);
+        block(trolley,.05,5.41,.18,.11,.24,iron);
+        return true;
+      }
+      case "skverJib": {
+        const green=mat([67,143,101]), rail=mat([136,172,139]);
+        block(0,0,.05,2.25,2.25,.38,limestone);
+        block(0,0,.43,1.56,1.55,.74,iron);
+        for(const side of [-1,1]) {
+          for(const n of [-.78,.78]) beam(mesh,at(side*.89,n,1.13),at(side*.53,n*.73,8.47),.15,green);
+          for(let z=1.18;z<6.82;z+=1.84) {
+            beam(mesh,at(side*.83,-.74,z),at(side*.75,.67,z+1.84),.075,rail);
+            beam(mesh,at(side*.83,.74,z),at(side*.75,-.67,z+1.84),.075,rail);
+          }
+          beam(mesh,at(side*.58,.73,8.50),at(side*.19,-7.18,13.55),.17,green);
+          beam(mesh,at(side*.46,-.48,10.03),at(side*.19,-7.18,13.55),.12,green);
+          for(let i=1;i<5;i++) {
+            const u=i/5;
+            beam(mesh,at(side*(.58-.39*u),.73-7.91*u,8.50+5.05*u),
+              at(side*(.46-.27*(u-.19)),-.48-6.70*(u-.19),10.03+3.52*(u-.19)),.061,rail);
+          }
+        }
+        block(0,0,8.43,1.59,1.69,.54,green);
+        block(.66,.06,8.98,.94,1.32,1.02,glass);
+        block(.66,.06,10.00,1.05,1.43,.13,white);
+        block(0,1.44,9.05,1.08,1.85,.71,green);
+        block(0,2.20,9.04,1.29,.71,1.04,iron);
+        block(0,-7.16,5.37,.055,.054,8.18,iron);
+        block(0,-7.16,5.20,.35,.24,.23,gold);
+        return true;
+      }
+      case "skverHall": {
+        block(0,0,.055,w-.12,d-.12,3.54,zinc);
+        block(0,d/2+.012,.12,w-.63,.10,1.87,navy);
+        block(0,d/2-.02,3.25,w-.36,.20,.39,glass);
+        for(let u=-w/2+.40;u<w/2-.25;u+=.56) block(u,d/2+.065,.15,.052,.06,2.13,iron);
+        block(0,d/2+.09,2.22,w-.44,.075,.18,emerald);
+        ridge(-w*.25,0,3.62,w*.5+.03,d+.12,.91,navy);
+        ridge(w*.25,0,3.62,w*.5+.03,d+.12,.91,navy);
+        const letters=[["111","100","111","001","111"],["101","110","100","110","101"],["101","101","101","101","010"],
+          ["111","100","110","100","111"],["110","101","110","101","101"]];
+        letters.forEach((shape,i)=>shape.forEach((row,j)=>[...row].forEach((bit,k)=>{
+          if(bit==="1") block((i-2)*.88+(k-1)*.19,d/2+.058,3.15-j*.14,.185,.07,.132,white);
+        })));
+        both(mesh,[at(-1.88,d/2+.081,3.32),at(-1.70,d/2+.081,3.45),at(-1.51,d/2+.081,3.32),at(-1.71,d/2+.081,3.39)],white);
+        return true;
+      }
+      case "skverSteel":
+        for(const u of [-w*.31,w*.31]) block(u,0,.055,.24,d-.09,.21,wood);
+        for(let i=0;i<4;i++) block(i*.06,-i*.048,.26+i*.106,w-.31-i*.19,d-.29,.093,i%2?iron:zinc);
+        return true;
       case "airportTower":
         block(0,0,.06,w-.66,d-.66,3.85,limestone);
         block(0,0,3.92,w-.32,d-.38,.24,white);
@@ -295,8 +406,8 @@ const RegionalArt=(()=>{
     }
   }
 
-  function plane(mesh,x,y,angle) {
-    const c=Math.cos(angle),s=Math.sin(angle), at=([u,n,z])=>[x+u*c-n*s,y+u*s+n*c,z];
+  function plane(mesh,x,y,angle,altitude=0) {
+    const c=Math.cos(angle),s=Math.sin(angle), at=([u,n,z])=>[x+u*c-n*s,y+u*s+n*c,z+altitude];
     const panel=(points,m)=>both(mesh,points.map(at),m);
     const block=(u,n,z,l,d,h,m)=>box(mesh,...at([u,n,z]),l,d,h,m,1,angle);
     function body(rings,n,center,material) {
@@ -322,5 +433,5 @@ const RegionalArt=(()=>{
     panel([[-3.55,.006,2.21],[-3.83,.006,2.67],[-4.50,.006,2.47],[-4.47,.006,2.13]],coral);
     block(3.02,0,.09,.22,.21,.51,iron);
   }
-  return {draw,touchups};
+  return {draw,touchups,plane};
 })();

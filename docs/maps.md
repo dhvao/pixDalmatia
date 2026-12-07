@@ -1,6 +1,6 @@
 # Split street plan
 
-New games and restarts begin at the Pjaca (18,24). The 361 × 389 grid includes 59,288 connected mainland tiles and 1,439 island tiles. +X runs east and +Y runs south. The expanded map lists walking, driving and sailing destinations.
+New games and restarts begin at the Pjaca (18,24). The 361 × 389 Split grid includes 59,411 connected mainland tiles and 1,439 island tiles. Zagreb has a separate 30 × 26 grid. +X runs east and +Y runs south on both maps. The expanded map opens near the player and lists destinations for the current area.
 
 The design takes the palace’s four gates and crossing streets, the Peristil and the octagonal cathedral from the historic centre. The play map shortens the routes between the Pjaca, Pazar and Riva. Building footprints, housing blocks, piers and boats are composed for the game’s scale. [Visit Split’s palace guide](https://visitsplit.com/en/448/diocletian-palace) · [Cathedral of Saint Domnius](https://visitsplit.com/en/527/cathedral-of-saint-domnius)
 
@@ -29,7 +29,7 @@ The design takes the palace’s four gates and crossing streets, the Peristil an
 | Ropewalk | (137,39) | Parallel ropes stretched on timber racks. |
 | Shipwrights’ Quay | (111,64) | Boat sheds, slipways and hull ribs on the working quay. |
 | Outer Mole | (141,76) | A long walk over water to a masonry harbour light. |
-| Hotel Marjan | (−11,48) | A yellow tower crane works above the open hotel frame on Zapadna obala. |
+| Hotel Marjan | (−11,48) | A yellow tower crane works above the open hotel frame on Zapadna obala. Kerum sits by the hoarding just west of the approach. |
 | Split cruise berth | (21,74) | Take the small boat alongside to board the liner. |
 | Hvar cruise berth and harbour | (−35,98), (−35,105) | The broad quay opens onto a stone square, with a fortress and lavender inland. |
 | Mandrač landing | (17,62) | Board the striped-sail boat at the end of the pier. |
@@ -58,8 +58,12 @@ The design takes the palace’s four gates and crossing streets, the Peristil an
 | Galerija Meštrović and Sustipan | (−29,41), (−21,58) | Sculpture gardens and a pine-covered headland with a circular pavilion. Piers at the foot of the headland form the ACI marina. |
 | Ovčice and Firule | (182,62), (198,62) | A pebble cove gives way to a shallower sandy arc and a tennis court. |
 | Zenta, Trstenik and Žnjan | (210,72), (225,64), (247,72) | Zenta's breakwater shelters moored boats. The path follows the next cove to Žnjan's courts, shade structures and pebble beach. |
-| Split 3, Kampus and Mertojak | (215,27), (215,−24), (245,28) | An inland pedestrian spine links the concrete apartment blocks and covered market to the university library. Mertojak has a separate garden and sports court. |
-| Brodosplit | (34,−98) | A gantry crane, workshop and fitting quay face Kaštela Bay north of Poljud. |
+| Split 3 | (215,27) | Follow Ruđera Boškovića past Krstarica’s stepped concrete decks, the low Prima 3 arcade and Papandopulova’s shaded loggias. |
+| Kampus | (215,−24) | The angled University Library overlooks the forecourt. Walk south to the glazed Three Faculties Building, FESB and the student residence. |
+| Kampus West | (186,−12) | The planted court has a stepped lecture terrace, sawtooth glasshouse and sundial basin. The crossing at (201,−23) leads toward the library. |
+| Mertojak | (245,28) | The neighbourhood park has a garden and sports court. |
+| Brodosplit · Škver | (34,−98) | Twin gantries span the slipways and hulls. A lattice jib reaches over the east quay beside the assembly hall. |
+| Škver fitting quay | (36,−115) | Zoom out for a view of all three cranes from the north end of the main pier. |
 | Solin and Salona | (135,−122), (126,−152) | The approach from Kopilica turns along the head of the bay. An open passage leads into the amphitheatre ruins. |
 | Kaštela | (101,−129) to (−15,−139) | From Solin, head west through Sućurac, Gomilica, Kambelovac, Lukšić, Stari, Novi and Štafilić. |
 | Split Airport and coach station | (−54,−150), (−46,−141) | The aircraft apron is north of the terminal, with the coach station and car park on the other side of the access road. |
@@ -73,7 +77,11 @@ The regional chart spans x −96 through 264 and y −224 through 164. Distances
 
 The airport sits west of the Kaštela settlements, across the bay from Poljud. Its game layout follows the diagonal runway, the apron behind the glass terminal and the footbridge to the bus and parking area. The itinerary around the bay uses the villages' real east-to-west order. [Split Airport technical information](https://www.split-airport.hr/hr/tehnicke-informacije/) · [Terminal architects' description](https://uha.hr/gio-preglednik/?prijavnica=25) · [Kaštela Tourist Board](https://kastela-info.hr/en)
 
-The old-town façades use the rounded corner and ironwork of Nakić Palace, the tall seafront elevation of Bajamonti Palace, and the sculpted details of the sulphur baths. In Split 3, the north–south walk follows the role of Ulica Ruđera Boškovića as a pedestrian spine between the housing blocks and campus. [Study of the Split palaces](https://www.mdpi.com/2073-445X/13/1/26) · [Sulphur baths façade](https://www.dalmacijadanas.hr/ovo-ce-rastuziti-mnoge-legendarne-splitske-toplice-u-centru-grada-zauvijek-zatvaraju-svoja-vrata/) · [University Library's street model](https://www.svkst.unist.hr/index.php/novosti/svecano-postavljanje-makete-ulice-rudera-boskovica-u-sveucilisnoj-knjiznici/)
+North of Poljud, Škver compresses Brodosplit’s parallel slipways and workshops into two construction berths and a fitting quay. From the map pin, follow the paved yard north between the hulls. Zoom out to see the full span of the green-and-white crane structures. [Brodosplit shipbuilding facilities](https://www.brodosplit.hr/en/portfolio/shipbuilding/) · [Shipyard aerial](https://www.brodosplit.hr/en/brodosplit/about-us/)
+
+The old-town façades use the rounded corner and ironwork of Nakić Palace, the tall seafront elevation of Bajamonti Palace, and the sculpted details of the sulphur baths. [Study of the Split palaces](https://www.mdpi.com/2073-445X/13/1/26) · [Sulphur baths façade](https://www.dalmacijadanas.hr/ovo-ce-rastuziti-mnoge-legendarne-splitske-toplice-u-centru-grada-zauvijek-zatvaraju-svoja-vrata/)
+
+The playable route compresses Ulica Ruđera Boškovića into a north–south walk linking housing, campus and the coast. Krstarica’s stairs and terraced concrete inspired the western frontage. The library’s faceted white shell and glazed volumes mark the campus end. [Ruđera Boškovića street model](https://www.unist.hr/restaurirana-maketa-ulice-rudjera-boskovica-poklonjena-sveucilisnoj-knjiznici/11847) · [Krstarica and Split 3 housing](https://hrcak.srce.hr/en/clanak/104795) · [University of Split campus](https://www.unist.hr/sveucilisni-kampus-17346/17346)
 
 The Spinut housing uses the staggered slabs, deeply recessed balconies, sliding sunshades and taller neighbouring apartment towers documented in Frano Gotovac’s plans. The game compresses walking distances and gives the southern block a smaller silhouette. [University of Zagreb architectural study](https://hrcak.srce.hr/file/82706) · [Split Tourist Board beach guide](https://visitsplit.com/en/1222/beaches)
 
@@ -101,6 +109,14 @@ The Grgur Ninski encounter uses the plaza outside the Golden Gate. From the city
 
 
 Use the [district guide](../templates/split-authoring.md) and [fillable template](../templates/split-block-brief.md) for a complete extension recipe.
+
+## Split Airport to Zagreb
+
+Walk to **Split Airport · SPU Departures** at (−54,−150). The **Zagreb departures** sign points to the gold-bordered pad on the terminal forecourt. Choose **Board flight to Zagreb** near the pad. The departure uses the apron and runway. The transition ends at (15,22) in Kaptol, a few tiles south of the walkable cathedral approach at (15,17). These are Zagreb coordinates. The selection list changes to **Zagreb map** destinations on arrival.
+
+The miniature Kaptol square shows the cathedral’s twin Neo-Gothic spires, its main portal, and a fountain beside the approach. The model uses the complete twin-spire silhouette. [Zagreb Tourist Board cathedral reference](https://www.visitzagreb.hr/zagreb/zagreb-cathedral/?portfolioCats=99)
+
+From the cathedral, walk south to **Kaptol · Return to Split** and choose **Return to Split**. The cloud transition brings you back to the same public terminal approach in Split. [Extend the starter map](../templates/split-authoring.md#extending-zagreb)
 
 ## Split to Hvar
 

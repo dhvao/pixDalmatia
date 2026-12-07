@@ -46,6 +46,45 @@ const World = (() => {
     return null;
   }
 
+  function walking({width,walkable}) {
+    // Sweep the hero's boot footprint along the segment. Within each tile row,
+    // only the interval where the boots overlap that row can touch its walls.
+    const halfWidth=.24;
+    function canTravel(from,to) {
+      const pad=halfWidth-1e-8, dx=to.x-from.x, dy=to.y-from.y;
+      const firstRow=Math.floor(Math.min(from.y,to.y)-pad);
+      const lastRow=Math.floor(Math.max(from.y,to.y)+pad);
+      for (let y=firstRow;y<=lastRow;y++) {
+        let enter=0, leave=1;
+        if (dy!==0) {
+          const a=(y-pad-from.y)/dy, b=(y+1+pad-from.y)/dy;
+          enter=Math.max(0,Math.min(a,b)); leave=Math.min(1,Math.max(a,b));
+        }
+        const x1=from.x+enter*dx, x2=from.x+leave*dx;
+        const right=Math.floor(Math.max(x1,x2)+pad);
+        for (let x=Math.floor(Math.min(x1,x2)-pad);x<=right;x++) {
+          if (!walkable(x,y)) return false;
+        }
+      }
+      return true;
+    }
+
+    // Preserve fractional clicks on open paving. At a solid edge slide the
+    // landing spot just far enough into its own tile for both boots to fit.
+    function standingPoint(point) {
+      const x=Math.floor(point.x), y=Math.floor(point.y);
+      if (!walkable(x,y)) return null;
+      if (canTravel(point,point)) return point;
+      const insetX=Math.max(x+halfWidth,Math.min(x+1-halfWidth,point.x));
+      const insetY=Math.max(y+halfWidth,Math.min(y+1-halfWidth,point.y));
+      const options=[{x:insetX,y:point.y},{x:point.x,y:insetY}];
+      options.sort((a,b)=>Math.hypot(a.x-point.x,a.y-point.y)-Math.hypot(b.x-point.x,b.y-point.y));
+      return options.find(p=>canTravel(p,p)) || {x:insetX,y:insetY};
+    }
+    const route=(from,x,y)=>routeOn({width,walkable},from,x,y);
+    return {canTravel,standingPoint,route};
+  }
+
   const materials = {
     wall: { color: [170, 149, 116], texture: "brick" },
     cut: { color: [121, 108, 87], texture: "brick" },
@@ -231,5 +270,5 @@ const World = (() => {
     return mesh;
   }
 
-  return {axisX,axisY,slope,rise,routeOn,noise,materials,surface,box,lathe,ringSegment,arch,avatar,cloaks,lights,headwear};
+  return {axisX,axisY,slope,rise,routeOn,walking,noise,materials,surface,box,lathe,ringSegment,arch,avatar,cloaks,lights,headwear};
 })();

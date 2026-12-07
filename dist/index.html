@@ -20,7 +20,8 @@
   <script defer src="city-plan.js"></script>
   <script defer src="neighbourhoods.js"></script>
   <script defer src="split.js"></script>
-  <script defer src="city-life.js"></script>
+  <script defer src="zagreb.js"></script>
+  <script defer src="aviation.js"></script>
   <script defer src="combat.js"></script>
   <script defer src="wardrobe.js"></script>
   <script defer src="game.js"></script>
@@ -31,19 +32,36 @@
       <canvas id="dungeon" tabindex="0" aria-label="Walk through Split. Select the ground to move or a foe to attack. Q casts Starbolt, W casts Ember Nova, and E casts Veilstep."
               title="Select the ground to walk or a foe to attack"></canvas>
       <div id="player-label" class="player-label" aria-hidden="true">YOU</div>
+      <button id="departure-sign" type="button" title="Go to the marked boarding point" hidden><span aria-hidden="true">✈</span> Zagreb departures</button>
       <div id="objective-text" class="helm-note" role="status" hidden></div>
 
       <section class="map-panel" aria-label="Minimap">
-        <button class="map-heading" id="map-toggle" type="button" aria-label="Expand Split map" aria-controls="minimap" aria-expanded="false"><span id="map-title">Sea chart</span><span class="map-action" aria-hidden="true"></span></button>
-        <button type="button" id="map-detail" aria-pressed="false" aria-controls="minimap">Old Town detail</button>
-        <canvas id="minimap" width="300" height="186" aria-label="Split map. Click a floor tile to travel." title="Click a floor tile to travel"></canvas>
-        <div class="map-instruction"><span class="legend-person"></span> You <span id="foe-key"><i class="legend-foe"></i> Foe</span><br><span id="map-help">Click floor to travel · Right-click to scout</span></div>
+        <button class="map-heading" id="map-toggle" type="button" aria-label="Expand Split map" aria-controls="minimap" aria-expanded="false"><span id="map-title">Split map</span><span class="map-action" aria-hidden="true"></span></button>
+        <div class="map-tools" role="group" aria-label="Map views">
+          <button type="button" id="map-nearby" aria-pressed="false" aria-controls="minimap">Near me</button>
+          <button type="button" id="map-overview" aria-pressed="false" aria-controls="minimap">Full map</button>
+          <button type="button" id="map-detail" aria-pressed="false" aria-controls="minimap">Old Town detail</button>
+        </div>
+        <div class="map-sheet">
+          <canvas id="minimap" width="300" height="186" aria-label="Split map. Select a point to travel."></canvas>
+          <div class="map-magnify" role="group" aria-label="Map zoom">
+            <button type="button" id="map-zoom-out" aria-label="Zoom map out">−</button>
+            <button type="button" id="map-zoom-in" aria-label="Zoom map in">+</button>
+          </div>
+        </div>
+        <div class="map-instruction"><span><i class="legend-person"></i> You</span><span id="foe-key"><i class="legend-foe"></i> Foe</span><span id="map-help">Drag to look around. Tap to travel.</span></div>
         <form id="city-directions"><select aria-label="City destination" id="city-destination"></select><button type="submit">Walk here</button></form>
         <button type="button" id="camera-lock" aria-pressed="true" title="Unlock camera for scouting">Camera locked</button>
+        <div class="camera-zoom" role="group" aria-label="Game camera zoom">
+          <button id="camera-zoom-out" type="button" aria-label="Zoom game out" aria-controls="dungeon">−</button>
+          <output id="camera-zoom-value">100%</output>
+          <button id="camera-zoom-in" type="button" aria-label="Zoom game in" aria-controls="dungeon">+</button>
+        </div>
         <div class="chart-position"><span id="room-name">Pjaca</span><span id="coordinates" class="coordinates">18, 24</span></div>
       </section>
 
       <button type="button" id="boat-action" title="Board or go ashore (F)" hidden>Board ship</button>
+      <button type="button" id="flight-action" hidden>Board flight to Zagreb</button>
       <dialog id="wardrobe" aria-labelledby="wardrobe-title">
         <form id="wardrobe-form">
           <header class="wardrobe-header">
@@ -94,6 +112,7 @@
       <div class="toolbar">
         <button id="reset" aria-label="Restart" title="Restart" class="tool-button" type="button"><span aria-hidden="true">↺</span><span>Restart</span></button>
         <button id="fullscreen" title="Fullscreen" class="tool-button" type="button" aria-pressed="false"><span class="fullscreen-icon" aria-hidden="true"></span><span>Fullscreen</span></button>
+        <button id="teleport-zagreb" class="tool-button" type="button" aria-label="Teleport to Zagreb" title="Temporary Zagreb shortcut">Zagreb</button>
       </div></div>
     </footer>
       <div id="complete" class="complete" role="dialog" aria-modal="true" aria-labelledby="complete-title" aria-describedby="end-summary" hidden>

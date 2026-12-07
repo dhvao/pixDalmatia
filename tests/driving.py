@@ -28,6 +28,9 @@ def exercise(page):
     page.wait_for_function("Math.abs(rover.x-30.5)<.08 && !rover.route.length")
     chart_point(page,33,-24)
     page.wait_for_function("Math.abs(rover.y+23.5)<.15 && !rover.route.length")
+    chart_point(page,27,-9)
+    page.wait_for_function("Math.hypot(rover.x-27.5,rover.y+8.5)<.15 && !rover.route.length")
+    assert page.evaluate("Split.tile(27,-9)==='p'")
     # Take over from an active click route with the keyboard.
     chart_point(page,34,-16)
     page.wait_for_function("rover.route.length>0")
@@ -58,6 +61,6 @@ if __name__=="__main__":
         for w,h in [(1280,820),(390,844)]:
             page=browser.new_page(viewport={"width":w,"height":h})
             exercise(page)
-            print(f"Firefox {w}×{h}: street and map driving, keyboard, pedals, parking and restart passed",flush=True)
+            print(f"Firefox {w}×{h}: road and off-road driving, keyboard, pedals, parking and restart passed",flush=True)
             page.close()
         browser.close()
