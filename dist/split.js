@@ -7,17 +7,28 @@ const Split = (() => {
   const grid=Array.from({length:height},()=>Array(width).fill("~"));
   const groundCodes="pskqjgaborveuif~";
   const surfaces=grid.map(row=>row.slice());
-  const monument={x:43.5,y:6.5,approach:{x:43.5,y:8.5}};
+  // `landing` is where each throwing boss steps down to when it wakes: off its
+  // plinth or chair, but not onto the tile where the hero stands to face it.
+  const monument={x:43.5,y:6.5,approach:{x:43.5,y:8.5},landing:{x:43.5,y:7.6}};
   const sphinx={x:43.5,y:28,approach:{x:44.5,y:30.5},landing:{x:43.5,y:30.5}};
-  const kerum={x:-13.5,y:48.5,approach:{x:-11.5,y:49.5}};
-  const enemyTypes={grgur:Grgur,sphinx:Sphinx,kerum:Kerum};
+  const kerum={x:-13.5,y:48.5,approach:{x:-11.5,y:49.5},landing:{x:-12.5,y:48.6}};
+  const enemyTypes={grgur:Grgur,sphinx:Sphinx,kerum:Kerum,jure:Trenerka};
   const encounter={
-    kinds:{...Grgur.kinds,sphinx:Sphinx.kind,kerum:Kerum.kind},
+    kinds:{...Grgur.kinds,sphinx:Sphinx.kind,kerum:Kerum.kind,jure:Trenerka.kind},
     create(area,player,helpers) {
       const spawns=Object.fromEntries(Object.entries(enemyTypes).map(([kind,type])=>[kind,type.create(area,player,helpers)]));
-      return {enemies:Object.values(spawns).flatMap(spawn=>spawn.enemies),stepEnemy(enemy,dt) {
-        spawns[enemy.kind].stepEnemy(enemy,dt);
-      }};
+      return {enemies:Object.values(spawns).flatMap(spawn=>spawn.enemies),
+        stepEnemy(enemy,dt) {
+          spawns[enemy.kind].stepEnemy(enemy,dt);
+          // Kerum drops a cigarette pack by his chair when defeated. Jure wants it.
+          if(enemy.kind==="kerum" && !enemy.hp && !enemy.dropped) {
+            enemy.dropped=true;
+            helpers.drop("cigarette",{x:kerum.approach.x-.4,y:kerum.approach.y});
+          }
+        },
+        awaken(enemy) { spawns[enemy.kind]?.awaken?.(enemy); },
+        receive(enemy,item) { return spawns[enemy.kind]?.receive?.(enemy,item) ?? false; }
+      };
     }
   };
   const objects=[];
@@ -207,8 +218,13 @@ const Split = (() => {
   for (const x of [121,127,143]) place("bollard",x,77,1,1,"m");
 
   Neighbourhoods.build({fill,place,terrace,tile:(x,y)=>grid[y-north]?.[x-west]});
-  sites.push(...CityPlan.sites,...Neighbourhoods.sites);
-  sites.push(...Kastela.sites);
+  // Cats and gulls on the old town's paving and quays (no collision).
+  Details.scatter({place,tile:(x,y)=>grid[y-north]?.[x-west]},[-20,-10,156,66],2,.5);
+  // Dense blocks can enclose a lawn. Make any unreachable floor unwalkable grass.
+  Details.seal({fill,tile:(x,y)=>grid[y-north]?.[x-west]},{west,north,width,height},
+    {x:Math.floor(start.x),y:Math.floor(start.y)});
+  sites.push(...CityPlan.sites,...EastSplit.sites,...Neighbourhoods.sites);
+  sites.push(...Solin.sites,...Kastela.sites);
   Sailing.stamp(fill,place);
   RegionalArt.touchups({place,tile:(x,y)=>grid[y-north]?.[x-west]});
   for (const port of Sailing.ports) sites.push({name:port.name,port,approach:[Math.floor(port.land.x),Math.floor(port.land.y)],labelOffset:[0,-3]});
@@ -239,7 +255,7 @@ const Split = (() => {
       if (x>=west && x<east && y>=north && y<south) return {name:site.name};
     }
     if (tile(Math.floor(x),Math.floor(y))==="~" && (x<0 || x>=156 || y<0)) return {name:"Adriatic Sea"};
-    const district=Kastela.district(x,y) || Neighbourhoods.district(x,y);
+    const district=Solin.district(x,y) || Kastela.district(x,y) || Neighbourhoods.district(x,y);
     if (district) return {name:district};
     let name;
     if (x>=120 && y>=70) name="Outer Mole";
@@ -268,18 +284,22 @@ const Split = (() => {
     const mesh=[];
     Dalmatia.ground(mesh,surfaces,west,north);
     Dalmatia.hinterland(mesh,surfaces,west,north);
-    for (const item of objects) if(!RegionalArt.draw(mesh,item)) Dalmatia.draw(mesh,item);
+    // Each art module returns true when it owns the type; Dalmatia is the fallback.
+    for (const item of objects) if(!RegionalArt.draw(mesh,item) && !EastSplit.draw(mesh,item) &&
+      !Solin.draw(mesh,item) && !Details.draw(mesh,item)) Dalmatia.draw(mesh,item);
     Kerum.chair(mesh,kerum);
     return mesh;
   }
   const crane=Dalmatia.craneAt(objects.find(o=>o.type==="hotelMarjan"));
   return {crane,width,height,west,north,rows,mooredHulls,tile,walkable,canTravel,standingPoint,route,roomAt,start,sites,mapColors,build,get drawSea(){return Dalmatia.drawSea;},
     monument,sphinx,kerum,encounter,enemyModel:(actor,now)=>enemyTypes[actor.kind].model(actor,now),
-    projectileModel:shot=>(shot.type==="prsut"?Kerum:Grgur).projectile(shot),
+    projectileModel:shot=>shot.type==="pickup"?Items.groundModel(shot):
+      (shot.type==="prsut"?Kerum:Grgur).projectile(shot),
     // Low plinths and the chair block movement while leaving sightlines open.
     sightGrid:{walkable:(x,y)=>walkable(x,y) || (x===Math.floor(monument.x) && y===Math.floor(monument.y)) ||
       (x===Math.floor(sphinx.x) && (y===sphinx.y-1 || y===sphinx.y)) ||
-      (x===Math.floor(kerum.x) && y===Math.floor(kerum.y))},
+      (x===Math.floor(kerum.x) && y===Math.floor(kerum.y)) ||
+      (x===Math.floor(Solin.jure.x) && y===Math.floor(Solin.jure.y))},
     sunShadows:mesh=>Dalmatia.sunShadows(mesh,width,height,west,north),
     theme:"coastal",paperTone:[.83,.84,.87,4,4,5],mapName:"Split map",regionName:"DALMATIA",objective:"Explore Split or board the ship at Mandrač landing"};
 })();

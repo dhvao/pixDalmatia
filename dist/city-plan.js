@@ -182,23 +182,17 @@ const CityPlan=(()=>{
     lane([[238,24],[240,28],[245,28],[247,32],[245,36],[237,39]],2,"v");
     place("sportCourt",236,30,7,6,null,1);
     fill(236,33,1,1,"m"); fill(242,33,1,1,"m");
-    fixtures("gardenBeds",[[236,24,1],[246,37,2],[208,-55,0],[244,-57,1],[245,-32,0]],3,2,"m");
+    fixtures("gardenBeds",[[236,24,1],[246,37,2],[244,-57,1],[245,-32,0]],3,2,"m");
     fixtures("streetTree",[[238,22],[244,23],[248,25],[245,33],[248,40],[237,38],
-      [209,-54],[218,-52],[243,-60],[247,-55],[239,-29],[243,-29]],1,1,"t");
-    fixtures("bench",[[237,27],[243,29],[247,35],[208,-50],[238,-25]],2,1,"m");
+      [243,-60],[247,-55],[239,-29],[243,-29]],1,1,"t");
+    fixtures("bench",[[237,27],[243,29],[247,35],[238,-25]],2,1,"m");
 
-    // Blocks change with the district. Courts, gardens and passages separate
-    // the uphill apartment slabs from the lower seaside terraces.
-    const homes=["terraceFlats","brickCourt","cornerFlats","stairTowerFlats"];
-    for(let row=-93;row<59;row+=9) for(let col=194;col<258;col+=10) {
-      const n=World.noise(col,row,303), x=col+Math.floor(n*3), y=row+Math.floor(n*2);
-      const w=5+Math.floor(n*3), d=3+Math.floor(n*3), v=Math.floor(n*4);
-      if(x<227 && x+w>203 && y<46 && y+d>-38) continue;
-      if(!clear(x,y,w,d)) continue;
-      place(row>=44?"house":homes[v],x,y,w,d,"h",Math.floor(n*33));
-      fixtures(n>.42?"streetTree":"gardenBeds",[[x+1,y+d+1,v]],n>.42?1:3,n>.42?1:2,n>.42?"t":"m");
-      if(n>.68) fixtures("bench",[[x+3,y+d+1]],2,1,"m");
-    }
+    // East Split: each district gets its own building mix (towers at Visoka,
+    // awning slabs and terraces in Split 3, tiled blocks in Bol and Lokve,
+    // family houses with yards towards the coast). See east-split.js.
+    const blocks=EastSplit.plots({fill,place,tile,clear});
+    Details.amenities({fill,place,tile},blocks,[EastSplit.eastSeam]);
+    Details.scatter({place,tile},[118,-101,263,59],1,1,[EastSplit.eastSeam]);
     fixtures("flowerStand",[[9,-4,1],[19,-18,2],[39,-42,0],[72,-73,1],[84,70,0],[180,34,2]],1,1,"m");
     fixtures("waypost",[[14,51,0],[80,70,1],[174,59,2],[190,62,1],[220,64,2],[248,71,0]],1,1,"m");
   }

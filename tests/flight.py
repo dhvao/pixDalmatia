@@ -1,6 +1,6 @@
 """Exercise the terminal action, animated flight and walkable Zagreb arrival."""
 from playwright.sync_api import sync_playwright
-from browser_input import ENTRY, PROBE, reached
+from browser_input import ENTRY, PROBE, reached, skip_intro
 from sailing import chart
 
 
@@ -113,6 +113,7 @@ def exercise(page, reduced=False):
     challenge.wait_for()
     assert page.evaluate("ban.dormant")
     challenge.click()
+    skip_intro(page,"Ban Jelačić")
     page.wait_for_function("ban.phase==='hunt'")
     assert not challenge.is_visible()
     page.get_by_role("button", name="Restart").click()

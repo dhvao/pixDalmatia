@@ -9,7 +9,7 @@
    const start={x:18.5,y:24.5};
    const grid=Array.from({length:height},()=>Array(width).fill("~"));
    const groundCodes="pskqjgaborveuif~";
-@@ -48,6 +48,7 @@
+@@ -50,6 +50,7 @@
      {name:"Cloister Garden",approach:[136,13],labelOffset:[0,16]},
      {name:"Ropewalk",approach:[137,39],labelOffset:[0,16]},
      {name:"Shipwrights’ Quay",approach:[111,64],labelOffset:[0,16]},
@@ -17,7 +17,7 @@
      {name:"Outer Mole",approach:[141,76],labelOffset:[0,16]}
    ];
    const mapColors={p:"#b5a78d",s:"#e3d1ae",k:"#c9b894",q:"#e7d5b5","~":"#3a8494",
-@@ -204,6 +205,12 @@
+@@ -207,6 +208,12 @@
    for (const x of [121,127,143]) place("bollard",x,77,1,1,"m");
  
    Neighbourhoods.build({fill,place,terrace,tile:(x,y)=>grid[y-north]?.[x-west]});
@@ -27,9 +27,9 @@
 +  place("dyeVat",267,28,2,2,"m",0);
 +  place("dyeVat",273,28,2,2,"m",1);
 +  place("bench",273,31,2,1,"m");
-   sites.push(...CityPlan.sites,...Neighbourhoods.sites);
-   sites.push(...Kastela.sites);
-   Sailing.stamp(fill,place);
+   // Cats and gulls on the old town's paving and quays (no collision).
+   Details.scatter({place,tile:(x,y)=>grid[y-north]?.[x-west]},[-20,-10,156,66],2,.5);
+   // Dense blocks can enclose a lawn. Make any unreachable floor unwalkable grass.
 --- a/dist/dalmatia.js
 +++ b/dist/dalmatia.js
 @@ -460,6 +460,16 @@

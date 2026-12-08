@@ -18,7 +18,7 @@ During windup, record the target point once. Let the throw pass through that poi
 
 Choose **Peristil · Peristyle and Sphinx** on the city map. The statue wakes within 4.1 tiles when it can see the hero. Watch its shoulders drop and the amber ring appear on the paving. A sidestep after the crouch starts leaves the sphinx leaping at your old position. After landing it moves around you before aiming again.
 
-`dist/sphinx.js` models the granite haunches, jointed legs, curling tail, striped headdress and carved face. Distance travelled drives the walking gait so the paws stop stepping when a wall blocks the body. The pose lowers during windup and stretches in the air. `Split.sphinx` sets the resting point, the tile where the hero approaches, and the clear floor where the sphinx lands when it steps down. Keep that floor reachable so it can walk back to the plinth after a chase.
+`dist/sphinx.js` models the granite haunches, jointed legs, curling tail, striped headdress and carved face. Distance travelled drives the walking gait so the paws stop stepping when a wall blocks the body. The pose lowers during windup and stretches in the air. `Split.sphinx` sets the resting point, the tile where the hero approaches, and the clear floor where the sphinx lands when it steps down. Keep that floor reachable: the sphinx steps down onto it when it wakes. Once awake it hunts the hero until one of them falls; it no longer returns to the plinth.
 
 ![The Peristil sphinx resting on its plinth, crouching beside the hero and springing forward](peristil-sphinx.jpg)
 

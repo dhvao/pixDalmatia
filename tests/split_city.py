@@ -1,6 +1,6 @@
 """Walk the coast road and the historic center through the shipped browser controls."""
 from playwright.sync_api import sync_playwright
-from browser_input import ENTRY, PROBE, reached
+from browser_input import ENTRY, PROBE, reached, skip_intro
 from sailing import chart_point
 
 
@@ -19,6 +19,7 @@ def visit_sphinx(page):
     page.wait_for_function("()=>window.sphinx?.dormant")
     page.mouse.click(*page.evaluate("()=>floorPixel(sphinx.x,sphinx.y,1.05)"))
     page.wait_for_function("()=>sphinx.alert")
+    skip_intro(page,"Peristil Sphinx")
     reached(page,44.5,30.5)
     page.wait_for_function("()=>sphinx.wind")
     # During the warning the head and body hold still. Select the shoulder.
@@ -46,6 +47,7 @@ def visit_statue(page):
         page.mouse.click(*point)
     click_robe()
     page.wait_for_function("()=>statue.alert && !statue.dormant")
+    skip_intro(page,"Grgur Ninski")
     reached(page,43.5,8.5)
     page.wait_for_function("()=>booksDrawn>0")
     page.wait_for_function("()=>document.querySelector('#hp-bar').value<100")

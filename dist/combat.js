@@ -28,24 +28,55 @@ const Combat = (() => {
     }
     return true;
   }
-  // Fixed encounters wake on a clear approach and throw at the marked spot.
-  function stationaryThrower(enemy,player,{inSight,launch},kind,throwFrom) {
-    const restAngle=enemy.angle;
+  // Throwing bosses (Grgur, Kerum). They wake when the hero comes close in
+  // plain sight, step down from their plinth or chair to their approach tile,
+  // then hunt the hero for the rest of the run: walk into range along the path
+  // finder, wind up, and throw at the spot the hero stood on. Only death (theirs
+  // or the hero's) or a restart ends the chase.
+  //   e.leave     0 → 1 while stepping down; art uses it to stand up or drop.
+  //   kind.speed  walking speed in tiles per second.
+  function stationaryThrower(enemy,player,{inSight,launch,slide,direction,area},kind,throwFrom) {
+    const rest={x:enemy.x,y:enemy.y}, speed=kind.speed ?? 1.8, leaveTime=.7;
+    let route=[], routeWait=0;
+    enemy.leave=0;
+    function walk(e,dt) {
+      const goal=area.standingPoint(player);
+      if (!goal) return;
+      let next=goal;
+      if (!area.canTravel(e,goal)) {
+        if (routeWait<=0) {
+          route=area.route(e,Math.floor(goal.x),Math.floor(goal.y)) || [];
+          routeWait=.4;
+          if (route.length && !area.canTravel(e,route[0])) route.unshift({x:Math.floor(e.x)+.5,y:Math.floor(e.y)+.5});
+        }
+        while (route.length && dist(e,route[0])<.07) route.shift();
+        if (!route.length) return;
+        next=route[0];
+      } else { route=[]; routeWait=0; }
+      const dir=direction(e,next), step=Math.min(dist(e,next),speed*dt);
+      if (step<.001) return;
+      e.angle=Math.atan2(-dir.x,dir.y);
+      if (slide(e,dir,step)) { e.gait=(e.gait||0)+step; e.pace=1; } else routeWait=0;
+    }
     function stepEnemy(e,dt) {
       if (!e.hp) { e.fall=Math.max(0,e.fall-dt); return; }
       const distance=dist(e,player);
       e.hurt=Math.max(0,e.hurt-dt);
       e.release=Math.max(0,e.release-dt);
+      e.pace=Math.max(0,(e.pace||0)-dt*6);
+      routeWait-=dt;
       if (e.dormant) {
         if (distance>4.25 || !inSight(e,player)) return;
         e.dormant=false; e.alert=true; e.awakening=.85;
       }
-      if (distance>8) {
-        e.dormant=true; e.alert=false; e.wind=null; e.recovery=0;
-        e.angle=restAngle; e.stun=0; e.release=0; e.awakening=0;
+      if (e.awakening>0) { e.awakening=Math.max(0,e.awakening-dt); return; }
+      if (e.leave<1) {
+        // Step down to the approach tile, the first walkable ground.
+        e.leave=Math.min(1,e.leave+dt/leaveTime);
+        const t=e.leave*e.leave*(3-2*e.leave), to=e.landing||e.approach||rest;
+        e.x=rest.x+(to.x-rest.x)*t; e.y=rest.y+(to.y-rest.y)*t;
         return;
       }
-      if (e.awakening>0) { e.awakening=Math.max(0,e.awakening-dt); return; }
       if (e.stun>0) { e.stun=Math.max(0,e.stun-dt); return; }
       if (e.wind) {
         e.wind.left-=dt;
@@ -56,10 +87,12 @@ const Combat = (() => {
         return;
       }
       e.recovery=Math.max(0,e.recovery-dt);
-      if (!e.recovery && distance<=6.5 && inSight(e,player)) {
+      const sight=inSight(e,player);
+      if (!e.recovery && distance<=6.5 && sight) {
         e.angle=Math.atan2(e.x-player.x,player.y-e.y);
         e.wind={left:kind.windup,duration:kind.windup,aim:point(player)};
-      }
+      } else if (distance>3.6 || !sight) walk(e,dt);
+      else e.angle=Math.atan2(e.x-player.x,player.y-e.y);
     }
     return {enemies:[enemy],stepEnemy};
   }
@@ -74,16 +107,17 @@ const Combat = (() => {
       Object.assign(state, {
         hp:100, fatalHit:null, quiet:0, hurt:0, castTime:0, dash:null, target:null,
         cooldown:{bolt:0,nova:0,dash:0}, shots:[], effects:[], kills:0,
-        enemies:[]
+        enemies:[], items:Items.empty(), pickups:[], intro:null
       });
     }
     function enterArea(next,encounters) {
       area=next;
       if (encounters && !visits.has(next)) {
-        visits.set(next,encounters.create(next,player,{dist,point,direction,inSight,slide,hurtPlayer,launch,effect}));
+        visits.set(next,encounters.create(next,player,{dist,point,direction,inSight,slide,hurtPlayer,launch,effect,drop,items:state.items,area:next}));
       }
       encounter=visits.get(next);
       state.enemies=encounter?.enemies ?? [];
+      state.pickups=state.pickups.filter(p=>p.area===next);
       state.target=null;
       state.dash=null;
       state.shots=[];
@@ -92,12 +126,27 @@ const Combat = (() => {
     }
     const inSight=(a,b)=>visible(a,b,area.sightGrid || area);
     function canChallenge(enemy) {
-      return enemy?.challenge && enemy.dormant && enemy.hp>0 && state.hp>0 &&
+      return enemy?.challenge && enemy.dormant && !enemy.friendly && enemy.hp>0 && state.hp>0 &&
         dist(player,enemy.approach)<=3 && inSight(player,enemy);
     }
     function challenge(enemy) {
       if (!canChallenge(enemy) || !state.enemies.includes(enemy)) return false;
-      encounter.awaken();
+      encounter.awaken(enemy);
+      return true;
+    }
+    // Items: an encounter can drop one on the ground; walking over it picks it up.
+    // A figure with `wants` takes that item from the player (see trenerka.js).
+    function drop(item,where) {
+      state.pickups.push({type:"pickup",item,...point(where),area});
+    }
+    function canGive(enemy) {
+      return Boolean(enemy?.wants) && !enemy.friendly && enemy.dormant && enemy.hp>0 && state.hp>0 &&
+        state.items[enemy.wants]>0 && dist(player,enemy)<=3.4 && inSight(player,enemy);
+    }
+    function give(enemy) {
+      if (!canGive(enemy) || !state.enemies.includes(enemy) || !encounter.receive?.(enemy,enemy.wants)) return false;
+      state.items[enemy.wants]--;
+      effect("gift",enemy,1.4,{item:enemy.wants});
       return true;
     }
     function effect(type,where,duration,extra={}) {
@@ -213,13 +262,26 @@ const Combat = (() => {
       }
       state.effects=state.effects.filter(fx=>fx.age<fx.duration);
       for (const enemy of state.enemies) encounter.stepEnemy(enemy,dt);
+      // A boss that is awake but not yet introduced gets its intro card (game.js
+      // pauses for it). This covers waking on approach and the Challenge button.
+      for (const enemy of state.enemies) {
+        if (enemy.dormant || enemy.introduced || enemy.npc || enemy.hp<=0 || state.intro) continue;
+        enemy.introduced=true;
+        state.intro=enemy;
+      }
       stepShots(dt);
+      state.pickups=state.pickups.filter(p=>{
+        if (p.area!==area || dist(player,p)>.75) return true;
+        state.items[p.item]=(state.items[p.item]||0)+1;
+        effect("pickup",player,1.6,{item:p.item});
+        return false;
+      });
       if (state.dash?.left<=0) state.dash=null;
       state.quiet=state.enemies.some(e=>e.hp && e.alert) ? 0 : state.quiet+dt;
       if (state.hp>0 && state.quiet>5) state.hp=Math.min(100,state.hp+dt*3);
     }
     reset();
-    return {state,reset,cast,step,canBolt,canChallenge,challenge,enterArea};
+    return {state,reset,cast,step,canBolt,canChallenge,challenge,canGive,give,enterArea};
   }
   return {create,abilities,visible,stationaryThrower};
 })();

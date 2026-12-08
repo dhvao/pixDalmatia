@@ -1,7 +1,8 @@
 "use strict";
 
 const Sphinx = (() => {
-  const kind={name:"Peristil Sphinx",attack:"pounce",hp:88};
+  const kind={name:"Peristil Sphinx",attack:"pounce",hp:88,
+    catchphrase:"3,500 years on this plinth and you walk past without a selfie?"};
   const restAngle=.42;
   const wakeTime=.95, windTime=.72, leapTime=.43;
   const mix=(a,b,t)=>a+(b-a)*t;
@@ -64,9 +65,7 @@ const Sphinx = (() => {
         crossDais(dt,cat.phase==="rise");
         return;
       }
-      if (dist(area.sphinx,player)>10.5 && cat.phase!=="return") {
-        cat.phase="return"; cat.alert=false; cat.wind=null; cat.pounce=null; path=[]; routeWait=0;
-      }
+      // Once awake the sphinx never returns to its plinth: it hunts until one of you falls.
       const gap=dist(cat,player);
       if (cat.phase==="return") {
         if (gap<4.1 && dist(area.sphinx,player)<8 && inSight(cat,player)) {

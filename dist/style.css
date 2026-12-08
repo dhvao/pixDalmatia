@@ -228,3 +228,44 @@ noscript {position:absolute;top:45%;background:var(--paper);color:var(--ink);pad
   #helm:has(#drive-controls:not([hidden])) .compass {display:none}
   #helm:has(#drive-controls:not([hidden])) small {max-width:14ch}
 }
+
+/* Give action sits above the other contextual buttons. */
+#give-action {position:absolute;bottom:58px;left:50%;transform:translateX(-50%);z-index:2;margin:0;padding:8px 15px;
+  background:#2f5a3f;color:#fff0cb;border:1px solid #d2b982;font:600 14px var(--serif);box-shadow:1px 2px 0 #22382e70}
+
+/* Bag: one row per carried item with its pixel icon (items.js). */
+.inventory {position:absolute;left:12px;bottom:12px;z-index:4;width:min(320px,calc(100% - 24px));max-height:60%;overflow:auto;
+  background:var(--paper);color:var(--ink);border:1px solid #948c70;box-shadow:2px 3px 0 #22382e80;padding:8px 10px}
+.inventory header {display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #baad8d;margin-bottom:6px}
+.inventory h2 {margin:0;font:italic 18px var(--serif)}
+#inventory-close {background:none;border:0;font:20px/1 var(--serif);color:var(--ink);cursor:pointer}
+#inventory-list {list-style:none;margin:0;padding:0;display:grid;gap:8px}
+#inventory-list li {display:grid;grid-template-columns:48px 1fr;gap:8px;align-items:center}
+#inventory-list canvas {width:48px;height:48px;image-rendering:pixelated;background:#e9dcc0;border:1px solid #baad8d}
+#inventory-list b {display:block;font:600 14px var(--serif)}
+#inventory-list small {display:block;font:12px/1.3 var(--serif)}
+#inventory-empty {margin:4px 0;font:italic 13px var(--serif)}
+#inventory-toggle {position:relative}
+.inventory-count {position:absolute;top:-7px;right:-7px;min-width:16px;padding:0 4px;border-radius:8px;background:#c96a4b;color:#fff;font:600 11px/16px var(--mono)}
+.inventory-count[hidden] {display:none}
+
+/* Boss intro card: pixel portrait, name and catchphrase. It pops in. */
+.boss-intro {position:absolute;inset:0;z-index:6;display:grid;place-items:center;background:#0d1612a8}
+.boss-intro[hidden] {display:none}
+.boss-card {display:grid;grid-template-columns:auto 1fr;gap:16px;align-items:center;max-width:min(620px,92%);padding:16px 18px;
+  background:var(--paper);color:var(--ink);border:3px double #8a6a3f;box-shadow:4px 6px 0 #1a2a24b0;animation:boss-pop .42s cubic-bezier(.2,1.6,.4,1)}
+#boss-intro-portrait {width:200px;height:233px;image-rendering:pixelated;background:radial-gradient(#f7e7c2,#d8c39a);border:2px solid #8a6a3f}
+.boss-text small {font:600 11px var(--mono);letter-spacing:.12em;text-transform:uppercase;color:#8a4b32}
+.boss-text h2 {margin:2px 0 8px;font:600 26px/1.1 var(--serif)}
+.boss-text p {margin:0 0 14px;font:italic 18px/1.35 var(--serif)}
+#boss-intro-skip {padding:8px 16px;background:#533828;color:#fff0cb;border:1px solid #d2b982;font:600 15px var(--serif);cursor:pointer}
+#boss-intro-skip kbd {font:11px var(--mono);opacity:.8;margin-left:6px}
+@keyframes boss-pop {0% {transform:scale(.3) rotate(-4deg);opacity:0} 60% {transform:scale(1.06) rotate(1deg);opacity:1} 100% {transform:none}}
+@media (prefers-reduced-motion: reduce) {.boss-card {animation:none}}
+@media (max-width:600px) {
+  .boss-card {grid-template-columns:1fr;justify-items:center;text-align:center}
+  #boss-intro-portrait {width:150px;height:175px}
+  #give-action {left:9px;transform:none;bottom:50px}
+}
+/* The status line never wraps, so the footer keeps one height as it changes. */
+.character-status {white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}

@@ -65,6 +65,12 @@
   const boatAction=document.querySelector("#boat-action");
   const flightAction=document.querySelector("#flight-action");
   const challengeAction=document.querySelector("#challenge-action");
+  const giveAction=document.querySelector("#give-action");
+  const bossIntro=document.querySelector("#boss-intro"), bossIntroSkip=document.querySelector("#boss-intro-skip");
+  const inventoryPanel=document.querySelector("#inventory"), inventoryToggle=document.querySelector("#inventory-toggle");
+  const inventoryList=document.querySelector("#inventory-list"), inventoryEmpty=document.querySelector("#inventory-empty");
+  const inventoryCount=document.querySelector("#inventory-count");
+  let introEnemy=null, inventoryKey="";
   const departureSign=document.querySelector("#departure-sign");
   const jet={aircraft:true,...Aviation.departureJet};
   const planeGrid={columns:232,rows:176,cellX:2.65,cellY:3.05};
@@ -669,6 +675,89 @@
     target.restore();
   }
 
+  // Boss portraits: render the boss mesh head-on, then shrink and enlarge the
+  // glyph image without smoothing so it reads as chunky pixel art.
+  function bossPortrait(canvas,enemy) {
+    const grid=monumentGrid, pixels=buffer(grid);
+    const pose={...enemy,x:0,y:0,angle:-.62,leave:1,wind:null,release:0,pounce:null,charge:null,
+      dormant:false,awakening:0,rise:1,phase:"hunt",stun:0,hurt:0,pace:0};
+    const model=area.enemyModel(pose,1.3);
+    const flat=(x,y,z)=>{const forward=x*axisY+y*axisX;return [x*axisX-y*axisY,forward*slope-z*rise,forward*rise+z*slope];};
+    let minU=Infinity,maxU=-Infinity,minV=Infinity,maxV=-Infinity;
+    for (const face of model) for (const [x,y,z] of face.vertices) {
+      const [u,v]=flat(x,y,z);
+      minU=Math.min(minU,u); maxU=Math.max(maxU,u); minV=Math.min(minV,v); maxV=Math.max(maxV,v);
+    }
+    const W=grid.columns*grid.cellX, H=grid.rows*grid.cellY;
+    const fit=Math.min(W*.9/(maxU-minU),H*.9/(maxV-minV));
+    const offU=W/2-(minU+maxU)/2*fit, offV=H/2-(minV+maxV)/2*fit;
+    raster(pixels,model,grid,(x,y,z)=>{const [u,v,d]=flat(x,y,z);return [offU+u*fit,offV+v*fit,d];});
+    const full=document.createElement("canvas"); full.width=Math.ceil(W); full.height=Math.ceil(H);
+    paintFigure(full.getContext("2d"),grid,pixels,0,0,undefined,true);
+    const small=document.createElement("canvas"); small.width=60; small.height=Math.round(60*H/W);
+    const s2=small.getContext("2d"); s2.imageSmoothingEnabled=true; s2.drawImage(full,0,0,small.width,small.height);
+    const g=canvas.getContext("2d");
+    g.clearRect(0,0,canvas.width,canvas.height);
+    g.imageSmoothingEnabled=false;
+    const scale=Math.min(canvas.width/small.width,canvas.height/small.height);
+    g.drawImage(small,(canvas.width-small.width*scale)/2,(canvas.height-small.height*scale)/2,small.width*scale,small.height*scale);
+  }
+  // The card pauses the game. Skipping it lets the boss attack.
+  function showBossIntro(enemy) {
+    const kind=area.encounter.kinds[enemy.kind];
+    introEnemy=enemy;
+    // The game is paused, so a walk in progress simply resumes after the card.
+    driveInputs.clear(); cancelGesture();
+    document.querySelector("#boss-intro-name").textContent=kind.name;
+    document.querySelector("#boss-intro-line").textContent="“"+(kind.catchphrase ?? "You picked the wrong fight.")+"”";
+    bossPortrait(document.querySelector("#boss-intro-portrait"),enemy);
+    bossIntro.hidden=false;
+    controls.inert=true;
+    bossIntroSkip.focus({preventScroll:true});
+  }
+  function closeBossIntro() {
+    if (!introEnemy) return;
+    introEnemy=null;
+    battle.intro=null;
+    bossIntro.hidden=true;
+    controls.inert=false;
+    canvas.focus({preventScroll:true});
+  }
+  // The bag lists every catalogued item the hero is carrying (see items.js).
+  function renderInventory() {
+    const held=Items.ids.filter(id=>battle.items[id]>0);
+    const key=held.map(id=>id+battle.items[id]).join(",");
+    if (key===inventoryKey) return;
+    inventoryKey=key;
+    const total=held.reduce((n,id)=>n+battle.items[id],0);
+    inventoryCount.textContent=String(total);
+    inventoryCount.hidden=!total;
+    inventoryList.replaceChildren(...held.map(id=>{
+      const item=Items.catalog[id], li=document.createElement("li"), icon=document.createElement("canvas");
+      icon.width=icon.height=48; icon.setAttribute("aria-hidden","true");
+      Items.drawIcon(icon,id);
+      const text=document.createElement("div");
+      const title=document.createElement("b"); title.textContent=item.name+(battle.items[id]>1?" × "+battle.items[id]:"");
+      const note=document.createElement("small"); note.textContent=item.description;
+      text.append(title,note); li.append(icon,text);
+      return li;
+    }));
+    inventoryEmpty.hidden=held.length>0;
+  }
+  function setInventoryOpen(open) {
+    inventoryPanel.hidden=!open;
+    inventoryToggle.setAttribute("aria-expanded",String(open));
+    if(open) renderInventory();
+  }
+  function giveItem() {
+    const enemy=battle.enemies.find(fight.canGive);
+    if(!enemy || giveAction.hidden || finished || flight || expandedMap) return false;
+    fight.give(enemy);
+    canvas.focus({preventScroll:true});
+    updateHud();
+    return true;
+  }
+
   function showIdentity() {
     const name=player.appearance.name;
     const hudName=document.querySelector("#hero-name");
@@ -757,34 +846,42 @@
   }
 
   function combatLabels() {
-    textStyle(ctx,9/Math.min(1,viewport.scale));
+    const em=1/Math.min(1,viewport.scale);
+    textStyle(ctx,9*em);
+    const tag=(text,x,y,fill,ink)=>{
+      const w=ctx.measureText(text).width+6*em, h=11*em;
+      ctx.fillStyle=fill; ctx.fillRect(x-w/2,y-h*.55,w,h);
+      ctx.fillStyle=ink; ctx.fillText(text,x,y);
+    };
+    // Every boss carries its name above its head; awake ones add a health bar
+    // and the warning for the attack they are winding up. Friendly figures
+    // (Jure) get a green plate and their speech line.
     for (const e of battle.enemies) {
       if (!e.hp || !onScreen(e)) continue;
-      const inspecting=e.dormant && (e.challenge || e.kind==="sphinx" || e.kind==="kerum") && Math.hypot(player.x-e.x,player.y-e.y)<7;
-      if (!inspecting && !e.alert && e!==battle.target) continue;
       const lift=e.pounce ? .63*Math.sin(Math.PI*e.pounce.age/e.pounce.duration) : 0;
       const [x,y]=project(e.x,e.y,lift+(e.labelHeight ?? (e.large?5.86:e.model==="hound"?1.52:2.26)));
-      if (inspecting) {
-        const name=area.encounter.kinds[e.kind].name, w=ctx.measureText(name).width;
-        const h=11/Math.min(1,viewport.scale);
-        ctx.fillStyle="#21201c"; ctx.fillRect(x-w/2-3,y-h*.5,w+6,h);
-        ctx.fillStyle="#ffe4aa"; ctx.fillText(name,x,y);
-        continue;
+      const name=area.encounter.kinds[e.kind].name;
+      let top=y;
+      if (!e.dormant) {
+        const fill=Math.ceil(e.hp/e.maxHp*6);
+        ctx.fillStyle="#190f16"; ctx.fillRect(x-21*em,y-5*em,42*em,10*em);
+        ctx.fillStyle=e.wind?"#ffd595":"#f4a193";
+        ctx.fillText("["+"|".repeat(fill)+".".repeat(6-fill)+"]",x,y);
+        top=y-12*em;
       }
-      const fill=Math.ceil(e.hp/e.maxHp*6);
-      const warning=e.wind?.attack==="charge"?"Charge":e.wind?.attack==="stomp"?"Stomp":"!";
-      const label=e.wind?warning:(e===battle.target || e.phase==="rise")?area.encounter.kinds[e.kind].name:"";
-      ctx.fillStyle="#190f16";
-      ctx.fillRect(x-21,y-5,42,10);
-      ctx.fillStyle=e.wind?"#ffd595":"#f4a193";
-      ctx.fillText("["+"|".repeat(fill)+".".repeat(6-fill)+"]",x,y);
-      if (label) {
-        const w=ctx.measureText(label).width+6;
-        ctx.fillStyle="#241a1a"; ctx.fillRect(x-w/2,y-17,w,10);
-        ctx.fillStyle="#ffe4aa"; ctx.fillText(label,x,y-12);
+      tag(name,x,top,e.npc?"#1f4038":"#21201c",e.npc?"#dff8e8":"#ffe4aa");
+      if (e.wind) {
+        const warning=e.wind.attack==="charge"?"Charge":e.wind.attack==="stomp"?"Stomp":"!";
+        tag(warning,x,top-12*em,"#3b1d16","#ffd595");
       }
+      if (e.speech) tag(e.speech,x,top-12*em,"#fbf1d6","#2b2a22");
     }
     for (const fx of battle.effects) {
+      if ((fx.type==="pickup" || fx.type==="gift") && onScreen(fx)) {
+        const [x,y]=project(fx.x,fx.y,2.5+(motionPreference.matches?0:fx.age*.6));
+        tag((fx.type==="pickup"?"+ ":"Gave ")+Items.name(fx.item),x,y,"#1f4038","#dff8e8");
+        continue;
+      }
       if (fx.type!=="damage" || !onScreen(fx)) continue;
       const height=2.08+(motionPreference.matches?0:fx.age*.95);
       const [x,y]=project(fx.x,fx.y,height);
@@ -833,6 +930,7 @@
     }
     const actors=battle.enemies.filter(e=>(e.hp>0 || e.fall>0) && onScreen(e));
     for (const shot of battle.shots) if (shot.type && onScreen(shot)) actors.push(shot);
+    for (const item of battle.pickups) if (item.area===area && onScreen(item)) actors.push(item);
     if(area===Split) {
       for(const vehicle of traffic.vehicles) if(onScreen(vehicle)) actors.push(vehicle);
       for(const object of [area.crane,voyage.cruise,voyage.boat,car,jet]) if(onScreen(object)) actors.push(object);
@@ -1109,8 +1207,21 @@
     boatAction.title=action+" (F)";
     const hideFlightAction=!canFly();
     if(flightAction.hidden!==hideFlightAction) flightAction.hidden=hideFlightAction;
-    const hideChallenge=finished || expandedMap || Boolean(flight) || riding || !battle.enemies.some(fight.canChallenge);
+    const challenger=battle.enemies.find(fight.canChallenge);
+    const hideChallenge=finished || expandedMap || Boolean(flight) || riding || !challenger;
     if(challengeAction.hidden!==hideChallenge) challengeAction.hidden=hideChallenge;
+    if(challenger) {
+      const label="Challenge "+area.encounter.kinds[challenger.kind].name;
+      if(challengeAction.textContent!==label) challengeAction.textContent=label;
+    }
+    const receiver=battle.enemies.find(fight.canGive);
+    const hideGive=finished || expandedMap || Boolean(flight) || riding || !receiver;
+    if(giveAction.hidden!==hideGive) giveAction.hidden=hideGive;
+    if(receiver) {
+      const label="Give "+area.encounter.kinds[receiver.kind].name.split(" ")[0]+" a "+Items.name(receiver.wants).toLowerCase()+" (F)";
+      if(giveAction.textContent!==label) giveAction.textContent=label;
+    }
+    renderInventory();
     const storm=ship.afloat && !ship.cruise && Sailing.distance(ship,Sailing.wreck)<17;
     const character = flight ? "In flight" : battle.hp<=0 ? "Fallen" : car.occupied ? "Driving" : ship.attack?"Ship sinking" : ship.afloat && ship.cruise?"Cruise helm":ship.afloat?(storm?"Storm waters":"Under sail") : battle.dash ? "Veilstepping" :
       battle.target?.hp ? area.encounter.kinds[battle.target.kind].name : path.length ? "Walking" : "On foot";
@@ -1129,8 +1240,11 @@
     const chartPosition=Math.floor(camera.x)+", "+Math.floor(camera.y);
     const defeated=battle.enemies.find(enemy=>enemy.challenge && !enemy.hp &&
       Math.hypot(player.x-enemy.x,player.y-enemy.y)<8);
+    const asker=battle.enemies.find(e=>e.wants && !e.friendly && e.hp>0 && Math.hypot(player.x-e.x,player.y-e.y)<6);
+    const wish=asker && (battle.items[asker.wants]>0 ? "Press F to give "+area.encounter.kinds[asker.kind].name.split(" ")[0]+" your "+Items.name(asker.wants).toLowerCase()+"." :
+      area.encounter.kinds[asker.kind].name.split(" ")[0]+" wants a "+Items.name(asker.wants).toLowerCase()+". Kerum on Zapadna obala has a pack.");
     const note = flight ? Aviation.title(flight) : ship.attack ? "Something’s got hold of the keel." :
-      storm ? "Broken mast ahead. Give the wreck a wide berth." : defeated ? area.encounter.kinds[defeated.kind].name+" defeated." : "";
+      storm ? "Broken mast ahead. Give the wreck a wide berth." : defeated ? area.encounter.kinds[defeated.kind].name+" defeated." : wish || "";
     if (note!==objective.textContent) objective.textContent=note;
     objective.hidden=!note || finished;
     const key = `${x},${y},${character},${room},${chartPosition},${nearby?.name},${boardable}`;
@@ -1143,6 +1257,8 @@
   }
 
   function reset() {
+    closeBossIntro();
+    setInventoryOpen(false);
     finishFlight();
     driveInputs.clear(); drive.reset(); markCar();
     traffic.reset();
@@ -1336,7 +1452,7 @@
   function tick(stamp) {
     const dt = lastTime ? Math.min(.05, (stamp - lastTime) / 1000) : 0;
     lastTime = stamp;
-    if (wardrobe.open) { requestAnimationFrame(tick); return; }
+    if (wardrobe.open || introEnemy) { requestAnimationFrame(tick); return; }
     time += dt;
     if (marker && time - marker.time > (marker.blocked ? .45 : 2.4)) marker = null;
     if(flight) stepFlight(dt);
@@ -1355,6 +1471,7 @@
           Number(held.has("right"))-Number(held.has("left")),traffic.vehicles);
       } else pursue(dt);
       fight.step(dt);
+      if (battle.intro && !introEnemy && battle.hp>0) showBossIntro(battle.intro);
       if (battle.hp<=0) endRun();
       else {
         if (pendingMove && !battle.dash) {
@@ -1885,6 +2002,11 @@
     button.addEventListener("pointerup",event=>driveInputs.delete(event.pointerId));
   }
   document.addEventListener("keydown", event => {
+    // While a boss card is up, only skipping it does anything.
+    if (introEnemy) {
+      if ([" ","Enter","Escape"].includes(event.key)) { event.preventDefault(); closeBossIntro(); }
+      return;
+    }
     if (wardrobe.open || flight) return;
     if (expandedMap && event.key === "Escape") {
       setMapExpanded(false);
@@ -1917,7 +2039,16 @@
         return;
       }
     }
-    if(event.key.toLowerCase()==="f" && !event.repeat && !expandedMap && !finished) {event.preventDefault();operateVehicle();return;}
+    if(event.key.toLowerCase()==="f" && !event.repeat && !expandedMap && !finished) {
+      event.preventDefault();
+      if(!giveItem()) operateVehicle();
+      return;
+    }
+    if(event.key.toLowerCase()==="i" && !event.repeat && !finished && !event.altKey && !event.ctrlKey && !event.metaKey &&
+        (event.target===document.body || event.target===canvas || event.target===inventoryToggle)) {
+      event.preventDefault(); setInventoryOpen(inventoryPanel.hidden); return;
+    }
+    if(event.key==="Escape" && !inventoryPanel.hidden) { setInventoryOpen(false); return; }
     const options = keyboardMoves[event.key];
     if (!options || expandedMap || finished || event.altKey || event.ctrlKey || event.metaKey ||
         (event.target !== document.body && event.target !== canvas)) return;
@@ -1948,6 +2079,13 @@
     fullscreen.setAttribute("aria-pressed", String(Boolean(document.fullscreenElement)));
   });
   document.querySelector("#reset").addEventListener("click", reset);
+  bossIntroSkip.addEventListener("click",closeBossIntro);
+  bossIntro.addEventListener("keydown",event=>{
+    if([" ","Enter","Escape"].includes(event.key)) { event.preventDefault(); event.stopPropagation(); closeBossIntro(); }
+  });
+  giveAction.addEventListener("click",giveItem);
+  inventoryToggle.addEventListener("click",()=>setInventoryOpen(inventoryPanel.hidden));
+  document.querySelector("#inventory-close").addEventListener("click",()=>setInventoryOpen(false));
   challengeAction.addEventListener("click",()=>{
     if(challengeAction.hidden || finished || flight || expandedMap) return;
     if(!fight.challenge(battle.enemies.find(fight.canChallenge))) return;

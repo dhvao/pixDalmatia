@@ -1,7 +1,8 @@
 "use strict";
 
 const Kerum = (() => {
-  const kind={name:"Željko Kerum",attack:"prsut",hp:88,windup:1.10,recovery:1.65};
+  const kind={name:"Željko Kerum",attack:"prsut",hp:88,windup:1.10,recovery:1.65,speed:1.9,
+    catchphrase:"Who ordered the pršut? Doesn't matter, it's already on its way!"};
   const material=color=>({color,texture:"fine",sculpture:true});
   const navy=material([53,71,99]), trousers=material([38,50,73]), shirt=material([30,45,66]);
   const skin=material([221,158,122]), cheek=material([241,179,142]), hair=material([157,155,147]);
@@ -16,6 +17,8 @@ const Kerum = (() => {
     return (u,v,z)=>[x+u*c-v*s,y+u*s+v*c,z];
   }
   function upperBody(e) {
+    // Seated he only twists at the waist; once he is up (e.leave) he turns fully.
+    if (e.leave>0) return e.angle;
     const delta=e.angle-restAngle;
     const turn=Math.max(-.90,Math.min(.90,Math.atan2(Math.sin(delta),Math.cos(delta))));
     return restAngle+turn;
@@ -80,7 +83,11 @@ const Kerum = (() => {
   let stillPose;
   function model(e,now) {
     if (e.dormant && stillPose) return stillPose;
-    const mesh=[], angle=upperBody(e), at=frame(e,angle), legs=frame(e,restAngle);
+    // Seated, or standing once he has left the chair to chase the hero.
+    const mesh=[], stand=Math.min(1,e.leave||0), lift=.36*stand, angle=upperBody(e);
+    const seatedAt=frame(e,angle), at=(u,v,z)=>seatedAt(u,v,z+lift);
+    const legs=frame(e,stand>0?angle:restAngle);
+    const blend=(a,b)=>a.map((v,i)=>v+(b[i]-v)*stand);
     const oval=(u,v,z,rings,m,depth=1)=>World.lathe(mesh,...at(u,v,z),rings,14,m,angle,depth);
     const block=(u,v,z,w,d,h,m)=>World.box(mesh,...at(u,v,z),w,d,h,m,1,angle);
     const limb=(a,b,r0,r1,m)=>taper(mesh,a,b,[[0,r0*.85],[.21,r0],[.84,r1],[1,r1*.85]],m);
@@ -89,11 +96,14 @@ const Kerum = (() => {
     const breath=e.dormant ? 0 : Math.sin(now*3)*.024;
 
     for (const side of [-1,1]) {
-      const hip=legs(side*.22,-.13,.69), knee=legs(side*.32,.54,.58), ankle=legs(side*.35,.61,.17);
+      const stride=stand*Math.sin((e.gait||0)*4+side*Math.PI/2)*.18*Math.min(1,e.pace||0);
+      const hip=legs(side*.22,-.13,.69+lift), knee=legs(...blend([side*.32,.54,.58],[side*.25,.04+stride,.56]));
+      const ankle=legs(...blend([side*.35,.61,.17],[side*.26,stride*1.4,.17]));
+      const foot=blend([side*.35,.67,.035],[side*.26,.08+stride*1.4,.035]);
       limb(hip,knee,.23,.20,trousers);
       limb(knee,ankle,.19,.13,trousers);
-      World.box(mesh,...legs(side*.35,.67,.035),.29,.42,.15,shirt,1,restAngle);
-      World.box(mesh,...legs(side*.35,.72,.036),.30,.43,.045,white,1,restAngle);
+      World.box(mesh,...legs(...foot),.29,.42,.15,shirt,1,stand>0?angle:restAngle);
+      World.box(mesh,...legs(foot[0],foot[1]+.05,.036),.30,.43,.045,white,1,stand>0?angle:restAngle);
     }
     oval(0,-.11+lean,.63,[[0,.33],[.19,.49],[.45,.53],[.72,.51],[.90,.47],[1.04,.31],[1.10,.16]],navy,.74);
     block(0,.235+lean,.78,.36,.08,.74,shirt);

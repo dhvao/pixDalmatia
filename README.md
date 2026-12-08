@@ -1,6 +1,6 @@
 # pixDalmatia
 
-Explore Split in an isometric world drawn with coloured characters. New games and restarts begin on the Pjaca. The Split region spans **361 × 389 tiles**, with **59,410 walkable mainland tiles** and **1,439 on the islands**. A separate **47 × 52** map covers Kaptol, Dolac and Ban Jelačić Square in Zagreb.
+Explore Split in an isometric world drawn with coloured characters. New games and restarts begin on the Pjaca. The Split region spans **361 × 389 tiles**, with **67,718 walkable mainland tiles** and **1,439 on the islands**. A separate **47 × 52** map covers Kaptol, Dolac and Ban Jelačić Square in Zagreb.
 
 Follow the Riva west to the fishing boats at Matejuška. Turn inland through Veli Varoš and take Senjska to the pine-shaded terrace at Prva Vidilica. Paths through Marjan’s pines split for Bene on the north shore and the pebble beaches of Kašjuni and Kaštelet to the south. North of the old town, tree-lined roads lead between the Kineski zid apartment blocks and the Karamanova towers to Poljud’s south entrance. You can walk onto the pitch. A yellow Promet Split bus stops in Spinut, a delivery truck serves the eastern districts, and a flatbed, minibus and airport coach work the roads north of Split. Cross with care, as moving traffic can end your run.
 
@@ -16,7 +16,7 @@ Head east through Diocletian’s Palace, past the Peristil and Sv. Duje, to the 
 
 ## Kaštela and Split Airport
 
-Follow the northern roads beyond Poljud and Brodosplit to Solin and the ruins at Salona. The coast road turns west around Kaštela Bay and passes all seven Kaštela settlements. Look for the causeway to Kaštilac in Gomilica, the seaside Vitturi Castle in Lukšić, and the small churches in Lukšić and Novi.
+Follow the northern roads beyond Poljud and Brodosplit to Solin. The Jadro winds through town past the island church of **Gospin otok**, reached by two footbridges, and reaches the bay beside the stone village of **Vranjic**. North of the river, Salona's broken walls lead to the octagonal towers of the **Porta Caesarea**, the episcopal basilica, **Manastirine** and **Tusculum**. The **Sv. Kajo** cement works stands on the shore, NK Solin plays beside the river, and the road climbs past the **Jadro spring** and a stretch of Diocletian's aqueduct to **Klis fortress** on its rock. The hills behind Split now continue to Mravince and the foot of Mosor. The coast road turns west around Kaštela Bay and passes all seven Kaštela settlements. Look for the causeway to Kaštilac in Gomilica, the seaside Vitturi Castle in Lukšić, and the small churches in Lukšić and Novi.
 
 Choose **Brodosplit · Škver shipyard** to visit the waterfront north of Poljud. Walk between the parallel slipways to see the tall green gantries, the lattice jib crane and ships under construction. At **Škver fitting quay**, zoom out to see all three cranes together.
 
@@ -24,7 +24,9 @@ Choose **Split Airport · SPU Departures** in **Split map** and select **Walk he
 
 On the terminal forecourt, follow the **Zagreb departures** sign to the gold-bordered boarding pad, or click the sign to go there. Choose **Board flight to Zagreb** or press **F** once you are on foot near the pad. The jet taxis and takes off, then clouds give way to Kaptol and the cathedral. Open **Zagreb map** to walk to Dolac or Ban Jelačić Square. The **Zagreb** toolbar shortcut opens directly on the square. At **Kaptol · Return to Split**, choose **Return to Split** or press **F** to arrive back outside the terminal. [Zagreb layout](docs/maps.md#split-airport-to-zagreb) · [Guide to extending Zagreb](templates/split-authoring.md#extending-zagreb)
 
-Approach the equestrian statue in Zagreb and choose **Challenge Ban Jelačić** to fight the mounted boss. Watch for the charge lane and the stomp circle. The Ban attacks faster below half health and returns to his pedestal at full health if you leave the fight.
+Every boss wears its name above its head. When one wakes, the game pauses on a card with its pixel portrait and a catchphrase; skip it with **Space** and the fight begins. Bosses do not give up: once awake, Grgur steps off his plinth, Kerum gets out of his chair and the sphinx leaves the Peristil, and each follows you until one of you falls. Kerum drops a pack of cigarettes when he loses. Take one to **Jure Trenerka**, the man in the black tracksuit by the church on Gospin otok in Solin, who has been asking everyone for one, and press **F** to hand it over. **Bag** (or **I**) shows what you are carrying.
+
+Approach the equestrian statue in Zagreb and choose **Challenge Ban Jelačić** to fight the mounted boss. Watch for the charge lane and the stomp circle. The Ban attacks faster below half health and follows you across the square until one of you falls.
 
 ## Sailing from Split
 
@@ -34,7 +36,9 @@ Choose **Split cruise berth** on the chart and sail alongside the liner. Press *
 
 West of Matejuška, select **Hotel Marjan · Zapadna obala** to visit the construction site. A yellow tower crane swings slowly above the exposed concrete floors. Kerum sits near the hoarding and throws pršut when you approach.
 
-Beyond the hotel, the sculpture garden at **Galerija Meštrović** and the pine paths at **Sustipan** overlook the western harbour. On the other side of town, a continuous seafront walk leads from **Bačvice** through **Ovčice**, **Firule**, **Zenta** and **Trstenik** to the courts and shaded pavilion at **Žnjan**. Head inland along Ruđera Boškovića in **Split 3** past Krstarica and Prima 3. At **Kampus**, the university library overlooks a forecourt with paths to FESB, the Three Faculties Building and the student residence. Across the road, **Kampus West** has a lecture terrace, a glasshouse and a sundial basin around its garden walks.
+Beyond the hotel, the sculpture garden at **Galerija Meštrović** and the pine paths at **Sustipan** overlook the western harbour. On the other side of town, a continuous seafront walk leads from **Bačvice** through **Ovčice**, **Firule**, **Zenta** and **Trstenik** to the courts and shaded pavilion at **Žnjan**. Head inland along Ruđera Boškovića in **Split 3** past Krstarica and Prima 3. At **Kampus**, the university library overlooks a forecourt with paths to FESB, the Three Faculties Building and the student residence. Across the road, **Kampus West** has a lecture terrace, a glasshouse and a sundial basin around its garden walks. The **Ekonomski fakultet** stands to the north, and **KBC Firule**, the hospital with a helipad on its ward block, faces the coast road above Firule.
+
+East Split is built district by district. Visoka and Smrdečac have point towers with coloured corner balconies, Split 3 and Mertojak have long slabs with roller awnings and stepped terraces, Bol and Lokve keep their older blocks under tiled roofs, and towards Žnjan and Trstenik family houses sit in walled yards with roof terraces, solar water heaters and unfinished top floors. Between them are basketball courts, five-a-side cages, car parks, playgrounds, cypresses, oleanders, cats and gulls.
 
 At Hvar harbour, look for the Arsenal and theatre beside the stone square. St Nicholas Island has a red-roofed chapel and an olive grove. Gull Islet has a solitary stone chapel. Beyond them, rain and dark water mark the wreck of the *Sirena*. You can turn back from the outer storm. The giant red octopus can sink the small sailboat near the broken mast.
 
@@ -61,6 +65,9 @@ Open [the local game](http://127.0.0.1:8000).
 | Walk or attack | Click, right-click or tap the ground. Select either sleeping statue to walk closer. Select the awakened figure to attack. |
 | Name and dress your character | Choose the portrait on the bottom bar. Pick headwear, cloak dye and lantern light, then **Save character**. Your name and appearance survive restart and reload in the same browser and address when local storage is available. |
 | Board or dock | Press **F** or use the action shown alongside a vessel or a suitable quay. |
+| Give an item | Press **F** or **Give … (F)** next to someone who asked for it. |
+| Bag | **I** or the **Bag** button lists what you carry. |
+| Boss card | **Space**, **Enter** or **Fight!** skips it and starts the fight. |
 | Fly between Split and Zagreb | Press **F** at SPU Departures or at the Kaptol return point, or choose the on-screen action. |
 | Plan a walk | Expand the current map, choose a destination and **Walk here**, or click a walkable tile. |
 | Scout | Move the mouse to a window edge, middle-drag or touch-drag. Right-click the minimap to scout. Press **Space** to follow the hero again. |

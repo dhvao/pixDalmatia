@@ -1,6 +1,6 @@
 # Split street plan
 
-New games and restarts begin at the Pjaca (18,24). The 361 × 389 Split grid includes 59,410 connected mainland tiles and 1,439 island tiles. Zagreb has a separate 47 × 52 grid. +X runs east and +Y runs south on both maps. The expanded map opens near the player and lists destinations for the current area.
+New games and restarts begin at the Pjaca (18,24). The 361 × 389 Split grid includes 67,718 connected mainland tiles and 1,439 island tiles. Zagreb has a separate 47 × 52 grid. +X runs east and +Y runs south on both maps. The expanded map opens near the player and lists destinations for the current area.
 
 The design takes the palace’s four gates and crossing streets, the Peristil and the octagonal cathedral from the historic centre. The play map shortens the routes between the Pjaca, Pazar and Riva. Building footprints, housing blocks, piers and boats are composed for the game’s scale. [Visit Split’s palace guide](https://visitsplit.com/en/448/diocletian-palace) · [Cathedral of Saint Domnius](https://visitsplit.com/en/527/cathedral-of-saint-domnius)
 
@@ -43,7 +43,7 @@ The design takes the palace’s four gates and crossing streets, the Peristil an
 | Kineski zid and Karamanova | (4,−22), (37,−42) | The ten-floor slab faces the stadium. A shorter five-floor block faces it across the residential street. The tower court meets the road east of the stadium. |
 | Bene, Kašjuni and Kaštelet | (−60,−10), (−49,32), (−17,48) | Pine shade on Marjan’s north coast gives way to pebble bays along the southern trail. |
 | Arheološki muzej | (7,−4) | The garden displays stone fragments and carved sarcophagi between shady pergolas. |
-| Tvrđava Gripe | (90,−16) | Enter between the bastions to see a maritime display in the courtyard. |
+| Tvrđava Gripe | (89,−12) | The Venetian fortress stands on its own hill. From the forecourt at the foot of the stair, look up at the pale limestone bastions, the cordon under the parapets, the cannon, and the Maritime Museum barracks around the parade ground. |
 | Telegrin, Šantine stine and Rt Marjan | (−48,9), (−66,24), (−84,11) | Follow the summit trail to the mast, south to St Jerome’s cliff chapel or west to St George’s headland. |
 | Manuš | (66,−26) | Ulica Marina Držića runs between the tree-lined edge of Đardin and Gripe. A cream tower with an open roof frame stands behind pink and lime shopfronts. |
 | Kotarska tržnica | (181,33) | A covered produce market opens onto the eastern neighbourhood’s forecourt. |
@@ -65,6 +65,14 @@ The design takes the palace’s four gates and crossing streets, the Peristil an
 | Brodosplit · Škver | (34,−98) | Twin gantries span the slipways and hulls. A lattice jib reaches over the east quay beside the assembly hall. |
 | Škver fitting quay | (36,−115) | Zoom out for a view of all three cranes from the north end of the main pier. |
 | Solin and Salona | (135,−122), (126,−152) | The approach from Kopilica turns along the head of the bay. An open passage leads into the amphitheatre ruins. |
+| Gospin otok | (167,−140) | The Jadro splits around the island church of Our Lady. Footbridges cross both channels. Jure Trenerka stands by the church wall asking for a cigarette. |
+| Vranjic | (118,−115) | A stone village and the bell tower of Sv. Martin on the peninsula at the river mouth. |
+| Salona: episcopal centre, Porta Caesarea, Manastirine, Tusculum | (143,−153), (162,−160), (131,−170), (142,−169) | Paths cross the broken north wall to the cemetery basilica and the museum house; the east gate has two octagonal towers. |
+| Cementara Sv. Kajo | (116,−134) | Silos, the preheater tower, the kiln and a striped chimney beside a jetty. |
+| Stadion pokraj Jadra | (188,−136) | NK Solin's pitch and covered stand beside the river. |
+| Izvor Jadra | (202,−150) | The spring pool at Majdan with the first arches of Diocletian's aqueduct. |
+| Tvrđava Klis | (174,−185) | The hairpin road from Solin ends below the fortress walls, the domed church of St Vitus and the keep. |
+| KBC Firule and Ekonomski fakultet | (192,43), (213,−52) | The hospital faces the coast road above Firule; the faculty stands north of the university library. |
 | Kaštela | (101,−129) to (−15,−139) | From Solin, head west through Sućurac, Gomilica, Kambelovac, Lukšić, Stari, Novi and Štafilić. |
 | Split Airport and coach station | (−54,−150), (−46,−141) | The aircraft apron is north of the terminal, with the coach station and car park on the other side of the access road. |
 | Runway viewpoint | (−83,−148) | Look north along 05/23 from the public side of the airfield. |
@@ -80,6 +88,8 @@ The airport sits west of the Kaštela settlements, across the bay from Poljud. I
 North of Poljud, Škver compresses Brodosplit’s parallel slipways and workshops into two construction berths and a fitting quay. From the map pin, follow the paved yard north between the hulls. Zoom out to see the full span of the green-and-white crane structures. [Brodosplit shipbuilding facilities](https://www.brodosplit.hr/en/portfolio/shipbuilding/) · [Shipyard aerial](https://www.brodosplit.hr/en/brodosplit/about-us/)
 
 The old-town façades use the rounded corner and ironwork of Nakić Palace, the tall seafront elevation of Bajamonti Palace, and the sculpted details of the sulphur baths. [Study of the Split palaces](https://www.mdpi.com/2073-445X/13/1/26) · [Sulphur baths façade](https://www.dalmacijadanas.hr/ovo-ce-rastuziti-mnoge-legendarne-splitske-toplice-u-centru-grada-zauvijek-zatvaraju-svoja-vrata/)
+
+East Split's districts follow the city's post-war housing: point towers at Visoka and Smrdečac, slabs with roller awnings and stepped terraces in Split 3 and Mertojak, older tiled blocks in Bol and Lokve, and family houses towards Žnjan. Solin's layout keeps the real order of the Jadro, Gospin otok, Vranjic, Salona, the cement works on the shore and Klis on the pass above. The hills north-east of Split, which the map once showed as sea, now continue to Mravince and Mosor.
 
 The playable route compresses Ulica Ruđera Boškovića into a north–south walk linking housing, campus and the coast. Krstarica’s stairs and terraced concrete inspired the western frontage. The library’s faceted white shell and glazed volumes mark the campus end. [Ruđera Boškovića street model](https://www.unist.hr/restaurirana-maketa-ulice-rudjera-boskovica-poklonjena-sveucilisnoj-knjiznici/11847) · [Krstarica and Split 3 housing](https://hrcak.srce.hr/en/clanak/104795) · [University of Split campus](https://www.unist.hr/sveucilisni-kampus-17346/17346)
 

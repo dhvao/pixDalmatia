@@ -48,7 +48,7 @@ For a new ground material, give its tile character a minimap colour in `Split.ma
 
 Stamp the ground occupied by a trunk, wall or pier. Branches, eaves, balconies and high arches can extend over a walkable cell. Covered portions of the hero show a reversed-pixel outline. Movement reserves 0.24 tile on each side of the hero’s centre, so a one-tile lane still works. Never pad a solid footprint a second time to represent shoulder room.
 
-For an eastward extension, increase `width` and extend the streets that should cross the boundary. Author the new ground where it meets the existing coast in `dist/neighbourhoods.js`. For growth to the west or north, adjust the grid origin as well as its dimensions to preserve the palace coordinates. For changes to the shoreline, review the sea threshold, piers, boats and margins together. Water tiles expose the same animated sea that extends past the terrain.
+For an eastward extension, increase `width` and extend the streets that should cross the boundary. East Split is filled by a planner (`EastSplit.plots` in `dist/east-split.js`); it leaves x 256–263, y 18–37 open (`eastSeam`) so an eastern district can join the street grid there, as the Dyers’ Court does. Author the new ground where it meets the existing coast in `dist/neighbourhoods.js`. For growth to the west or north, adjust the grid origin as well as its dimensions to preserve the palace coordinates. For changes to the shoreline, review the sea threshold, piers, boats and margins together. Water tiles expose the same animated sea that extends past the terrain.
 
 ## 3. Give the block a readable silhouette
 
@@ -108,7 +108,7 @@ node tools/check-content.cjs "$example_dir"
 xdg-open "$example_dir/dist/index.html"
 ```
 
-The example adds **12 columns** and **138 reachable tiles**, giving a total of **59,549** on the sample mainland. From the expanded city map, order travel to (271,26). Walk around both vats, try a click into a tub and return along the road to (263,24). Check the same approach on a narrow screen.
+The example adds **12 columns** and **138 reachable tiles**, giving a total of **67,856** on the sample mainland. From the expanded city map, order travel to (271,26). Walk around both vats, try a click into a tub and return along the road to (263,24). Check the same approach on a narrow screen.
 
 | Symptom | First check |
 | --- | --- |

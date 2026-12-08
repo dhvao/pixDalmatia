@@ -46,7 +46,7 @@ for (let y = -10; y <= 0; y++) console.log(y, Split.rows[y-Split.north].slice(11
 
 Before the exercise, rows −7 through −1 read `pppppp`. Afterward, row −6 should read `pqqqmm`, rows −3 and −2 should read `pttqqq`, and the remaining courtyard rows should read `pqqqqq`.
 
-In the scratch game, expand **Split map**, select **Net Menders’ Rest**, and choose **Walk here**. At (114,-4) the location heading should show the new name. The olive should fill (112,-3) through (113,-2), the bench should fill (115,-6) and (116,-6), and you should be able to walk straight back to (114,-10). On the shipped map this exercise uses six formerly walkable tiles, so the checker should report **59,405 reachable mainland tiles**. A passing connectivity check alone cannot confirm you placed both props on the requested tiles.
+In the scratch game, expand **Split map**, select **Net Menders’ Rest**, and choose **Walk here**. At (114,-4) the location heading should show the new name. The olive should fill (112,-3) through (113,-2), the bench should fill (115,-6) and (116,-6), and you should be able to walk straight back to (114,-10). On the shipped map this exercise uses six formerly walkable tiles, so the checker should report **67,712 reachable mainland tiles**. A passing connectivity check alone cannot confirm you placed both props on the requested tiles.
 
 ## First Kaptol exercise
 

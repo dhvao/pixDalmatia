@@ -31,6 +31,17 @@ PROBE = """() => {
 }"""
 
 
+def skip_intro(page, name):
+    """A waking boss pauses the game behind its intro card. Check it, then skip it."""
+    page.wait_for_selector("#boss-intro:not([hidden])")
+    assert page.locator("#boss-intro-name").inner_text() == name
+    assert page.locator("#boss-intro-line").inner_text().strip()
+    assert page.evaluate("()=>document.querySelector('#boss-intro-portrait').getContext('2d')"
+                         ".getImageData(0,0,240,280).data.some((v,i)=>i%4===3 && v>0)"), "empty portrait"
+    page.keyboard.press("Space")
+    page.wait_for_selector("#boss-intro", state="hidden")
+
+
 def reached(page, x, y, tolerance=.04):
     page.wait_for_function("([x,y,e])=>Math.hypot(paintedPlayer.x-x,paintedPlayer.y-y)<e",
                            arg=[x,y,tolerance], timeout=6000)

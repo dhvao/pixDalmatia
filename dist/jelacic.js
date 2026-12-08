@@ -1,9 +1,10 @@
 "use strict";
 
 const Jelacic = (() => {
-  const kind={name:"Ban Jelačić",hp:286};
+  const kind={name:"Ban Jelačić",hp:286,
+    catchphrase:"Half of Zagreb meets under my horse's tail. You get the hooves."};
   const spawn={x:20.5,y:32.5}, approach={x:20.5,y:34.5};
-  const pedestalHeight=1.87, wakeTime=1.05, leash=11;
+  const pedestalHeight=1.87, wakeTime=1.05;
   const restAngle=.34;
   const bronze={color:[72,100,85],texture:"fine",sculpture:true};
   const patina={...bronze,color:[92,126,102]};
@@ -52,7 +53,7 @@ const Jelacic = (() => {
     function stepEnemy(e,dt) {
       if (!e.hp) { e.fall=Math.max(0,e.fall-dt); return; }
       if (e.dormant) return;
-      if (dist(player,spawn)>leash) { rest(); return; }
+      // Once challenged he follows the hero across the square until one of them falls.
       e.hurt=Math.max(0,e.hurt-dt);
       e.pace=Math.max(0,e.pace-dt*7);
       routeWait-=dt;

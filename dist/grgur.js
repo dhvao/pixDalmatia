@@ -2,7 +2,8 @@
 
 // The Golden Gate monument stays on its plinth. Only Split loads this encounter.
 const Grgur = (() => {
-  const kind={name:"Grgur Ninski",attack:"book",hp:110,windup:1.15,recovery:1.9};
+  const kind={name:"Grgur Ninski",attack:"book",hp:110,windup:1.15,recovery:1.9,speed:1.45,
+    catchphrase:"Everyone rubs my toe for luck. Yours just ran out!"};
   const metal=color=>({color,texture:"fine",sculpture:true});
   const patina=metal([111,130,105]), fold=metal([57,77,69]), rim=metal([167,162,117]);
   const gold=metal([212,168,77]), leather={color:[139,55,37],texture:"fine"}, paper={color:[249,216,151],texture:"fine"};
@@ -10,8 +11,8 @@ const Grgur = (() => {
   const cheek=metal([164,151,112]), beard=metal([83,96,81]), recess=metal([48,57,49]);
   const glow=metal([255,202,94]);
   function create(area,player,helpers) {
-    const {x,y,approach}=area.monument;
-    const statue={id:0,kind:"grgur",model:"grgur",x,y,approach,large:true,angle:-.32,
+    const {x,y,approach,landing}=area.monument;
+    const statue={id:0,kind:"grgur",model:"grgur",x,y,approach,landing,large:true,angle:-.32,
       hp:kind.hp,maxHp:kind.hp,dormant:true,alert:false,hurt:0,fall:0,stun:0,
       wind:null,recovery:0,awakening:0,release:0};
     return Combat.stationaryThrower(statue,player,helpers,kind,e=>({
@@ -39,7 +40,8 @@ const Grgur = (() => {
     if (e.dormant && stillPose && stillPose.x===e.x && stillPose.y===e.y && stillPose.angle===e.angle) return stillPose.mesh;
     const mesh=[],angle=e.angle,c=Math.cos(angle),s=Math.sin(angle);
     const pos=(u,v)=>[e.x+scale*(u*c-v*s),e.y+scale*(u*s+v*c)];
-    const base=.42;
+    // .42 is the plinth; he drops to the paving as he steps down (e.leave).
+    const base=.42-.37*(e.leave||0);
     const part=(u,v,z,w,d,h,m)=>World.box(mesh,...pos(u,v),z*scale+base,w*scale,d*scale,h*scale,m,1,angle);
     const ring=(u,v,z,rings,m,stretch=1,n=12)=>World.lathe(mesh,...pos(u,v),z*scale+base,rings.map(([h,r])=>[h*scale,r*scale]),n,m,angle,stretch);
     const wind=e.wind ? 1-e.wind.left/e.wind.duration : 0;

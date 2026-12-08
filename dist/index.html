@@ -9,6 +9,7 @@
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="style.css">
   <script defer src="world.js"></script>
+  <script defer src="items.js"></script>
   <script defer src="dalmatia.js"></script>
   <script defer src="grgur.js"></script>
   <script defer src="sphinx.js"></script>
@@ -16,6 +17,10 @@
   <script defer src="sailing.js"></script>
   <script defer src="kastela.js"></script>
   <script defer src="regional-art.js"></script>
+  <script defer src="details.js"></script>
+  <script defer src="east-split.js"></script>
+  <script defer src="solin.js"></script>
+  <script defer src="trenerka.js"></script>
   <script defer src="traffic.js"></script>
   <script defer src="city-plan.js"></script>
   <script defer src="neighbourhoods.js"></script>
@@ -65,6 +70,23 @@
       <button type="button" id="boat-action" title="Board or go ashore (F)" hidden>Board ship</button>
       <button type="button" id="flight-action" hidden>Board flight to Zagreb</button>
       <button type="button" id="challenge-action" hidden>Challenge Ban Jelačić</button>
+      <button type="button" id="give-action" hidden>Give a cigarette (F)</button>
+      <section id="inventory" class="inventory" aria-labelledby="inventory-title" hidden>
+        <header><h2 id="inventory-title">Bag</h2><button type="button" id="inventory-close" aria-label="Close bag">×</button></header>
+        <ul id="inventory-list"></ul>
+        <p id="inventory-empty">Nothing yet. Things you pick up appear here.</p>
+      </section>
+      <div id="boss-intro" class="boss-intro" role="dialog" aria-modal="true" aria-labelledby="boss-intro-name" aria-describedby="boss-intro-line" hidden>
+        <div class="boss-card">
+          <canvas id="boss-intro-portrait" width="240" height="280" role="img" aria-label="Boss portrait"></canvas>
+          <div class="boss-text">
+            <small>A foe awakens</small>
+            <h2 id="boss-intro-name"></h2>
+            <p id="boss-intro-line"></p>
+            <button type="button" id="boss-intro-skip">Fight! <kbd>Space</kbd></button>
+          </div>
+        </div>
+      </div>
       <dialog id="wardrobe" aria-labelledby="wardrobe-title">
         <form id="wardrobe-form">
           <header class="wardrobe-header">
@@ -115,6 +137,7 @@
       <div class="toolbar">
         <button id="reset" aria-label="Restart" title="Restart" class="tool-button" type="button"><span aria-hidden="true">↺</span><span>Restart</span></button>
         <button id="fullscreen" title="Fullscreen" class="tool-button" type="button" aria-pressed="false"><span class="fullscreen-icon" aria-hidden="true"></span><span>Fullscreen</span></button>
+        <button id="inventory-toggle" class="tool-button" type="button" aria-expanded="false" aria-controls="inventory" title="Bag (I)"><span aria-hidden="true">▣</span><b id="inventory-count" class="inventory-count" hidden>0</b><span>Bag</span></button>
         <button id="teleport-zagreb" class="tool-button" type="button" aria-label="Teleport to Zagreb" title="Visit Ban Jelačić Square">Zagreb</button>
       </div></div>
     </footer>

@@ -8,8 +8,8 @@ const vm = require("node:vm");
 const root = path.resolve(process.argv[2] || path.join(__dirname, ".."));
 const read = name => fs.readFileSync(path.join(root, "dist", name), "utf8");
 const context = vm.createContext({ Math });
-for (const name of ["world.js","combat.js","dalmatia.js","grgur.js","sphinx.js","kerum.js","sailing.js","kastela.js",
-  "regional-art.js","traffic.js","city-plan.js","neighbourhoods.js","split.js","jelacic.js","zagreb.js","aviation.js"])
+for (const name of ["world.js","items.js","combat.js","dalmatia.js","grgur.js","sphinx.js","kerum.js","sailing.js","kastela.js",
+  "regional-art.js","details.js","east-split.js","solin.js","trenerka.js","traffic.js","city-plan.js","neighbourhoods.js","split.js","jelacic.js","zagreb.js","aviation.js"])
   vm.runInContext(read(name), context, {filename:name});
 const [c,world,city,sailing] = vm.runInContext("[Combat, World, Split, Sailing]",context);
 // A legal diagonal requires two open side cells, so cardinal flood fill suffices.
@@ -94,7 +94,46 @@ art.draw=(mesh,o)=>{
     for(let x=Math.floor(Math.min(...xs)+.01);x<right-.01;x++)
       assert.notEqual(city.tile(x,y),"r",o.type+" over asphalt at "+x+","+y);
 };
+// East Split, Solin and the street details live in their own art modules.
+// Every type they define must be placed at least once and draw valid faces,
+// and buildings must not hang over a carriageway.
+const artModules=["EastSplit","Solin","Details"].map(name=>[name,vm.runInContext(name,context)]);
+const unplaced=new Set(artModules.flatMap(([,module])=>module.types));
+const onRoad=new Set(["bridgeRail","footbridge","cat","gull","parkingLot"]);
+const solidTypes=new Set(["pointTower","galleryBlock","steppedSlab","bolBlock","familyHouse","newBuild",
+  "modernChurch","hospital","faculty","gospaOtok","vranjicChurch","stoneMill","salonaTower","tusculum",
+  "cementWorks","springHouse","klisFortress","gripeFortress","bins","playground"]);
+const originalDraws=artModules.map(([name,module])=>{
+  const original=module.draw;
+  module.draw=(mesh,o)=>{
+    const start=mesh.length, handled=original(mesh,o);
+    if(!handled) return false;
+    unplaced.delete(o.type);
+    checkMesh(mesh.slice(start),name+" "+o.type);
+    // A building's whole footprint must stay solid; a path painted later must not cut it.
+    if(solidTypes.has(o.type)) for(let y=o.y;y<o.y+o.d;y++) for(let x=o.x;x<o.x+o.w;x++)
+      assert(!city.walkable(x,y),o.type+" footprint is walkable at "+x+","+y);
+    if(!onRoad.has(o.type)) {
+      const points=mesh.slice(start).flatMap(face=>face.vertices);
+      const xs=points.map(p=>p[0]),ys=points.map(p=>p[1]);
+      for(let y=Math.floor(Math.min(...ys)+.01);y<Math.max(...ys)-.01;y++)
+        for(let x=Math.floor(Math.min(...xs)+.01);x<Math.max(...xs)-.01;x++)
+          assert.notEqual(city.tile(x,y),"r",o.type+" over asphalt at "+x+","+y);
+    }
+    return true;
+  };
+  return [module,original];
+});
 checkMesh(city.build(),"Split");
+for(const [module,original] of originalDraws) module.draw=original;
+assert.equal(unplaced.size,0,"Art type never placed: "+[...unplaced].join(", "));
+for(const l of vm.runInContext("EastSplit",context).landmarks)
+  assert(l.placed,"EastSplit landmark "+l.type+" at "+l.x+","+l.y+" was skipped: its lot is not open p/g/q ground");
+// The Jadro runs through Solin under the main road, and Gospin otok is an island.
+assert.equal(city.tile(150,-133),"~","The Jadro should flow through Solin");
+assert.equal(city.tile(169,-142),"c","Gospin otok church footprint");
+assert.equal(city.tile(169,-145),"~","Water north of Gospin otok");
+assert(city.route({x:135.5,y:-121.5},176,-185),"Klis must be reachable from Solin");
 assert.equal(newLandmarks.size,0,"A new landmark was not placed");
 assert.equal(regionalLandmarks.size,0,"A regional landmark was not placed");
 assert(gantryHeights.length>=2 && Math.min(...gantryHeights)>12 && Math.max(...gantryHeights)>15,
@@ -265,6 +304,8 @@ for (const [j,row] of city.rows.entries()) {
   assert(boss.dormant && duel.state.hp===100 && duel.canChallenge(boss));
   checkMesh(rider.model(boss),"Ban Jelačić at rest");
   assert(duel.challenge(boss));
+  duel.step(.025);
+  assert.equal(duel.state.intro,boss,"The Challenge button must queue the intro card");
   advance(()=>boss.phase==="hunt");
   checkMesh(rider.model(boss),"Mounted boss off the pedestal");
   Object.assign(duelist,{x:20.5,y:35.6});
@@ -277,12 +318,13 @@ for (const [j,row] of city.rows.entries()) {
   advance(()=>boss.charge);
   advance(()=>!boss.charge);
   assert.equal(duel.state.hp,72,"Standing in the charge lane should hurt once");
+  // Bosses never reset once awake: retreating only makes him follow.
   Object.assign(duelist,area.start);
-  duel.step(.025);
-  assert(boss.dormant && boss.hp===rider.kind.hp && !duel.challenge(boss),"Retreat must reset the duel");
+  const gapBefore=Math.hypot(boss.x-duelist.x,boss.y-duelist.y);
+  for(let i=0;i<80;i++) { duel.state.hp=100; duel.step(.025); }
+  assert(!boss.dormant && boss.phase==="hunt" && !duel.canChallenge(boss),"Retreat must not reset the duel");
+  assert(Math.hypot(boss.x-duelist.x,boss.y-duelist.y)<gapBefore,"Ban Jelačić must follow a retreating hero");
   Object.assign(duelist,area.squareEntrance);
-  assert(duel.challenge(boss));
-  advance(()=>boss.phase==="hunt");
   // Hold a clear line from the south, using both spells to finish the fight.
   for(let i=0;i<900 && boss.hp>0;i++) {
     Object.assign(duelist,{x:boss.x,y:boss.y+2.6});
@@ -394,22 +436,31 @@ for (const [j,row] of city.rows.entries()) {
   assert(statue.dormant && !visit.canBolt(statue));
   checkMesh(city.enemyModel(statue,1),"Sleeping Grgur Ninski");
   visitor.y+=3; visitor.x=x;
-  advance(1);
-  assert(statue.alert && statue.wind);
+  const until=(condition,seconds,message)=>{
+    for(let i=0;i<seconds*60 && !condition();i++) visit.step(1/60);
+    assert(condition(),message);
+  };
+  until(()=>statue.wind,4,"Grgur did not step down and wind up");
+  assert(statue.alert && statue.leave===1 && city.walkable(Math.floor(statue.x),Math.floor(statue.y)),
+    "Grgur must step off the plinth onto walkable ground");
+  assert.equal(visit.state.intro,statue,"Waking a boss must queue its intro card");
   checkMesh(city.enemyModel(statue,2),"Awakened Grgur Ninski");
   // Sidestep after the arm rises. The original line remains clear to the end.
   visitor.x+=2.3;
-  advance(1.13);
+  until(()=>visit.state.shots.some(s=>s.type==="book"),2,"Grgur did not throw");
   const book=visit.state.shots.find(s=>s.type==="book");
   assert(book && book.hostile);
   checkMesh(city.projectileModel(book),"Thrown book");
   advance(1.5);
   assert.equal(visit.state.hp,100);
   visitor.x=x;
-  advance(3.6);
-  assert(visit.state.hp<100,"A book must damage a stationary visitor");
-  visitor.x+=10; advance(.1);
-  assert(statue.dormant && !statue.alert);
+  until(()=>visit.state.hp<100,6,"A book must damage a stationary visitor");
+  // Walking away does not put him back on the plinth; he follows.
+  Object.assign(visitor,{x:45.5,y:24.5});
+  const gapBefore=Math.hypot(statue.x-visitor.x,statue.y-visitor.y);
+  advance(4);
+  assert(!statue.dormant && statue.alert,"Grgur must stay awake");
+  assert(Math.hypot(statue.x-visitor.x,statue.y-visitor.y)<gapBefore,"Grgur must follow the hero");
   visit.enterArea(city,city.encounter); assert.equal(visit.state.enemies[0],statue);
   visit.reset(); visit.enterArea(city,city.encounter);
   assert(visit.state.enemies[0].dormant && visit.state.enemies[0]!==statue);
@@ -445,20 +496,63 @@ for (const [j,row] of city.rows.entries()) {
   assert.equal(visit.state.hp,100,"Sidestepping the marked throw must avoid damage");
   Object.assign(visitor,kerum.approach);
   until(()=>visit.state.hp<100,5,"Pršut must damage a stationary visitor");
-  Object.assign(visitor,{x:-4.5,y:49.5});
-  advance(.1);
-  assert(kerum.dormant && !kerum.alert);
-  Object.assign(visitor,kerum.approach);
-  until(()=>kerum.wind,2,"Kerum did not reactivate");
+  Object.assign(visitor,{x:-2.5,y:50.5});
+  const gapBefore=Math.hypot(kerum.x-visitor.x,kerum.y-visitor.y);
+  for(let i=0;i<180;i++) { visit.state.hp=100; visit.step(1/60); }
+  assert(!kerum.dormant && kerum.alert,"Kerum must stay awake once he is up");
+  assert(Math.hypot(kerum.x-visitor.x,kerum.y-visitor.y)<gapBefore,"Kerum must leave the chair and follow");
+  checkMesh(city.enemyModel(kerum,2),"Kerum on his feet");
+  // Step in close enough for Ember Nova to reach him.
+  const close=[[1.6,0],[-1.6,0],[0,1.6],[0,-1.6]].map(([dx,dy])=>({x:kerum.x+dx,y:kerum.y+dy}))
+    .find(p=>city.standingPoint(p) && city.canTravel(kerum,p));
+  assert(close,"No open ground beside Kerum");
+  Object.assign(visitor,close);
+  until(()=>{visit.state.hp=100;return kerum.wind;},4,"Kerum did not wind up again");
   assert(visit.cast("nova"));
   until(()=>kerum.stun>0,1,"Nova must interrupt the throw");
   assert(!kerum.wind);
   visit.state.target=kerum;
-  until(()=>{if(kerum.hp && !visit.state.cooldown.bolt) visit.cast("bolt");return !kerum.hp;},8,"Cannot defeat Kerum");
+  // Keep a straight line of fire beside him while he walks.
+  until(()=>{
+    visit.state.hp=100;
+    const side={x:kerum.x+2.2,y:kerum.y};
+    if(city.walkable(Math.floor(side.x),Math.floor(side.y))) Object.assign(visitor,side);
+    if(kerum.hp && !visit.state.cooldown.bolt) visit.cast("bolt");
+    return !kerum.hp;
+  },8,"Cannot defeat Kerum");
   assert.equal(visit.state.kills,1);
   assert.equal(visit.state.target,null);
+  // He drops a cigarette pack by the chair. Walking over it puts it in the bag.
+  visit.step(1/60);
+  const pack=visit.state.pickups.find(p=>p.item==="cigarette");
+  assert(pack && city.walkable(Math.floor(pack.x),Math.floor(pack.y)),"Kerum must drop a cigarette on open ground");
+  checkMesh(city.projectileModel(pack),"Cigarette pack");
+  Object.assign(visitor,pack); visit.step(1/60);
+  assert.equal(visit.state.items.cigarette,1,"Walking over the pack must pick it up");
+  assert(!visit.state.pickups.length);
   visit.reset(); visit.enterArea(city,city.encounter);
   assert(visit.state.enemies.some(e=>e.kind==="kerum" && e.dormant && e.hp===e.maxHp));
+  assert.equal(visit.state.items.cigarette,0,"Restart empties the bag");
+}
+// Jure by the church on Gospin otok asks for a cigarette and never fights.
+{
+  const solin=vm.runInContext("Solin",context), items=vm.runInContext("Items",context);
+  assert(items.ids.includes("cigarette"));
+  const visitor={...solin.jure.approach,angle:0}, visit=c.create(visitor,city);
+  visit.enterArea(city,city.encounter);
+  const jure=visit.state.enemies.find(e=>e.kind==="jure");
+  assert(!city.walkable(Math.floor(jure.x),Math.floor(jure.y)),"Jure stands on his own tile");
+  assert(city.route(city.start,Math.floor(jure.approach.x),Math.floor(jure.approach.y)),"Jure must be reachable");
+  for(let i=0;i<600;i++) visit.step(1/60);
+  assert(jure.dormant && jure.hp===jure.maxHp && !visit.state.shots.length && visit.state.hp===100,"Jure must never attack");
+  assert(!visit.canChallenge(jure) && !visit.canBolt(jure) && !visit.canGive(jure));
+  assert(/cigaret/i.test(jure.speech),"Jure asks for a cigarette");
+  assert.equal(visit.state.intro,null,"Jure is not a boss and has no intro card");
+  checkMesh(city.enemyModel(jure,0),"Jure Trenerka");
+  visit.state.items.cigarette=1;
+  assert(visit.canGive(jure) && visit.give(jure),"A carried cigarette can be given");
+  assert(jure.friendly && visit.state.items.cigarette===0 && !visit.canGive(jure));
+  checkMesh(city.enemyModel(jure,1),"Jure smoking");
 }
 // Let a whole pounce play out, then dodge another after the aim is locked.
 {
@@ -492,16 +586,24 @@ for (const [j,row] of city.rows.entries()) {
   until(()=>cat.pounce,1,"Lost committed leap");
   until(()=>!cat.pounce,1,"Missed leap did not end");
   assert.equal(visit.state.hp,86,"Sidestepping a marked landing must avoid the attack");
+  // Running away does not send it back to the dais: it follows.
   Object.assign(visitor,city.start);
-  until(()=>cat.dormant,15,"Sphinx did not return to its dais");
-  assert.equal(cat.x,x); assert.equal(cat.y,y);
-  Object.assign(visitor,approach);
-  until(()=>cat.wind,5,"Sphinx did not wake again");
+  const gapBefore=Math.hypot(cat.x-visitor.x,cat.y-visitor.y);
+  for(let i=0;i<240;i++) { visit.state.hp=100; visit.step(1/60); }
+  assert(!cat.dormant && cat.alert,"The sphinx must not return to its dais");
+  assert(Math.hypot(cat.x-visitor.x,cat.y-visitor.y)<gapBefore,"The sphinx must follow the hero");
+  // Stand next to it on open ground with a clear run between you.
+  const beside=[[1.5,0],[-1.5,0],[0,1.5],[0,-1.5],[1.1,1.1],[-1.1,1.1],[1.1,-1.1],[-1.1,-1.1]]
+    .map(([dx,dy])=>({x:cat.x+dx,y:cat.y+dy}))
+    .find(p=>city.standingPoint(p) && city.canTravel(cat,p));
+  assert(beside,"No open ground beside the sphinx");
+  Object.assign(visitor,beside);
+  until(()=>{visit.state.hp=100;return cat.wind;},5,"Sphinx did not crouch again");
   visit.cast("nova");
   until(()=>cat.stun>0,1,"Nova must interrupt the crouch");
   assert(!cat.wind && cat.hp<cat.maxHp);
   visit.state.target=cat;
-  until(()=>{if(cat.hp && !visit.state.cooldown.bolt) visit.cast("bolt");return !cat.hp;},10,"Cannot defeat sphinx");
+  until(()=>{visit.state.hp=100;if(cat.hp && !visit.state.cooldown.bolt) visit.cast("bolt");return !cat.hp;},10,"Cannot defeat sphinx");
   assert.equal(visit.state.kills,1);
   visit.reset(); visit.enterArea(city,city.encounter);
   assert(visit.state.enemies.every(e=>e.dormant && e.hp===e.maxHp));

@@ -2,9 +2,14 @@
 
 The hand-edited game lives in `dist/`. Split is the starting world and Kaptol is the starter map for Zagreb. Reload the browser after an edit. Keep the same relative scripts working over HTTP and when opened directly from disk.
 
+**Start with the [guide for AI models](docs/guide/README.md).** It has the ten rules that prevent most broken edits, a [map of every file](docs/guide/codebase.md), and step-by-step pages for [terrain and roads](docs/guide/terrain.md), [buildings and their placement](docs/guide/buildings.md), [game mechanics](docs/guide/mechanics.md) (walking, traffic, sailing, flight and clouds) and [tested recipes](docs/guide/recipes.md) with a troubleshooting table for every checker message.
+
 | Task | Start here |
 | --- | --- |
 | More city | [First courtyard exercise and district brief](templates/split-block-brief.md), [terrain guide](templates/split-authoring.md), then `dist/split.js` |
+| East Split (Visoka, Kampus surroundings, Split 3, Mertojak, Žnjan, Bol, Lokve) | `dist/east-split.js`: building types and the district planner. [Buildings guide](docs/guide/buildings.md) |
+| Solin, Salona, Vranjic, Klis, the Jadro and the hills north-east of Split | `dist/solin.js`. [Terrain guide](docs/guide/terrain.md#water-inland-the-jadro) |
+| Cats, gulls, bins, courts, car parks, playgrounds, Mediterranean planting | `dist/details.js` |
 | More Zagreb | [Kaptol exercise](templates/split-block-brief.md#first-kaptol-exercise) and [Zagreb terrain guide](templates/split-authoring.md#extending-zagreb), then `dist/zagreb.js` |
 | Architecture or harbour art | `dist/dalmatia.js` contains the geometry kit. [Map and terrain notes](docs/maps.md) list the landmarks. |
 | Sailing, islands and wreck | `dist/sailing.js` owns the ports, ship navigation, hull and octopus poses. `dist/dalmatia.js` draws the chapels and wreck. |
@@ -13,9 +18,9 @@ The hand-edited game lives in `dist/`. Split is the starting world and Kaptol is
 | Brodosplit | `shipyard` in `dist/kastela.js` stamps the quay, slips and crane feet. `dist/regional-art.js` draws the cranes, hulls and hall. |
 | Playable character | `World.avatar` and the appearance catalogs in `dist/world.js`, then `dist/wardrobe.js`. [Character notes](docs/characters.md) |
 | Mouse, keyboard, camera, picking or HUD | `dist/game.js` and [architecture](docs/architecture.md) |
-| Verification | [Testing](docs/testing.md), `node tools/check-content.cjs` and `sh tools/check-templates.sh` |
+| Verification | [Testing](docs/testing.md), `node tools/check-content.cjs` and `sh tools/check-templates.sh`. On Windows without Node, see [the guide](docs/guide/README.md#commands-on-windows). |
 
-Use integer indices for grid footprints and public map approaches. Add 0.5 when converting a tile to a walking target. Keep art, collision and the minimap in agreement. Inspect a new landmark at desktop and phone sizes. The working tree can contain untracked project files.
+Draw paths and pave ground before placing buildings in the same area, and never paint over a road after the streets are stamped. Use integer indices for grid footprints and public map approaches. Add 0.5 when converting a tile to a walking target. Keep art, collision and the minimap in agreement. Inspect a new landmark at desktop and phone sizes. The working tree can contain untracked project files.
 
 ## Waterfront references
 

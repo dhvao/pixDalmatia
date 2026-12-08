@@ -31,8 +31,10 @@ const Kastela=(()=>{
     {line:[[-12,-149],[17,-147],[45,-149],[69,-145],[96,-142],[112,-138],
       [112,-149],[91,-154],[61,-156],[38,-158],[13,-155],[-11,-158]],
       vehicle:"minibus",length:3.25,width:1.10,speed:4.3,start:68,stop:119},
-    {line:[[118,-134],[130,-130],[141,-119],[145,-108],[145,-101],[151,-101],
-      [151,-120],[148,-131],[134,-138],[128,-142],[118,-142]],
+    // The flatbed loops through Solin: along the main road, over the Jadro,
+    // round the east side of town and back past Salona's south wall.
+    {line:[[122.5,-137.5],[133,-137],[145,-126],[150,-114],[158,-113],[163,-124],
+      [160,-141],[146,-147],[128,-146],[121,-143]],
       vehicle:"flatbed",length:3.85,width:1.19,speed:3.8,start:14}
   ];
   const villageLandmarks=[
@@ -42,7 +44,7 @@ const Kastela=(()=>{
   ];
   const streets=[
     [[140,-102],[146,-107],[150,-114],[145,-126],[133,-137],[112,-138]],
-    [[112,-138],[104,-132]], [[134,-138],[127,-145],[126,-149]],
+    [[112,-138],[104,-132]], [[128,-146],[126,-149]],
     [[-22,-146],[-12,-149]], [[-63,-144],[-75,-143],[-87,-143]]
   ];
 
@@ -108,7 +110,8 @@ const Kastela=(()=>{
     set("stonePlanter",85,-135,1,1,"m");
 
     // Orchard plots, terraces and dry-stone edges climb inland from the coast.
-    for(let row=-205;row<=-161;row+=9) for(let col=-18;col<=151;col+=9) {
+    // Solin (solin.js) owns the ground east of x 110.
+    for(let row=-205;row<=-161;row+=9) for(let col=-18;col<110;col+=9) {
       const n=World.noise(col,row,19), px=col+Math.floor(n*3), py=row+Math.floor(n*2);
       if (n>.69) {
         set("house",px,py,4,3,"h",Math.abs(px+py));

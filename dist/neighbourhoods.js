@@ -29,10 +29,10 @@ const Neighbourhoods=(()=>{
     {name:"Stadion Poljud",title:"Stadion Poljud · Hajduk Split",approach:[9,-38],bounds:[-5,-64,23,-34]},
     {name:"Sv. Ante",title:"Sv. Ante · Poljud monastery",approach:[-13,-36],bounds:[-20,-45,-6,-33]},
     {name:"Arheološki muzej",title:"Arheološki muzej · Lapidarium garden",approach:[7,-4],bounds:[-3,-10,18,0]},
-    {name:"Tvrđava Gripe",title:"Tvrđava Gripe · Maritime museum",approach:[90,-16],bounds:[75,-38,104,-9]},
+    {name:"Tvrđava Gripe",title:"Tvrđava Gripe · Maritime museum",approach:[89,-12],bounds:[75,-38,104,-9]},
     {name:"Bačvice",title:"Bačvice · Sandy beach and bathing pavilion",approach:[163,59],bounds:[151,53,175,80]}
   ];
-  const reservedSites=[...sites,...CityPlan.sites,Kastela.brodosplit];
+  const reservedSites=[...sites,...CityPlan.sites,...EastSplit.sites,...Solin.sites,...Kastela.sites,Kastela.brodosplit];
   // Piecewise linear shore profiles in world tiles, west to east.
   const upper=[[-90,11],[-86,3],[-80,0],[-76,-6],[-69,-8],[-62,-13],[-56,-11],[-49,-14],[-42,-7],[-36,-7],[-34,-19],[-31,-26],[-27,-22],[-24,-19],[-21,-24],[-19,-37],[-17,-44],[-12,-46],
     [-7,-50],[-4,-63],[3,-68],[11,-69],[16,-80],[21,-94],[32,-102],[44,-99],
@@ -71,7 +71,7 @@ const Neighbourhoods=(()=>{
     [[174,24],[181,24],[182,17],[177,10],[161,8]],
     [[100,-1],[100,10],[100,24],[100,38],[127,39],[153,39],[156,43]],
     [[63,-36],[63,-29],[63,-22],[64,-16],[66,-11]],
-    ...CityPlan.streets,...Kastela.streets
+    ...CityPlan.streets,...Kastela.streets,...Solin.streets
   ];
   function roads({fill,place,tile}) {
     const marks=[], verges=[], crossroads=new Set(), owners=new Map();
@@ -149,6 +149,7 @@ const Neighbourhoods=(()=>{
       }
     }
     Kastela.terrain(fill);
+    Solin.terrain(fill,tile);
     // The Senjska lane kinks between houses, then turns onto the forest path.
     function lane(points,size,code) {
       for (let i=1;i<points.length;i++) {
@@ -266,14 +267,14 @@ const Neighbourhoods=(()=>{
     for(const [x,y,v] of [[1,-7,0],[10,-6,1],[13,-2,0]]) place("antiquity",x,y,2,1,"c",v);
     place("olive",0,-2,2,2,"t");
 
-    // Gripe's angular curtain encloses a court, an anchor and the long museum range.
-    fill(76,-37,27,27,"g"); fill(79,-33,21,20,"q");
-    for (const [x,y,w,d] of [[80,-34,18,1],[78,-31,1,16],[99,-31,1,16],
-      [81,-14,7,1],[92,-14,6,1]]) place("rampart",x,y,w,d,"w");
-    for (const [x,y] of [[76,-36],[97,-36],[76,-17],[97,-17]]) place("bastion",x,y,5,5,"w");
-    place("house",81,-32,15,4,"h",240);
-    place("anchor",86,-22,3,2,"m"); place("bench",94,-21,2,1,"m");
-    for (const x of [81,95]) place("pine",x,-25,1,1,"t",2);
+    // Gripe stands on its own hill (art in east-split.js). The hill and the
+    // bastioned fortress are one solid footprint; the gate stair comes down
+    // the south slope to a small forecourt, which is the public viewpoint.
+    fill(76,-37,27,27,"g");
+    place("gripeFortress",76,-37,26,24,"c");
+    fill(86,-13,7,2,"q");
+    place("bench",84,-13,2,1,"m"); place("bench",93,-13,2,1,"m");
+    for (const x of [78,98]) place("pine",x,-13,1,1,"t",3);
 
     // The full-height Rendićeva slab faces Poljud. Its lower companion
     // stands across the tree-lined residential street and green courts.
@@ -298,7 +299,7 @@ const Neighbourhoods=(()=>{
     for(let y=-61;y<=-5;y+=9) for(let col=0;col<14;col++) {
       const seed=310+(y+64)*16+col, n=World.noise(col,y,5);
       const x=-12+col*14+Math.floor(n*4)+(y%2?2:0), w=7+Math.floor(n*5);
-      if (x+w>175) continue;
+      if (x+w>118) continue; // East of Gripe, EastSplit.plots places the blocks.
       if (!clear(x,y,w,6)) {
         if(clear(x,y,4,3)) place("house",x,y,4,3,"h",seed);
         else if(clear(x+3,y+4,3,2)) place("gardenBeds",x+3,y+4,3,2,"m",col);
@@ -313,7 +314,7 @@ const Neighbourhoods=(()=>{
       else place("gardenBeds",x+1,y+4,4,2,"m",col);
     }
     // Small groves occupy leftover triangular blocks alongside the avenues.
-    for(let y=-61;y< -3;y+=5) for(let x=46;x<170;x+=7) {
+    for(let y=-61;y< -3;y+=5) for(let x=46;x<118;x+=7) {
       const n=World.noise(x,y,82), px=x+Math.floor(n*3);
       if(n>.50 && clear(px,y,2,2)) place("pine",px,y,1,1,"t",x%13);
     }
@@ -335,8 +336,7 @@ const Neighbourhoods=(()=>{
       [74,-100,7,5,1],[84,-98,8,4,3],[88,-83,7,5,0],
       [77,-65,9,4,0],[92,-67,6,6,2],[107,-65,6,4,1],
       [113,-81,7,5,2],[121,-82,8,5,1],[141,-86,8,5,3],
-      [155,-99,7,5,1],[166,-97,9,4,0],[157,-85,7,5,3],
-      [119,-68,8,5,0],[142,-71,8,4,2],[160,-69,7,5,1]
+      [119,-68,8,5,0],[142,-71,8,4,2]
     ]) {
       place(residences[v],x,y,w,d,"h");
       if(tile(x+1,y+d+1)==="g") place("bench",x+1,y+d+1,2,1,"m");
@@ -346,7 +346,7 @@ const Neighbourhoods=(()=>{
     for(const x of [112,122,132]) place("bench",x,-96,2,1,"m");
     // Fill the spaces between boulevards with community gardens, smaller
     // buildings and pines, keeping the shore open as a continuous footpath.
-    for(let y=-109;y< -64;y+=7) for(let x=3;x<188;x+=9) {
+    for(let y=-109;y< -64;y+=7) for(let x=3;x<150;x+=9) {
       const n=World.noise(x,y,311), px=x+Math.floor(n*3);
       if(!clear(px,y,4,3)) continue;
       if(n>.72) place("gardenBeds",px,y,4,2,"m",x%4);
@@ -380,17 +380,9 @@ const Neighbourhoods=(()=>{
     fill(176,27,14,8,"v");
     place("produceHall",177,28,10,4,"h");
     place("bench",176,33,2,1,"m"); place("bikeRack",187,33,2,1,"m");
-    // The eastern neighbourhood tapers into allotments at the foot of the hills.
-    for(const [x,y,w,d,v] of [[178,-98,6,4,1],[179,-67,6,5,2],[183,-33,5,5,0],
-      [179,-17,7,4,1],[184,3,5,4,0],[182,36,6,4,2]]) {
-      place(residences[v],x,y,w,d,"h");
-      place("gardenBeds",x+1,y+d+1,4,2,"m",v);
-    }
-    for(let y=-98;y<65;y+=8) for(const x of [176,186,190]) {
-      if(clear(x,y,2,2)) place("pine",x,y,1,1,"t",Math.abs(y)%8);
-    }
     CityPlan.build({fill,place,tile,lane,clear});
     Kastela.build({fill,place,tile,lane});
+    Solin.build({fill,place,tile,lane,terrace,clear});
     finishRoads();
   }
   function district(x,y) {

@@ -1,6 +1,6 @@
 # How pixDalmatia runs
 
-The HTML loads classic scripts with relative paths. `world.js` supplies the projection axes, mesh primitives, avatar and walking rules. `dalmatia.js` draws the city architecture. `split.js`, `neighbourhoods.js` and `city-plan.js` build Split. `zagreb.js` supplies Kaptol. `grgur.js`, `sphinx.js` and `kerum.js` supply the encounters. `combat.js` handles combat, `wardrobe.js` handles the editor, and `game.js` starts the run at `Split.start`.
+The HTML loads classic scripts with relative paths. `world.js` supplies the projection axes, mesh primitives, avatar and walking rules. `dalmatia.js` draws the city architecture. `split.js`, `neighbourhoods.js` and `city-plan.js` build Split. `east-split.js` adds the east Split building types and their district planner, `solin.js` adds Solin, Salona, Klis and the hills north-east of the city, and `details.js` adds courts, car parks, planting, cats and gulls. A full description of every file is in the [codebase map](guide/codebase.md). `zagreb.js` supplies Kaptol. `grgur.js`, `sphinx.js` and `kerum.js` supply the encounters. `combat.js` handles combat, `wardrobe.js` handles the editor, and `game.js` starts the run at `Split.start`.
 
 ## Static city and moving figures
 
