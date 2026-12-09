@@ -65,9 +65,8 @@
   const driveInputs=new Map();
   const driveControls=document.querySelector("#drive-controls");
   const driveButtons=driveControls.querySelectorAll("[data-drive]");
-  const driveJoystick=document.querySelector("#drive-joystick");
-  const joystickKnob=driveJoystick.querySelector(".joystick-knob");
-  const driveStick={id:null,heading:0,power:0};
+  // The finger driving the 4×4 on a touch screen, if one is down on the map.
+  const finger={id:null,x:0,y:0,startX:0,startY:0,since:0,moved:false,driving:false};
   const driveTnt=document.querySelector("#drive-tnt"), driveTntCount=document.querySelector("#drive-tnt-count");
   const vehicleCondition=document.querySelector("#vehicle-condition");
   const roadObstacles=()=>[...traffic.vehicles,...drive.vehicles];
@@ -2614,6 +2613,7 @@
       const disabled=riding || finished || wait>0 || Boolean(battle.dash) || expandedMap || Boolean(flight) || (tnt && !(battle.items.tnt>0));
       if (button.disabled!==disabled) button.disabled=disabled;
     }
+    if (teleportArmed && (riding || finished || flight)) armTeleport(false);
     const room=area.roomAt(camera.x,camera.y)?.name ?? area.regionName;
     const chartPosition=Math.floor(camera.x)+", "+Math.floor(camera.y);
     const defeated=battle.enemies.find(enemy=>enemy.challenge && !enemy.hp &&
@@ -2623,7 +2623,7 @@
       area.encounter.kinds[asker.kind].name.split(" ")[0]+" wants a "+Items.name(asker.wants).toLowerCase()+". Kerum on Zapadna obala has a pack.");
     const holeNote=inSplit && !riding && !flight && battle.hp>0 ? BlackHole.note(hole,player.x,player.y) : "";
     const note = flight ? Aviation.title(flight) : ship.attack ? "Something’s got hold of the keel." :
-      storm ? "Broken mast ahead. Give the wreck a wide berth." : defeated ? area.encounter.kinds[defeated.kind].name+" defeated." : holeNote || wish || "";
+      storm ? "Broken mast ahead. Give the wreck a wide berth." : teleportArmed ? "Rift Step: tap where to land. Zoom out or open the map for farther." : defeated ? area.encounter.kinds[defeated.kind].name+" defeated." : holeNote || wish || "";
     if (note!==objective.textContent) objective.textContent=note;
     objective.hidden=!note || finished;
     const key = `${x},${y},${character},${room},${chartPosition},${nearby?.name},${boardable}`;
@@ -2654,7 +2654,7 @@
     }
     Demolition.reset();
     blasts.length=0; shake.amp=0; layers.length=0;
-    clearDriveInput(); drive.reset(); car=drive.car; vehicleDeathAt=Infinity; markCars();
+    clearDriveInput(); armTeleport(false); drive.reset(); car=drive.car; vehicleDeathAt=Infinity; markCars();
     traffic.reset();
     voyage.reset();ship=voyage.active;boarding=false;sailAfterBoard=null;walkAfterLanding=null;
     fight.reset();
@@ -2876,19 +2876,17 @@
       } else if(car.occupied && battle.hp>0) {
         const held=new Set(driveInputs.values());
         for (const button of driveButtons) button.classList.toggle("held",held.has(button.dataset.drive));
-        const touch=driveStick.id!==null || [...driveInputs.keys()].some(key=>key.startsWith("touch:"));
+        const touch=finger.id!==null || [...driveInputs.keys()].some(key=>key.startsWith("touch:"));
         const throttle=Number(held.has("gas"))-Number(held.has("reverse"));
         const steer=Number(held.has("right"))-Number(held.has("left"));
         let aim={throttle:0,steer:0};
-        if(driveStick.id!==null && driveStick.power>0) {
-          // Steer towards the pointed heading. Within 125° of the nose drive
-          // forward; pointing behind the car reverses with the rear swinging round.
-          const turn=Math.atan2(Math.sin(driveStick.heading-car.angle),Math.cos(driveStick.heading-car.angle));
-          if(Math.abs(turn)<2.18) aim={throttle:driveStick.power*(Math.abs(turn)>1.2?.6:1),steer:Math.max(-1,Math.min(1,turn/.55))};
-          else {
-            const back=Math.atan2(Math.sin(driveStick.heading-car.angle-Math.PI),Math.cos(driveStick.heading-car.angle-Math.PI));
-            aim={throttle:-driveStick.power,steer:-Math.max(-1,Math.min(1,back/.55))};
-          }
+        // A held or sliding finger drives; a quick tap is left to pointerup.
+        if(finger.id!==null && (finger.moved || performance.now()-finger.since>220)) {
+          finger.driving=true;
+          car.route=[];
+          const target=pointerTarget({clientX:finger.x,clientY:finger.y});
+          aim=drive.toward(target,dt,roadObstacles());
+          marker={...target,time};
         }
         drive.step(dt,player,throttle || aim.throttle,steer || aim.steer,roadObstacles(),touch);
       } else if (battle.hp>0) pursue(dt);
@@ -3148,20 +3146,32 @@
   }
 
   // Touch has no hover, so Rift Step is two taps: the button arms it, then a tap
-  // on the map picks where to land. The button again (or any other ability) cancels.
+  // on the street view or the map picks where to land, zoomed out or panned as
+  // you like. The button again (or any other ability) cancels.
   let teleportArmed=false, lastButtonPointer="mouse";
   function armTeleport(on) {
     teleportArmed=on;
     skillButtons.teleport.button.classList.toggle("armed",on);
     skillButtons.teleport.button.setAttribute("aria-pressed",String(on));
     canvas.style.cursor=on?"crosshair":"default";
+    lastHud="";
+  }
+  // Land where the armed tap points. A spot that will not do leaves it armed.
+  function riftTo(point) {
+    const blocked=area===Split && localPort(player)!==localPort(point);
+    if(blocked || !fight.cast("teleport",point)) { marker={...point,time,blocked:true}; lastDraw=-Infinity; return; }
+    armTeleport(false);
+    path=[]; marker=null; pendingMove=null; battle.target=null; boarding=false;
+    setMapExpanded(false);
+    setCameraLocked(true);
+    updateHud();
+    canvas.focus({preventScroll:true});
   }
   function issuePointerOrder(event) {
     canvas.focus({ preventScroll: true });
     if (teleportArmed) {
-      const destination=pointerTarget(event);
-      armTeleport(false);
-      if (destination) { aim=destination; useAbility("teleport"); }
+      const bounds=canvas.getBoundingClientRect();
+      riftTo(unproject(event.clientX-bounds.left,event.clientY-bounds.top));
       return;
     }
     if (expandedMap) setMapExpanded(false);
@@ -3216,6 +3226,16 @@
   canvas.addEventListener("pointerdown",event=>{
     if (!viewport || finished || drag || event.button>2) return;
     event.preventDefault();
+    if (car.occupied && !teleportArmed && !expandedMap && event.button===0 && event.pointerType!=="mouse") {
+      event.preventDefault();
+      if (finger.id!==null) return;
+      canvas.focus({preventScroll:true});
+      Object.assign(finger,{id:event.pointerId,x:event.clientX,y:event.clientY,startX:event.clientX,startY:event.clientY,
+        since:performance.now(),moved:false,driving:false});
+      canvas.setPointerCapture(event.pointerId);
+      setCameraLocked(true);
+      return;
+    }
     if (event.button===1 || event.pointerType==="touch") {
       canvas.focus({preventScroll:true});
       const panning=event.button===1;
@@ -3228,20 +3248,42 @@
     issuePointerOrder(event);
   });
 
+  function releaseFinger() {
+    const id=finger.id;
+    if(id===null) return;
+    if(finger.driving) marker=null;
+    finger.id=null;
+    drive.release();
+    if(canvas.hasPointerCapture(id)) canvas.releasePointerCapture(id);
+  }
   canvas.addEventListener("pointerup",event=>{
+    if (finger.id===event.pointerId) {
+      const tap=!finger.driving && !finger.moved && !finished;
+      releaseFinger();
+      if (tap) issuePointerOrder(event);
+      return;
+    }
     if (!drag || drag.id!==event.pointerId) return;
     const tap=!drag.panning && !finished;
     cancelGesture();
     if (tap) issuePointerOrder(event);
   });
-  canvas.addEventListener("pointercancel",cancelGesture);
+  canvas.addEventListener("pointercancel",event=>{
+    if (finger.id===event.pointerId) releaseFinger(); else cancelGesture();
+  });
   canvas.addEventListener("lostpointercapture",event=>{
+    if (finger.id===event.pointerId) releaseFinger();
     if (drag?.id===event.pointerId) cancelGesture();
   });
   window.addEventListener("blur",cancelGesture);
 
   canvas.addEventListener("pointermove", event => {
     if (!viewport || finished || expandedMap) return;
+    if (finger.id===event.pointerId) {
+      finger.x=event.clientX; finger.y=event.clientY;
+      if (Math.hypot(finger.x-finger.startX,finger.y-finger.startY)>12) finger.moved=true;
+      return;
+    }
     if (drag && drag.id===event.pointerId) {
       const dx=event.clientX-drag.x, dy=event.clientY-drag.y;
       if (!drag.panning && Math.hypot(dx,dy)<7) return;
@@ -3377,7 +3419,7 @@
     button.addEventListener("pointerdown",event=>{ lastButtonPointer=event.pointerType; });
     button.addEventListener("click",() => {
       if (id==="teleport" && (lastButtonPointer==="touch" || lastButtonPointer==="pen" || teleportArmed)) {
-        if (!teleportArmed && !button.disabled && !finished && !expandedMap && !ship.afloat && !car.occupied) armTeleport(true);
+        if (!teleportArmed && !button.disabled && !finished && !ship.afloat && !car.occupied) armTeleport(true);
         else armTeleport(false);
         canvas.focus({preventScroll:true});
         return;
@@ -3452,6 +3494,7 @@
     const {size,left,top}=layout;
     const worldX=(pixel.x-left)/size, worldY=(pixel.y-top)/size;
     if(!onMap(worldX,worldY,layout) || !onMap(worldX,worldY,area)) return;
+    if (teleportArmed && !scout) { riftTo({x:worldX,y:worldY}); return; }
     const point=car.occupied && camera.locked && !scout?{x:worldX,y:worldY}:
       {x:Math.floor(worldX)+.5,y:Math.floor(worldY)+.5};
     if (!camera.locked || scout) {
@@ -3520,54 +3563,11 @@
   const drivingKeys={ArrowUp:"gas",KeyW:"gas",ArrowDown:"reverse",KeyS:"reverse",
     ArrowLeft:"left",KeyA:"left",ArrowRight:"right",KeyD:"right"};
   document.addEventListener("keyup",event=>driveInputs.delete(event.code));
-  function readDriveStick(event) {
-    const rect=driveJoystick.getBoundingClientRect();
-    const radius=(rect.width-joystickKnob.offsetWidth)/2-2;
-    const dx=event.clientX-rect.left-rect.width/2, dy=event.clientY-rect.top-rect.height/2;
-    const range=Math.max(radius,Math.hypot(dx,dy));
-    const x=dx/range, y=dy/range;
-    // Point-to-drive: the thumb shows where on screen the 4×4 should head. The
-    // screen direction turns into a world heading; how far it is pushed sets
-    // the speed. Inside the dead zone the car stops.
-    const push=Math.min(1,Math.hypot(x,y));
-    driveStick.power=push<.2?0:Math.min(1,(push-.2)/.55);
-    if(push>=.2) {
-      const su=x/push, f=y/push/slope;
-      driveStick.heading=Math.atan2(f*axisX-su*axisY,su*axisX+f*axisY);
-    }
-    driveJoystick.style.setProperty("--stick-x",`${x*radius}px`);
-    driveJoystick.style.setProperty("--stick-y",`${y*radius}px`);
-  }
-  function releaseDriveStick() {
-    const id=driveStick.id;
-    if(id===null) return;
-    Object.assign(driveStick,{id:null,power:0});
-    driveJoystick.removeAttribute("data-active");
-    driveJoystick.style.removeProperty("--stick-x");
-    driveJoystick.style.removeProperty("--stick-y");
-    if(driveJoystick.hasPointerCapture(id)) driveJoystick.releasePointerCapture(id);
-  }
   function clearDriveInput() {
     driveInputs.clear();
-    releaseDriveStick();
+    releaseFinger();
   }
   window.addEventListener("blur",clearDriveInput);
-  driveJoystick.addEventListener("pointerdown",event=>{
-    if(!car.occupied || expandedMap || finished || event.button!==0 || driveStick.id!==null) return;
-    event.preventDefault();
-    driveJoystick.setPointerCapture(event.pointerId);
-    driveStick.id=event.pointerId;
-    driveJoystick.setAttribute("data-active","");
-    readDriveStick(event);
-  });
-  driveJoystick.addEventListener("pointermove",event=>{
-    if(driveStick.id===event.pointerId) readDriveStick(event);
-  });
-  for(const type of ["pointerup","pointercancel","lostpointercapture"]) {
-    driveJoystick.addEventListener(type,event=>{
-      if(driveStick.id===event.pointerId) releaseDriveStick();
-    });
-  }
   // From the 4×4 a charge rolls out behind it (the skill bar is hidden there).
   driveTnt.addEventListener("click",()=>{ if(car.occupied) placeCharge(); });
   const pointerDriveKey=event=>event.pointerType+":"+event.pointerId;

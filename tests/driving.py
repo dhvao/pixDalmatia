@@ -42,11 +42,12 @@ def exercise(page):
     page.keyboard.up("d")
     page.keyboard.up("s")
     page.wait_for_function("rover.speed===0")
-    pedal=page.get_by_role("button",name="Accelerate")
-    pedal.hover()
-    page.mouse.down()
-    page.wait_for_function("rover.speed>2")
-    page.mouse.up()
+    if page.viewport_size["width"]>680:
+        pedal=page.get_by_role("button",name="Accelerate")
+        pedal.hover()
+        page.mouse.down()
+        page.wait_for_function("rover.speed>2")
+        page.mouse.up()
     page.get_by_role("button",name="Park and get out").click()
     page.wait_for_function("!rover.occupied && Split.canTravel(hero,hero)")
     page.wait_for_function("document.querySelector('#character-status').textContent==='On foot'")
@@ -55,33 +56,46 @@ def exercise(page):
     page.locator("#reset").click()
     page.wait_for_function("!rover.occupied && rover.x===24.5 && rover.y===-15.3")
     if page.viewport_size["width"]<680:
-        joystick_checks(page)
+        finger_checks(page)
     assert not errors,errors
 
 
-def joystick_checks(page):
+def finger(page,kind,x,y):
+    """One touch pointer on the street view, as a phone sends it."""
+    page.evaluate("""([kind,x,y])=>{
+        const [clientX,clientY]=floorPixel(x,y);
+        document.querySelector('#dungeon').dispatchEvent(new PointerEvent(kind,
+          {pointerId:7,pointerType:'touch',button:0,clientX,clientY,bubbles:true,cancelable:true}));
+    }""",[kind,x,y])
+
+
+def finger_checks(page):
     page.evaluate("Object.assign(hero,{x:24.5,y:-16.5})")
     page.keyboard.press("f")
     page.wait_for_function("rover.occupied")
     page.evaluate("Object.assign(rover,{x:27.5,y:-8.5,angle:0,speed:0,route:[]})")
-    stick=page.locator("#drive-joystick")
-    rect=stick.bounding_box()
-    x,y=rect["x"]+rect["width"]/2,rect["y"]+rect["height"]/2
-
-    page.mouse.move(x,y)
-    page.mouse.down()
-    page.mouse.move(x+30,y+10,steps=3)
-    page.wait_for_function("rover.speed>1 && Math.abs(rover.angle)>.05")
-    assert stick.get_attribute("data-active") is not None
-    page.mouse.up()
-    page.wait_for_function("rover.speed===0 && !document.querySelector('#drive-joystick').hasAttribute('data-active')")
-
-    page.mouse.move(x,y)
-    page.mouse.down()
-    page.mouse.move(x-30,y-30,steps=3)
-    page.wait_for_function("rover.speed < -1")
-    page.mouse.up()
+    page.wait_for_timeout(200)
+    assert not page.locator(".drive-pedals").is_visible()
+    # Synthetic pointers are not live ones, so there is nothing to capture.
+    page.evaluate("document.querySelector('#dungeon').setPointerCapture=()=>{}")
+    # Hold ahead: drive forward. Lift: stop.
+    finger(page,"pointerdown",31.5,-8.5)
+    page.wait_for_function("rover.speed>1")
+    finger(page,"pointerup",31.5,-8.5)
     page.wait_for_function("rover.speed===0")
+    # Hold just behind: back up.
+    page.evaluate("Object.assign(rover,{x:27.5,y:-8.5,angle:0,speed:0,route:[]})")
+    page.wait_for_timeout(200)
+    finger(page,"pointerdown",24.5,-8.5)
+    page.wait_for_function("rover.speed < -1")
+    finger(page,"pointerup",24.5,-8.5)
+    page.wait_for_function("rover.speed===0")
+    # A quick tap sends it there on its own.
+    page.evaluate("Object.assign(rover,{x:27.5,y:-8.5,angle:0,speed:0,route:[]})")
+    page.wait_for_timeout(200)
+    finger(page,"pointerdown",30.5,-8.5)
+    finger(page,"pointerup",30.5,-8.5)
+    page.wait_for_function("Math.abs(rover.x-30.5)<.2 && !rover.route.length")
 
 
 if __name__=="__main__":
@@ -90,6 +104,6 @@ if __name__=="__main__":
         for w,h in [(1280,820),(390,844)]:
             page=browser.new_page(viewport={"width":w,"height":h})
             exercise(page)
-            print(f"Firefox {w}×{h}: road and off-road driving, keyboard, pedals, parking and restart passed",flush=True)
+            print(f"Firefox {w}×{h}: road and off-road driving, keyboard, pedals or touch, parking and restart passed",flush=True)
             page.close()
         browser.close()

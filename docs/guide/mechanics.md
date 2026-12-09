@@ -62,7 +62,7 @@ Catchphrases live on each boss's `kind`: `Grgur.kinds.grgur`, `Sphinx.kind`, `Ke
 - Moving vehicles hit the player on foot (the run ends). Buses pause at each distance in `stops` (`busLines` in `traffic.js` lists them for the yellow Promet buses; `neighbourhoods.js` puts a shelter at every one). A car at 3 tiles/s or more snaps lamp posts and slender (1×1) trees, which fall away from it, and fells a traffic light, which then stays dark and is ignored by traffic until Restart.
 - All seven road loops have traffic lights. Moving traffic brakes for red and amber, stops before the signal with clearance for the front bumper, and continues on green when the lane is clear.
 - The parked 4×4 (`Traffic.driving(area)`) can drive on any walkable tile where its body fits, by click route or by keys (WASD/arrows) and the on-screen pedals. **F** gets in and out.
-- On mobile, the joystick accelerates forward when dragged up, reverses when dragged down, and steers when dragged sideways. Release it to let the vehicle slow down.
+- On touch screens one finger on the street view drives (`finger` in game.js, `toward` in traffic.js): the car heads for the point under it, faster with distance, steers round obstacles, reverses for a point close behind and backs out when boxed in. Lifting stops it; a tap under 0.22 s is an ordinary click route. There are no on-screen pedals on phones.
 - Parked civilian vehicles can be driven. Emergency vehicles stay in the traffic fleet. Wrecks remain on the map until Restart.
 - **Kampus Garage** services civilian vehicles inside its marked bay. It repairs body damage and applies each car's chosen paint, wheels, stripes and roof rack. The preview uses the same mesh as the car in the world.
 

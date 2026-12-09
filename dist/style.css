@@ -237,8 +237,8 @@ noscript {position:absolute;top:45%;background:var(--paper);color:var(--ink);pad
 
 
 #drive-controls,.drive-pad {display:flex;align-items:center;gap:4px}
-#drive-joystick {display:none}
-.joystick-knob {pointer-events:none}
+#drive-hint {display:none}
+#dungeon {-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
 #drive-controls button {width:42px;height:44px;touch-action:none;user-select:none;color:var(--ivory);background:#314d4c;border:1px solid #9b9478;border-radius:3px}
 #drive-controls button.held,#drive-controls button:active {background:#59706a}
 #drive-controls #drive-tnt {position:relative;padding:0;background:#4a2420;border-color:#b98a6a}
@@ -263,22 +263,9 @@ noscript {position:absolute;top:45%;background:var(--paper);color:var(--ink);pad
   #helm:has(#drive-controls:not([hidden])) {justify-content:stretch}
   #helm:has(#drive-controls:not([hidden])) > :not(#drive-controls) {display:none}
   #drive-controls {width:100%;justify-content:space-between;gap:4px}
-  #drive-controls .drive-steering {display:none}
-  #drive-joystick {position:relative;display:grid;place-items:center;flex:none;width:clamp(92px,28vw,116px);aspect-ratio:1;
-    border:1px solid #b49a72;border-radius:50%;touch-action:none;user-select:none;
-    background:radial-gradient(circle,transparent 59%,#a4aca347 60% 62%,transparent 63%),radial-gradient(circle,#31504f,#142c30 72%);
-    box-shadow:inset 0 2px 6px #081c21,inset 0 0 0 3px #ffffff0c,0 2px 4px #08171a}
-  #drive-joystick::before {content:"";position:absolute;inset:9px;border-radius:50%;pointer-events:none;
-    background:conic-gradient(from -2deg,#d3ad71 0deg 4deg,transparent 4deg 90deg,#d3ad71 90deg 94deg,transparent 94deg 180deg,#d3ad71 180deg 184deg,transparent 184deg 270deg,#d3ad71 270deg 274deg,transparent 274deg);
-    mask:radial-gradient(circle,transparent 61%,black 62%)}
-  .joystick-knob {width:48%;aspect-ratio:1;border:1px solid #e4c58f;border-radius:50%;
-    background:radial-gradient(circle at 38% 29%,#b0c0ac,#6e8980 42%,#365452 77%);
-    box-shadow:inset 0 0 0 3px #ffffff1c,0 4px 0 #10292d,0 6px 9px #061719b3;
-    transform:translate(var(--stick-x,0px),var(--stick-y,0px))}
-  #drive-joystick[data-active] .joystick-knob {border-color:#ffdeb0}
-  #drive-controls button {width:clamp(49px,16vw,68px);height:55px;font-size:19px}
+  #drive-controls .drive-pad {display:none}
+  #drive-hint {display:block;flex:1;font:italic 15px/1.25 var(--serif)}
   #drive-controls #drive-tnt {width:44px;height:44px}
-  #drive-controls .drive-pedals button small {display:block;margin-top:4px;font:9px/1 var(--mono);color:inherit}
 }
 
 /* Give action sits above the other contextual buttons. */

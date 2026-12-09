@@ -324,10 +324,55 @@ const Traffic=(()=>{
       }
       Object.assign(player,{x:car.x,y:car.y,angle:car.angle-Math.PI/2});
     }
+    // One-finger driving: head for the point under the finger, faster the
+    // further off it is, steering round what is in the way.
+    const clamp=v=>Math.max(-1,Math.min(1,v));
+    let backing=null;
+    // How far the car gets along this arc before it touches something.
+    function clearArc(steer,dir,reach,traffic) {
+      let p={...car}, gone=0;
+      while(gone<reach) {
+        const length=.2*dir, turn=length*steer*.76, heading=p.angle+turn/2;
+        p={...p,x:p.x+Math.cos(heading)*length,y:p.y+Math.sin(heading)*length,angle:p.angle+turn};
+        if(!fits(p,traffic)) break;
+        gone+=.2;
+      }
+      return gone;
+    }
+    const release=()=>{backing=null;};
+    function toward(point,dt,traffic) {
+      const gap=Math.hypot(point.x-car.x,point.y-car.y);
+      if(gap<.9) { backing=null; return {throttle:0,steer:0}; }
+      if(backing) {
+        const {throttle,steer}=backing;
+        if((backing.left-=dt)<=0) backing=null;
+        return {throttle,steer};
+      }
+      const turn=headingError(car.angle,Math.atan2(point.y-car.y,point.x-car.x));
+      // A finger close behind backs the car up; further off, it turns round.
+      const dir=Math.abs(turn)>2.2 && gap<5 ? -1 : 1;
+      let steer=dir>0 ? clamp(turn/.45) : -clamp(headingError(car.angle+Math.PI,car.angle+turn)/.45);
+      let power=Math.max(.3,Math.min(1,(gap-.9)/3.5));
+      if(dir>0 && Math.abs(turn)>1.2) power=Math.min(power,.5);
+      const reach=Math.min(gap,1.6);
+      if(clearArc(steer,dir,reach,traffic)<reach) {
+        let best=steer, far=-1;
+        for(const offset of [0,.35,-.35,.7,-.7,1.1,-1.1,1.6,-1.6]) {
+          const s=clamp(steer+offset), d=clearArc(s,dir,reach,traffic);
+          if(d>far+.05) { far=d; best=s; }
+        }
+        if(far<.4) {
+          backing={throttle:-dir*.7,steer:-steer,left:.5};
+          return {throttle:backing.throttle,steer:backing.steer};
+        }
+        steer=best; power*=Math.max(.4,far/reach);
+      }
+      return {throttle:dir*power,steer};
+    }
     reset();
     // Rubble opened tiles (or Restart closed them): forget cached turn room.
     const forgetTiles=()=>turnCells.clear();
-    return {get car(){return car;},vehicles,reset,fits,doors,nearby,canEnter:player=>Boolean(nearby(player)),enter,leave,driveTo,step,forgetTiles};
+    return {get car(){return car;},vehicles,reset,fits,doors,nearby,canEnter:player=>Boolean(nearby(player)),enter,leave,driveTo,step,toward,release,forgetTiles};
   }
   const healthy=()=>({condition:100,impactTime:0,impactSide:1,smokeClock:0,wreckAge:0,wrecked:false});
   function repair(v) {
