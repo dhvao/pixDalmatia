@@ -782,7 +782,7 @@ const Dalmatia = (() => {
     surface(mesh,face,yellow);surface(mesh,[...face].reverse(),yellow);
   }
   function craneJib(pivot,time) {
-    const mesh=[], angle=.18*Math.sin(time*.27),c=Math.cos(angle),s=Math.sin(angle),boom=pivot.z;
+    const mesh=[], angle=(pivot.heading ?? 0)+.18*Math.sin(time*.27),c=Math.cos(angle),s=Math.sin(angle),boom=pivot.z;
     const at=(u,v,z)=>[pivot.x+c*u-s*v,pivot.y+s*u+c*v,z];
     const block=(u,v,z,w,d,h,m)=>box(mesh,...at(u,v,z),w,d,h,m,1,angle);
     const brace=(ax,ay,az,bx,by,bz,r)=>craneBrace(mesh,at(ax,ay,az),at(bx,by,bz),r);

@@ -5,6 +5,10 @@
 const Neighbourhoods=(()=>{
   const sites=[
     {name:"Hotel Marjan",title:"Hotel Marjan · Zapadna obala",approach:[-11,48],bounds:[-16,44,-7,49]},
+    {name:"Konzum Domovinskog rata",title:"Konzum · Domovinskog rata",approach:[70,-29],bounds:[67,-33,75,-28]},
+    {name:"Small Mall",title:"Small Mall · Construction site",approach:[67,-8],bounds:[65,-10,83,1],mapOverview:true},
+    {name:"Heritage Hotel FERMAI",title:"Heritage Hotel FERMAI · Livanjska ulica",approach:[53,-3],bounds:[48,-11,59,-2]},
+    {name:"Lavčević",title:"Lavčević · NOIR, Bihaćka ulica",approach:[57,-15],bounds:[48,-30,61,-13]},
     {name:"Manuš",title:"Manuš · Ulica Marina Držića",approach:[66,-26],bounds:[59,-33,76,-14]},
     {name:"Kotarska tržnica",title:"Kotarska tržnica · Neighbourhood market",approach:[181,33],bounds:[175,26,191,35]},
     {name:"Konzum",title:"Konzum · Spinut neighbourhood market",approach:[21,-19],bounds:[15,-26,31,-17]},
@@ -14,11 +18,11 @@ const Neighbourhoods=(()=>{
     {name:"Spaladium Arena",approach:[33,-76],bounds:[22,-89,44,-73]},
     {name:"Brodarica",title:"Brodarica · Joker shopping plaza",approach:[76,-75],bounds:[65,-88,88,-72]},
     {name:"Kopilica",title:"Kopilica · Split Predgrađe station",approach:[121,-97],bounds:[107,-106,140,-93]},
-    {name:"Gradska luka",title:"Gradska luka · Split ferry port",approach:[83,73],bounds:[76,65,90,76]},
+    {name:"Gradska luka",title:"Gradska luka · Split ferry port",mapLabel:"Gat sv. Petra",approach:[83,73],bounds:[76,65,90,76]},
     {name:"Kolodvor Split",title:"Kolodvor Split · Waterfront station",approach:[85,59],bounds:[82,53,90,65]},
     {name:"Bene",title:"Bene · Pine-shaded north beach",approach:[-60,-10],bounds:[-69,-15,-52,-6]},
-    {name:"Kašjuni",title:"Kašjuni · Pebble bay",approach:[-49,32],bounds:[-55,27,-41,37]},
-    {name:"Kaštelet",title:"Kaštelet · Meje waterfront",approach:[-17,48],bounds:[-21,45,-14,55]},
+    {name:"Kašjuni",title:"Kašjuni · Pebble bay",approach:[-59,28],bounds:[-64,28,-56,32]},
+    {name:"Kaštelet",title:"Kaštelet · Meje waterfront",approach:[-55,30],bounds:[-56,28,-52,34]},
     {name:"Veli Varoš",title:"Veli Varoš · Senjska street",approach:[-8,31],bounds:[-16,4,0,47]},
     {name:"Prva Vidilica",title:"Prva Vidilica · Marjan lookout",approach:[-21,22],bounds:[-26,17,-16,26]},
     {name:"Sv. Nikola na Marjanu",title:"Sv. Nikola na Marjanu · Hill chapel",approach:[-28,12],bounds:[-32,6,-24,16]},
@@ -29,6 +33,8 @@ const Neighbourhoods=(()=>{
     {name:"Stadion Poljud",title:"Stadion Poljud · Hajduk Split",approach:[9,-38],bounds:[-5,-64,23,-34]},
     {name:"Sv. Ante",title:"Sv. Ante · Poljud monastery",approach:[-13,-36],bounds:[-20,-45,-6,-33]},
     {name:"Arheološki muzej",title:"Arheološki muzej · Lapidarium garden",approach:[7,-4],bounds:[-3,-10,18,0]},
+    {name:"Koteks",title:"Koteks · Gripe sports hall and terraces",approach:[77,-58],bounds:[62,-69,103,-57]},
+    {name:"Hajdukova zgrada",title:"Hajdukova zgrada · The block with the Hajduk crest",approach:[119,-62],bounds:[107,-68,125,-58]},
     {name:"Tvrđava Gripe",title:"Tvrđava Gripe · Maritime museum",approach:[89,-12],bounds:[75,-38,104,-9]},
     {name:"Bačvice",title:"Bačvice · Sandy beach and bathing pavilion",approach:[163,59],bounds:[151,53,175,80]}
   ];
@@ -38,7 +44,8 @@ const Neighbourhoods=(()=>{
     [-7,-50],[-4,-63],[3,-68],[11,-69],[16,-80],[21,-94],[32,-102],[44,-99],
     [53,-93],[61,-98],[72,-108],[92,-107],[104,-113],[127,-114],[143,-108],[161,-112],[176,-106],[192,-103],
     [210,-104],[226,-98],[244,-98],[264,-89]];
-  const lower=[[-90,12],[-87,18],[-81,22],[-76,21],[-68,29],[-61,27],[-55,32],[-48,35],[-42,34],[-36,40],[-34,51],[-31,54],[-28,46],[-25,44],[-22,49],[-20,55],[-18,53],[-16,50],[-14,49],[-7,51],[0,52],
+  const lower=[[-90,12],[-87,18],[-81,22],[-76,21],[-68,29],[-61,27],[-55,32],[-53,37],[-48,43],[-44,49],
+    [-41,54],[-39,57],[-37,58],[-34,57],[-31,55],[-28,55],[-25,55],[-22,55],[-18,55],[-16,54],[-12,52],[-7,51],[0,52],
     [149,52],[153,54],[156,66],[159,66],[163,61],[166,60],[169,61],[174,70],[179,69],[185,73],[192,72],
     [197,66],[203,71],[208,78],[212,84],[218,80],[226,71],[233,75],[239,81],[247,83],[256,81],[264,82]];
   function shore(x,points) {
@@ -49,10 +56,24 @@ const Neighbourhoods=(()=>{
   }
   // Centre lines use world coordinates. The grid carries both road and pavement
   // so the chart, crossings and walkable ground all follow the same bends.
+  const zvoncac={x:-37,y:45,radius:4.2};
+  const roundabout=Array.from({length:16},(_,i)=>{
+    const angle=i*Math.PI/8;
+    return [zvoncac.x+zvoncac.radius*Math.cos(angle),zvoncac.y+zvoncac.radius*Math.sin(angle)];
+  });
+  const waterfrontRoads=[
+    [...roundabout,roundabout[0]],
+    [roundabout[15],[-30,41.5],[-25,40.5],[-18,40],[-8,40]],
+    [roundabout[8],[-43,42],[-46,38],[-50,35],[-53,32]],
+    [roundabout[12],[-37,34]],
+    [roundabout[4],[-38,52],[-35,53],[-31,52]]
+  ];
+  const westRoad=(x,y)=>x<0 && y>=29;
+  const roadEligible=(x,y)=>y<0 || x>=87 || westRoad(x,y);
   const streets=[
     ...Traffic.lines.map(loop=>[...loop,loop[0]]),
     [[-8,-13],[-10,-7],[-6,-2],[0,2]],
-    [[17,-13],[22,-5],[27,-2],[45,-11],[64,-12],[88,-6],[99,-8],[104,-11],[107,-16]],
+    [[17,-13],[22,-5],[27,-2],[45,-11],[64,-12],[72,-12],[80,-9],[88,-6],[99,-8],[104,-11],[107,-16]],
     [[9,-35],[21,-35],[29,-37],[31,-39],[28,-51]],
     [[20,-29],[23,-34],[29,-37]],
     [[34,-29],[42,-31]], [[105,-41],[108,-41],[174,-42]],
@@ -65,25 +86,24 @@ const Neighbourhoods=(()=>{
     [[21,-35],[24,-38],[25,-42],[25,-61],[23,-68],[22,-77],[24,-90]],
     [[28,-51],[43,-58],[45,-72],[45,-88],[60,-91],[74,-91],[94,-90],[106,-89],[137,-90],[157,-90],[180,-89]],
     [[19,-70],[32,-73],[43,-72],[63,-71],[80,-70],[102,-70],[118,-72],[138,-76],[161,-76],[177,-79]],
-    [[63,-71],[65,-82],[67,-91],[69,-101]], [[31,-39],[44,-55],[63,-60],[80,-70]],
+    [[63,-71],[65,-82],[67,-91],[69,-101]], [[31,-39],[44,-55],[45,-63],[47,-71]],
     [[104,-63],[102,-70],[103,-89],[104,-102]], [[139,-63],[138,-76],[137,-90],[140,-102]],
     [[174,-52],[180,-52],[182,-44],[180,-41],[174,-42]],
     [[174,24],[181,24],[182,17],[177,10],[161,8]],
     [[100,-1],[100,10],[100,24],[100,38],[127,39],[153,39],[156,43]],
-    [[63,-36],[63,-29],[63,-22],[64,-16],[66,-11]],
-    ...CityPlan.streets,...Kastela.streets,...Solin.streets
+    [[63,-36],[63,-29],[63,-22],[64,-12],[61,-8],[61,-3]],
+    ...CityPlan.streets,...Kastela.streets,...Solin.streets,...waterfrontRoads
   ];
   function roads({fill,place,tile}) {
     const marks=[], verges=[], crossroads=new Set(), owners=new Map();
     const key=(x,y)=>x+','+y;
-    const eligible=(x,y)=>y<0 || x>=87;
     for(const [id,points] of streets.entries()) for(let i=1;i<points.length;i++) {
       const [ax,ay]=points[i-1], [bx,by]=points[i], dx=bx-ax, dy=by-ay;
       const len=Math.hypot(dx,dy), ux=dx/len, uy=dy/len, angle=Math.atan2(dy,dx);
       for(let y=Math.floor(Math.min(ay,by)-4);y<=Math.ceil(Math.max(ay,by)+4);y++)
         for(let x=Math.floor(Math.min(ax,bx)-4);x<=Math.ceil(Math.max(ax,bx)+4);x++) {
           const code=tile(x,y);
-          if(!eligible(x,y) || !["g","s","p","v","r","q","a"].includes(code)) continue;
+          if(!roadEligible(x,y) || !(westRoad(x,y)?"gspvrqabe":"gspvrqa").includes(code)) continue;
           const along=Math.max(0,Math.min(len,(x+.5-ax)*ux+(y+.5-ay)*uy));
           const gap=Math.hypot(x+.5-ax-along*ux,y+.5-ay-along*uy);
           if(gap<=2) {
@@ -106,8 +126,10 @@ const Neighbourhoods=(()=>{
         const [x,y]=cell.split(",").map(Number);
         if("gpvskqabe".includes(tile(x,y))) fill(x,y,1,1,"r");
       }
-      const crossings=[[5,-25,0],[17,-13,0],[57,-11,0],[116,-41,0],[97,24,0],[137,39,0],[159,13,Math.PI/2],
-        [201,-23,Math.PI/2],[215,-17,0],[215,13,0],[215,50,0]];
+      const crossings=[[5,-25,0],[17,-13,0],[58,-12,0],[70,-12,0],[64,-16,Math.PI/2],
+        [61,-7,Math.PI/2],[116,-41,0],[97,24,0],[137,39,0],[159,13,Math.PI/2],
+        [201,-23,Math.PI/2],[215,-17,0],[215,13,0],[215,50,0],
+        [-29,41,0],[-43,42,Math.PI/4],[-38,52,Math.PI/2]];
       for(const [x,y,angle] of marks) {
         const tx=Math.floor(x), ty=Math.floor(y);
         if(tile(tx,ty)==="r" && !crossroads.has(key(tx,ty)) &&
@@ -165,7 +187,7 @@ const Neighbourhoods=(()=>{
     // bluffs down to Kašjuni. A second trail continues east along the sea.
     lane([[-26,4],[-31,-3],[-29,-9],[-24,-13],[-27,-18]],2,"b");
     lane([[-32,15],[-33,24],[-30,32],[-26,35],[-27,41]],2,"b");
-    lane([[-26,36],[-22,39],[-20,44],[-17,46],[-12,47]],2,"b");
+    lane([[-26,36],[-22,38],[-20,39]],2,"b");
     lane([[-30,32],[-21,29],[-19,22]],1,"b");
     // Three connected walks cross the peninsula: the ridge, the north shore
     // and the southern cliff path. All rejoin at the chapel on the headland.
@@ -182,32 +204,29 @@ const Neighbourhoods=(()=>{
     place("islandChapel",-86,8,4,3,"c"); fill(-86,11,5,2,"q");
     place("beachTowels",-62,-11,2,1,null); place("beachTowels",-58,-10,2,1,null);
     place("bikeRack",-57,-8,2,1,"m"); place("parasol",-46,32,1,1,"m",1);
-    place("beachTowels",-48,33,2,1,null); place("beachTowels",-44,31,2,1,null);
-    for(const [x,y] of [[-54,-8],[-78,18],[-40,30]]) place("bench",x,y,2,1,"m");
+    place("beachTowels",-60,27,2,1,null); place("beachTowels",-58,29,2,1,null);
+    for(const [x,y] of [[-54,-8],[-78,18]]) place("bench",x,y,2,1,"m");
     for(let y=-13;y<=38;y+=3) for(let x=-87;x< -35;x+=3) {
       const n=World.noise(x,y,63), px=x+Math.floor(n*2), py=y+Math.floor(World.noise(y,x,44)*2);
-      if(tile(px,py)==="g" && n>.19)
-        place(n>.91?"seaRock":"pine",px,py,1,1,n>.91?"c":"t",Math.floor(n*18));
+      if(tile(px,py)==="g" && n>.19 && (px< -56 || py<23))
+        place(n>.91?"seaRock":n>.73?"cypress":"pine",px,py,1,1,n>.91?"c":"t",Math.floor(n*18));
     }
     for(const [x,y,w,d] of [[-33,-8,2,4],[-31,-13,3,4],[-23,-10,3,5],
-      [-35,30,3,6],[-24,33,4,3],[-19,39,2,4]])
+      [-24,33,4,3]])
       place("karst",x,y,w,d,"c");
     place("bench",-31,-18,2,1,"m"); place("bikeRack",-23,-17,2,1,"m");
-    place("cafe",-35,43,3,2,"m",1);
-    place("parasol",-30,46,1,1,"m",2); place("parasol",-23,46,1,1,"m",0);
-    place("bench",-20,48,2,1,"m");
-    for(const [x,y] of [[-31,-22],[-25,-18],[-29,44],[-24,45],[-17,50]])
+    for(const [x,y] of [[-31,-22],[-25,-18]])
       place("beachTowels",x,y,2,1,null);
-    for(const [x,y] of [[-32,-28],[-20,-26],[-35,53],[-23,51],[-17,55]])
+    for(const [x,y] of [[-32,-28],[-20,-26]])
       place("seaRock",x,y,1,1,null);
     for(const [x,y,l,d,seed] of [
       [-14,5,13,4,201],[-12,12,10,4,205],[-15,19,12,4,209],[-10,25,8,4,213],
-      [-16,34,7,3,217],[-6,34,6,4,221],[-13,40,4,4,228]
+      [-16,34,7,3,217],[-6,34,6,4,221]
     ]) terrace(x,y,l,d,seed);
     for(const [x,y] of [[-12,17],[-5,11],[-13,31]]) place("olive",x,y,2,2,"t");
     place("washline",-6,30,5,1,null);
     fill(-6,30,1,1,"m"); fill(-2,30,1,1,"m");
-    place("bench",-5,46,2,1,"m");
+    place("bench",-7,48,2,1,"m");
     fill(-25,18,8,6,"q");
     for(const [x,y,w] of [[-25,23,3],[-20,23,3],[-30,14,3]])
       place("parapet",x,y,w,1,"w");
@@ -216,23 +235,59 @@ const Neighbourhoods=(()=>{
     fill(-30,11,4,2,"q");
     for(const [x,y,w,d] of [[-29,17,2,3],[-25,7,4,3],[-26,-2,3,4],[-20,9,2,5],[-22,27,3,2]])
       place("karst",x,y,w,d,"c");
-    // The public waterfront passes the hoarding between Kaštelet and Matejuška.
+    // The parcel and public approach of the Hotel Marjan construction site.
     fill(-16,44,9,5,"q");
     place("hotelMarjan",-16,44,9,4,"h");
-    for(let y=-24;y<=50;y+=3) for(let x=-35;x< -15;x+=3) {
+    for(let y=-24;y<=34;y+=3) for(let x=-35;x< -15;x+=3) {
       const px=x+Math.floor(World.noise(x,y)*2), py=y+Math.floor(World.noise(y,x)*2);
-      if(tile(px,py)==="g" && World.noise(x,y,92)>.18) place("pine",px,py,1,1,"t",px+40);
+      const mix=World.noise(x,y,92);
+      if(tile(px,py)==="g" && mix>.18) place(mix>.75?"cypress":"pine",px,py,1,1,"t",px+40);
     }
 
     // Matejuška's stone arm shelters the fishing boats off the west end of the Riva.
     fill(-12,49,12,4,"k"); fill(-13,49,2,10,"j"); fill(-13,57,12,2,"j");
     for(const x of [-11,-6,-2]) place("bollard",x,58,1,1,"m");
-    for(const [x,y,w,v] of [[-10,54,4,0],[-5,55,3,1],[-17,52,3,2]])
+    for(const [x,y,w,v] of [[-10,54,4,0],[-5,55,3,1],[-16,55,2,2]])
       place("boat",x,y,w,1,null,v);
     place("netBasket",-10,50,2,1,"m");
-    place("fishCounter",-6,50,2,1,"m");
+    place("fishCounter",-8,52,2,1,"m");
 
     const finishRoads=roads({fill,place,tile});
+    for(let y=zvoncac.y-2;y<zvoncac.y+2;y++)
+      for(let x=zvoncac.x-2;x<zvoncac.x+2;x++)
+        if(Math.hypot(x+.5-zvoncac.x,y+.5-zvoncac.y)<2) fill(x,y,1,1,"c");
+    place("zvoncacIsland",zvoncac.x-1,zvoncac.y-1,2,2,null);
+    // Public sea wall and footway on the outside of the Zvončac road bend.
+    for(let x=-54;x<=-29;x++) {
+      const edge=shore(x,lower);
+      for(let y=edge-2;y<=edge;y++)
+        if("egpv".includes(tile(x,y))) fill(x,y,1,1,y===edge?"k":"q");
+    }
+    // Livanjska meets Vukovarska between FERMAI, Lavčević and the Small Mall lot.
+    fill(49,-25,10,9,"q");
+    place("lavcevicAnnex",51,-29,8,5,"h");
+    place("lavcevic",51,-22,8,6,"h");
+    fill(49,-9,9,7,"q");
+    place("fermai",49,-9,9,5,"h");
+    place("stonePlanter",57,-3,1,1,"m");
+    fill(67,-33,8,5,"q");
+    place("konzum",67,-33,8,3,"h");
+
+    fill(67,-9,2,1,"q");
+    for(let y=-8;y<=0;y++) for(let x=65;x<=81;x++)
+      if("pg".includes(tile(x,y))) fill(x,y,1,1,"b");
+    place("smallMallFrame",69,-5,10,4,"h");
+    place("mallCrane",67,-6,1,1,"c",0);
+    place("mallCrane",80,-3,1,1,"c",1);
+    place("mallHoarding",65,-8,2,1,"w");
+    place("mallHoarding",69,-8,4,1,"w");
+    place("mallHoarding",73,-7,4,1,"w");
+    place("mallHoarding",77,-6,5,1,"w");
+    place("mallHoarding",65,-7,1,8,"w");
+    place("mallHoarding",81,-5,1,6,"w");
+    place("mallHoarding",66,0,15,1,"w");
+    place("mallMaterials",66,-3,2,1,"m");
+    place("mallMaterials",79,-5,2,1,"m",1);
     // Poljud's running track rings a playable pitch. Its south tunnel opens onto the plaza.
     fill(-3,-61,25,26,"q");
     const sx=9.5, sy=-49.5;
@@ -276,6 +331,27 @@ const Neighbourhoods=(()=>{
     place("bench",84,-13,2,1,"m"); place("bench",93,-13,2,1,"m");
     for (const x of [78,98]) place("pine",x,-13,1,1,"t",3);
 
+    // North of Gripe, across the ring road: Koteks (the Gripe sports hall with its
+    // stepped commercial terraces and the round pavilion) on one plaza, and on the
+    // far side of the north road the apartment block with the Hajduk crest on its
+    // east gable. The old row of filler flats that stood here is gone; paving the
+    // plots first keeps the lot generator and the east planner off them. Roads and
+    // verges are never repainted.
+    const pave=(x,y,w,d,code)=>{
+      for(let j=y;j<y+d;j++) for(let i=x;i<x+w;i++) if(!"rv".includes(tile(i,j))) fill(i,j,1,1,code);
+    };
+    pave(62,-68,41,10,"q");
+    place("koteksTerraces",63,-67,13,9,"h",0);
+    place("koteksHall",78,-67,14,9,"h",0);
+    place("koteksPavilion",94,-67,7,6,"h",0);
+    for(const x of [76,92,101]) place("streetTree",x,-59,1,1,"t",x);
+    place("bench",84,-58,2,1,"m"); place("bench",70,-58,2,1,"m");
+    pave(107,-68,19,10,"q");
+    place("hajdukBlock",109,-67,8,9,"h",0);
+    place("bench",119,-60,2,1,"m"); place("bench",122,-65,1,2,"m");
+    // The pitch of the sports centre lies across the road from the hall, on the lawn north of Gripe.
+    place("koteksPitch",88,-50,12,6,"q",0);
+
     // The full-height Rendićeva slab faces Poljud. Its lower companion
     // stands across the tree-lined residential street and green courts.
     place("kineskiZid",-12,-32,21,3,"h",0);
@@ -288,7 +364,7 @@ const Neighbourhoods=(()=>{
       place("spinutTower",x,y,4,4,"h",v);
     place("bench",35,-40,2,1,"m");
     place("busShelter",53,-31,4,1,"m");
-    place("bikeRack",55,-28,2,1,"m");
+    place("bikeRack",48,-27,2,1,"m");
     // In Lovret and Manuš each block has a street frontage, a rear garden and side lanes.
     // Reserve the diagonal avenues and landmark courts before subdividing the lots.
     function clear(x,y,w,d) {
@@ -316,7 +392,7 @@ const Neighbourhoods=(()=>{
     // Small groves occupy leftover triangular blocks alongside the avenues.
     for(let y=-61;y< -3;y+=5) for(let x=46;x<118;x+=7) {
       const n=World.noise(x,y,82), px=x+Math.floor(n*3);
-      if(n>.50 && clear(px,y,2,2)) place("pine",px,y,1,1,"t",x%13);
+      if(n>.50 && clear(px,y,2,2)) place(n>.76?"cypress":"pine",px,y,1,1,"t",x%13);
     }
     // Lora's arena is north of the stadium. The road east leads into the
     // newer residential and shopping blocks of Brodarica and the rail district.
@@ -334,9 +410,8 @@ const Neighbourhoods=(()=>{
       [13,-67,7,5,1],[27,-69,8,4,2],[51,-68,7,5,0],
       [48,-85,8,5,2],[55,-79,6,4,0],[36,-69,5,5,3],[57,-85,5,5,1],
       [74,-100,7,5,1],[84,-98,8,4,3],[88,-83,7,5,0],
-      [77,-65,9,4,0],[92,-67,6,6,2],[107,-65,6,4,1],
-      [113,-81,7,5,2],[121,-82,8,5,1],[141,-86,8,5,3],
-      [119,-68,8,5,0],[142,-71,8,4,2]
+      // (The flats that stood at 77,-65 / 92,-67 / 107,-65 / 119,-68 made way for Koteks and the Hajduk block.)
+      [113,-81,7,5,2],[121,-82,8,5,1],[141,-86,8,5,3],[142,-71,8,4,2]
     ]) {
       place(residences[v],x,y,w,d,"h");
       if(tile(x+1,y+d+1)==="g") place("bench",x+1,y+d+1,2,1,"m");
@@ -350,7 +425,7 @@ const Neighbourhoods=(()=>{
       const n=World.noise(x,y,311), px=x+Math.floor(n*3);
       if(!clear(px,y,4,3)) continue;
       if(n>.72) place("gardenBeds",px,y,4,2,"m",x%4);
-      else if(n>.35) place("pine",px+1,y+1,1,1,"t",x%9);
+      else if(n>.35) place(n>.58?"cypress":"pine",px+1,y+1,1,1,"t",x%9);
     }
     // The passenger platforms run beside the ferry gates, on the east side
     // of the inner basin, along Obala kneza Domagoja on the way to Bačvice.
@@ -394,6 +469,7 @@ const Neighbourhoods=(()=>{
     }
     if(x<0 || y<0 || x>=156) {
       if(y< -63) return x<48?"Lora":x<104?"Brodarica":"Kopilica";
+      if (x>=-53 && x< -15 && y>=27 && y<56) return "Meje";
       if (x< -15 && y>=-27 && y<56) return "Marjan";
       if (x<22 && y>=-25 && y<0) return "Spinut";
       if (x<22 && y< -18) return "Poljud";
@@ -402,5 +478,5 @@ const Neighbourhoods=(()=>{
       return x<0?"Veli Varoš":"Lučac";
     }
   }
-  return {sites,streets,build,district};
+  return {sites,streets,roadEligible,build,district};
 })();

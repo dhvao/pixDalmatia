@@ -9,6 +9,7 @@ The hand-edited game lives in `dist/`. Split is the starting world and Kaptol is
 | More city | [First courtyard exercise and district brief](templates/split-block-brief.md), [terrain guide](templates/split-authoring.md), then `dist/split.js` |
 | East Split (Visoka, Kampus surroundings, Split 3, Mertojak, Žnjan, Bol, Lokve) | `dist/east-split.js`: building types and the district planner. [Buildings guide](docs/guide/buildings.md) |
 | Solin, Salona, Vranjic, Klis, the Jadro and the hills north-east of Split | `dist/solin.js`. [Terrain guide](docs/guide/terrain.md#water-inland-the-jadro) |
+| Koteks, the Gripe sports hall and its terraces, the block with the Hajduk crest (north of Tvrđava Gripe) | `dist/koteks.js` for the art; placed in `dist/neighbourhoods.js` after the Gripe fortress |
 | Cats, gulls, bins, courts, car parks, playgrounds, Mediterranean planting | `dist/details.js` |
 | More Zagreb | [Kaptol exercise](templates/split-block-brief.md#first-kaptol-exercise) and [Zagreb terrain guide](templates/split-authoring.md#extending-zagreb), then `dist/zagreb.js` |
 | Architecture or harbour art | `dist/dalmatia.js` contains the geometry kit. [Map and terrain notes](docs/maps.md) list the landmarks. |
@@ -16,6 +17,7 @@ The hand-edited game lives in `dist/`. Split is the starting world and Kaptol is
 | Boarding, takeoff or clouds | `dist/aviation.js` owns the timeline. `dist/kastela.js` supplies the terminal gate and runway. `dist/game.js` switches areas. [Flight checks](docs/testing.md#flight-checks) cover both directions. |
 | Encounters | `dist/grgur.js` animates the bishop, `dist/sphinx.js` the Peristil sphinx, and `dist/kerum.js` the seated character at Hotel Marjan. `dist/combat.js` owns hits, recovery and projectiles. |
 | Brodosplit | `shipyard` in `dist/kastela.js` stamps the quay, slips and crane feet. `dist/regional-art.js` draws the cranes, hulls and hall. |
+| The flag on Marjan, the saucer, the black hole | `dist/blackhole.js` and the [mechanics page](docs/guide/mechanics.md#the-telegrin-flag-the-saucer-and-the-black-hole) |
 | Playable character | `World.avatar` and the appearance catalogs in `dist/world.js`, then `dist/wardrobe.js`. [Character notes](docs/characters.md) |
 | Mouse, keyboard, camera, picking or HUD | `dist/game.js` and [architecture](docs/architecture.md) |
 | Verification | [Testing](docs/testing.md), `node tools/check-content.cjs` and `sh tools/check-templates.sh`. On Windows without Node, see [the guide](docs/guide/README.md#commands-on-windows). |

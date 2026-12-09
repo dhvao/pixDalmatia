@@ -3,17 +3,25 @@
 // Landmark relationships translated to the play map. The eastern promenade
 // bends with the coastal coves.
 const CityPlan=(()=>{
+  const garage={name:"Kampus Garage",activity:"service",approach:[216,-48],entrance:{x:216.5,y:-45.2},bounds:[212,-51,221,-43],
+    bay:[214,-50,219,-45.5],mapOverview:true};
   const sites=[
     {name:"Trg Gaje Bulata",title:"Trg Gaje Bulata · Theatre square",approach:[8,7],bounds:[2,6,12,9]},
     {name:"Sumporno kupalište",title:"Sumporno kupalište · Sulphur baths",approach:[14,11],bounds:[12,8,17,12]},
     {name:"Palača Nakić",title:"Palača Nakić · Art Nouveau palace",approach:[15,23],bounds:[12,20,17,24]},
     {name:"Sinagoga",title:"Sinagoga · Jewish quarter",approach:[28,21],bounds:[25,18,30,23]},
-    {name:"Galerija umjetnina",title:"Galerija umjetnina · Museum of Fine Arts",approach:[52,-1],bounds:[48,-6,57,0]},
+    {name:"Galerija umjetnina",title:"Galerija umjetnina · Museum of Fine Arts",approach:[38,1],bounds:[34,-4,43,2]},
     {name:"Sv. Dominik",title:"Sv. Dominik · Dominican church",approach:[69,29],bounds:[67,27,72,31]},
     {name:"Šperun",title:"Šperun · Veli Varoš square",approach:[-4,43],bounds:[-6,42,-2,44]},
     {name:"Sv. Frane",title:"Sv. Frane · Franciscan church",approach:[-3,45],bounds:[-5,39,-2,46]},
     {name:"Trg Franje Tuđmana",title:"Trg Franje Tuđmana · West end of the Riva",approach:[4,46],bounds:[-2,44,8,49]},
-    {name:"Galerija Meštrović",title:"Galerija Meštrović · Sculpture gardens",approach:[-29,41],bounds:[-33,36,-25,43]},
+    {name:"Galerija Meštrović",title:"Galerija Meštrović · Sculpture gardens",approach:[-48,28],bounds:[-54,24,-46,29]},
+    {name:"Banovina",title:"Banovina · City Hall",approach:[-26,49],bounds:[-30,44,-23,50]},
+    {name:"Pomorska privreda",title:"Pomorska privreda · Zapadna obala",approach:[-20,49],bounds:[-22,44,-17,50]},
+    {name:"Zapadna obala",title:"Zapadna obala · West waterfront",approach:[-16,52],bounds:[-31,49,-13,55],mapOverview:true},
+    {name:"Hotel Ambasador",title:"Hotel Ambasador · Trumbićeva obala",approach:[-3,48],bounds:[-6,47,-1,52]},
+    {name:"Zvončac",title:"Zvončac · Waterfront roundabout",approach:[-33,49],bounds:[-43,39,-31,52]},
+    {name:"Meje",title:"Meje · Villas and gardens",approach:[-44,37],bounds:[-52,29,-38,39]},
     {name:"Sustipan",title:"Sustipan · Headland and pavilion",approach:[-21,58],bounds:[-25,52,-17,63]},
     {name:"ACI Marina",title:"ACI Marina · West harbour",approach:[-17,56],bounds:[-18,54,-14,63]},
     {name:"Ovčice",title:"Ovčice · Pebble cove",approach:[182,62],bounds:[175,58,189,73]},
@@ -27,6 +35,7 @@ const CityPlan=(()=>{
     {name:"Split 3",title:"Split 3 · Ulica Ruđera Boškovića",approach:[215,27],bounds:[203,17,227,44],mapOverview:true},
     {name:"Kampus West",title:"Kampus West · Garden and lecture terrace",approach:[186,-12],bounds:[168,-29,198,-4]},
     {name:"Kampus",title:"Kampus · University Library",approach:[215,-24],bounds:[204,-37,227,-18],mapOverview:true},
+    garage,
     {name:"FESB",title:"FESB · Engineering faculty",approach:[221,-2],bounds:[219,-12,227,-1]},
     {name:"Zgrada tri fakulteta",title:"Zgrada tri fakulteta · Three Faculties Building",approach:[209,-5],bounds:[205,-12,213,-3]},
     {name:"Studentski dom",title:"Studentski dom · Campus residence",approach:[221,8],bounds:[219,0,227,10]},
@@ -63,8 +72,8 @@ const CityPlan=(()=>{
     place("sulphurBaths",12,8,5,3,"c");
     place("nakicPalace",12,20,5,3,"h");
     place("synagogue",26,19,3,2,"c");
-    place("fineArtsMuseum",49,-5,7,4,"c");
-    landscape(48,-1,9,2,"q");
+    place("fineArtsMuseum",35,-3,7,4,"c");
+    landscape(35,1,5,1,"q");
     place("dominicChurch",68,27,4,2,"c");
     fixtures("flowerStand",[[4,6,0],[16,11,2],[20,27,1],[72,21,0],[74,31,2],[94,19,1]],1,1,"m");
     fixtures("cafe",[[3,30,2],[19,39,1],[37,47,2],[47,48,0],[64,48,2],
@@ -83,26 +92,43 @@ const CityPlan=(()=>{
     place("franeChurch",-5,39,5,3,"c");
     place("bajamontiPalace",-2,44,5,2,"h");
     place("rosette",3,44,4,4,null);
-    fixtures("cafe",[[-5,46,1]],3,2,"m");
     fixtures("flowerStand",[[-6,43,0]],1,1,"m");
     fixtures("stonePlanter",[[-3,43],[7,45],[-7,39]],1,1,"m");
     fixtures("bench",[[5,48],[-8,47]],2,1,"m");
 
-    // Meje villas and the pine headland add a second public walk beside the
-    // existing hotel and fishing pier.
-    landscape(-33,36,8,7,"g");
-    lane([[-36,35],[-32,40],[-27,41],[-23,43],[-20,47]],1,"s");
-    landscape(-32,39,7,3,"q");
-    place("sculptureGallery",-32,36,7,3,"c");
-    fixtures("gardenFigure",[[-31,40,0],[-27,40,1]],1,1,"m");
-    fixtures("stonePlanter",[[-32,41],[-26,41],[-26,45]],1,1,"m");
-    fixtures("bench",[[-38,28],[-60,-7],[-46,11],[-72,18],[-33,42],[-29,47]],2,1,"m");
-    fixtures("waypost",[[-63,-8,0],[-48,12,1],[-52,29,2],[-23,44,1],[-23,22,0]],1,1,"m");
+    // The stone waterfront widens past Hotel Marjan toward Baluni and Zvončac.
+    landscape(-31,49,18,5,"q");
+    landscape(-29,54,13,2,"k");
+    landscape(-30,43,13,6,"q");
+    place("banovina",-30,44,7,5,"h");
+    place("pomorskaPrivreda",-22,44,4,5,"h");
+    place("branimirFrontage",-7,44,4,3,"h");
+    place("ambasador",-5,49,4,3,"h");
+    fixtures("cafe",[[-28,53,1]],2,2,"m");
+    fixtures("palm",[[-29,53],[-25,53],[-21,53],[-17,53]],1,1,"t");
+    fixtures("lanternPost",[[-29,50],[-23,50],[-18,51],[-14,50]],1,1,"m");
+    fixtures("bench",[[-27,51],[-22,52],[-18,52]],2,1,"m");
+    fixtures("bollard",[[-28,55],[-24,55],[-20,55],[-16,54]],1,1,"m");
+
+    // Villas, gardens and the gallery bridge the streets and Marjan's pine trails.
+    for(const [x,y,v] of [[-49,29,0],[-44,32,1],[-43,26,2]]) {
+      landscape(x-1,y-1,7,6,"g");
+      place("mejeVilla",x,y,5,3,"h",v);
+      landscape(x,y+3,5,1,"q");
+    }
+    landscape(-53,27,7,2,"q");
+    place("sculptureGallery",-53,24,7,3,"c");
+    place("islandChapel",-55,27,2,2,"c",1);
+    fixtures("gardenFigure",[[-52,27,0],[-47,27,1]],1,1,"m");
+    fixtures("stonePlanter",[[-49,33],[-43,36],[-41,29]],1,1,"m");
+    fixtures("cypress",[[-45,28],[-38,28],[-46,33],[-42,30]],1,1,"t");
+    fixtures("bench",[[-60,-7],[-46,11],[-72,18],[-46,37]],2,1,"m");
+    fixtures("waypost",[[-63,-8,0],[-48,12,1],[-54,32,2],[-23,22,0]],1,1,"m");
     for(let x=-25;x<=-17;x++) {
       const shore=[53,57,60,62,63,63,62,60,56][x+25];
-      for(let y=50;y<=shore;y++) fill(x,y,1,1,y===shore?"e":"g");
+      for(let y=56;y<=shore;y++) fill(x,y,1,1,y===shore?"e":"g");
     }
-    landscape(-24,54,7,7,"g");
+    landscape(-24,56,7,5,"g");
     lane([[-23,47],[-22,51],[-21,54],[-21,58],[-19,59]],1,"s");
     place("sustipanPavilion",-24,56,3,3,"c");
     fixtures("pine",[[-24,54,1],[-20,55,7],[-23,60,4],[-19,60,8],[-18,54,5]],1,1,"t");
@@ -195,6 +221,12 @@ const CityPlan=(()=>{
     Details.scatter({place,tile},[118,-101,263,59],1,1,[EastSplit.eastSeam]);
     fixtures("flowerStand",[[9,-4,1],[19,-18,2],[39,-42,0],[72,-73,1],[84,70,0],[180,34,2]],1,1,"m");
     fixtures("waypost",[[14,51,0],[80,70,1],[174,59,2],[190,62,1],[220,64,2],[248,71,0]],1,1,"m");
+    const [gx,gy,east,south]=garage.bounds, width=east-gx, depth=south-gy-2;
+    fill(gx,gy,width,south-gy,"p");
+    fill(gx,gy,width,1,"h");
+    fill(gx,gy,1,depth,"h");
+    fill(east-1,gy,1,depth,"h");
+    place("campusGarage",gx,gy,width,depth,null);
   }
-  return {sites,streets,build};
+  return {sites,streets,build,garage};
 })();

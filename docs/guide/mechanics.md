@@ -48,7 +48,7 @@ Catchphrases live on each boss's `kind`: `Grgur.kinds.grgur`, `Sphinx.kind`, `Ke
 
 ### Friendly figures, items and the bag
 
-- **Jure Trenerka** (`trenerka.js`) is in the Split encounter list so he gets a (green) nameplate and a speech line, but he is always `dormant` and `npc:true`, so spells, targeting and the minimap ignore him and he never fights. He `wants:"cigarette"`.
+- **Jure** (`trenerka.js`) is in the Split encounter list so he gets a (green) nameplate and a speech line, but he is always `dormant` and `npc:true`, so spells, targeting and the minimap ignore him and he never fights. He `wants:"cigarette"`.
 - **Items.** `Combat` keeps `state.items` (one count per id in `Items.catalog`, reset on Restart) and `state.pickups` (items lying in an area). An encounter drops one with `helpers.drop(id,{x,y})`; Split's encounter does this when Kerum dies. Walking within 0.75 tiles picks it up and shows a `+ Name` tag.
 - **Giving.** `fight.canGive(enemy)` is true near a dormant, unfriendly figure whose `wants` item the hero carries. The **Give … (F)** button or **F** calls `fight.give`, which takes one item and calls the encounter's `receive(enemy,id)`. Jure turns `friendly`, lights the cigarette and thanks you.
 - **Bag.** The **Bag** button in the toolbar (or **I**) opens `#inventory`, which lists every catalogued item with a count above zero, with its pixel icon and description. The badge on the button shows the total.
@@ -58,9 +58,13 @@ Catchphrases live on each boss's `kind`: `Grgur.kinds.grgur`, `Sphinx.kind`, `Ke
 - Routes are in `traffic.js` (`routes`) plus `Kastela.traffic` (coach, minibus, flatbed). Each is a **closed loop** of points `line`, a `vehicle` name, `length`, `width`, `speed`, `start` (distance along the loop at load) and optionally `stop` (a bus stop distance).
 - Every loop is also stamped as a street, so it gets asphalt automatically.
 - Corners are rounded: the path leaves each point 2.6 tiles before it and rejoins 2.6 tiles after, so **every segment must be at least about 6 tiles long**. Vehicles drive 0.42 tiles right of the centre line.
-- The checker drives every vehicle for 2,500 steps and asserts each corner of its body stays on `r`. It also asserts the exact fleet list (`bus, car, car, delivery, coach, minibus, flatbed`); adding a vehicle means updating that line in `tools/check-content.cjs`.
+- The checker drives every vehicle for 2,500 steps and asserts each corner of its body stays on `r`. Adding a vehicle means updating the fleet assertion in `tools/check-content.cjs`.
 - Moving vehicles hit the player on foot (the run ends). Buses pause at `stop`.
+- All seven road loops have traffic lights. Moving traffic brakes for red and amber, stops before the signal with clearance for the front bumper, and continues on green when the lane is clear.
 - The parked 4×4 (`Traffic.driving(area)`) can drive on any walkable tile where its body fits, by click route or by keys (WASD/arrows) and the on-screen pedals. **F** gets in and out.
+- On mobile, the joystick accelerates forward when dragged up, reverses when dragged down, and steers when dragged sideways. Release it to let the vehicle slow down.
+- Parked civilian vehicles can be driven. Emergency vehicles stay in the traffic fleet. Wrecks remain on the map until Restart.
+- **Kampus Garage** services civilian vehicles inside its marked bay. It repairs body damage and applies each car's chosen paint, wheels, stripes and roof rack. The preview uses the same mesh as the car in the world.
 
 To add a vehicle: add a route object to `routes`, give it a `vehicle` that `Traffic.model` can draw (or add a model branch), check every corner fits, and update the fleet assertion.
 
@@ -77,6 +81,28 @@ To add a vehicle: add a route object to `routes`, give it a `vehicle` that `Traf
 - **Persistence.** Damage lives in the cached bake and in `area.rows`, so it survives flying to Zagreb and back (collapses in progress finish at once and unexploded charges return to the bag when you leave). **Restart** calls `area.restoreTiles()`, `Demolition.reset()` and redraws every damaged rectangle from the original mesh, so the scene matches the first bake exactly.
 - **Reduced motion:** no camera shake or flying debris, a short static puff instead of the fireball's motion, and the ruin replaces a building at once. The fuse still runs.
 - **Tests.** `tests/demolition.py` (desktop and phone) uses `window.demolition` hooks: `find`, `info`, `place`, `detonateAll`, `blast`, `crash` (optionally at a point), `redraw` (repaint an object's whole rectangle, to compare with a band redraw), `collapse`, `charges`, `collapsing`, `particles`, `rubble`, `cell`, `hash` and `stats` (repaint timings). The checker tests the fuse, chaining, crash caps, a house collapse into rubble and that landmarks never fall.
+
+## The Telegrin flag, the saucer and the black hole
+
+Walk within 4.2 tiles of the tricolour on the summit mast at Telegrin (tile −51,7 on the Marjan ridge) and an event runs once per game. `dist/blackhole.js` (global `BlackHole`) owns the clock, the rules and all the art; `game.js` is only glue: `stepBlackHole` steps it, `consume` hands it swallowed objects to the demolition code, and the draw calls sit in `paint()`. Restart resets it.
+
+| Seconds | Phase | What happens |
+| --- | --- | --- |
+| waiting | `idle` | A violet beacon over the flag (short light column, rings swelling to the trigger distance), a ping on the chart and a line of text. |
+| 0–2 | `arrive` | A saucer drops out of the sky; thunder and the view drifts up towards it (`look`). |
+| 2–3.4 | `drop` | It hangs east of the flag, scans it, throws a ball at the mast and flies off (gone at 5.4 s). |
+| 3.4–8.4 | `fuse` | The ball lands, floats up and shakes. A glyph countdown hangs above it; the danger ring shows the farthest reach. |
+| 8.4–21.4 | `grow` | The singularity opens. The horizon grows to 28 tiles, never faster than about 3 tiles a second (the hero walks 3.8). Everything it reaches is pulled in nearest first. |
+| 21.4–23 | `hold` | Full size, shaking. |
+| 23–24.3 | `collapse` | The horizon pinches shut. |
+| 24.3 on | `after` | Shockwave, a crater of ash, magma cracks and ruins, embers and smoke. |
+
+- **The hero.** Within nine tiles of the horizon gravity pulls them in (`pull`, up to 1.6 tiles a second, so running still works). A hero the horizon reaches is caught: they spiral to the middle (`capture`), are hidden when they arrive, the whole event plays out, and they die 1.9 s after the blast (`doomed`). A hero outside at the end got away. No orders are accepted once caught.
+- **Objects.** `targets` lists every object inside the circle by distance. `step` hands them over as `orders`; `consume` makes buildings and trees fall *towards* the middle (it mirrors the object's position through the hole and passes that as the blast point, because the collapse code falls away from it) and hides rock and paint. Three a frame at most.
+- **Land and water.** The black void is clipped to land runs built once (`runsOf`, `pathOf`). Water inside the horizon is drawn as a maelstrom (`drawSea`: dark violet, spiral foam, ripples running in, the rim carried across it) and the last shockwave runs out over it.
+- **The crater.** `shader` wraps the demolition shader. Blocks of 10×10 tiles are redrawn (`repaintCrater`) once the horizon is well past them, so it happens unseen under the void; everything is redrawn by the end of `grow`. Restart replays the dirty rectangles as for any damage.
+- **Tuning** lives at the top of the file: `rMax`, `trigger`, `time`, `hover`. Keep `radiusAt` slower than the hero (the checker fails otherwise) and keep the walk out of the circle under `fuse + grow − 4` seconds.
+- **Reduced motion** holds the view still, drops the shake, the lens and strobing flashes, and keeps the same timeline.
 
 ## Sailing
 
@@ -103,7 +129,7 @@ To change the look of the transition clouds, edit the colours and wisp count in 
 
 ## Map, chart and HUD
 
-- The small minimap and the expanded **Split map** (`drawMinimap`) draw one pixel per tile from `mapColors`, then pins for sites. `chartScales` are the zoom steps of the expanded chart.
+- The small minimap follows the player at street scale. The expanded **Split map** can pan and zoom independently and displays site pins. Both views draw from the same terrain cache built from `mapColors`.
 - The destination list comes from the current area's `sites`. Choosing one and **Walk here** routes to its `approach`.
 - The heading shows `roomAt(camera.x,camera.y).name` and the tile coordinates.
 - **Old Town detail** covers x 0–83, y 0–57.

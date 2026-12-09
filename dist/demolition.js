@@ -27,34 +27,34 @@ const Demolition=(()=>{
   const {box,surface,noise,axisX:AX,axisY:AY}=World;
   const fuseTime=5, radius=3.5, maxCharges=24, maxParticles=2600, bagSize=12;
   const kinds={
-    pancake:"house wallHouse familyHouse bolBlock cornerFlats stairTowerFlats terraceFlats brickCourt newBuild faculty "+
-      "campusFaculties campusResidence splitPrima konzum drzicevaShops stoneMill tusculum springHouse airportHangar wharfStore "+
+    pancake:"hajdukBlock house wallHouse familyHouse bolBlock cornerFlats stairTowerFlats terraceFlats brickCourt newBuild faculty "+
+      "campusFaculties campusResidence splitPrima konzum drzicevaShops stoneMill drzicevaTower tusculum springHouse airportHangar wharfStore "+
       "palace frontage nama savingsBank popovicHouse radoHouse hotelDubrovnik",
-    topple:"pointTower spinutTower drzicevaTower campanile clock arnirTower harbourLight summitMast column cementWorks "+
+    topple:"pointTower spinutTower campanile clock arnirTower harbourLight summitMast column cementWorks "+
       "yardGantry skverJib airportTower stoneGate ilicaTower maryColumn streetLamp lanternPost waypost cityClock squareLamp",
     sectional:"galleryBlock splitSlab kineskiZid splitCruiser splitLoggias steppedSlab campusFesb campusLibrary retailHall "+
       "skverHall hospital arcadeWing wall salonaWall stoneWall dryStoneWall parapet courtWall rampart aqueduct "+
       "airportFootbridge airportFence",
-    shell:"cathedral temple vestibule protiron colonnade loggia gate tower guard venetianTower bastion nakicPalace "+
+    shell:"koteksHall koteksTerraces koteksPavilion cathedral temple vestibule protiron colonnade loggia gate tower guard venetianTower bastion nakicPalace "+
       "bajamontiPalace papalic milesi sulphurBaths theatre fineArtsMuseum sculptureGallery synagogue franeChurch "+
       "dominicChurch islandChapel arnir cellarVault fishHall sustipanPavilion campusLectureTerrace modernChurch gospaOtok "+
       "vranjicChurch salonaTower portaCaesarea stoneParish kastilac vitturi cambiTower hvarArsenal markoChurch",
     light:"campusGlasshouse produceHall platformHall solarPavilion beachCanopy lido pergola cafe stall fishCounter "+
       "flowerStand parasol busShelter washline loom ropeRack press sportCourt slipway footCage playground coachShelter "+
-      "marketKiosk cafeTable tramShelter dolacStand",
+      "marketKiosk cafeTable tramShelter dolacStand resnikLookout kastelaVines kastelaYard portCanopy",
     tree:"olive palm pine streetTree cypress oleander agave",
     prop:"bench bikeRack bollard stonePlanter parkedCar fountain campusSundial netBasket gardenFigure marulic antiquity "+
-      "bins scooter basketCourt bridgeRail skverSteel parkedJet baggageTrain kaptolFountain",
-    landmark:"poljud northArena gripeFortress klisFortress basilicaRuin smallStadium runway airportTerminal skverHull "+
-      "salonaArena banPlinth hotelMarjan plinth sphinxDais mandusevac footbridge",
+      "bins scooter basketCourt bridgeRail skverSteel parkedJet baggageTrain kaptolFountain pottedCitrus",
+    landmark:"poljud northArena gripeFortress klisFortress basilicaRuin smallStadium runway airportTerminal skverHull campusGarage "+
+      "salonaArena banPlinth hotelMarjan plinth sphinxDais mandusevac footbridge portTerminal portBeacon cementBench",
     none:"gardenBeds lavender beachTowels rosette crossing roadDash railBed karst ridgeFace seaRock boat ferry wreck cat "+
-      "gull parkingLot apronGuides boardingMark parkingBays skverSlipway"
+      "gull parkingLot apronGuides boardingMark parkingBays skverSlipway resnikField portLiner portCatamaran portLane portQuayEdge portRamp"
   };
   const kindOfType=new Map();
   for (const [kind,list] of Object.entries(kinds)) for (const type of list.split(" ")) kindOfType.set(type,kind);
   // Ground paint and animals never hold a tile against rubble.
   const decals=new Set(("gardenBeds lavender beachTowels rosette crossing roadDash railBed cat gull parkingLot apronGuides "+
-    "boardingMark parkingBays skverSlipway").split(" "));
+    "boardingMark parkingBays skverSlipway resnikField portLane portQuayEdge portRamp").split(" "));
   // Hit points: a + b·footprint area + c·height. Two or three charges beside a
   // house bring it down; big blocks take more; landmarks never fall.
   const toughness={pancake:[70,7,6],topple:[60,6,10],sectional:[60,8,6],shell:[90,9,8],light:[26,3,0],
@@ -408,8 +408,9 @@ const Demolition=(()=>{
     const addGroup=g=>(collapse.groups.push(g),collapse.groups.length-1);
     if (kind==="sectional") return planSections(collapse,s,info,st,faces,bays,rnd);
     // How high the stump stands and how the rest falls.
+    const storey=o.type==="drzicevaTower" ? .8 : 0;
     let cut, motion;
-    if (kind==="pancake") { cut=H<3.5?H*.3:clamp(H*.2,.7,1.5); motion="pancake"; }
+    if (kind==="pancake") { cut=storey?.74:H<3.5?H*.3:clamp(H*.2,.7,1.5); motion="pancake"; }
     else if (kind==="shell") { cut=Math.min(4.6,H*(.4+.16*rnd())); motion="pancake"; }
     else if (kind==="topple") { cut=clamp(H*.08,.3,1.3); motion="topple"; }
     else if (kind==="tree") { cut=H<1.8?.12:.32; motion=H<1.8?"scatter":"topple"; }
@@ -437,14 +438,14 @@ const Demolition=(()=>{
       if (best.reach<span*.45) { motion="pancake"; cut=clamp(H*.2,.7,1.5); collapse.cut=cut; collapse.hemmed=true; }
       else dir=collapse.dir=best.d;
     }
-    const body=addGroup({type:motion,cut,H,cx,cy,dir,span:Math.max(.5,H-cut),squash:kind==="shell"?.05:.08,
+    const body=addGroup({type:motion,cut,H,cx,cy,dir,storey,span:Math.max(.5,H-cut),squash:kind==="shell"?.05:.08,
       across:Math.abs(dir.y)*(base.x1-base.x0)+Math.abs(dir.x)*(base.y1-base.y0),
       pivot:edgeOf(base.x0,base.y0,base.x1,base.y1),push:from?3.2:1.6,tree:kind==="tree",
       width:clamp(Math.min(base.x1-base.x0,base.y1-base.y0),.25,4)});
     // A belfry, spire or stair core that stands well above the body topples
     // on its own.
     let tower=null;
-    if ((kind==="pancake" || kind==="shell") && H>st.bodyH*1.45+1.2 && H>4.5) {
+    if (!storey && (kind==="pancake" || kind==="shell") && H>st.bodyH*1.45+1.2 && H>4.5) {
       let tx0=Infinity,ty0=Infinity,tx1=-Infinity,ty1=-Infinity;
       for (const f of faces) for (const [x,y,z] of f.vertices) if (z>st.bodyH+.35) {
         tx0=Math.min(tx0,x); ty0=Math.min(ty0,y); tx1=Math.max(tx1,x); ty1=Math.max(ty1,y);
@@ -479,9 +480,9 @@ const Demolition=(()=>{
       stumps(mesh,R,.05,cut,.5+H*.05,pal,rnd,{capOnly:[0,1,1,0]});
       heap(mesh,R,peak,pal,rnd,{roofShare:.22});
       // The roof breaks into a few plates that come to rest on the heap.
-      if (!prepareRoof(collapse,G,R,peak,.94,st) && pal.roof[0]!==pal.wall[0]) plates(mesh,R,peak*.8,2+Math.floor(rnd()*3),pal.roof[0],rnd,.11);
+      if (storey || (!prepareRoof(collapse,G,R,peak,.94,st) && pal.roof[0]!==pal.wall[0])) plates(mesh,R,peak*.8,2+Math.floor(rnd()*3),pal.roof[0],rnd,.11);
       spill(mesh,R,.75,pal,rnd,Math.round((R.x1-R.x0+R.y1-R.y0)*3));
-      collapse.duration=1.35+Math.min(.8,H*.08);
+      collapse.duration=storey?3.15:1.35+Math.min(.8,H*.08);
       collapse.bricks=clamp(Math.round(30+area2*5+H*12),60,160);
       if (collapse.hemmed) spill(mesh,R,1.4,pal,rnd,Math.round((R.x1-R.x0+R.y1-R.y0)*3));
     } else if (kind==="shell") {
@@ -535,6 +536,24 @@ const Demolition=(()=>{
       crumple(mesh,g,pal,rnd);
     }
     for (const f of mesh) f.owner=-2;
+    if (storey) {
+      // Split the long facade and frame at the same heights as the balconies.
+      collapse.moving=collapse.moving.flatMap(m=>{
+        const poly=polygon(m.face);
+        const low=Math.min(...poly.map(v=>v[2])), high=Math.max(...poly.map(v=>v[2]));
+        if (high-low<1e-6) {
+          return [{...m,floor:clamp(Math.floor((low-cut+.00001)/storey),0,11)}];
+        }
+        const bands=[];
+        for (let floor=0;floor<=11;floor++) {
+          const bottom=cut+floor*storey, top=floor===11?Infinity:bottom+storey;
+          if (high<=bottom || low>=top) continue;
+          const band=clip(clip(poly,p=>bottom-p[2]),p=>p[2]-top);
+          for (const face of pieces(band,m.face)) bands.push({...m,face,floor});
+        }
+        return bands;
+      });
+    }
     chunkNoise(collapse);
     return collapse;
   }
@@ -922,13 +941,40 @@ const Demolition=(()=>{
   function pose(collapse,t) {
     const out=new Array(collapse.moving.length);
     const time=t*collapse.duration;
+    const floors=[];
+    if (collapse.groups.some(g=>g.storey)) {
+      let drop=0;
+      for (let floor=0;floor<=11;floor++) {
+        const crush=smooth(.10+floor*.047,.31+floor*.047,t);
+        floors.push({crush,drop});
+        drop+=crush;
+      }
+    }
     for (let k=0;k<collapse.moving.length;k++) {
       const m=collapse.moving[k], G=collapse.groups[m.group];
       const [r0,r1,r2]=m.r ?? [0,0,.5];
       const vs=m.face.vertices, moved=new Array(4);
-      if (G.type==="pancake") {
+      if (G.storey) {
+        const floor=m.floor, base=G.cut+floor*G.storey;
+        const {crush,drop}=floors[floor];
+        const sink=smooth(.67,1,t)*(.25+floor*.045);
+        if (t>.86+floor*.01) { out[k]=null; continue; }
+        const buckle=smooth(.16,.49,t)*(1-smooth(.62,.91,t));
+        const tilt=buckle*Math.max(0,floor-1)*.075;
+        const slip=(noise(floor,collapse.index,7)-.5)*crush*.83;
+        for (let i=0;i<4;i++) {
+          const [x,y,z]=vs[i];
+          const along=(x-G.cx)*G.dir.x+(y-G.cy)*G.dir.y;
+          const lean=tilt+(z-base)*buckle*.09+slip;
+          // The upper floors lean together while the lower storeys buckle.
+          // Each floor plate then folds in the direction of the broken supports.
+          const roll=along*(buckle*.17+crush*.12);
+          moved[i]=[x+G.dir.x*lean,y+G.dir.y*lean,Math.max(.05,z-drop*G.storey*.96-(z-base)*crush*.96-sink-roll)];
+        }
+      } else if (G.type==="pancake") {
         const prog=Math.min(1,t*t*1.15), fall=G.span*prog;
         const late=Math.max(0,(t-.55)/.45);
+        if (!m.bake && t>.90+r2*.12) { out[k]=null; continue; }
         const lean=Math.sin(Math.PI*Math.min(1,t*1.3))*.07;
         const ch=m.chunk;
         for (let i=0;i<4;i++) {
@@ -943,10 +989,10 @@ const Demolition=(()=>{
           }
           const rest=h*G.squash+(h>0?.04:0);
           const free=h-fall, hz=Math.max(rest,free);
-          const crushed=free<rest?Math.min(1,(rest-free)/1.1+.25):0;
+          const crushed=free<rest?Math.min(1,(rest-free)/1.1):0;
           moved[i]=[x+(x-G.cx)*crushed*.14+G.dir.x*hz*lean+r0*late*.45+r0*crushed*.12,
             y+(y-G.cy)*crushed*.14+G.dir.y*hz*lean+r1*late*.45+r1*crushed*.12,
-            Math.max(.03,G.cut+hz-late*r2*.25)];
+            Math.max(.03,G.cut+hz-late*(r2+.5)*.4)];
         }
       } else if (G.type==="topple") {
         const fallT=Math.min(1,t/.8), theta=Math.PI/2*fallT*fallT;
@@ -996,7 +1042,7 @@ const Demolition=(()=>{
     }
   }
   // The rubble rises as the building comes down into it.
-  const ruinRise=t=>smooth(.25,1,t);
+  const ruinRise=t=>smooth(.34,.91,t);
 
   // ------------------------------------------------------------- damage
   function rectDistance(x,y,x0,y0,x1,y1) {
@@ -1566,6 +1612,14 @@ const Demolition=(()=>{
         seed:Math.floor(Math.random()*65536),tint:[70,66,62]});
     }
   }
+  function vehicleSmoke(area,vehicle) {
+    if (calm) return;
+    const reach=vehicle.length*.31;
+    const x=vehicle.x+Math.cos(vehicle.angle)*reach, y=vehicle.y+Math.sin(vehicle.angle)*reach;
+    clouds.push({kind:"smoke",area,x,y,z:.65,vx:.22,vy:-.10,r0:.15,
+      r1:vehicle.wrecked?.66:.45,rise:1.15,age:0,delay:0,life:1.85,
+      seed:Math.floor(Math.random()*65536),tint:vehicle.wrecked?[64,58,54]:[95,97,96]});
+  }
   function puff(area,x,y,z,count=26,tint=[168,158,140]) {
     if (calm) return;
     for (let i=0;i<count;i++) {
@@ -1629,6 +1683,30 @@ const Demolition=(()=>{
         vx:Math.cos(a)*(.5+Math.random()*.6),vy:Math.sin(a)*(.5+Math.random()*.6),
         r0:.3*big,r1:(.9+Math.random()*.6+Math.min(1.2,H*.08))*big,rise:.4+Math.random()*.6+H*.05,
         age:0,delay:delay+Math.random()*duration*.5,life:3.4+Math.random()*1.8,seed:Math.floor(Math.random()*65536),tint:wallTint});
+    }
+    // Compression sends successive jets of dust out at the base and along
+    // adjoining faces. Keep the bursts local and stagger them with the fall.
+    if (["pancake","shell","sectional","topple"].includes(collapse.kind)) {
+      const storeys=collapse.groups.some(g=>g.storey);
+      const bursts=storeys?6:clamp(Math.round(H/2),2,4);
+      for (let i=0;i<bursts;i++) {
+        const [x,y,nx,ny]=onPerimeter(base,(.52+i*.23)%1);
+        const when=delay+duration*(.15+i*.095);
+        const z=storeys?.45+i*.36:.4+Math.min(1.6,H*.23);
+        clouds.push({area:collapse.area,x:x+nx*.16,y:y+ny*.16,z,
+          vx:nx*1.6,vy:ny*1.6,r0:.24,r1:.85+H*.04,rise:.6,
+          age:0,delay:when,life:1.65,seed:Math.floor(Math.random()*65536),tint:wallTint});
+      }
+    }
+    if (collapse.groups.some(g=>g.storey)) {
+      // Release glazing and pieces of the rooftop frame as the upper floors pitch.
+      for (let i=0;i<40;i++) {
+        const [x,y,nx,ny]=onPerimeter(base,Math.random()), level=2+Math.floor(Math.random()*9);
+        spawn({kind:"chip",area:collapse.area,x:x+nx*.15,y:y+ny*.15,z:1.5+level*.53,
+          vx:nx*(1.1+Math.random()*1.7),vy:ny*(1.1+Math.random()*1.7),vz:.25+Math.random(),
+          age:0,delay:delay+duration*(.25+level*.029),life:1.7,drag:.35,grav:9.8,bounce:.22,
+          tint:i%3===0?[200,201,187]:[116,154,169],seed:i+321});
+      }
     }
     // Bricks break off where the storeys crush, round the edge of the
     // building; roof tiles only once the roof has come down that far.
@@ -1904,6 +1982,6 @@ const Demolition=(()=>{
 
   const known=type=>kindOfType.has(type);
   return {kinds,kindOf,known,fuseTime,radius,bagSize,attach,stateOf,infoOf,statsOf,plan,pose,ruinRise,blast,crash,rubbleTiles,
-    crush,inZone,scorchBox,shader,place,charges,particles,clouds,collapses,begin,step,finish,flush,reset,damaged,explode,puff,glyphs,
+    crush,inZone,scorchBox,shader,place,charges,particles,clouds,collapses,begin,step,finish,flush,reset,damaged,explode,puff,vehicleSmoke,glyphs,
     model,depots,get calm(){return calm;},set calm(v){calm=v;}};
 })();

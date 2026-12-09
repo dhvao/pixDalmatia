@@ -15,7 +15,8 @@ Everything that runs is in `dist/`. Each file defines one global object. The lis
 | 8 | `regional-art.js` | `RegionalArt` | Art for the airport, plane, Kaštela castles, shipyard cranes, kiosks, Salona arena; small touch-up props | `draw(mesh,o)` (returns true if handled), `touchups`, `plane` |
 | 9 | `details.js` | `Details` | Street life: cats, gulls, bins, scooters, cypress, oleander, agave, courts, car parks, playgrounds, stone walls; pocket sealing | `draw`, `amenities`, `scatter`, `seal`, `types` |
 | 10 | `east-split.js` | `EastSplit` | East Split building types (towers, slabs, terraces, blocks, family houses, new builds, church, hospital, faculty), Tvrđava Gripe on its hill, and the district planner | `draw`, `plots`, `pack`, `sites`, `landmarks`, `zone`, `eastSeam`, `types` |
-| 11b | `trenerka.js` | `Trenerka` | Jure Trenerka, the friendly man in a tracksuit by the Gospin otok church who asks for a cigarette (not a boss) | `kind`, `lines`, `create`, `model` |
+| 10b | `koteks.js` | `Koteks` | Koteks (the Gripe sports hall with its folded roof, the stepped commercial terraces with the KOTEKS sign, the round pavilion, the football pitch) and the Hajduk-crest apartment slab north of Tvrđava Gripe; placed in `neighbourhoods.js` after Gripe | `draw`, `types` |
+| 11b | `trenerka.js` | `Trenerka` | Jure, the friendly man in a tracksuit by the Gospin otok church who asks for a cigarette (not a boss) | `kind`, `lines`, `create`, `model` |
 | 11 | `solin.js` | `Solin` | Solin: land north-east of Split, the Jadro river and Gospin otok, Salona ruins, Vranjic, cement works, stadium, Jadro spring, aqueduct, Klis | `terrain`, `streets`, `build`, `draw`, `district`, `sites`, `types`, `jadro` |
 | 12 | `traffic.js` | `Traffic` | Moving vehicles on looped routes, collisions with the player, the drivable 4×4 | `lines`, `create`, `model`, `driving` |
 | 13 | `city-plan.js` | `CityPlan` | Old-town landmarks outside the palace, coast walk and beaches, Kampus, Split 3, Mertojak; calls the east planner | `sites`, `streets`, `build` |
@@ -27,6 +28,7 @@ Everything that runs is in `dist/`. Each file defines one global object. The lis
 | 19 | `aviation.js` | `Aviation` | Flight timeline Split ↔ Zagreb, plane pose, transition clouds | `departures`, `pose`, `trip`, `cover`, `clouds`, `title` |
 | 20 | `combat.js` | `Combat` | Spells, hits, projectiles, enemy stepping, the persistent chase of the throwing bosses, the bag (`state.items`), ground pickups, giving items, the intro trigger | `create` → `{state, cast, step, canBolt, canChallenge, challenge, canGive, give, enterArea, reset}`, `abilities`, `visible`, `stationaryThrower` |
 | 20b | `demolition.js` | `Demolition` | **Destructible scenery**: how each object type collapses (`kinds`), damage and crack levels per object, scorch marks, TNT charges and their fuse, the collapse plan (stump, falling pieces, ruin mesh), the falling animation (`pose`), dust, bricks and fireball particles, the crack/scorch shade modifier, TNT and crate models | `kinds`, `bagSize`, `plan`, `pose`, `blast`, `crash`, `crush`, `shader`, `scorchBox`, `place`, `step`, `finish`, `flush`, `reset`, `glyphs`, `clouds`, `model`, `depots` |
+| 20c | `blackhole.js` | `BlackHole` | **The Telegrin flag event**: the beacon over the flag on Marjan, the saucer, the thrown ball and its five-second fuse, the black hole (growth, pull, capture of the hero, collapse), the crater shader, and all of its art (`glyphs`, `drawGround`, `drawSky`) | `create`, `step`, `start`, `reset`, `radiusAt`, `swallows`, `pull`, `capture`, `doomed`, `note`, `shader`, `shipModel`, `look`, `glyphs`, `drawGround`, `drawSky` |
 | 21 | `wardrobe.js` | `Wardrobe` | Character editor dialog and saved appearance | `read`, `mount` |
 | 22 | `game.js` | (none) | Rendering, camera, input, HUD, minimap and chart, flight, driving, sailing control, nameplates and speech, the boss intro card, the give button and the bag panel; starts the run | — |
 
@@ -77,4 +79,5 @@ Anything you add must go into this order at a point where the ground it needs al
 | What a place is called where you stand | `roomAt` in `split.js`, then the `district` functions |
 | The player and camera | `const player`, `const camera` in `game.js` |
 | Zoom limits | `changeCameraZoom` in `game.js` |
+| The flag on Marjan, the saucer, the black hole | `dist/blackhole.js` (rules, timeline and art), `stepBlackHole` and `consume` in `dist/game.js` (glue), [mechanics](mechanics.md#the-telegrin-flag-the-saucer-and-the-black-hole) |
 | A test | `tests/*.py` (browser) and `tools/check-content.cjs` (logic) |

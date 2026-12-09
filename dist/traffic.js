@@ -3,18 +3,38 @@
 // Each route is also stamped into the street plan. Round the corners so the
 // body follows the bend continuously, including when it crosses the loop seam.
 const Traffic=(()=>{
+  const services={
+    police:{name:"Police car",length:2.24,width:1,cruise:4.25},
+    ambulance:{name:"Ambulance",length:3.25,width:1.18,cruise:4.7},
+    fire:{name:"Fire engine",length:3.82,width:1.24,cruise:3.55}
+  };
+  const civilian={
+    rover:{name:"4×4",length:2.72,width:1.25,cruise:3.65,paint:"olive"},
+    hatch:{name:"Hatchback",length:1.98,width:.93,cruise:4.25,paint:"lagoon"},
+    wagon:{name:"Estate",length:2.55,width:1.02,cruise:4.7,paint:"ivory"},
+    pickup:{name:"Pickup",length:2.84,width:1.16,cruise:3.9,paint:"ochre"},
+    coupe:{name:"Coupé",length:2.30,width:1.02,cruise:4.8,paint:"oxblood"}
+  };
   const routes=[
     {line:[[-13,-25],[10,-25],[20,-29],[34,-29],[34,-14],[18,-13],[-8,-13],[-13,-18]],
       vehicle:"bus",length:4.35,width:1.23,speed:3.55,start:2,stop:6.5},
     {line:[[42,-31],[72,-39],[105,-41],[104,-55],[76,-52],[49,-52],[47,-46],[45,-36]],
-      vehicle:"car",length:2.12,width:.91,speed:4.25,start:36},
+      vehicle:"hatch",...civilian.hatch,speed:civilian.hatch.cruise,start:36},
     {line:[[108,-41],[148,-41],[151,-24],[148,-8],[114,-11],[107,-16]],
-      vehicle:"car",length:2.12,width:.91,speed:4.7,start:71},
+      vehicle:"wagon",...civilian.wagon,speed:civilian.wagon.cruise,start:71},
     {line:[[202,-13],[211,-16],[230,-17],[229,13],[209,14],[202,11]],
       vehicle:"delivery",length:3.52,width:1.19,speed:3.55,start:32},
     ...Kastela.traffic
   ];
   const lines=routes.map(({line})=>line);
+  // Extra traffic shares the existing streets, staggered along each loop.
+  for (const [vehicle,route,start] of [
+    ["police",1,77],["ambulance",2,22],["fire",3,86],
+    ["pickup",6,65],["coupe",5,169],["rover",4,48]
+  ]) {
+    const {length,width,cruise:speed,paint}=services[vehicle] ?? civilian[vehicle];
+    routes.push({vehicle,line:routes[route].line,length,width,speed,start,paint,lights:Boolean(services[vehicle])});
+  }
   function track(points) {
     const path=[], ends=[];
     function append(x,y) {
@@ -44,14 +64,28 @@ const Traffic=(()=>{
     }
     return {length,pose};
   }
-  const tracks=lines.map(track);
-  // Compare the swept boot position with the oriented body in the vehicle's
-  // moving frame. Substeps also cover the changing heading through a corner.
-  function touches(actor,point) {
+  const streetTracks=new Map(lines.map(line=>[line,track(line)]));
+  const tracks=routes.map(({line})=>streetTracks.get(line));
+  // Route index, distance along the loop, and phase offset in seconds.
+  const signalStops=[
+    [0,61,4],  // Spinut
+    [1,27,0],
+    [2,29,5],
+    [3,40,10],
+    [4,34,7],  // Split Airport
+    [5,59,13], // Kastela
+    [6,39,2]   // Solin
+  ];
+  function bodyDistanceSquared(actor,point) {
     const dx=point.x-actor.x,dy=point.y-actor.y,cs=Math.cos(actor.angle),sn=Math.sin(actor.angle);
     const u=Math.max(0,Math.abs(dx*cs+dy*sn)-actor.length/2);
     const v=Math.max(0,Math.abs(dy*cs-dx*sn)-actor.width/2);
-    return u*u+v*v<=.24*.24;
+    return u*u+v*v;
+  }
+  // Compare the swept boot position with the oriented body in the vehicle's
+  // moving frame. Substeps also cover the changing heading through a corner.
+  function touches(actor,point) {
+    return bodyDistanceSquared(actor,point)<=.24*.24;
   }
   // Project both rectangles onto their four edge normals. This keeps the
   // bumpers and corners clear even while turning between a kerb and traffic.
@@ -64,12 +98,24 @@ const Traffic=(()=>{
     return true;
   }
   function driving(area) {
-    const car={vehicle:"rover",length:2.72,width:1.25};
-    const radius=Math.hypot(car.length,car.width)/2;
+    const parking=[
+      ["rover",27.5,-19.5],["hatch",71.5,-13.5],["wagon",112.5,-9.5],
+      ["pickup",84.5,-85.5],["coupe",219.5,-43.8]
+    ].map(([vehicle,x,y])=>({vehicle,...civilian[vehicle],x,y}));
+    const vehicles=parking.map(spec=>({...spec,drivable:true}));
+    let car=vehicles[0], radius;
     const ground=area.walkable;
+    function select(vehicle) {
+      car=vehicle;
+      radius=Math.hypot(car.length,car.width)/2;
+      turnCells.clear();
+    }
     function reset() {
-      Object.assign(car,{x:27.5,y:-19.5,angle:0,speed:0,occupied:false,route:[],avoidWait:0,bump:null});
-      turnCells?.clear();
+      vehicles.forEach((v,i)=>Object.assign(v,parking[i],healthy(),{
+        angle:0,speed:0,occupied:false,route:[],avoidWait:0,bump:null,
+        finish:{paint:parking[i].paint,wheels:"alloy",stripe:false,rack:false}
+      }));
+      select(vehicles[0]);
     }
     function fits(p,traffic) {
       const radius=Math.hypot(p.length,p.width)/2;
@@ -77,7 +123,7 @@ const Traffic=(()=>{
         for(let x=Math.floor(p.x-radius);x<=Math.floor(p.x+radius);x++)
           if(!ground(x,y) &&
               overlap(p,{x:x+.5,y:y+.5,length:1,width:1,angle:0})) return false;
-      return !traffic.some(v=>overlap(p,v));
+      return !traffic.some(v=>v!==car && overlap(p,v));
     }
     // The solid tiles under a body that does not fit: what the bumper hit.
     function blockedTiles(p) {
@@ -87,30 +133,44 @@ const Traffic=(()=>{
           if(!ground(x,y) && overlap(p,{x:x+.5,y:y+.5,length:1,width:1,angle:0})) tiles.push([x,y]);
       return tiles;
     }
-    // A crash at speed is reported once in car.bump for game.js (demolition.js
-    // cracks what was hit). Traffic is not scenery and is left out.
-    function bump(next,speed) {
+    function bump(next,speed,traffic) {
+      const other=traffic.find(v=>v!==car && overlap(next,v));
       const tiles=blockedTiles(next);
-      if(!tiles.length) return;
-      const ahead=Math.sign(speed)*car.length/2;
-      car.bump={speed:Math.abs(speed),tiles,x:next.x+Math.cos(next.angle)*ahead,y:next.y+Math.sin(next.angle)*ahead};
+      if (!other && !tiles.length) return;
+      const dir=Math.sign(speed), ahead=dir*car.length/2;
+      const closing=other ? Math.max(0,Math.abs(speed)-(other.roadSpeed ?? other.speed ?? 0)*Math.cos(car.angle-other.angle)*dir) : Math.abs(speed);
+      car.bump={vehicle:car,other,speed:closing,tiles,x:next.x+Math.cos(next.angle)*ahead,y:next.y+Math.sin(next.angle)*ahead};
     }
-    function doors(traffic=[]) {
-      const cs=Math.cos(car.angle),sn=Math.sin(car.angle);
+    function doors(traffic=[],vehicle=car) {
+      const cs=Math.cos(vehicle.angle),sn=Math.sin(vehicle.angle);
       const points=[];
       for(const side of [-1,1]) for(const u of [.24,-.65]) {
-        const offset=side*(car.width/2+.43);
-        const p={x:car.x+cs*u-sn*offset,y:car.y+sn*u+cs*offset};
-        if(area.canTravel(car,p) && !traffic.some(v=>touches(v,p))) points.push(p);
+        const offset=side*(vehicle.width/2+.43);
+        const p={x:vehicle.x+cs*u-sn*offset,y:vehicle.y+sn*u+cs*offset};
+        if(area.canTravel(vehicle,p) && !traffic.some(v=>v!==vehicle && touches(v,p))) points.push(p);
       }
       return points;
     }
-    function canEnter(player) {
-      return !car.occupied && Math.hypot(player.x-car.x,player.y-car.y)<2.35 && area.canTravel(player,car);
+    function nearby(player,preferred=null) {
+      if (car.occupied || (preferred && !vehicles.includes(preferred))) return null;
+      const candidates=preferred?[preferred]:vehicles;
+      let nearest=null, distance=2.35;
+      for (const vehicle of candidates) {
+        const d=Math.hypot(player.x-vehicle.x,player.y-vehicle.y);
+        if (!vehicle.wrecked && d<distance && area.canTravel(player,vehicle)) {
+          nearest=vehicle;
+          distance=d;
+        }
+      }
+      return nearest;
     }
-    function enter(player) {
-      if(!canEnter(player)) return false;
-      car.occupied=true; Object.assign(player,{x:car.x,y:car.y}); return true;
+    function enter(player,preferred) {
+      const vehicle=nearby(player,preferred);
+      if (!vehicle) return false;
+      select(vehicle);
+      car.occupied=true;
+      Object.assign(player,{x:car.x,y:car.y});
+      return true;
     }
     function leave(player,traffic) {
       if(!car.occupied) return false;
@@ -220,7 +280,7 @@ const Traffic=(()=>{
       for(let i=0;i<n;i++) {
         const next={...car,x:car.x+travel/n*dx/gap,y:car.y+travel/n*dy/gap,angle:car.angle+turn/n};
         if(!fits(next,traffic)) {
-          bump(next,car.speed);
+          bump(next,car.speed,traffic);
           car.speed=0;
           // Ease into the next clear part of the lane before swinging the
           // nose if a kerb or a passing vehicle catches the outside corner.
@@ -236,22 +296,23 @@ const Traffic=(()=>{
       }
       car.speed=travel?speed:0;
     }
-    function step(dt,player,throttle,steer,traffic) {
-      if(!car.occupied) return;
+    function step(dt,player,throttle,steer,traffic,touch=false) {
+      if(!car.occupied || car.wrecked) return;
       if(throttle || steer) car.route=[];
       if(car.route.length) {
-        followRoute(dt,traffic);
+        followRoute(dt,traffic.filter(v=>v!==car));
         Object.assign(player,{x:car.x,y:car.y,angle:car.angle-Math.PI/2});
         return;
       }
-      const target=throttle>0?9.5:throttle<0?-4.5:0;
+      const forward=touch && steer ? 6 : 9.5;
+      const target=throttle*(throttle>=0 ? forward : touch ? 3.6 : 4.5);
       const rate=car.speed*throttle<0?26:throttle?17:16;
       car.speed+=Math.sign(target-car.speed)*Math.min(Math.abs(target-car.speed),rate*dt);
       const travel=car.speed*dt, n=Math.max(1,Math.ceil(Math.abs(travel)/.13));
       for(let i=0;i<n;i++) {
-        const length=travel/n, turn=length*steer*.64, heading=car.angle+turn/2;
+        const length=travel/n, turn=length*steer*(touch?.76:.64), heading=car.angle+turn/2;
         const next={...car,x:car.x+Math.cos(heading)*length,y:car.y+Math.sin(heading)*length,angle:car.angle+turn};
-        if(!fits(next,traffic)) {bump(next,car.speed);car.speed=0;break;}
+        if(!fits(next,traffic)) {bump(next,car.speed,traffic);car.speed=0;break;}
         Object.assign(car,next);
       }
       Object.assign(player,{x:car.x,y:car.y,angle:car.angle-Math.PI/2});
@@ -259,21 +320,90 @@ const Traffic=(()=>{
     reset();
     // Rubble opened tiles (or Restart closed them): forget cached turn room.
     const forgetTiles=()=>turnCells.clear();
-    return {car,reset,fits,doors,canEnter,enter,leave,driveTo,step,forgetTiles};
+    return {get car(){return car;},vehicles,reset,fits,doors,nearby,canEnter:player=>Boolean(nearby(player)),enter,leave,driveTo,step,forgetTiles};
   }
-  function create() {
-    const vehicles=routes.map(({vehicle,length,width,speed},i)=>({vehicle,length,width,speed,paint:i}));
-    function reset() {
-      vehicles.forEach((v,i)=>{
-        v.wait=0; v.distance=routes[i].start; Object.assign(v,tracks[i].pose(v.distance));
+  const healthy=()=>({condition:100,impactTime:0,impactSide:1,smokeClock:0,wreckAge:0,wrecked:false});
+  function repair(v) {
+    if (!v.drivable || v.wrecked || v.condition>=100) return false;
+    Object.assign(v,healthy());
+    return true;
+  }
+  function damage(v,amount,impactSide) {
+    if (v.wrecked || !Number.isFinite(v.condition)) return false;
+    v.impactTime=.55;
+    v.impactSide=impactSide;
+    v.condition=Math.max(0,v.condition-amount);
+    if (v.condition>0) return false;
+    v.wrecked=true;
+    v.roadSpeed=0;
+    v.wreckAge=0;
+    if (v.drivable) { v.speed=0; v.route=[]; }
+    return true;
+  }
+
+  function create(area=null) {
+    let clock=0;
+    const signals=signalStops.map(([route,distance,phase])=>{
+      const {x,y,angle}=tracks[route].pose(distance);
+      const offsets=[2.3,-2.7,3.1,-3.2,1.65];
+      const offset=offsets.find(d=>area && "vpsqg".includes(area.tile(Math.floor(x-Math.sin(angle)*d),Math.floor(y+Math.cos(angle)*d)))) ?? 2.3;
+      return {line:routes[route].line,distance,phase,signal:true,
+        x:x-Math.sin(angle)*offset,y:y+Math.cos(angle)*offset,angle};
+    });
+    const routeSignals=routes.map(({line})=>signals.filter(signal=>signal.line===line));
+    const vehicles=routes.map(({vehicle,length,width,speed,lights,paint},i)=>({vehicle,length,width,speed,lights,paint:paint ?? i}));
+    const impacts=[];
+    function restart(v,i) {
+      Object.assign(v,healthy(),tracks[i].pose(routes[i].start),{
+        wait:0,distance:routes[i].start,roadSpeed:v.speed
       });
+    }
+    function reset() {
+      impacts.length=0;
+      clock=0;
+      updateSignals();
+      vehicles.forEach(restart);
+    }
+    function updateSignals() {
+      for (const signal of signals) {
+        const phase=(clock+signal.phase)%18;
+        signal.color=phase<10?"green":phase<11?"amber":"red";
+      }
     }
     function step(dt,from,to,obstacle=null) {
       let hit=null;
+      clock+=dt;
+      updateSignals();
+      impacts.length=0;
+      const external=(Array.isArray(obstacle)?obstacle:obstacle?[obstacle]:[]);
+      const obstacles=[...vehicles,...external];
       vehicles.forEach((v,i)=>{
-        const start=v.distance, paused=Math.min(dt,v.wait);
+        if (v.wrecked) return;
+        const course=tracks[i], start=v.distance;
+        const others=obstacles.filter(o=>o!==v);
+        const paused=Math.min(dt,v.wait);
         v.wait-=paused;
-        let travel=(dt-paused)*v.speed;
+        const brake=8;
+        const look=Math.max(.22,v.roadSpeed*v.roadSpeed/(2*brake)+.42);
+        const blocked=others.some(o=>Math.hypot(v.x-o.x,v.y-o.y)<look+5 && [.5,1].some(f=>{
+          const pose=course.pose(start+look*f);
+          return overlap({...v,...pose},o) && Math.hypot(pose.x-o.x,pose.y-o.y)<=Math.hypot(v.x-o.x,v.y-o.y);
+        }));
+        let stopAt=Infinity;
+        for (const signal of routeSignals[i]) {
+          if (signal.color==="green") continue;
+          const position=(signal.distance-v.length/2-.5+course.length)%course.length;
+          const nextStop=position<start-1e-6 ? position+course.length : position;
+          stopAt=Math.min(stopAt,nextStop);
+        }
+        const safeSpeed=Math.sqrt(2*brake*Math.max(0,stopAt-start));
+        const target=blocked ? 0 : Math.min(v.speed,safeSpeed);
+        v.roadSpeed+=Math.sign(target-v.roadSpeed)*Math.min(Math.abs(target-v.roadSpeed),brake*dt);
+        let travel=(dt-paused)*v.roadSpeed;
+        if (start+travel>=stopAt-1e-6) {
+          travel=Math.max(0,stopAt-start);
+          v.roadSpeed=0;
+        }
         const stop=routes[i].stop;
         if(stop!==undefined && start<stop && start+travel>=stop) {
           travel=stop-start; v.wait=2.5;
@@ -282,37 +412,48 @@ const Traffic=(()=>{
         const steps=Math.max(1,Math.ceil((travel+(from?Math.hypot(to.x-from.x,to.y-from.y):0))/.12));
         let advanced=0;
         for(let n=1;n<=steps;n++) {
-          const t=n/steps;
-          const pose=tracks[i].pose(start+t*travel);
-          if(obstacle) {
-            // Yield enough space for a driver to turn out past the bumper.
-            const buffer=obstacle.occupied?1.25:0;
-            const occupied={...obstacle,length:obstacle.length+buffer,width:obstacle.width+buffer};
-            if(overlap({...v,...pose},occupied) &&
-              Math.hypot(pose.x-obstacle.x,pose.y-obstacle.y)<=Math.hypot(v.x-obstacle.x,v.y-obstacle.y)) break;
-            if(overlap({...v,...pose},obstacle)) break;
+          const t=n/steps, pose=course.pose(start+t*travel);
+          const other=others.find(o=>overlap({...v,...pose},o));
+          if (other) {
+            const speed=Math.max(0,v.roadSpeed-(other.drivable?other.speed:other.roadSpeed ?? other.speed ?? 0)*Math.cos(v.angle-other.angle));
+            if (speed>=1.3) impacts.push({vehicle:v,other,speed,tiles:[],x:(pose.x+other.x)/2,y:(pose.y+other.y)/2});
+            v.roadSpeed=0;
+            break;
           }
           advanced=t*travel; Object.assign(v,pose);
           if(from && touches(v,{x:from.x+(to.x-from.x)*t,y:from.y+(to.y-from.y)*t})) hit=v.vehicle;
         }
-        v.distance=(start+advanced)%tracks[i].length;
+        v.distance=(start+advanced)%course.length;
       });
       return hit;
     }
-    reset();return {vehicles,step,reset};
+    reset();
+    return {vehicles,signals,impacts,step,reset};
   }
 
   const mat=color=>({color,texture:"fine",sculpture:true});
   const yellow=mat([249,197,45]), trim=mat([54,66,65]), glass=mat([77,126,140]), pale=mat([224,219,190]);
   const tyre=mat([36,41,43]), red=mat([184,75,62]), blue=mat([68,127,151]), lamp=mat([255,238,168]);
   const white=mat([236,230,207]), aqua=mat([86,161,155]), cargo=mat([181,144,96]);
+  const paints={
+    olive:{name:"Olive",color:[84,126,93]}, lagoon:{name:"Lagoon",color:[64,145,157]},
+    ivory:{name:"Ivory",color:[231,218,183]}, ochre:{name:"Ochre",color:[216,156,66]},
+    oxblood:{name:"Oxblood",color:[168,62,59]}, violet:{name:"Aubergine",color:[117,79,131]},
+    graphite:{name:"Graphite",color:[65,72,80]}, coral:{name:"Coral",color:[231,115,89]}
+  };
+  const wheels={
+    alloy:{name:"Alloy",color:[177,188,182]}, steel:{name:"Black steel",color:[66,75,77]},
+    bronze:{name:"Bronze",color:[189,139,79]}
+  };
   const letters={P:["110","101","110","100","100"],R:["110","101","110","101","101"],
     O:["010","101","101","101","010"],M:["101","111","111","101","101"],
     E:["111","100","110","100","111"],T:["111","010","010","010","010"]};
   function roverModel(v) {
     const mesh=[],cs=Math.cos(v.angle),sn=Math.sin(v.angle);
-    const paint=mat([84,126,93]), roof=mat([236,228,199]), dark=mat([37,46,46]);
+    const paint=mat(paints[v.finish?.paint ?? v.paint]?.color ?? paints.olive.color);
+    const roof=mat([236,228,199]), dark=mat([37,46,46]);
     const windows=mat([70,106,119]), chrome=mat([177,188,182]), led=mat([255,246,196]);
+    const wheel=v.finish?.wheels ?? "alloy", rimColor=mat(wheels[wheel].color);
     const point=([u,n,z])=>[v.x+cs*u-sn*n,v.y+sn*u+cs*n,z];
     function panel(points,material) {World.surface(mesh,points.map(point),material);}
     function box(u,n,z,l,w,h,m) {
@@ -350,7 +491,8 @@ const Traffic=(()=>{
           const rim=(r,t,y)=>[u+r*Math.cos(t),y,z+r*Math.sin(t)];
           const oriented=(pts,m)=>panel(side>0?pts.reverse():pts,m);
           oriented([rim(radius,a,face),rim(radius,b,face),rim(radius,b,rear),rim(radius,a,rear)],tyre);
-          for(const [outer,inner,m] of [[radius,.187,tyre],[.187,.14,chrome],[.14,.060,k%2?dark:chrome],[.060,0,chrome]])
+          const spoke=wheel==="steel" ? k%4===0 : k%2===0;
+          for(const [outer,inner,m] of [[radius,.187,tyre],[.187,.14,rimColor],[.14,.060,spoke?rimColor:dark],[.060,0,rimColor]])
             oriented([rim(outer,a,face),rim(outer,b,face),rim(inner,b,face),rim(inner,a,face)],m);
           if(k<8) oriented([rim(.353,a,side*.664),rim(.353,b,side*.664),rim(.312,b,side*.664),rim(.312,a,side*.664)],dark);
         }
@@ -364,25 +506,78 @@ const Traffic=(()=>{
     box(1.32,0,.322,.09,.87,.071,chrome);
     box(-1.34,0,.49,.035,.34,.10,lamp);
     box(-1.31,0,.738,.055,1.04,.036,dark);
+    addAccessories(box,v,1.37,-.39,1.52,.81,.96);
     return mesh;
   }
-  function model(v) {
+  function addAccessories(block,v,roofZ,roofCenter,roofLength,bodyZ,w) {
+    if (v.finish?.stripe) {
+      for(const n of [-.10,.10]) {
+        block(v.length*.365,n,bodyZ,.22*v.length,.082,.012,white);
+        block(roofCenter,n,roofZ,roofLength,.082,.012,blue);
+      }
+    }
+    if (v.finish?.rack) {
+      for (const n of [-w*.32,w*.32]) block(roofCenter,n,roofZ,roofLength*.84,.054,.14,trim);
+      for (const u of [-.32,0,.32]) block(roofCenter+u*roofLength,0,roofZ+.105,.045,w*.70,.04,pale);
+    }
+  }
+  const carCabins={
+    hatch:{rear:-.42,front:.20,roofRear:-.35,roofFront:.11,rise:.40},
+    wagon:{rear:-.44,front:.22,roofRear:-.39,roofFront:.12,rise:.38},
+    pickup:{rear:-.13,front:.27,roofRear:-.10,roofFront:.16,rise:.53},
+    coupe:{rear:-.36,front:.21,roofRear:-.16,roofFront:.08,rise:.28}
+  };
+  function civilianCabin(mesh,block,v,body) {
+    const {rear,front,roofRear,roofFront,rise}=carCabins[v.vehicle];
+    const {length:L,width:W,x,y,angle}=v, cs=Math.cos(angle), sn=Math.sin(angle);
+    const base=.62, top=base+rise;
+    const low=[[rear*L,-W*.43,base],[front*L,-W*.43,base],[front*L,W*.43,base],[rear*L,W*.43,base]];
+    const high=[[roofRear*L,-W*.36,top],[roofFront*L,-W*.36,top],[roofFront*L,W*.36,top],[roofRear*L,W*.36,top]];
+    const rotate=([u,n,z])=>[x+u*cs-n*sn,y+u*sn+n*cs,z];
+    for(let i=0;i<4;i++) {
+      const k=(i+1)%4;
+      World.surface(mesh,[low[i],low[k],high[k],high[i]].map(rotate),glass);
+    }
+    const center=(roofFront+roofRear)*L/2, span=(roofFront-roofRear)*L;
+    block(center,0,top,span+.055,W*.77,.065,body);
+    for(const side of [-1,1]) {
+      block(center,side*W*.397,base+.023,.07,.065,rise-.035,trim);
+      block(L*.177,side*W*.509,base-.025,.12,.17,.068,body);
+      block(-L*.10,side*W*.5,base-.11,.12,.03,.034,pale);
+      block(0,side*W*.501,.35,L*.82,.035,.053,trim);
+    }
+    if(v.vehicle==="pickup") {
+      block(-L*.30,0,base+.01,L*.33,W*.82,.025,trim);
+      for(const side of [-1,1]) block(-L*.30,side*W*.43,base,L*.35,.11,.13,body);
+      block(-L*.478,0,base,.12,W*.93,.13,body);
+    } else if(v.vehicle==="coupe") {
+      block(-L*.43,0,base+.05,.11,W*.84,.055,trim);
+      block(-L*.43,0,base+.10,.15,W*.92,.066,body);
+    }
+    addAccessories(block,v,top+.065,center,span,base,W*.76);
+  }
+  function intactModel(v,now) {
     if(v.vehicle==="rover") return roverModel(v);
     const mesh=[],cs=Math.cos(v.angle),sn=Math.sin(v.angle);
     function block(u,n,z,l,w,h,m) {
       World.box(mesh,v.x+u*cs-n*sn,v.y+u*sn+n*cs,z,l,w,h,m,1,v.angle);
     }
+    const service=services[v.vehicle];
     const bus=["bus","coach","minibus"].includes(v.vehicle);
-    const truck=v.vehicle==="delivery" || v.vehicle==="flatbed";
+    const truck=["delivery","flatbed","ambulance","fire"].includes(v.vehicle);
     const tall=bus || truck;
-    const body=v.vehicle==="bus"?yellow:v.vehicle==="coach"?white:v.vehicle==="minibus"?aqua:
+    const paint=paints[v.finish?.paint ?? v.paint];
+    const body=paint?mat(paint.color):v.vehicle==="fire"?red:service?white:v.vehicle==="bus"?yellow:v.vehicle==="coach"?white:v.vehicle==="minibus"?aqua:
       v.vehicle==="delivery"?aqua:v.vehicle==="flatbed"?red:v.paint===1?red:blue;
     const L=v.length,W=v.width;
     const axles=v.vehicle==="flatbed"?[-.36,-.22,.33]:[-.30,.31];
     for(const axle of axles) for(const side of [-1,1]) {
       const u=axle*L;
       block(u,side*(W/2-.06),.075,tall?.44:.34,.16,tall?.43:.31,tyre);
-      block(u,side*W/2,.17,.16,.035,.14,pale);
+      const wheel=v.finish?.wheels;
+      block(u,side*W/2,.17,.16,.035,.14,wheel?mat(wheels[wheel].color):pale);
+      if(wheel==="bronze") block(u,side*(W/2+.017),.21,.061,.019,.061,trim);
+      if(wheel==="steel") block(u,side*(W/2+.017),.20,.077,.018,.076,steel);
     }
     block(0,0,.26,L,W,bus?.56:truck?.43:.36,body);
     if(bus) {
@@ -417,7 +612,24 @@ const Traffic=(()=>{
         block(L*.353,side*(W/2-.012),.88,L*.22,.051,.39,glass);
         block(L*.43,side*(W/2+.07),1.01,.11,.16,.094,trim);
       }
-      if(v.vehicle==="delivery") {
+      if (v.vehicle==="ambulance" || v.vehicle==="fire") {
+        const ambulance=v.vehicle==="ambulance", stripe=ambulance?red:yellow;
+        block(-L*.16,0,.66,L*.65,W-.02,1.16,body);
+        for (const side of [-1,1]) {
+          block(-L*.16,side*W*.5,.84,L*.64,.035,.15,stripe);
+          if (ambulance) {
+            block(-L*.18,side*(W/2+.02),1.30,.44,.026,.13,red);
+            block(-L*.18,side*(W/2+.02),1.15,.13,.027,.43,red);
+          } else {
+            block(-L*.24,side*W*.5,.99,L*.36,.047,.60,pale);
+            block(-L*.24,side*(W/2+.023),1.28,.21,.022,.045,trim);
+          }
+        }
+        if (!ambulance) {
+          for (const side of [-1,1]) block(-.53,side*.21,1.83,1.52,.07,.10,pale);
+          for (let i=0;i<6;i++) block(-1.16+i*.24,0,1.86,.045,.43,.05,pale);
+        }
+      } else if(v.vehicle==="delivery") {
         block(-L*.165,0,.67,L*.63,W-.035,1.09,white);
         for(const side of [-1,1]) {
           block(-L*.165,side*W/2,.83,L*.58,.033,.11,aqua);
@@ -436,9 +648,21 @@ const Traffic=(()=>{
           block(u,0,1.26,.17,.70,.041,aqua);
         }
       }
+    } else if(carCabins[v.vehicle]) {
+      civilianCabin(mesh,block,v,body);
     } else {
       block(-.12,0,.62,1.25,W-.15,.35,glass);
       block(-.12,0,.95,1.13,W-.10,.09,body);block(-.10,0,.61,.09,W-.09,.36,body);
+    }
+    if (service) {
+      const patrol=v.vehicle==="police", z=patrol?1.04:v.vehicle==="ambulance"?1.82:1.54;
+      const u=patrol?-.09:.32*L;
+      if (patrol) for (const side of [-1,1]) block(0,side*W*.5,.41,L*.88,.024,.17,blue);
+      block(u,0,z,.21,W*.64,.06,trim);
+      for (const side of [-1,1]) {
+        const flash=(v.lights || v.occupied) && Math.floor(now*7)%2===(side>0?1:0);
+        block(u,side*W*.17,z+.05,.20,W*.27,.11,flash?beacon:blue);
+      }
     }
     for(const s of [-1,1]) {
       block(L/2+.007,s*W*.33,.43,.035,.19,.12,lamp);
@@ -446,5 +670,43 @@ const Traffic=(()=>{
     }
     return mesh;
   }
-  return {lines,create,model,driving};
+  const beacon=mat([97,217,255]), soot=mat([48,45,44]), steel=mat([97,85,77]);
+  function model(v,now=0,calm=false) {
+    if (v.wrecked) {
+      const mesh=[], c=Math.cos(v.angle), s=Math.sin(v.angle);
+      function piece(x,y,z,w,d,h,material,turn=0) {
+        World.box(mesh,v.x+x*c-y*s,v.y+x*s+y*c,z,w,d,h,material,1,v.angle+turn);
+      }
+      piece(0,0,.14,v.length*.98,v.width,.34,soot,.035);
+      piece(-v.length*.14,0,.45,v.length*.52,v.width*.76,v.width*.34,steel,-.09);
+      piece(v.length*.29,0,.43,v.length*.29,v.width*.72,.15,steel,.16);
+      for (const x of [-.32,.33]) for (const side of [-1,1])
+        piece(v.length*x,v.width*.41*side,.06,.37,.20,.27,tyre,side*.12);
+      return mesh;
+    }
+    const mesh=intactModel(v,calm?0:now);
+    if (!Number.isFinite(v.condition) || v.condition===100) return mesh;
+    const dent=(1-v.condition/100)*.24;
+    const jolt=!calm && v.impactTime>0 ? Math.sin(v.impactTime*28)*v.impactTime*.24*v.impactSide : 0;
+    const c=Math.cos(v.angle), s=Math.sin(v.angle);
+    return mesh.map(face=>({...face,vertices:face.vertices.map(([x,y,z])=>{
+      const dx=x-v.x,dy=y-v.y, u=dx*c+dy*s,n=-dx*s+dy*c;
+      const crumple=Math.max(0,u/v.length+.12)*dent;
+      return [x-c*crumple-s*z*jolt,y-s*crumple+c*z*jolt,Math.max(.035,z-crumple*.8-n*jolt)];
+    })}));
+  }
+  function signalModel(signal) {
+    const mesh=[],{x,y,angle,color}=signal;
+    const place=(z,w,d,h,material)=>World.box(mesh,x,y,z,w,d,h,material,1,angle);
+    place(.05,.31,.31,.12,steel);
+    place(.17,.075,.075,1.77,steel);
+    place(1.58,.28,.28,.68,trim);
+    for (const [i,key] of ["green","amber","red"].entries()) {
+      const material=color===key ? signalColors[key] : soot;
+      place(1.68+i*.19,.295,.295,.10,material);
+    }
+    return mesh;
+  }
+  const signalColors={green:mat([97,244,143]),amber:mat([255,201,58]),red:mat([250,74,66])};
+  return {lines,create,model,driving,damage,repair,paints,wheels,bodyDistanceSquared,signalModel};
 })();

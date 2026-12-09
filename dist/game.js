@@ -10,8 +10,10 @@
     full:document.querySelector("#map-overview"),oldTown:document.querySelector("#map-detail")};
   const mapZoomIn=document.querySelector("#map-zoom-in"), mapZoomOut=document.querySelector("#map-zoom-out");
   let expandedMap = false;
-  let mapMode="nearby", mapCenter, mapZoom=3, mapGesture=null;
-  const chartScales=[2.5,3.4,4.7,6.5,9,12.5,17];
+  const chartScales=[.8,1.1,1.5,1.9,2.5,3.4,4.7,6.5,9,12.5,17];
+  const nearbyZoom=chartScales.indexOf(6.5);
+  let mapMode="nearby", mapCenter, mapZoom=nearbyZoom, mapGesture=null;
+  const minimapScale=8;
   const oldTown={west:0,north:0,width:84,height:58};
   const destinations=document.querySelector("#city-destination");
   const mapContext = minimap.getContext("2d");
@@ -49,21 +51,48 @@
   const playerLabel = document.querySelector("#player-label");
   const player = { ...area.start, angle: -.25, appearance:Wardrobe.read() };
   const voyage=Sailing.create(Split);
+  const cement=Cementara.create();
+  // The Telegrin flag, the saucer and the black hole (blackhole.js).
+  const hole=BlackHole.create(Split);
+  let craterOnMap=null;
+  const cementWorksIndex=Split.objects.findIndex(object=>object.type==="cementWorks");
+  const cementStanding=()=>Demolition.infoOf(Demolition.stateOf(Split),cementWorksIndex).status==="standing";
   let ship=voyage.active;
-  const traffic=Traffic.create(), drive=Traffic.driving(Split), car=drive.car;
-  const carSite={name:"Parked 4×4",approach:[]};
+  const traffic=Traffic.create(Split), drive=Traffic.driving(Split);
+  let car=drive.car, vehicleDeathAt=Infinity;
+  const carSites=drive.vehicles.map(vehicle=>({name:"Parked "+vehicle.name,vehicle,approach:[]}));
   let sites=[];
   const driveInputs=new Map();
   const driveControls=document.querySelector("#drive-controls");
+  const driveButtons=driveControls.querySelectorAll("[data-drive]");
+  const driveJoystick=document.querySelector("#drive-joystick");
+  const joystickKnob=driveJoystick.querySelector(".joystick-knob");
+  const driveStick={id:null,throttle:0,steer:0};
   const driveTnt=document.querySelector("#drive-tnt"), driveTntCount=document.querySelector("#drive-tnt-count");
-  function markCar() {
-    const point=drive.doors()[0] || car;
-    carSite.approach=[Math.floor(point.x),Math.floor(point.y)];
+  const vehicleCondition=document.querySelector("#vehicle-condition");
+  const roadObstacles=()=>[...traffic.vehicles,...drive.vehicles];
+  const parkedObstacles=()=>drive.vehicles.filter(v=>v!==car);
+  function markCars() {
+    for (const site of carSites) {
+      const point=drive.doors([],site.vehicle)[0] || site.vehicle;
+      site.approach=[Math.floor(point.x),Math.floor(point.y)];
+    }
   }
-  markCar();
+  markCars();
   const trafficGrid={columns:106,rows:92,cellX:2.35,cellY:2.5};
   const tramGrid={columns:156,rows:111,cellX:2.35,cellY:2.5};
   const boatAction=document.querySelector("#boat-action");
+  const garageAction=document.querySelector("#garage-action");
+  const garageEntrance=document.querySelector("#garage-entrance");
+  const garage=document.querySelector("#garage"), garageForm=document.querySelector("#garage-form");
+  const garagePreview=document.querySelector("#garage-preview"), garageRepair=document.querySelector("#garage-repair");
+  const garageStatus=document.querySelector("#garage-repair-status");
+  const garageCondition=document.querySelector("#garage-condition"), garageConditionText=document.querySelector("#garage-condition-text");
+  let garageAngle=.52, garageDrag=null;
+  const yardTask=document.querySelector("#yard-task"), yardAction=document.querySelector("#yard-action");
+  const yardHint=document.querySelector("#yard-hint");
+  const cementTask=document.querySelector("#cement-task"), cementAction=document.querySelector("#cement-action");
+  const cementHint=document.querySelector("#cement-hint");
   const flightAction=document.querySelector("#flight-action");
   const challengeAction=document.querySelector("#challenge-action");
   const giveAction=document.querySelector("#give-action");
@@ -633,6 +662,7 @@
     const scanned=performance.now();
     sampleSunShadow=scene.shadows;
     shadeModifier=Demolition.shader(area);
+    if (area===Split) shadeModifier=BlackHole.shader(hole,shadeModifier);
     raster(still,list,world,project,clip);
     sampleSunShadow=null; shadeModifier=null;
     const rastered=performance.now();
@@ -771,12 +801,12 @@
     shake.amp=Math.max(shake.amp,strength*Math.max(0,1-d/22));
   }
   function placeCharge() {
-    if (finished || expandedMap || flight || ship.afloat || battle.hp<=0 || battle.dash) return false;
+    if (hole.dead || finished || expandedMap || flight || ship.afloat || battle.hp<=0 || battle.dash) return false;
     if (!(battle.items.tnt>0) || battle.cooldown.tnt>0) return false;
     let spot={x:player.x,y:player.y};
     if (car.occupied) {
       // From the 4×4 the charge rolls out behind it.
-      spot={x:car.x-Math.cos(car.angle)*1.75,y:car.y-Math.sin(car.angle)*1.75};
+      spot={x:car.x-Math.cos(car.angle)*(car.length/2+.4),y:car.y-Math.sin(car.angle)*(car.length/2+.4)};
       if (!area.walkable(Math.floor(spot.x),Math.floor(spot.y))) return false;
     }
     if (!Demolition.place(area,spot.x,spot.y)) return false;
@@ -786,15 +816,18 @@
     updateHud();
     return true;
   }
-  function detonate(charge) {
-    const {x,y}=charge, R=Demolition.radius;
+  function blastEffect(x,y,size=1) {
     // Charges going off together make one bigger fireball, not a stack.
     const near=blasts.find(b=>b.area===area && b.age<.35 && Math.hypot(b.x-x,b.y-y)<3);
     if (near) { near.size=Math.min(1.6,near.size*1.25); near.age=Math.min(near.age,.1); }
-    else blasts.push({x,y,age:0,area,size:1,seed:Math.floor(Math.random()*65536)});
+    else blasts.push({x,y,age:0,area,size,seed:Math.floor(Math.random()*65536)});
     const [gu,gv]=project(x,y,0), ground=still.colors[Math.floor(gv/world.cellY)*world.columns+Math.floor(gu/world.cellX)] ?? 0x787064;
     Demolition.explode(area,x,y,[ground>>16&255,ground>>8&255,ground&255]);
     shakeAt(x,y,14);
+  }
+  function detonate(charge) {
+    const {x,y}=charge, R=Demolition.radius;
+    blastEffect(x,y);
     // The hero: dangerous at the charge, never fatal from full health alone.
     const d=Math.hypot(player.x-x,player.y-y);
     if (d<R && !flight && !ship.afloat) {
@@ -806,6 +839,20 @@
       const de=Math.hypot(e.x-x,e.y-y);
       if (de<R+(e.hitRadius ?? .46)) fight.hurtEnemy(e,Math.round(85*(1-Math.min(1,de/R)*.6)),1.4);
     }
+    if (area===Split) {
+      for (const vehicle of roadObstacles()) {
+        const distance=Math.sqrt(Traffic.bodyDistanceSquared(vehicle,charge));
+        if (distance>=R) continue;
+        // One charge within a tile of the body can wreck a healthy vehicle.
+        const damage=Math.round(100*(1-Math.max(0,distance-1)/(R-1)));
+        if (damage===0) continue;
+        const side=(x-vehicle.x)*Math.sin(vehicle.angle)-(y-vehicle.y)*Math.cos(vehicle.angle)<0 ? -1 : 1;
+        if (Traffic.damage(vehicle,damage,side)) {
+          wreckVehicle(vehicle);
+          mapStamp=-Infinity;
+        }
+      }
+    }
     const result=Demolition.blast(area,x,y);
     const dirty=growCracks(worldRect(Demolition.scorchBox(result.scorch)),result);
     for (const order of result.collapses) {
@@ -814,13 +861,46 @@
     }
     queueRepaint(dirty);
   }
+  function wreckVehicle(vehicle) {
+    blastEffect(vehicle.x,vehicle.y,1.18);
+    const distance=Math.hypot(player.x-vehicle.x,player.y-vehicle.y);
+    if (vehicle===car && car.occupied) {
+      fight.hurtPlayer(battle.hp,"vehicleWreck");
+      vehicleDeathAt=time+.7;
+      clearDriveInput();
+    } else if (!ship.afloat && distance<2.7) {
+      fight.hurtPlayer(Math.round(30*(1-distance/2.7)),"vehicleWreck");
+      if (!battle.hp) vehicleDeathAt=time+.7;
+    }
+  }
   function handleCrash(bump) {
-    if (bump.speed<2.5 || !scene) return;
-    const result=Demolition.crash(area,bump.tiles,bump.speed,bump);
-    Demolition.puff(area,bump.x,bump.y,.45,Math.max(18,Math.round(10+bump.speed*3)));
-    shakeAt(bump.x,bump.y,2+bump.speed*.8);
-    queueRepaint(growCracks(emptyRect(),result));
-    flushRepaints();
+    if (bump.speed<1.3 || !scene) return;
+    const {vehicle,other,speed,x,y,tiles}=bump;
+    const damage=Math.round(Math.min(46,(speed-1)**1.25*2.25));
+    const side=vehicle && (x-vehicle.x)*Math.sin(vehicle.angle)-(y-vehicle.y)*Math.cos(vehicle.angle)<0 ? -1 : 1;
+    const wrecks=[];
+    if (vehicle && Traffic.damage(vehicle,damage,side)) wrecks.push(vehicle);
+    if (other && Traffic.damage(other,Math.round(damage*.82),-side)) wrecks.push(other);
+    Demolition.puff(area,x,y,.45,Math.round(8+speed*3),[150,147,139]);
+    shakeAt(x,y,2+speed*.8);
+    if (speed>=2.5 && tiles.length) {
+      const result=Demolition.crash(area,tiles,speed,bump);
+      queueRepaint(growCracks(emptyRect(),result));
+      flushRepaints();
+    }
+    for (const wreck of wrecks) wreckVehicle(wreck);
+    mapStamp=-Infinity;
+  }
+  function stepVehicleEffects(dt) {
+    for (const vehicle of roadObstacles()) {
+      vehicle.impactTime=Math.max(0,vehicle.impactTime-dt);
+      if (vehicle.wrecked) vehicle.wreckAge+=dt;
+      if (vehicle.condition>45 || (!vehicle.drivable && vehicle.wreckAge>8) || !onScreen(vehicle)) continue;
+      vehicle.smokeClock-=dt;
+      if (vehicle.smokeClock>0) continue;
+      vehicle.smokeClock=vehicle.wrecked?.42:.65;
+      Demolition.vehicleSmoke(area,vehicle);
+    }
   }
   function stepDemolition(dt) {
     Demolition.calm=motionPreference.matches;
@@ -878,10 +958,11 @@
     const vr0=Math.max(0,Math.floor(-viewport.dy/viewport.scale/world.cellY)-1);
     const vc1=Math.min(world.columns-1,Math.ceil((viewport.width-viewport.dx)/viewport.scale/world.cellX)+1);
     const vr1=Math.min(world.rows-1,Math.ceil((viewport.height-viewport.dy)/viewport.scale/world.cellY)+1);
+    const view=`${vc0},${vr0},${vc1},${vr1},${demolitionStats.repaints}`;
     for (const c of Demolition.collapses) {
       if (c.area!==area || c.done) continue;
       const t=Math.min(1,c.age/Math.max(.001,c.duration));
-      if (c.layer && time-c.layer.time<1/30 && c.layer.view===`${vc0},${vr0},${vc1},${vr1}`) { layers.push(c.layer); continue; }
+      if (c.layer && time-c.layer.time<1/30 && c.layer.view===view) { layers.push(c.layer); continue; }
       const started=performance.now();
       const positions=Demolition.pose(c,t), faces=c.moving.map(m=>m.face);
       const rise=Demolition.ruinRise(t);
@@ -906,22 +987,50 @@
         if (buf.glyphs[i] && buf.depth[i]<=still.depth[(r0+r)*world.columns+c0+k]) buf.glyphs[i]=0;
       }
       const image=c.layer?.image ?? document.createElement("canvas");
-      if (image.width!==cols*stampW || image.height!==rows*stampH) { image.width=cols*stampW; image.height=rows*stampH; }
-      const g=image.getContext("2d"), data=g.createImageData(image.width,image.height);
-      const rgba=new Uint32Array(data.data.buffer);
-      for (let r=0;r<rows;r++) for (let k=0;k<cols;k++) {
-        const i=r*cols+k;
-        if (!buf.glyphs[i]) continue;
-        copyStamp(rgba,r*stampH*image.width+k*stampW,image.width,glyphStamp(buf.glyphs[i],buf.colors[i],"terrain"));
-      }
-      g.putImageData(data,0,0);
-      c.layer={c0,r0,cols,rows,depth:buf.depth,glyphs:buf.glyphs,image,time,view:`${vc0},${vr0},${vc1},${vr1}`};
+      c.layer={...buf,c0,r0,cols,rows,image,time,view,clippedImage:c.layer?.clippedImage};
+      paintCollapseLayer(c.layer,image,[]);
       layers.push(c.layer);
       demolitionStats.layer=performance.now()-started;
     }
   }
+
+  function paintCollapseLayer(layer,image,blockers) {
+    const {c0,r0,cols,rows,depth,glyphs,colors}=layer;
+    if (image.width!==cols*stampW || image.height!==rows*stampH) {
+      image.width=cols*stampW;
+      image.height=rows*stampH;
+    }
+    const g=image.getContext("2d"), data=g.createImageData(image.width,image.height);
+    const rgba=new Uint32Array(data.data.buffer);
+    for (let r=0;r<rows;r++) for (let c=0;c<cols;c++) {
+      const i=r*cols+c;
+      if (!glyphs[i]) continue;
+      const hidden=blockers.length && blockers.some(L=>{
+        const x=c0+c-L.c0, y=r0+r-L.r0;
+        if (x<0 || x>=L.cols || y<0 || y>=L.rows) return false;
+        const j=y*L.cols+x;
+        return L.glyphs[j] && L.depth[j]>=depth[i];
+      });
+      if (!hidden) copyStamp(rgba,r*stampH*image.width+c*stampW,image.width,glyphStamp(glyphs[i],colors[i],"terrain"));
+    }
+    g.putImageData(data,0,0);
+  }
+
   function drawLayers() {
-    for (const L of layers) ctx.drawImage(L.image,L.c0*world.cellX,L.r0*world.cellY,L.cols*world.cellX,L.rows*world.cellY);
+    for (const [i,L] of layers.entries()) {
+      // Later collapses must still go behind closer rubble from earlier ones.
+      const blockers=layers.slice(0,i).filter(other=>other.c0<L.c0+L.cols && L.c0<other.c0+other.cols &&
+        other.r0<L.r0+L.rows && L.r0<other.r0+other.rows);
+      let image=L.image;
+      if (blockers.length) {
+        image=L.clippedImage ??= document.createElement("canvas");
+        if (!L.clippedAgainst || blockers.length!==L.clippedAgainst.length || blockers.some((other,k)=>other!==L.clippedAgainst[k])) {
+          paintCollapseLayer(L,image,blockers);
+          L.clippedAgainst=blockers;
+        }
+      }
+      ctx.drawImage(image,L.c0*world.cellX,L.r0*world.cellY,L.cols*world.cellX,L.rows*world.cellY);
+    }
   }
   function demolitionGlyphs(now) {
     const calm=motionPreference.matches;
@@ -988,6 +1097,17 @@
         arc(b.x,b.y,r,.1,t<.4?0xfff4d2:0xe8c590,t<.3?"O":"o",84);
         arc(b.x,b.y,r*.86,.07,0xd9a26b,".",60,.3);
       }
+      if (!calm) for (let i=0;i<3;i++) {
+        const age=b.age-.09-i*.09;
+        if (age<0 || age>.55) continue;
+        const t=age/.55, angle=b.seed+i*2.4, reach=(.35+t*1.4)*b.size;
+        const x=b.x+Math.cos(angle)*reach, y=b.y+Math.sin(angle)*reach;
+        blob(x,y,.32+t*(.8+i*.16),(.27+Math.sin(Math.PI*t*.8)*.62)*b.size,b.seed+i*71,(d,n,du,dv,m)=>{
+          if (d>.62+m*.25 || n<t*.64) return null;
+          if (d<.45 && t<.36) return ["*",0xffe5a1];
+          return t<.55?["%",0xf59b45]:["&",0x84604a];
+        });
+      }
       // The fireball: a white core blooming into orange, then a dark smoke
       // ball that breaks up so the building behind shows through.
       const life=calm?.5:1;
@@ -1005,6 +1125,18 @@
         if (heat>.1) return ["+",0xa8402a];
         return [n>.5?"&":"%",rgbOf(64+m*44,58+m*38,54+m*32)];
       },calm?b.seed:b.seed+Math.floor(b.age*8));
+    }
+  }
+
+  function cementSmoke(elapsed) {
+    for(const p of Cementara.plumes(elapsed)) {
+      blob(p.x,p.y,p.z,p.radius,p.seed,(d,n,du,dv,m)=>{
+        const density=m*.72+n*.25-d*d*.56-p.t*.33;
+        if (density<.10) return null;
+        const shade=124+71*density-30*dv+13*p.t;
+        const glyph=density>.56?"@":density>.42?"%":density>.27?"o":density>.18?":":".";
+        return [glyph,rgbOf(shade+5,shade+4,shade)];
+      });
     }
   }
   const rgbOf=(r,g,b)=>Math.max(0,Math.min(255,Math.round(r)))<<16|Math.max(0,Math.min(255,Math.round(g)))<<8|Math.max(0,Math.min(255,Math.round(b)));
@@ -1026,13 +1158,7 @@
       const out=paint(d,noise(col,row,seed),du,dv,m);
       if (!out) continue;
       const near=depth+radius*Math.sqrt(1-d*d)*.8, index=row*world.columns+col;
-      if (still.depth[index]>near+.035 || (overlay.get(index)?.depth ?? -Infinity)>near) continue;
-      let hidden=false;
-      for (const L of layers) {
-        const lc=col-L.c0, lr=row-L.r0;
-        if (lc>=0 && lr>=0 && lc<L.cols && lr<L.rows && L.glyphs[lr*L.cols+lc] && L.depth[lr*L.cols+lc]>near) { hidden=true; break; }
-      }
-      if (!hidden) overlay.set(index,{depth:near,glyph:out[0].charCodeAt(0),rgb:out[1]});
+      if (sceneDepth(col,row)<=near+.035 && (overlay.get(index)?.depth ?? -Infinity)<=near) overlay.set(index,{depth:near,glyph:out[0].charCodeAt(0),rgb:out[1]});
     }
   }
   // A short white flash over the blast.
@@ -1050,6 +1176,185 @@
       ctx.fillStyle=glow;
       ctx.fillRect(x-r,y-r,r*2,r*2);
       ctx.restore();
+    }
+  }
+
+  // --- The saucer and the black hole on Marjan (blackhole.js) ------------------
+  // blackhole.js owns the clock, the art and the rules. This is the glue to
+  // what only game.js can reach: the baked scene, the collapse code, the HUD.
+  function onScreenAt(x,y,margin=0) {
+    if (!viewport) return false;
+    const [sx,sy]=screenPoint(x,y,0), m=(margin+3)*unit*viewport.scale;
+    return sx>-m && sx<viewport.width+m && sy>-m && sy<viewport.height+m;
+  }
+  const holeFx={sign,blob,project,rgbOf,unit,cellY:world.cellY,onScreen:onScreenAt,
+    get calm() { return motionPreference.matches; }};
+  const holeView=()=>({dpr:viewport.dpr,width:viewport.width,height:viewport.height,scale:viewport.scale,dx:viewport.dx,dy:viewport.dy});
+  // Rock, paint and landmarks cannot fall; the horizon just takes them.
+  function hideObject(index) {
+    const range=area.objects[index]?.faces;
+    if (!range) return null;
+    const changed=[];
+    for (let i=range[0];i<range[1];i++) {
+      if (scene.hidden[i]) continue;
+      changed.push(measure(packedFace(scene,i)));
+      scene.hidden[i]=1; scene.pieces.set(i,[]);
+    }
+    if (!changed.length) return null;
+    const rect=objectRect(index), receivers=updateShadows(changed);
+    const dirty=grow(emptyRect(),rect.c0,rect.r0,rect.c1,rect.r1);
+    if (receivers) grow(dirty,receivers.c0,receivers.r0,receivers.c1,receivers.r1);
+    return dirty;
+  }
+  // The horizon reaches an object. Buildings and trees come down towards the
+  // middle: the collapse code falls away from `from`, so that is the object's
+  // own position mirrored through the hole.
+  function consume(order) {
+    const s=Demolition.stateOf(Split), info=Demolition.infoOf(s,order.index);
+    if (info.status!=="standing") return null;
+    BlackHole.burst(hole,order,order.kind==="tree"?6:order.kind==="none"?3:14);
+    if (info.kind==="none" || info.kind==="landmark") return hideObject(order.index);
+    Demolition.statsOf(s,info);
+    const bays=info.bays ? info.bays.list.filter(b=>!b.fallen).map(b=>b.k) : null;
+    if (bays && !bays.length) return null;
+    if (!bays) info.status="falling";
+    const c=BlackHole.centre;
+    return beginCollapse({index:order.index,bays,from:{x:2*order.x-c.x,y:2*order.y-c.y}});
+  }
+  // The ground shakes for everyone on Marjan, less far away.
+  function holeShake(strength,from=BlackHole.centre) {
+    if (motionPreference.matches) return;
+    const d=Math.hypot(player.x-from.x,player.y-from.y);
+    shake.amp=Math.max(shake.amp,strength*Math.max(.2,1-d/70));
+  }
+  function holeEvent(e) {
+    const c=BlackHole.centre, o=hole.orb ?? BlackHole.orbSpot;
+    switch (e.type) {
+      case "thunder": holeShake(7); break;
+      case "land": Demolition.puff(Split,o.x,o.y,.3,34,[172,160,148]); holeShake(8); break;
+      case "tick": holeShake(3+(5-e.n)*.6); break;
+      case "ignite": Demolition.puff(Split,c.x,c.y,.5,70,[130,96,180]); holeShake(15); break;
+      case "hold": holeShake(9); break;
+      case "collapse": holeShake(13); break;
+      case "burst": {
+        // The last of it goes off everywhere inside the crater.
+        for (let i=0;i<9;i++) {
+          const a=Math.random()*Math.PI*2, r=Math.sqrt(Math.random())*BlackHole.rMax*.78;
+          const x=c.x+Math.cos(a)*r, y=c.y+Math.sin(a)*r;
+          if (BlackHole.isLand(hole,x,y)) blastEffect(x,y,1.1+Math.random()*.5);
+        }
+        repaintCrater(true);
+        holeShake(28);
+        mapStamp=-Infinity;
+        break;
+      }
+      case "smoke":
+        Demolition.clouds.push({kind:"smoke",area:Split,x:e.x,y:e.y,z:.5,vx:.25,vy:-.1,r0:.5,r1:1.15,rise:3.4,age:0,delay:0,life:3.6,
+          seed:Math.floor(Math.random()*65536),tint:[64,58,54]});
+        break;
+    }
+  }
+  // Once the void covers Marjan the ground under it is redrawn as a crater,
+  // a few blocks a frame, so nothing is seen to change.
+  function repaintCrater(all) {
+    const started=performance.now();
+    // A block is redrawn once the horizon is well past it, so the change is
+    // under the void; a few ms a frame, so nothing stalls.
+    while (hole.blockIndex<hole.blocks.length) {
+      const b=hole.blocks[hole.blockIndex];
+      if (!all && !hole.craterFull && b.far>hole.R-1.5) break;
+      hole.blockIndex++;
+      repaintScene(worldRect({x0:b.x0,y0:b.y0,x1:b.x1,y1:b.y1,z0:0,z1:2.6}));
+      if (!all && performance.now()-started>5) break;
+    }
+  }
+  function stepBlackHole(dt) {
+    if (area!==Split || flight || !scene) return;
+    if (!hole.started) {
+      if (battle.hp<=0 || ship.afloat || !BlackHole.nearFlag(player.x,player.y)) return;
+      BlackHole.start(hole);
+      setCameraLocked(true);
+    }
+    for (const e of BlackHole.step(hole,dt,player)) holeEvent(e);
+    // A few objects a frame, nearest the middle first.
+    for (let budget=3;hole.orders.length && budget>0;budget--) {
+      const rect=consume(hole.orders.shift());
+      if (rect) queueRepaint(rect);
+    }
+    repaintCrater(false);
+    const c=BlackHole.centre, d=Math.hypot(player.x-c.x,player.y-c.y);
+    if (!motionPreference.matches && hole.shake>0)
+      shake.amp=Math.max(shake.amp,hole.shake*.6*Math.max(.12,1-(hole.R>1?Math.max(0,d-hole.R):d*.5)/45));
+    // The sky opens: ease the view out so the whole thing can be seen.
+    const T=BlackHole.time;
+    if (hole.t>T.ignite-2 && hole.t<T.ignite+5 && zoom>.62 && !motionPreference.matches) {
+      zoom=Math.max(.62,zoom-dt*.16);
+      updateCameraZoom();
+    }
+    // Too late: the hero is caught and spiralled in to the middle. Nothing
+    // they do now changes anything; they die once the explosion is over.
+    if (battle.hp>0 && !hole.dead && BlackHole.swallows(hole,player.x,player.y)) {
+      hole.dead=true;
+      BlackHole.burst(hole,{x:player.x,y:player.y,w:1,dd:1,kind:"tree",type:"hero"},26);
+      holeShake(10);
+    }
+    if (hole.dead && battle.fatalHit!=="blackhole") {
+      // Whatever falls on a caught hero (the trees and the mast come down round them) cannot kill them early:
+      // they die when the explosion is over, not before.
+      if (battle.hp<=0) { battle.hp=1; battle.fatalHit=null; }
+      clearDriveInput(); path=[]; pendingMove=null; battle.target=null; marker=null; battle.dash=null;
+      if (!hole.absorbed) {
+        const at=BlackHole.capture(hole,player,dt);
+        player.x=at.x; player.y=at.y; player.angle=at.angle;
+        if (hole.absorbed) { BlackHole.burst(hole,{x:player.x,y:player.y,w:1,dd:1,kind:"tree",type:"hero"},40); holeShake(14); }
+      }
+      if (BlackHole.doomed(hole)) {
+        battle.hp=0; battle.fatalHit="blackhole";
+        vehicleDeathAt=time;
+      }
+    }
+  }
+  // The crater on the chart, and the hole while it is open.
+  function drawHoleOnMap(g,px,py,size) {
+    const c=BlackHole.centre;
+    if (hole.phase==="after" && craterOnMap!==mapCache) {
+      const paint=mapCache.getContext("2d");
+      for (const t of hole.tiles) {
+        if (t.d>BlackHole.rMax*.94) break;
+        paint.fillStyle=t.d<6?"#2b2530":"#5c5450";
+        paint.fillRect(t.x-area.west,t.y-area.north,1,1);
+      }
+      craterOnMap=mapCache;
+    }
+    if (hole.R>.4 && hole.phase!=="after") {
+      // Rows of tiles cut to the circle: land goes black, water goes dark violet.
+      const R=hole.R;
+      for (const [runs,fill] of [[hole.seaRuns,"#2a1a6acc"],[hole.landRuns,"#10041ae6"]]) {
+        g.fillStyle=fill;
+        for (const r of runs) {
+          const dy=r.y+.5-c.y;
+          if (Math.abs(dy)>=R) continue;
+          const half=Math.sqrt(R*R-dy*dy), x0=Math.max(r.x0,c.x-half), x1=Math.min(r.x1+1,c.x+half);
+          if (x1>x0) g.fillRect(px(x0),py(r.y),(x1-x0)*size+.4,size+.5);
+        }
+      }
+      g.beginPath(); g.arc(px(c.x),py(c.y),R*size,0,2*Math.PI);
+      g.strokeStyle="#ffb06acc"; g.lineWidth=1.4; g.stroke();
+    }
+    if (hole.phase==="fuse" || hole.phase==="grow" || hole.phase==="hold") {
+      g.save();
+      g.setLineDash([4,4]);
+      g.beginPath(); g.arc(px(c.x),py(c.y),BlackHole.rMax*size,0,2*Math.PI);
+      g.strokeStyle="#ff5a46"; g.lineWidth=1.3; g.stroke();
+      g.restore();
+    }
+    if (!hole.started) {
+      // A ping on the flag, so there is somewhere to go.
+      const k=(time*.8)%1;
+      g.beginPath(); g.arc(px(c.x),py(c.y),3+k*11,0,2*Math.PI);
+      g.strokeStyle=`rgba(190,120,255,${1-k})`; g.lineWidth=1.6; g.stroke();
+      g.beginPath(); g.arc(px(c.x),py(c.y),2.6,0,2*Math.PI);
+      g.fillStyle="#d9a8ff"; g.fill();
     }
   }
 
@@ -1083,6 +1388,16 @@
       const focus=ship.attack ? .24*Math.min(1,ship.attack) : 0;
       camera.x=player.x+(Sailing.wreck.x-player.x)*focus;
       camera.y=player.y+(Sailing.wreck.y-player.y)*focus;
+      // While the saucer visits, the view drifts up towards it.
+      const look=area===Split && !motionPreference.matches ? BlackHole.look(hole) : null;
+      if (look) { camera.x+=(look.x-camera.x)*look.k; camera.y+=(look.y-camera.y)*look.k; }
+      if (area===Split && voyage.yard.age!==null && !ship.afloat) {
+        const {age,stage,x,y}=voyage.yard;
+        const fade=Math.min(1,age/.38,(Sailing.stations[stage].duration-age)/.32);
+        const ease=motionPreference.matches?1:fade*fade*(3-2*fade);
+        camera.x+=(x-(stage===2?1.7:0)-camera.x)*ease;
+        camera.y+=(y-camera.y)*ease;
+      }
     }
     const [u,v] = project(camera.x,camera.y,flying?jet.z*.80:0);
     viewport.dx = viewport.width*.5 - u*viewport.scale;
@@ -1092,10 +1407,25 @@
       viewport.dy+=shake.amp*(Math.cos(time*63)+.5*Math.sin(time*47+.4))/1.5*.8;
     }
     const [px,py] = screenPoint(player.x,player.y,2.56);
-    playerLabel.hidden=!!flight || !!ship.attack || px<12 || px>viewport.width-12 || py<18 || py>viewport.height;
+    playerLabel.hidden=!!flight || !!ship.attack || !!ship.sink || hole.dead || px<12 || px>viewport.width-12 || py<18 || py>viewport.height;
     playerLabel.style.left = `${px}px`;
     playerLabel.style.top = `${py-6}px`;
     updateDepartureSign();
+    updateGarageEntrance();
+  }
+
+  function updateGarageEntrance() {
+    const point=CityPlan.garage.entrance;
+    const [sx,sy]=screenPoint(point.x,point.y,1.15);
+    const visible=area===Split && !ship.afloat && !flight && !finished && !expandedMap && !inGarage() &&
+      Math.hypot(player.x-point.x,player.y-point.y)<=13 &&
+      sx>=12 && sx<=viewport.width-12 && sy>=52 && sy<=viewport.height-12;
+    garageEntrance.hidden=!visible;
+    if(!visible) return;
+    const left=Math.max(81,Math.min(viewport.width-81,sx));
+    garageEntrance.style.left=`${left}px`;
+    garageEntrance.style.top=`${sy}px`;
+    garageEntrance.style.setProperty("--sign-arrow",`${sx-left}px`);
   }
 
   function updateDepartureSign() {
@@ -1128,6 +1458,18 @@
     lastDraw = -Infinity;
   }
 
+  function sceneDepth(col,row) {
+    if (col<0 || row<0 || col>=world.columns || row>=world.rows) return -Infinity;
+    let depth=still.depth[row*world.columns+col];
+    for (const L of layers) {
+      const x=col-L.c0, y=row-L.r0;
+      if (x<0 || y<0 || x>=L.cols || y>=L.rows) continue;
+      const i=y*L.cols+x;
+      if (L.glyphs[i]) depth=Math.max(depth,L.depth[i]);
+    }
+    return depth;
+  }
+
   function sign(x, y, z, glyph, rgb, offsetX = 0, offsetY = 0) {
     const [px, py, depth] = project(x, y, z);
     const col = Math.floor(px / world.cellX) + offsetX;
@@ -1135,11 +1477,7 @@
     if (col < 0 || col >= world.columns || row < 0 || row >= world.rows) return;
     if (col < visibleCells.c0 || col > visibleCells.c1 || row < visibleCells.r0 || row > visibleCells.r1) return;
     const index = row * world.columns + col;
-    if (Math.max(overlay.get(index)?.depth ?? -Infinity,still.depth[index]) > depth+.035) return;
-    for (const L of layers) {
-      const lc=col-L.c0, lr=row-L.r0;
-      if (lc>=0 && lr>=0 && lc<L.cols && lr<L.rows && L.glyphs[lr*L.cols+lc] && L.depth[lr*L.cols+lc]>depth+.035) return;
-    }
+    if (Math.max(overlay.get(index)?.depth ?? -Infinity,sceneDepth(col,row)) > depth+.035) return;
     overlay.set(index,{depth,glyph:glyph.charCodeAt(0),rgb});
   }
 
@@ -1151,12 +1489,12 @@
   }
 
   // Compare fine actor glyphs with scenery at the same projected position.
-  function drawActor(actor, now) {
+  function drawActor(actor, now, cementElapsed) {
     const isPlayer = actor === player;
     const isProjectile = Boolean(actor.type);
     const crane=actor===area.crane;
-    const scenery=crane || actor.aircraft || actor.tram;
-    const grid=actor.tram ? tramGrid : actor.aircraft ? planeGrid : crane || actor.cruise ? cruiseGrid : actor.vehicle ? trafficGrid :
+    const scenery=crane || actor.aircraft || actor.tram || actor.signal || actor.yard || actor.shoal || actor.cementPart || actor.cementMachine;
+    const grid=actor.tram ? tramGrid : actor.aircraft ? planeGrid : crane || actor.cruise || actor.yard || actor.cementMachine ? cruiseGrid : actor.vehicle ? trafficGrid :
       actor.maritime ? (actor.attack?octopusGrid:shipGrid) : actor.large ? monumentGrid : hero;
     if(!actorBuffers.has(grid)) actorBuffers.set(grid,buffer(grid));
     const pixels=actorBuffers.get(grid);
@@ -1170,13 +1508,17 @@
     }
     const pose = {cast:Math.sin(Math.PI*battle.castTime/.38),dash:battle.dash ? 1 : 0};
     let plane;
-    if(actor.aircraft) {
+    if(actor.ufo) plane=BlackHole.shipModel(actor,now);
+    else if(actor.aircraft) {
       plane=[];
       RegionalArt.plane(plane,actor.x,actor.y,actor.angle,actor.z);
     }
-    const model = plane || (actor.tram ? area.tramModel(actor) : crane ? Dalmatia.craneJib(actor,now) : actor.vehicle ? Traffic.model(actor) : actor.cruise ? Sailing.liner(actor,now) : actor.maritime ? Sailing.vessel(actor,now) : isPlayer ? World.avatar(player,now,path.length>0,pose) :
+    const model = plane || (actor.cementPart ? Cementara.partModel(actor) :
+      actor.cementMachine ? Cementara.machineModel(cement.installed,cementElapsed) :
+      actor.tram ? area.tramModel(actor) : crane ? Dalmatia.craneJib(actor,now) : actor.signal ? Traffic.signalModel(actor) : actor.vehicle ? Traffic.model(actor,now,motionPreference.matches) : actor.yard ? Sailing.yardModel(actor,now,motionPreference.matches) : actor.shoal ? Sailing.shoalModel(actor) : actor.maritime ? Sailing.boatModel(actor,now,motionPreference.matches) : isPlayer ? World.avatar(player,now,path.length>0,pose) :
       isProjectile ? (actor.prop ? Demolition.model(actor,now) : area.projectileModel(actor)) : area.enemyModel(actor,now));
     const ox = footX-anchorX, oy = footY-anchorY;
+    const vehicleSurface=actor.tram ? tramSurfaces[actor.id] : actor.vehicle ? actor : null;
     // A resting monument has a fixed pose, position and scenery depth.
     const resting=actor.dormant && restingFigures.get(model);
     if (resting) {
@@ -1192,7 +1534,7 @@
       if (!pixels.glyphs[i]) continue;
       const col=Math.floor((ox+(i%grid.columns+.5)*grid.cellX)/world.cellX);
       const row=Math.floor((oy+(Math.floor(i/grid.columns)+.5)*grid.cellY)/world.cellY);
-      const sceneryDepth=still.depth[row*world.columns+col] ?? -Infinity;
+      const sceneryDepth=sceneDepth(col,row);
       if (sceneryDepth<=pixels.depth[i]+.14) continue;
       pixels.glyphs[i]=0;
       if (!isPlayer) continue;
@@ -1212,7 +1554,7 @@
       ctx.fill(hiddenEdge);
       ctx.restore();
     }
-    if (!scenery && !isProjectile && !actor.vehicle) {
+    if (!scenery && !isProjectile && (!actor.vehicle || (actor.drivable && !actor.wrecked))) {
       const glyphs=pixels.glyphs.slice();
       paintedActors.push({actor,ox,oy,grid,glyphs});
       if (actor.dormant) {
@@ -1229,7 +1571,7 @@
     }
     const flash=isPlayer ? battle.hurt : actor.hurt;
     const flashInk=flash>.12 && !motionPreference.matches ? (isPlayer ? 0xe29a89 : 0xffdfbd) : undefined;
-    paintFigure(ctx,grid,pixels,ox,oy,flashInk,scenery || actor.large || actor.maritime || actor.vehicle,!scenery);
+    paintFigure(ctx,grid,pixels,ox,oy,flashInk,scenery || actor.large || actor.maritime || actor.vehicle,!scenery && !vehicleSurface && !actor.sink,vehicleSurface ?? grid);
   }
 
   // Compose the fine ASCII body into one small bitmap per actor. Letters are
@@ -1241,6 +1583,7 @@
   textStyle(letterBrush,stampW*1.59);
   const letters=new Map(), stamps={figure:new Map(),sculpture:new Map(),terrain:new Map()};
   const figureLayers=new WeakMap();
+  const tramSurfaces=[{},{}];
 
   function glyphStamp(glyph,ink,kind) {
     const key=ink*256+glyph, cache=stamps[kind];
@@ -1275,15 +1618,15 @@
     }
   }
 
-  function paintFigure(target,grid,pixels,ox,oy,flashInk,sculpture=false,outline=true) {
-    let layer=figureLayers.get(grid);
+  function paintFigure(target,grid,pixels,ox,oy,flashInk,sculpture=false,outline=true,surface=grid) {
+    let layer=figureLayers.get(surface);
     if (!layer) {
       const sheet=document.createElement("canvas");
       sheet.width=grid.columns*stampW; sheet.height=grid.rows*stampH;
       const brush=sheet.getContext("2d");
       const image=brush.createImageData(sheet.width,sheet.height);
       layer={sheet,brush,image,rgba:new Uint32Array(image.data.buffer)};
-      figureLayers.set(grid,layer);
+      figureLayers.set(surface,layer);
     }
     const {sheet,brush,image,rgba}=layer;
     rgba.fill(0);
@@ -1309,6 +1652,12 @@
       }
     }
     if (right<=left) return;
+    if (surface!==grid) {
+      // Upload a clear border as well so filtering at fractional phone zoom
+      // cannot sample the edge of a previous pose on this surface.
+      left=Math.max(0,left-1); right=Math.min(grid.columns,right+1);
+      top=Math.max(0,top-1); bottom=Math.min(grid.rows,bottom+1);
+    }
     const w=right-left, h=bottom-top;
     brush.putImageData(image,0,0,left*stampW,top*stampH,w*stampW,h*stampH);
     target.drawImage(sheet,left*stampW,top*stampH,w*stampW,h*stampH,
@@ -1332,6 +1681,115 @@
     paintFigure(target,hero,pixels,-anchorX,-anchorY);
     target.restore();
   }
+
+  function inGarage() {
+    if(area!==Split || !car.occupied || car.wrecked || finished || expandedMap || flight) return false;
+    const [west,north,east,south]=CityPlan.garage.bay;
+    const c=Math.abs(Math.cos(car.angle)), s=Math.abs(Math.sin(car.angle));
+    const x=(c*car.length+s*car.width)/2, y=(s*car.length+c*car.width)/2;
+    return car.x-x>=west && car.y-y>=north && car.x+x<=east && car.y+y<=south;
+  }
+  function garageFinish() {
+    const fields=garageForm.elements;
+    return {paint:fields.paint.value,wheels:fields.wheels.value,stripe:fields.stripe.checked,rack:fields.rack.checked};
+  }
+  function drawGarage() {
+    const finish=garageFinish();
+    document.querySelector("#garage-paint-name").value=Traffic.paints[finish.paint].name;
+    garageCondition.value=car.condition;
+    garageConditionText.value=car.condition+"%";
+    garageRepair.disabled=car.condition===100;
+
+    const grid=trafficGrid, pixels=buffer(grid);
+    const width=grid.columns*grid.cellX, height=grid.rows*grid.cellY;
+    const fit=Math.min(width,height)*.93/(car.length+car.width);
+    const faces=Traffic.model({...car,x:0,y:0,angle:garageAngle,finish},0,true);
+    raster(pixels,faces,grid,(x,y,z)=>{
+      const forward=x*axisY+y*axisX;
+      return [width*.5+(x*axisX-y*axisY)*fit,height*.57+(forward*slope-z*rise)*fit,forward*rise+z*slope];
+    });
+    const target=garagePreview.getContext("2d");
+    target.clearRect(0,0,garagePreview.width,garagePreview.height);
+    const scale=Math.min(garagePreview.width/width,garagePreview.height/height);
+    target.save();
+    target.translate((garagePreview.width-width*scale)/2,(garagePreview.height-height*scale)/2);
+    target.scale(scale,scale);
+    target.imageSmoothingEnabled=false;
+    paintFigure(target,grid,pixels,0,0,undefined,true);
+    target.restore();
+  }
+  function openGarage() {
+    if(garage.open || !inGarage()) return;
+    clearDriveInput();
+    car.speed=0; car.route=[]; marker=null;
+    const fields=garageForm.elements, {paint,wheels,stripe,rack}=car.finish;
+    fields.paint.value=paint; fields.wheels.value=wheels;
+    fields.stripe.checked=stripe; fields.rack.checked=rack;
+    document.querySelector("#garage-vehicle").textContent=car.name;
+    garageStatus.textContent="";
+    garageAngle=.52;
+    garage.showModal();
+    drawGarage();
+  }
+  function addGarageChoices(container,name,choices,paint) {
+    for(const [key,{name:label,color}] of Object.entries(choices)) {
+      const option=document.createElement("label"), input=document.createElement("input"), sample=document.createElement("span");
+      option.className="garage-choice";
+      input.type="radio"; input.name=name; input.value=key;
+      input.setAttribute("aria-label",label);
+      option.title=label;
+      sample.className=paint?"garage-swatch":"garage-rim";
+      sample.style.setProperty("--sample",`rgb(${color.join(" ")})`);
+      sample.setAttribute("aria-hidden","true");
+      option.append(input,sample);
+      if(!paint) option.append(label);
+      container.append(option);
+    }
+  }
+  addGarageChoices(document.querySelector("#garage-paints"),"paint",Traffic.paints,true);
+  addGarageChoices(document.querySelector("#garage-wheels"),"wheels",Traffic.wheels,false);
+  garageAction.addEventListener("click",openGarage);
+  document.querySelector("#garage-close").addEventListener("click",()=>garage.close());
+  garageForm.addEventListener("change",drawGarage);
+  garageForm.addEventListener("submit",event=>{
+    event.preventDefault();
+    if(!inGarage()) return;
+    car.finish=garageFinish();
+    garage.close();
+  });
+  garageRepair.addEventListener("click",()=>{
+    if(!inGarage() || !Traffic.repair(car)) return;
+    garageStatus.textContent="Bodywork repaired. Condition restored.";
+    drawGarage();
+    updateHud();
+  });
+  for(const button of garage.querySelectorAll("[data-garage-turn]")) {
+    button.addEventListener("click",()=>{
+      garageAngle+=Number(button.dataset.garageTurn)*Math.PI/6;
+      drawGarage();
+    });
+  }
+  garagePreview.addEventListener("pointerdown",event=>{
+    if(garageDrag || event.button!==0) return;
+    garageDrag={id:event.pointerId,x:event.clientX};
+    garagePreview.setPointerCapture(event.pointerId);
+    garagePreview.setAttribute("data-turning","");
+  });
+  garagePreview.addEventListener("pointermove",event=>{
+    if(garageDrag?.id!==event.pointerId) return;
+    garageAngle+=(event.clientX-garageDrag.x)*.017;
+    garageDrag.x=event.clientX;
+    drawGarage();
+  });
+  garagePreview.addEventListener("lostpointercapture",()=>{
+    garageDrag=null;
+    garagePreview.removeAttribute("data-turning");
+  });
+  garage.addEventListener("close",()=>{
+    lastDraw=-Infinity;
+    canvas.focus({preventScroll:true});
+  });
+
 
   // Boss portraits: render the boss mesh head-on, then shrink and enlarge the
   // glyph image without smoothing so it reads as chunky pixel art.
@@ -1365,7 +1823,7 @@
     const kind=area.encounter.kinds[enemy.kind];
     introEnemy=enemy;
     // The game is paused, so a walk in progress simply resumes after the card.
-    driveInputs.clear(); cancelGesture();
+    clearDriveInput(); cancelGesture();
     document.querySelector("#boss-intro-name").textContent=kind.name;
     document.querySelector("#boss-intro-line").textContent="“"+(kind.catchphrase ?? "You picked the wrong fight.")+"”";
     bossPortrait(document.querySelector("#boss-intro-portrait"),enemy);
@@ -1428,15 +1886,14 @@
     const hudName=document.querySelector("#hero-name");
     hudName.textContent=name; hudName.title=name;
     playerLabel.textContent=name;
-    document.querySelector("#end-label").textContent="For "+name;
     portrait(document.querySelector("#hud-portrait"),player.appearance,-.48);
     lastHud=""; lastDraw=-Infinity;
   }
 
   function onScreen(entity) {
     if(!entity) return false;
-    const [x,y]=screenPoint(entity.x,entity.y,entity===area.crane || entity.aircraft?entity.z:0);
-    const margin=unit*viewport.scale*(entity.cruise || entity===area.crane || entity.aircraft?7:entity.tram || entity.large?5:3);
+    const [x,y]=screenPoint(entity.x,entity.y,entity===area.crane || entity.aircraft || entity.cementMachine?entity.z:0);
+    const margin=unit*viewport.scale*(entity.cruise || entity===area.crane || entity.aircraft || entity.cementMachine?7:entity.tram || entity.large?5:3);
     return x>-margin && y>-margin && x<viewport.width+margin && y<viewport.height+margin;
   }
 
@@ -1564,6 +2021,13 @@
       const [x,y]=project(depot.x,depot.y,1.45);
       tag("TNT · refill",x,y,"#4a1a14","#ffd9a0");
     }
+    if(area===Split && Cementara.inYard(player) && cementStanding()) {
+      for(const part of cement.looseParts()) {
+        if(!onScreen(part)) continue;
+        const [x,y]=project(part.x,part.y,.84);
+        tag(part.name,x,y,"#2d4241","#ffe4aa");
+      }
+    }
     for (const fx of battle.effects) {
       if ((fx.type==="pickup" || fx.type==="gift") && onScreen(fx)) {
         const [x,y]=project(fx.x,fx.y,2.5+(motionPreference.matches?0:fx.age*.6));
@@ -1629,6 +2093,8 @@
     visibleCells={c0:Math.floor(-viewport.dx/viewport.scale/world.cellX)-2,r0:Math.floor(-viewport.dy/viewport.scale/world.cellY)-2,
       c1:Math.ceil((viewport.width-viewport.dx)/viewport.scale/world.cellX)+2,r1:Math.ceil((viewport.height-viewport.dy)/viewport.scale/world.cellY)+2};
     const animationTime = motionPreference.matches ? 0 : time;
+    const plantVisible=area===Split && onScreen(Cementara.machine) && cementStanding();
+    const cementElapsed=plantVisible && cement.startedAt!==null ? (motionPreference.matches?4.8:time-cement.startedAt) : null;
     if (hovered && !finished && !marker) circle(hovered.x, hovered.y, .34, 0x88764f, ".");
     if (path.length) {
       for (const [index, point] of path.entries()) {
@@ -1644,7 +2110,9 @@
     buildLayers();
     combatGlyphs(animationTime);
     demolitionGlyphs(animationTime);
-    if(!ship.afloat && !car.occupied) circle(player.x,player.y,.78,0x81fff0,"+");
+    if(cementElapsed!==null) cementSmoke(cementElapsed);
+    if (area===Split) { waterEffects(animationTime); BlackHole.glyphs(hole,animationTime,holeFx); }
+    if(!ship.afloat && !car.occupied && !hole.absorbed) circle(player.x,player.y,.78,0x81fff0,"+");
 
     const {dpr,scale,dx,dy,width,height} = viewport;
     ctx.setTransform(dpr,0,0,dpr,0,0);
@@ -1658,6 +2126,7 @@
       ctx.fillRect(-dx/scale,-dy/scale,width/scale,height/scale);
     }
     drawTerrain();
+    if (area===Split) BlackHole.drawGround(hole,ctx,holeFx,animationTime);
     drawLayers();
     textStyle(ctx,world.cellX*1.50);
     drawOverlay();
@@ -1667,14 +2136,23 @@
     for (const charge of Demolition.charges) if (charge.area===area && onScreen(charge)) actors.push(charge);
     for (const depot of Demolition.depots(area)) if (onScreen(depot)) actors.push(depot);
     if(area===Split) {
-      for(const vehicle of traffic.vehicles) if(onScreen(vehicle)) actors.push(vehicle);
-      for(const object of [area.crane,voyage.cruise,voyage.boat,car,jet]) if(onScreen(object)) actors.push(object);
+      for(const vehicle of roadObstacles()) if(onScreen(vehicle)) actors.push(vehicle);
+      for(const signal of traffic.signals) if(onScreen(signal)) actors.push(signal);
+      for(const object of [area.crane,voyage.cruise,voyage.boat,jet]) if(onScreen(object)) actors.push(object);
+      if (voyage.workboat.launched && onScreen(voyage.workboat)) actors.push(voyage.workboat);
+      if (voyage.yard.stage<Sailing.stations.length && onScreen(voyage.yard)) actors.push(voyage.yard);
+      if(plantVisible) {
+        if(cement.installed) actors.push(Cementara.machine);
+        for(const part of cement.looseParts()) if(onScreen(part)) actors.push(part);
+      }
+      for (const reef of voyage.reefs) if (onScreen(reef)) actors.push(reef);
+      if (hole.ship && onScreen(hole.ship)) actors.push(hole.ship);
     }
     for(const tram of area.tramPoses?.(motionPreference.matches?0:time-areaEnteredAt) ?? [])
       if(onScreen(tram)) actors.push(tram);
-    if ((!flight || flight.swapped) && !ship.afloat && !car.occupied && onScreen(player)) actors.push(player);
+    if ((!flight || flight.swapped) && !ship.afloat && !car.occupied && !hole.absorbed && onScreen(player)) actors.push(player);
     actors.sort((a,b)=>(a.x-b.x)*axisY+(a.y-b.y)*axisX);
-    for (const actor of actors) drawActor(actor,animationTime);
+    for (const actor of actors) drawActor(actor,animationTime,cementElapsed);
     drawFlashes();
     MapClouds.draw(ctx,area,viewport,screenPoint,unproject,animationTime);
     combatLabels();
@@ -1684,12 +2162,36 @@
       ctx.fillStyle="#f3947b";
       ctx.fillText("x",x,y);
     }
+    if (area===Split && !flight) BlackHole.drawSky(hole,ctx,holeFx,animationTime,holeView());
     if(flight) {
       ctx.setTransform(dpr,0,0,dpr,0,0);
       Aviation.clouds(ctx,width,height,flight);
     }
   }
 
+  function waterEffects(t) {
+    const calm=motionPreference.matches;
+    if (ship.sink || (ship.impact && ship.contactSpot)) {
+      const spot=ship.sink?ship:ship.contactSpot, age=ship.sink%1 || (.65-ship.impact);
+      const r=ship.sink?(ship.cruise?2.2:1)+age*2:.38+age*2.3;
+      arc(spot.x,spot.y,r,.09,0xc6edf0,"o",36,t*.4);
+      if (!calm) for (let i=0;i<13;i++) {
+        const a=i*2.4+t*.7,d=r*(.44+World.noise(i,3)*.56);
+        sign(spot.x+Math.cos(a)*d,spot.y+Math.sin(a)*d,.08+Math.sin(age*Math.PI)*World.noise(i,5)*.55,"*",0xe8fbff);
+      }
+    }
+    const yard=voyage.yard, station=Sailing.stations[yard.stage];
+    if (station && !ship.afloat && !car.occupied && onScreen(station)) circle(station.x,station.y,.45,0xffcc79,"+");
+    if (yard.stage===2 && yard.age>1.25 && !calm) {
+      const t=Math.min(1,(yard.age-1.25)/1.95);
+      arc(18.6-t, yard.y, .3+t*1.75,.11,0xe0f5ff,"o",30,t);
+    } else if (yard.age!==null && yard.stage<2 && !calm) {
+      for (let i=0;i<13;i++) {
+        const phase=(yard.age*2.6+i*.31)%1, angle=i*2.4;
+        sign(yard.x+Math.cos(angle)*phase,yard.y+Math.sin(angle)*phase,.55+phase*.65,"*",i%2?0xffbe66:0xffedbd);
+      }
+    }
+  }
   function seaSurface(t) {
     const [sx,sy]=screenPoint(Sailing.wreck.x,Sailing.wreck.y), r=17*unit*viewport.scale;
     if(sx>-r && sx<viewport.width+r && sy>-r && sy<viewport.height+r) {
@@ -1732,11 +2234,76 @@
   function onMap(x,y,{west,north,width,height}) {
     return x>=west && y>=north && x<west+width && y<north+height;
   }
+  const activityType=site=>site.activity ?? (site.port || site.berth ? "travel" : "");
+  const siteTarget=site=>site.target ?? {x:site.approach[0]+.5,y:site.approach[1]+.5};
+  const sitePoint=site=>site.point ?? siteTarget(site);
+  function activitySite(name,point,activity,target=point) {
+    return {name,point,activity,target};
+  }
+  function activeChartSites() {
+    const live=battle.enemies.filter(enemy=>enemy.hp>0).map(enemy=>
+      activitySite(area.encounter.kinds[enemy.kind].name,enemy,enemy.npc?"service":"danger",
+        enemy.approach ?? area.standingPoint(enemy) ?? enemy));
+    for(const pickup of battle.pickups) live.push(activitySite(Items.name(pickup.item)+" pickup",pickup,"service"));
+    for(const charge of Demolition.charges) {
+      if(charge.area===area) live.push({...activitySite("Lit TNT #"+charge.id,charge,"danger"),
+        mapLabel:"Lit TNT",scoutOnly:true});
+    }
+    if(area!==Split) return live;
+    for(const site of carSites) {
+      if(!site.vehicle.occupied && !site.vehicle.wrecked) live.push({...site,point:site.vehicle,activity:"travel"});
+    }
+    for(const depot of Demolition.depots(area)) live.push(activitySite(depot.name+" TNT refill",depot,"service"));
+    for(const station of Sailing.stations) live.push(activitySite(station.action,station,"service"));
+    for(const [vessel,name] of [[voyage.boat,"Small boat"],[voyage.cruise,"Cruise ship"],[voyage.workboat,"Pilot boat"]]) {
+      if(vessel.sink || (vessel.workboat && !vessel.launched)) continue;
+      const dock=vessel.port ?? vessel.berth;
+      live.push({...activitySite(name,vessel,"travel",dock?.land ?? vessel),
+        port:vessel.port,berth:vessel.cruise?vessel.berth:null,vessel,scoutOnly:!dock});
+    }
+    return live;
+  }
+  function currentChartSites() {
+    const live=activeChartSites(), byName=new Map(live.map(site=>[site.name,site]));
+    const authored=area.sites.map(site=>{
+      const activity=byName.get(site.name);
+      if(!activity) return site;
+      byName.delete(site.name);
+      return {...site,...activity};
+    });
+    const liners=area===Split ? RegionalArt.portLiners.map(({name,x,y,w,d})=>{
+      const point={x:x+w/2,y:y+d/2};
+      return {name,point,target:point,mapOverview:true,scoutOnly:true};
+    }) : [];
+    return [...authored,...byName.values(),...liners];
+  }
+  function refreshChartDestinations(preserveSelection=true) {
+    const previous=preserveSelection ? sites[destinations.selectedIndex]?.name : null;
+    const available=currentChartSites();
+    const groups=[["Activities",available.filter(activityType)],["Places",available.filter(site=>!activityType(site))]];
+    sites=[];
+    destinations.replaceChildren(...groups.map(([label,entries])=>{
+      const group=document.createElement("optgroup");
+      group.label=label;
+      for(const site of entries) {
+        group.append(new Option(site.title || site.name,String(sites.length)));
+        sites.push(site);
+      }
+      return group;
+    }));
+    const selected=sites.findIndex(site=>site.name===previous);
+    destinations.selectedIndex=selected>=0?selected:sites.findIndex(site=>site.name===area.sites[0].name);
+  }
   function mapLayout() {
+    if (!expandedMap) {
+      const width=minimap.width/minimapScale, height=minimap.height/minimapScale;
+      const west=player.x-width/2, north=player.y-height/2;
+      return {west,north,width,height,size:minimapScale,left:-west*minimapScale,top:-north*minimapScale};
+    }
     const w=minimap.width-20, h=minimap.height-18;
-    let {west,north,width,height}=expandedMap && mapMode==="oldTown"?oldTown:area;
+    let {west,north,width,height}=mapMode==="oldTown"?oldTown:area;
     let size=Math.min(w/width,h/height);
-    if(expandedMap && mapMode==="nearby") {
+    if(mapMode==="nearby") {
       size=chartScales[mapZoom];
       width=w/size;
       height=h/size;
@@ -1769,14 +2336,19 @@
         }
       });
     }
-    g.fillStyle=expandedMap?"#2a5260":"#e4d7b8";
+    g.fillStyle="#2a5260";
     g.fillRect(0,0,minimap.width,minimap.height);
     g.save();
     g.beginPath();
     g.rect(px(west),py(north),width*size,height*size);
     g.clip();
     g.imageSmoothingEnabled=size<1;
-    g.drawImage(mapCache,px(area.west),py(area.north),area.width*size,area.height*size);
+    const x0=Math.max(area.west,Math.floor(west)), y0=Math.max(area.north,Math.floor(north));
+    const x1=Math.min(area.west+area.width,Math.ceil(west+width));
+    const y1=Math.min(area.north+area.height,Math.ceil(north+height));
+    if(x1>x0 && y1>y0) {
+      g.drawImage(mapCache,x0-area.west,y0-area.north,x1-x0,y1-y0,px(x0),py(y0),(x1-x0)*size,(y1-y0)*size);
+    }
     if(expandedMap) {
       const step=overview?40:10;
       g.beginPath();
@@ -1793,8 +2365,9 @@
       g.arc(px(Sailing.wreck.x),py(Sailing.wreck.y),17*size,0,2*Math.PI);
       g.fillStyle="#40253870"; g.fill();
       g.strokeStyle="#e09e8199"; g.lineWidth=1; g.stroke();
+      drawHoleOnMap(g,px,py,size);
     }
-    if (viewport) {
+    if (viewport && (expandedMap || !camera.locked)) {
       g.beginPath();
       for(const [sx,sy] of [[0,0],[viewport.width,0],[viewport.width,viewport.height],[0,viewport.height]]) {
         const pos=unproject(sx,sy);
@@ -1824,15 +2397,23 @@
       g.lineTo(x,y+radius); g.lineTo(x-radius,y);
       g.closePath(); g.fillStyle=fill; g.fill();
     };
+    const entries=expandedMap ? sites : [...area.sites.filter(activityType),...activeChartSites()];
+    const visible=entries.flatMap((site,index)=>{
+      const point=sitePoint(site);
+      return onMap(point.x,point.y,layout)?[{site,point,selected:expandedMap && index===destinations.selectedIndex}]:[];
+    });
+    const pinColor=site=>activityType(site)==="danger"?"#ff9a86":activityType(site)?"#ffd187":"#725748";
+    for(const {site,point,selected} of visible) {
+      if(!activityType(site)) diamond(point,selected?"#ffe7aa":pinColor(site),selected?4.5:overview?1.5:2.6);
+    }
+    for(const {site,point,selected} of visible) {
+      if(activityType(site)) {
+        diamond(point,"#263a3a",selected?5.5:4);
+        diamond(point,selected?"#ffe7aa":pinColor(site),selected?4:2.8);
+      }
+    }
     if(expandedMap) {
       mapViews.nearby.setAttribute("aria-pressed",String(mapMode==="nearby" && playerInView));
-      const visible=sites.flatMap((site,index)=>{
-        const [x,y]=site.approach, point={x:x+.5,y:y+.5};
-        return (site!==carSite || !car.occupied) && onMap(point.x,point.y,layout)
-          ? [{site,point,selected:index===destinations.selectedIndex}] : [];
-      });
-      for(const {point,selected} of visible)
-        diamond(point,selected?"#ffe7aa":"#725748",selected?4.5:overview?1.6:2.8);
       g.save();
       g.font="600 11px system-ui";
       g.textBaseline="middle";
@@ -1840,31 +2421,34 @@
       const labels=[];
       const prominent=["Dioklecijanova palača","Telegrin","Stadion Poljud","Bačvice","Žnjan","Split Airport","Salona"];
       visible.sort((a,b)=>Number(b.selected)-Number(a.selected) ||
+        Number(Boolean(activityType(b.site)))-Number(Boolean(activityType(a.site))) ||
         Number(Boolean(b.site.mapOverview))-Number(Boolean(a.site.mapOverview)));
       for(const {site,point,selected} of visible) {
-        if(overview && !selected && !site.mapOverview && !site.port && !prominent.includes(site.name)) continue;
-        const x=px(point.x),y=py(point.y),w=Math.ceil(g.measureText(site.name).width)+10;
+        const activity=activityType(site), text=site.mapLabel || site.name;
+        if(overview && !selected && !activity && !site.mapOverview && !prominent.includes(site.name)) continue;
+        const x=px(point.x),y=py(point.y),w=Math.ceil(g.measureText(text).width)+10;
         const [dx,dy]=!overview && site.labelOffset || [0,0];
-        const u=Math.max(w/2+4,Math.min(minimap.width-w/2-4,x+dx));
-        for(const shift of [0,17,-17,34,-34]) {
-          const v=Math.max(11,Math.min(minimap.height-11,y-12+dy+shift));
+        const offsets=activity ? [[0,-12],[0,16],[0,-29],[0,33],[w/2+10,-5],[-w/2-10,-5],[0,-46],[0,50]] :
+          [[0,-12],[0,5],[0,-29],[0,22],[0,-46]];
+        for(const [ox,oy] of offsets) {
+          const u=Math.max(w/2+4,Math.min(minimap.width-w/2-4,x+dx+ox));
+          const v=Math.max(11,Math.min(minimap.height-11,y+dy+oy));
           if(u+w/2>minimap.width-38 && v<45) continue;
+          if(v>minimap.height-38 && (u-w/2<110 || u+w/2>minimap.width-100)) continue;
           if(labels.some(label=>Math.abs(label.u-u)<(label.w+w)/2+3 && Math.abs(label.v-v)<17)) continue;
-          labels.push({site,x,y,u,v,w,selected});
+          labels.push({text,activity,x,y,u,v,w,selected});
           break;
         }
       }
-      for(const {site,x,y,u,v,w,selected} of labels) {
-        g.strokeStyle=selected?"#ffe7aa":"#334640";
+      for(const {text,activity,x,y,u,v,w,selected} of labels) {
+        const danger=activity==="danger";
+        g.strokeStyle=selected?"#ffe7aa":danger?"#ef9b86":activity?"#ffcb7c":"#334640";
         g.lineWidth=1;
         g.beginPath(); g.moveTo(x,y); g.lineTo(u,v); g.stroke();
-        g.fillStyle=selected?"#ffe7aa":"#24453e";
+        g.fillStyle=selected?"#ffe7aa":danger?"#542d32":activity?"#523c28":"#24453e";
         g.fillRect(u-w/2,v-7,w,15);
         g.fillStyle=selected?"#273f37":"#fff1cf";
-        g.fillText(site.name,u,v+.5);
-      }
-      for (const enemy of battle.enemies) {
-        if (enemy.hp && !enemy.dormant) diamond(enemy,"#db746c",3.4);
+        g.fillText(text,u,v+.5);
       }
       // North arrow and a scale in game tiles.
       const x=minimap.width-25,y=22;
@@ -1882,8 +2466,7 @@
       g.restore();
     }
     if(area===Split) {
-      diamond(voyage.cruise,"#fff2ce",4.5);
-      diamond(voyage.boat,"#f4bb6e",3.6);
+      for (const reef of voyage.reefs) diamond(reef,"#cf8151",2);
     }
     if(route.length) diamond(route.at(-1),"#ffe4a2",3);
     if(playerInView) {
@@ -1902,33 +2485,41 @@
     const nearby=inSplit && (ship.afloat?voyage.nearbyPort():ship.port);
     const transfer=inSplit && voyage.canTransfer();
     const riding=ship.afloat || car.occupied;
+    const hideGarage=!inGarage();
+    if (garageAction.hidden!==hideGarage) garageAction.hidden=hideGarage;
     teleportZagreb.hidden=!inSplit;
     teleportZagreb.disabled=riding || Boolean(flight);
     driveControls.hidden=!car.occupied;
     if(car.occupied) {
+      const condition=car.condition+"%";
+      if (vehicleCondition.value!==condition) vehicleCondition.value=condition;
+      vehicleCondition.dataset.low=String(car.condition<=45);
       const left=battle.items.tnt>0?battle.items.tnt:0, off=!left || battle.cooldown.tnt>0 || finished || expandedMap;
       if(driveTnt.disabled!==off) driveTnt.disabled=off;
-      if(driveTntCount.textContent!==String(left)) { driveTntCount.textContent=String(left); driveTnt.setAttribute("aria-label",`Drop TNT behind the 4×4, ${left} left`); }
+      if(driveTntCount.textContent!==String(left)) driveTntCount.textContent=String(left);
+      const chargeLabel=`Drop TNT behind the ${car.name}, ${left} left`;
+      if(driveTnt.getAttribute("aria-label")!==chargeLabel) driveTnt.setAttribute("aria-label",chargeLabel);
     }
     if(skillbar.hidden!==riding) {
       skillbar.hidden=riding;
       helm.hidden=!riding;
-      canvas.title=car.occupied?"Click open ground or drive with WASD or arrows. Press F to park.":ship.afloat?"Select open water to set a course":"Select the ground to walk or a foe to attack";
+      canvas.title=car.occupied?"Click open ground or drive with WASD or arrows. Press F to park.":ship.afloat?"Tap or click to steer":"Select the ground to walk or a foe to attack";
       if(car.occupied) canvas.setAttribute("aria-label",canvas.title);
-      else if(ship.afloat) canvas.setAttribute("aria-label","Sail the Adriatic. Select open water to set a course. Press F to board, dock or go ashore when an action appears.");
+      else if(ship.afloat) canvas.setAttribute("aria-label","Sail the Adriatic. Tap or click to steer. Press F to board, dock or go ashore when an action appears.");
       else labelWalkingCanvas();
     }
     if(ship.afloat) {
       // The boat model faces south at zero rotation. The compass face has north at the top.
       const degrees=Math.round(ship.angle*180/Math.PI+180);
       const heading=compassPoints[((Math.round(degrees/45)%8)+8)%8];
-      const title=ship.attack?"Taking on water":"Heading "+heading;
+      const title=ship.attack || ship.sink?"Taking on water":"Heading "+heading;
       const goal=ship.course[ship.course.length-1];
-      const hint=ship.attack?"Rudder unresponsive":goal?Math.ceil(Sailing.distance(ship,goal))+" tiles to your mark":
+      const hint=ship.sink?"Flooding":ship.attack?"Rudder unresponsive":goal?Math.ceil(Sailing.distance(ship,goal))+" tiles to your mark":
         ship.cruise?(nearby?"Berth within reach":"Select a shore to find a berth"):
-        transfer?"Cruise ship alongside":nearby?"Shore within reach":"Pick open water to set a course";
+        transfer?"Cruise ship alongside":nearby?"Shore within reach":"Tap or click to steer";
       if(helmHeading.textContent!==title) helmHeading.textContent=title;
-      if(helmCourse.textContent!==hint) helmCourse.textContent=hint;
+      const courseText=ship.sink || ship.attack ? hint : "Hull "+ship.hull+"% · "+hint;
+      if(helmCourse.textContent!==courseText) helmCourse.textContent=courseText;
       const rotation="rotate("+degrees+"deg)";
       if(needle.style.transform!==rotation) needle.style.transform=rotation;
     }
@@ -1937,15 +2528,18 @@
       helmCourse.textContent="Click open ground · WASD or arrows";
       needle.style.transform="rotate("+(car.angle*180/Math.PI+90)+"deg)";
     }
-    const enterable=inSplit && !ship.afloat && drive.canEnter(player);
-    const cruiseBoardable=inSplit && voyage.canBoard(player,voyage.cruise);
-    const boardable=inSplit && !car.occupied && (voyage.canBoard(player) || cruiseBoardable);
-    const hideBoatAction=finished || expandedMap || !!flight || !!ship.attack || !(ship.afloat?(nearby || transfer):boardable || enterable || car.occupied);
+    const enterable=inSplit && !ship.afloat && drive.nearby(player);
+    const boardable=inSplit && !car.occupied && voyage.boardable(player);
+    const cruiseBoardable=boardable===voyage.cruise;
+    const hideBoatAction=finished || expandedMap || !!flight || !!(ship.attack || ship.sink) || !(ship.afloat?(nearby || transfer):boardable || enterable || car.occupied);
     if(boatAction.hidden!==hideBoatAction) boatAction.hidden=hideBoatAction;
-    const action=car.occupied?"Park and get out":enterable?"Drive 4×4":
-      ship.afloat && ship.cruise?(nearby && !nearby.land?"Return to small boat":"Dock cruise ship"):(transfer || cruiseBoardable)?"Board cruise ship":ship.afloat?"Go ashore":"Board ship";
+    const action=car.occupied?"Park and get out":enterable?"Drive "+enterable.name:
+      ship.afloat && ship.cruise?(nearby && !nearby.land?"Return to small boat":"Dock cruise ship"):(transfer || cruiseBoardable)?"Board cruise ship":ship.afloat?"Go ashore":boardable?.workboat?"Board pilot boat":"Board ship";
     if(boatAction.textContent!==action)boatAction.textContent=action;
     boatAction.title=action+" (F)";
+    updateYard(inSplit && !riding && !flight && !finished && !expandedMap);
+    updateCementara();
+
     const hideFlightAction=!canFly();
     if(flightAction.hidden!==hideFlightAction) flightAction.hidden=hideFlightAction;
     const challenger=battle.enemies.find(fight.canChallenge);
@@ -1964,7 +2558,7 @@
     }
     renderInventory();
     const storm=ship.afloat && !ship.cruise && Sailing.distance(ship,Sailing.wreck)<17;
-    const character = flight ? "In flight" : battle.hp<=0 ? "Fallen" : car.occupied ? "Driving" : ship.attack?"Ship sinking" : ship.afloat && ship.cruise?"Cruise helm":ship.afloat?(storm?"Storm waters":"Under sail") : battle.dash ? "Veilstepping" :
+    const character = flight ? "In flight" : battle.hp<=0 ? "Fallen" : car.occupied ? "Driving" : (ship.attack || ship.sink)?"Ship sinking" : ship.afloat && ship.cruise?"Cruise helm":ship.afloat?(storm?"Storm waters":"Under sail") : battle.dash ? "Veilstepping" :
       battle.target?.hp ? area.encounter.kinds[battle.target.kind].name : path.length ? "Walking" : "On foot";
     if (hpBar.value!==hp) {
       hpBar.value=hp;
@@ -1986,8 +2580,9 @@
     const asker=battle.enemies.find(e=>e.wants && !e.friendly && e.hp>0 && Math.hypot(player.x-e.x,player.y-e.y)<6);
     const wish=asker && (battle.items[asker.wants]>0 ? "Press F to give "+area.encounter.kinds[asker.kind].name.split(" ")[0]+" your "+Items.name(asker.wants).toLowerCase()+"." :
       area.encounter.kinds[asker.kind].name.split(" ")[0]+" wants a "+Items.name(asker.wants).toLowerCase()+". Kerum on Zapadna obala has a pack.");
+    const holeNote=inSplit && !riding && !flight && battle.hp>0 ? BlackHole.note(hole,player.x,player.y) : "";
     const note = flight ? Aviation.title(flight) : ship.attack ? "Something’s got hold of the keel." :
-      storm ? "Broken mast ahead. Give the wreck a wide berth." : defeated ? area.encounter.kinds[defeated.kind].name+" defeated." : wish || "";
+      storm ? "Broken mast ahead. Give the wreck a wide berth." : defeated ? area.encounter.kinds[defeated.kind].name+" defeated." : holeNote || wish || "";
     if (note!==objective.textContent) objective.textContent=note;
     objective.hidden=!note || finished;
     const key = `${x},${y},${character},${room},${chartPosition},${nearby?.name},${boardable}`;
@@ -2000,6 +2595,9 @@
   }
 
   function reset() {
+    // The crater and the black hole go first, so the redraw below is the old Marjan.
+    BlackHole.reset(hole); craterOnMap=null; mapCache=null;
+    if(garage.open) garage.close();
     closeBossIntro();
     setInventoryOpen(false);
     finishFlight();
@@ -2015,10 +2613,11 @@
     }
     Demolition.reset();
     blasts.length=0; shake.amp=0; layers.length=0;
-    driveInputs.clear(); drive.reset(); markCar();
+    clearDriveInput(); drive.reset(); car=drive.car; vehicleDeathAt=Infinity; markCars();
     traffic.reset();
     voyage.reset();ship=voyage.active;boarding=false;sailAfterBoard=null;walkAfterLanding=null;
     fight.reset();
+    cement.reset();
     finished=false;
     complete.hidden=true;
     stage.inert=false; controls.inert=false;
@@ -2050,16 +2649,18 @@
         remaining = 0;
       }
     }
+    // Near the black hole's edge gravity pulls the hero in, on top of their own walking.
+    const pulled=area===Split ? BlackHole.pull(hole,player.x,player.y,dt) : null;
+    if (pulled && area.walkable(Math.floor(player.x+pulled.x),Math.floor(player.y+pulled.y))) { player.x+=pulled.x; player.y+=pulled.y; }
   }
 
   function enterArea(next,arrival) {
-    if(next!==area || !still) {
+    const changed=next!==area || !still;
+    if(changed) {
       if(next!==area) flushDemolition();
       area=next;
       areaEnteredAt=time;
       loadWorld();
-      sites=area===Split?[...area.sites,carSite]:area.sites;
-      destinations.replaceChildren(...sites.map((site,index)=>new Option(site.title || site.name,String(index))));
       mapViews.oldTown.hidden=area!==Split;
       document.querySelector("#map-title").textContent=area.mapName;
       minimap.setAttribute("aria-label",area.mapName+". Select a point to travel.");
@@ -2068,6 +2669,7 @@
       labelWalkingCanvas();
     }
     fight.enterArea(area,area.encounter);
+    refreshChartDestinations(!changed);
     cancelGesture();
     pendingMove=null;
     path=[];
@@ -2148,41 +2750,34 @@
     setCameraLocked(true);
     canvas.focus({preventScroll:true});
   });
+  garageEntrance.addEventListener("click",()=>{
+    if(garageEntrance.hidden) return;
+    const point=siteTarget(CityPlan.garage);
+    if(car.occupied) {
+      if(!drive.driveTo(point,true,parkedObstacles())) return;
+      marker={...car.route.at(-1) || point,time};
+    } else if(!moveTo(point)) return;
+    setCameraLocked(true);
+    canvas.focus({preventScroll:true});
+  });
 
   function endRun() {
     finished=true;
+    clearDriveInput();
     pendingMove=null;
     path=[];
     battle.target=null;
     setMapExpanded(false);
     stage.inert=true; controls.inert=true;
     const cause=ship.attack?"octopus":battle.fatalHit;
-    const letters={
-      bus:["The bus to Spinut.", "Your lantern is at the terminus. The driver left it on the bench by the timetable.", "The dispatcher at Promet Split", "Struck by a Promet Split bus"],
-      car:["At the crossing.", "We found your lantern beside the kerb. I left it with the shopkeeper on the corner.", "A neighbour in Split", "Struck by a car"],
-      delivery:["A missed delivery.", "Your lantern was by the van’s loading door. It’s on the counter now.", "The shopkeeper", "Struck by a delivery truck"],
-      coach:["The airport coach.", "Your lantern is in the coach bay. Ask at the stop before crossing the forecourt.", "The coach dispatcher at Resnik", "Struck by an airport coach"],
-      minibus:["Along the bay.", "I put your lantern on the stone seat by the waterfront stop.", "A passenger in Kaštela", "Struck by the Kaštela minibus"],
-      flatbed:["A roadside stop.", "The driver left your lantern at the kiosk in Solin.", "The kiosk keeper", "Struck by a flatbed truck"],
-      octopus:["One boat short.", "An oar came up in my sardine net this morning. I’ve put it by the steps. You can ask the octopus for the rest.", "Tonći, down at Mandrač", "Lost at sea · Red Shoal"],
-      book:["A very heavy book.", "We heard it hit the paving from the flower stall. By the time I looked up, Grgur was back on his plinth, looking innocent.", "The flower seller at the Golden Gate", "Struck by Grgur’s book"],
-      prsut:["Pršut on the promenade.", "I picked up your lantern by the hoarding. Next time, duck when he lifts his arm.", "A passerby on Zapadna obala", "Struck by Kerum’s pršut"],
-      sphinx:["About your sandal.", "The sphinx is back on its plinth. Your sandal’s still under one paw. I thought I’d leave it there.", "The sacristan at the Peristil", "Caught by the sphinx"],
-      tnt:["A short fuse.", "We found your lantern under a layer of dust, past the scorch mark. Next time, count to five from further away.", "The site foreman", "Caught in your own blast"],
-      jelacic:["Under the horse’s hooves.", "The square is quiet again. I left your lantern at the White Clock.", "A passerby on Ban Jelačić Square", "Defeated by Ban Jelačić"],
-      street:["I kept your place.", "Someone brought your lantern back to the square. I’ve hung it by the door so you can find us again.", "The innkeeper on the Pjaca", "Fallen in Split"]
-    };
-    const [heading,note,sender,place]=letters[cause] || letters.street;
     complete.dataset.cause=cause || "street";
-    document.querySelector("#complete-title").textContent=heading;
-    document.querySelector("#end-summary").textContent=note;
-    document.querySelector("#end-witness").textContent="— "+sender;
-    document.querySelector("#end-place").textContent=place;
+    // However you died, the card says the same thing: Dead.
     complete.hidden=false;
     replay.focus();
   }
 
   function useAbility(id) {
+    if (hole.dead) return;
     if (id==="tnt") { placeCharge(); return; }
     if (finished || expandedMap || ship.afloat || car.occupied) return;
     const destination=id==="dash" ? aim || path[0] : aim;
@@ -2212,38 +2807,54 @@
   function tick(stamp) {
     const dt = lastTime ? Math.min(.05, (stamp - lastTime) / 1000) : 0;
     lastTime = stamp;
-    if (wardrobe.open || introEnemy) { requestAnimationFrame(tick); return; }
+    if (wardrobe.open || garage.open || introEnemy) { requestAnimationFrame(tick); return; }
     time += dt;
     if (marker && time - marker.time > (marker.blocked ? .45 : 2.4)) marker = null;
     if(flight) stepFlight(dt);
     else if (!finished && !expandedMap) {
+      if (area===Split) voyage.yardStep(dt);
       const walkingFrom=ship.afloat || car.occupied?null:{x:player.x,y:player.y};
       if(ship.afloat) {
         const wasAttacking=ship.attack>0;
-        if(voyage.step(dt,player)) battle.hp=0;
+        if(voyage.step(dt,player)) {
+          if (ship.sink) battle.fatalHit="sunk";
+          battle.hp=0;
+        }
+        if (ship.splash) {
+          ship.contactSpot=ship.splash;
+          shakeAt(ship.splash.x,ship.splash.y,5);
+          ship.splash=null;
+        }
         if(ship.attack && !wasAttacking) setCameraLocked(true);
         if(walkAfterLanding && !ship.course.length && goAshore(walkAfterLanding)) {
           const next=walkAfterLanding;walkAfterLanding=null;moveTo(next);
         }
-      } else if(car.occupied) {
+      } else if(car.occupied && battle.hp>0) {
         const held=new Set(driveInputs.values());
-        drive.step(dt,player,Number(held.has("gas"))-Number(held.has("reverse")),
-          Number(held.has("right"))-Number(held.has("left")),traffic.vehicles);
-      } else pursue(dt);
+        for (const button of driveButtons) button.classList.toggle("held",held.has(button.dataset.drive));
+        const touch=driveStick.id!==null || [...driveInputs.keys()].some(key=>key.startsWith("touch:"));
+        const throttle=Number(held.has("gas"))-Number(held.has("reverse"));
+        const steer=Number(held.has("right"))-Number(held.has("left"));
+        drive.step(dt,player,throttle || driveStick.throttle,steer || driveStick.steer,roadObstacles(),touch);
+      } else if (battle.hp>0) pursue(dt);
       if(car.occupied && car.bump) { handleCrash(car.bump); car.bump=null; }
       fight.step(dt);
       stepDemolition(dt);
+      stepBlackHole(dt);
+      if (area===Split && viewport) stepVehicleEffects(dt);
       if (battle.intro && !introEnemy && battle.hp>0) showBossIntro(battle.intro);
-      if (battle.hp<=0) endRun();
-      else {
+      if (battle.hp<=0) {
+        if (time>=vehicleDeathAt || vehicleDeathAt===Infinity) endRun();
+      } else {
         if (pendingMove && !battle.dash) {
           const destination=pendingMove;
           pendingMove=null;
           moveTo(destination);
         }
         if(!ship.afloat && !car.occupied) move(dt);
-        const hit=area===Split && traffic.step(dt,walkingFrom,player,car);
-        if(hit) {
+        const hit=area===Split && traffic.step(dt,walkingFrom,player,drive.vehicles);
+        if (area===Split) for (const impact of traffic.impacts) handleCrash(impact);
+        if(hit && battle.hp>0) {
           battle.hp=0; battle.fatalHit=hit; endRun();
         } else if(boarding && !path.length && voyage.board(player,boarding)) {
           ship=voyage.active;boarding=false;
@@ -2268,7 +2879,7 @@
       viewport.scale=viewport.base*viewZoom/unit;
       follow();
       paint();
-      if (mapStamp===-Infinity || (!camera.locked && stamp-mapStamp>=100)) { drawMinimap(); mapStamp=stamp; }
+      if (mapStamp===-Infinity || (!expandedMap && !flight && stamp-mapStamp>=40)) { drawMinimap(); mapStamp=stamp; }
       lastDraw=redraw ? stamp : lastDraw+intervals*frameInterval;
     }
     requestAnimationFrame(tick);
@@ -2308,12 +2919,8 @@
     boarding=vessel;sailAfterBoard=goal;setCameraLocked(true);return true;
   }
   function steer(destination) {
-    if(!destination || ship.attack) return false;
+    if (!destination || !voyage.helmTo(destination)) return false;
     walkAfterLanding=null;
-    if(area.walkable(Math.floor(destination.x),Math.floor(destination.y))) {
-      if(!voyage.sailToLand(destination))return false;
-      walkAfterLanding=destination;
-    }else if(!voyage.steerWater(destination))return false;
     marker=null;mapStamp=-Infinity;return true;
   }
   function goAshore(preferred=null) {
@@ -2321,30 +2928,94 @@
     ship=voyage.active;
     return true;
   }
-  function operateVehicle() {
+  function operateVehicle(preferred=null) {
     if(finished || expandedMap || ship.attack)return;
     if(canFly()) {beginFlight();return;}
     if(flight || area!==Split) return;
     if(car.occupied) {
-      if(!drive.leave(player,traffic.vehicles)) return;
-      driveInputs.clear(); markCar();
-    } else if(!ship.afloat && drive.enter(player)) {
-      driveInputs.clear();
+      if(!drive.leave(player,roadObstacles())) return;
+      clearDriveInput(); markCars();
+    } else if(!ship.afloat && drive.enter(player,preferred)) {
+      car=drive.car;
+      clearDriveInput();
     } else if(voyage.boardCruise(player)) {
       ship=voyage.active;walkAfterLanding=null;
     } else if(ship.afloat){if(!goAshore())return;walkAfterLanding=null;}
     else {
-      const vessel=voyage.canBoard(player,voyage.cruise)?voyage.cruise:ship;
+      const vessel=voyage.boardable(player);
+      if (!vessel) return;
       if(!voyage.board(player,vessel)) return;
       ship=voyage.active;
     }
     boarding=false;sailAfterBoard=null;path=[];marker=null;pendingMove=null;battle.target=null;battle.dash=null;
     setCameraLocked(true);mapStamp=-Infinity;canvas.focus({preventScroll:true});
   }
-  boatAction.addEventListener("click",operateVehicle);
+  function updateYard(visible) {
+    const {yard,workboat}=voyage;
+    const station=Sailing.stations[yard.stage];
+    const bounds=player.x>=18 && player.x<62 && player.y>=-119 && player.y<-93;
+    yardTask.hidden=!visible || !bounds || (!station && (!workboat.port || Sailing.distance(workboat.port.land,Sailing.stations[2])>2));
+    if (yardTask.hidden) return;
+    const ready=station && Sailing.distance(player,station)<=1.45;
+    const label=yard.age!==null ? ["Lowering the hull","Fitting the cabin","Launching"][yard.stage] :
+      station ? (ready?station.action:"Walk to "+station.name) : "Board pilot boat";
+    const hint=station ? station.hint : "The pilot boat is in the water. Take it on its first run.";
+    if (yardHint.textContent!==hint) yardHint.textContent=hint;
+    if (yardAction.textContent!==label) yardAction.textContent=label;
+    yardAction.disabled=yard.age!==null;
+  }
+  function nearCementara() {
+    return area===Split && !ship.afloat && !car.occupied && !flight && !finished && !expandedMap && Cementara.inYard(player);
+  }
+  function updateCementara() {
+    cementTask.hidden=!nearCementara();
+    if(cementTask.hidden) return;
+    const standing=cementStanding(), job=standing && cement.task(player);
+    const collecting=cement.collected<Cementara.parts.length;
+    const hint=!standing?"The cement works have collapsed.":cement.startedAt!==null?
+      "The works are running. Iron added to your bag.":collecting?
+      `Find the replacement parts in the yard (${cement.collected}/${Cementara.parts.length}).`:
+      `Fit the parts at the control bench (${cement.installed}/${Cementara.parts.length}).`;
+    if(cementHint.textContent!==hint) cementHint.textContent=hint;
+    cementAction.hidden=!job;
+    if(!job) return;
+    const part=job.part.name.toLowerCase();
+    const label=collecting?(job.ready?"Pick up "+part:"Walk to "+part):
+      job.ready?"Fit "+part:"Walk to control bench";
+    if(cementAction.textContent!==label) cementAction.textContent=label;
+    cementAction.title=job.ready?label+" (F)":label;
+  }
+  function useCementara(walk=false) {
+    if(!nearCementara() || !cementStanding()) return false;
+    const job=cement.task(player);
+    if(!job) return false;
+    if(!job.ready) return walk && moveTo(job.target);
+    const result=cement.use(player,battle.items,time);
+    if(result==="online") fight.effect("pickup",player,1.6,{item:"iron"});
+    path=[];pendingMove=null;marker=null;
+    updateHud();
+    return true;
+  }
+  cementAction.addEventListener("click",()=>{
+    if(useCementara(true)) canvas.focus({preventScroll:true});
+  });
+  yardAction.addEventListener("click",()=>{
+    if (yardTask.hidden || yardAction.disabled) return;
+    const station=Sailing.stations[voyage.yard.stage];
+    if (!station) {
+      const boat=voyage.workboat;
+      if (voyage.canBoard(player,boat)) operateVehicle();
+      else if (boat.port) requestBoard(null,boat);
+    } else if (voyage.workAt(player)) {
+      path=[];pendingMove=null;marker=null;
+    } else moveTo(station);
+    canvas.focus({preventScroll:true});
+  });
+  boatAction.addEventListener("click",()=>operateVehicle());
   function moveTo(destination, chasing=false) {
+    if (hole.dead) return false;
     if(car.occupied) {
-      const ok=drive.driveTo(destination);
+      const ok=drive.driveTo(destination,false,parkedObstacles());
       if(ok) {marker={...car.route.at(-1) || destination,time};mapStamp=-Infinity;}
       return ok;
     }
@@ -2390,7 +3061,7 @@
     let bestDistance=Infinity, nearest=null;
     for (let i=paintedActors.length-1;i>=0;i--) {
       const {actor,ox,oy,grid,glyphs}=paintedActors[i];
-      if (actor!==player && actor!==car && !actor.hp) continue;
+      if (actor!==player && !actor.drivable && !actor.hp) continue;
       const x=px-ox, y=py-oy;
       const firstCol=Math.max(0,Math.floor((x-padding)/grid.cellX)-1);
       const lastCol=Math.min(grid.columns-1,Math.floor((x+padding)/grid.cellX)+1);
@@ -2422,9 +3093,14 @@
       return;
     }
     const enemy=enemyAt(event);
-    if(enemy===car && !ship.afloat) {
-      if(drive.canEnter(player)) operateVehicle();
-      else moveTo(drive.doors()[0]);
+    if(enemy?.drivable && !ship.afloat) {
+      if(drive.nearby(player,enemy)) operateVehicle(enemy);
+      else moveTo(drive.doors(roadObstacles(),enemy)[0]);
+      return;
+    }
+    if (enemy===voyage.workboat && !ship.afloat && !enemy.sink) {
+      if (voyage.canBoard(player,enemy)) operateVehicle();
+      else if (enemy.port) requestBoard(null,enemy);
       return;
     }
     if(enemy===voyage.cruise && !ship.cruise) {
@@ -2570,12 +3246,13 @@
 
   function showNearby() {
     mapCenter={x:player.x,y:player.y};
-    mapZoom=3;
+    mapZoom=nearbyZoom;
     setMapView("nearby");
   }
 
   function changeMapZoom(step,anchor={x:minimap.width/2,y:minimap.height/2}) {
-    if(step<0 && (mapMode!=="nearby" || mapZoom===0)) {
+    const fullScale=Math.min((minimap.width-20)/area.width,(minimap.height-18)/area.height);
+    if(step<0 && (mapMode!=="nearby" || mapZoom===0 || chartScales[mapZoom-1]<=fullScale*1.1)) {
       if(mapMode!=="full") setMapView("full");
       return;
     }
@@ -2605,7 +3282,8 @@
     mapPanel.classList.toggle("expanded",open);
     if(changed) sizeMap();
     if(open && changed) {
-      driveInputs.clear();
+      clearDriveInput();
+      refreshChartDestinations();
       showNearby();
     } else drawMinimap();
     if(!open) endMapGesture();
@@ -2626,27 +3304,29 @@
   function updateMapAction(){
     const site=sites[destinations.selectedIndex];
     const submit=document.querySelector("#city-directions button");
-    submit.disabled=!!(car.occupied && (site?.sea || site?.port || site===carSite));
+    submit.disabled=Boolean(site?.scoutOnly || site?.vehicle?.wrecked || (car.occupied && (site?.sea || site?.port || site?.vessel || site?.vehicle)));
+    if(site?.scoutOnly) {submit.textContent="Map marker";return;}
     if(car.occupied) {submit.textContent="Drive nearby";return;}
-    const bySea=area===Split && (ship.afloat || site?.sea || (site && localPort({x:site.approach[0],y:site.approach[1]})!==localPort(player)));
+    const bySea=area===Split && (ship.afloat || site?.sea || site?.berth || (site && localPort(siteTarget(site))!==localPort(player)));
     submit.textContent=bySea?"Sail here":"Walk here";
   }
   destinations.addEventListener("change",()=>{
     updateMapAction();
-    const [x,y]=sites[destinations.selectedIndex].approach;
-    if(mapMode==="oldTown" && !onMap(x,y,oldTown)) setMapView("full");
+    const point=sitePoint(sites[destinations.selectedIndex]);
+    if(mapMode==="oldTown" && !onMap(point.x,point.y,oldTown)) setMapView("full");
     else {
-      if(mapMode==="nearby" && !onMap(x+.5,y+.5,mapLayout())) mapCenter={x:x+.5,y:y+.5};
+      if(mapMode==="nearby" && !onMap(point.x,point.y,mapLayout())) mapCenter={x:point.x,y:point.y};
       drawMinimap();
     }
   });
   document.querySelector("#city-directions").addEventListener("submit",event=>{
     event.preventDefault();
     if (finished) return;
-    const site=sites[destinations.selectedIndex], [x,y]=site.approach;
+    const site=sites[destinations.selectedIndex], point=siteTarget(site);
+    if(site.scoutOnly || site.vehicle?.wrecked || (car.occupied && (site.sea || site.port || site.vessel || site.vehicle))) return;
     setCameraLocked(true); setMapExpanded(false);
     if(area!==Split) {
-      moveTo({x:x+.5,y:y+.5});
+      moveTo(point);
       canvas.focus({preventScroll:true});
       return;
     }
@@ -2659,14 +3339,14 @@
       canvas.focus({preventScroll:true});return;
     }
     if(car.occupied) {
-      const point={x:x+.5,y:y+.5};
-      if(drive.driveTo(point,true)) marker={...car.route.at(-1) || point,time};
+      if(drive.driveTo(point,true,parkedObstacles())) marker={...car.route.at(-1) || point,time};
       else marker={...point,time,blocked:true};
-    }else if(goal && (ship.afloat || site.sea || localPort({x,y})!==localPort(player))) {
-      if(ship.afloat)steer(goal);else requestBoard(goal);
-    }else if(!ship.afloat && localPort(player)!==localPort({x,y})) {
-      if(requestBoard())walkAfterLanding={x:x+.5,y:y+.5};
-    }else moveTo({x:x+.5,y:y+.5});
+    }else if(goal && (ship.afloat || site.sea || site.berth || localPort(point)!==localPort(player))) {
+      if (ship.afloat) { walkAfterLanding=null; voyage.setCourse(goal); }
+      else requestBoard(goal);
+    }else if(!ship.afloat && localPort(player)!==localPort(point)) {
+      if(requestBoard())walkAfterLanding=point;
+    }else moveTo(point);
     canvas.focus({preventScroll:true});
   });
   cameraButton.addEventListener("click",()=>{
@@ -2754,32 +3434,87 @@
   const drivingKeys={ArrowUp:"gas",KeyW:"gas",ArrowDown:"reverse",KeyS:"reverse",
     ArrowLeft:"left",KeyA:"left",ArrowRight:"right",KeyD:"right"};
   document.addEventListener("keyup",event=>driveInputs.delete(event.code));
-  window.addEventListener("blur",()=>driveInputs.clear());
+  function readDriveStick(event) {
+    const rect=driveJoystick.getBoundingClientRect();
+    const radius=(rect.width-joystickKnob.offsetWidth)/2-2;
+    const dx=event.clientX-rect.left-rect.width/2, dy=event.clientY-rect.top-rect.height/2;
+    const range=Math.max(radius,Math.hypot(dx,dy));
+    const x=dx/range, y=dy/range;
+    const axis=value=>Math.sign(value)*Math.max(0,(Math.abs(value)-.13)/.87);
+    driveStick.steer=axis(x);
+    driveStick.throttle=axis(-y);
+    driveJoystick.style.setProperty("--stick-x",`${x*radius}px`);
+    driveJoystick.style.setProperty("--stick-y",`${y*radius}px`);
+  }
+  function releaseDriveStick() {
+    const id=driveStick.id;
+    if(id===null) return;
+    Object.assign(driveStick,{id:null,steer:0,throttle:0});
+    driveJoystick.removeAttribute("data-active");
+    driveJoystick.style.removeProperty("--stick-x");
+    driveJoystick.style.removeProperty("--stick-y");
+    if(driveJoystick.hasPointerCapture(id)) driveJoystick.releasePointerCapture(id);
+  }
+  function clearDriveInput() {
+    driveInputs.clear();
+    releaseDriveStick();
+  }
+  window.addEventListener("blur",clearDriveInput);
+  driveJoystick.addEventListener("pointerdown",event=>{
+    if(!car.occupied || expandedMap || finished || event.button!==0 || driveStick.id!==null) return;
+    event.preventDefault();
+    driveJoystick.setPointerCapture(event.pointerId);
+    driveStick.id=event.pointerId;
+    driveJoystick.setAttribute("data-active","");
+    readDriveStick(event);
+  });
+  driveJoystick.addEventListener("pointermove",event=>{
+    if(driveStick.id===event.pointerId) readDriveStick(event);
+  });
+  for(const type of ["pointerup","pointercancel","lostpointercapture"]) {
+    driveJoystick.addEventListener(type,event=>{
+      if(driveStick.id===event.pointerId) releaseDriveStick();
+    });
+  }
   // From the 4×4 a charge rolls out behind it (the skill bar is hidden there).
   driveTnt.addEventListener("click",()=>{ if(car.occupied) placeCharge(); });
-  for(const button of driveControls.querySelectorAll("button[data-drive]")) {
-    button.addEventListener("pointerdown",event=>{
-      if(!car.occupied || expandedMap || finished) return;
-      event.preventDefault(); button.setPointerCapture(event.pointerId);
-      driveInputs.set(event.pointerId,button.dataset.drive);
+  const pointerDriveKey=event=>event.pointerType+":"+event.pointerId;
+  for (const pad of driveControls.querySelectorAll(".drive-pad")) {
+    function readPointer(event) {
+      const button=document.elementFromPoint(event.clientX,event.clientY)?.closest("[data-drive]");
+      if (car.occupied && !expandedMap && !finished && button?.parentElement===pad) driveInputs.set(pointerDriveKey(event),button.dataset.drive);
+      else driveInputs.delete(pointerDriveKey(event));
+    }
+    pad.addEventListener("pointerdown",event=>{
+      if (!car.occupied || expandedMap || finished || event.button!==0 || !event.target.closest("[data-drive]")) return;
+      event.preventDefault();
+      pad.setPointerCapture(event.pointerId);
+      readPointer(event);
     });
-    button.addEventListener("lostpointercapture",event=>driveInputs.delete(event.pointerId));
-    button.addEventListener("pointerup",event=>driveInputs.delete(event.pointerId));
+    pad.addEventListener("pointermove",event=>{
+      if (pad.hasPointerCapture(event.pointerId)) readPointer(event);
+    });
+    for (const type of ["pointerup","pointercancel","lostpointercapture"]) {
+      pad.addEventListener(type,event=>driveInputs.delete(pointerDriveKey(event)));
+    }
   }
+  document.addEventListener("visibilitychange",()=>{
+    if (document.hidden) clearDriveInput();
+  });
   document.addEventListener("keydown", event => {
     // While a boss card is up, only skipping it does anything.
     if (introEnemy) {
       if ([" ","Enter","Escape"].includes(event.key)) { event.preventDefault(); closeBossIntro(); }
       return;
     }
-    if (wardrobe.open || flight) return;
+    if (wardrobe.open || garage.open || flight) return;
     if (expandedMap && event.key === "Escape") {
       setMapExpanded(false);
       mapToggle.focus();
       return;
     }
     if (event.target===destinations) return;
-    if (!finished && event.code==="Space" && !event.target.closest(".map-panel button,#edit-character,#departure-sign,#flight-action,#challenge-action,#teleport-zagreb") &&
+    if (!finished && event.code==="Space" && !event.target.closest(".map-panel button,#edit-character,#departure-sign,#flight-action,#challenge-action,#teleport-zagreb,#garage-action,#garage-entrance") &&
       !event.altKey && !event.ctrlKey && !event.metaKey) {
       event.preventDefault();
       cancelGesture();
@@ -2794,6 +3529,11 @@
       return;
     }
     if (!finished && !expandedMap && !event.altKey && !event.ctrlKey && !event.metaKey) {
+      if(event.code==="KeyG" && inGarage()) {
+        event.preventDefault();
+        if(!event.repeat) openGarage();
+        return;
+      }
       if(car.occupied && drivingKeys[event.code]) {
         event.preventDefault(); driveInputs.set(event.code,drivingKeys[event.code]); return;
       }
@@ -2806,7 +3546,10 @@
     }
     if(event.key.toLowerCase()==="f" && !event.repeat && !expandedMap && !finished) {
       event.preventDefault();
-      if(!giveItem()) operateVehicle();
+      if (!giveItem() && !useCementara()) {
+        if (!yardTask.hidden && voyage.workAt(player)) { path=[]; pendingMove=null; marker=null; }
+        else operateVehicle();
+      }
       return;
     }
     if(event.key.toLowerCase()==="i" && !event.repeat && !finished && !event.altKey && !event.ctrlKey && !event.metaKey &&
@@ -2823,7 +3566,8 @@
     options.some(([dx, dy]) => {
       if(ship.afloat) {
         walkAfterLanding=null;
-        return voyage.setCourse({x:x+dx*2+.5,y:y+dy*2+.5});
+        const point={x:x+dx*2+.5,y:y+dy*2+.5};
+        return voyage.helmTo(point);
       }
       if (dx && dy && (!area.walkable(x + dx, y) || !area.walkable(x, y + dy))) return false;
       return moveTo({x:x+dx+.5,y:y+dy+.5});
@@ -2864,7 +3608,7 @@
   const wardrobe=Wardrobe.mount(player,portrait,showIdentity,()=>{
     if (finished || flight) return false;
     if (expandedMap) setMapExpanded(false);
-    driveInputs.clear(); cancelGesture(); ignoreEdge=true;
+    clearDriveInput(); cancelGesture(); ignoreEdge=true;
     return true;
   });
   // Test hooks for tests/demolition.py: read the damage state and drive TNT,
@@ -2916,6 +3660,16 @@
       const [u,v]=project(x,y,z), i=Math.floor(v/world.cellY)*world.columns+Math.floor(u/world.cellX);
       return {glyph:String.fromCharCode(still.glyphs[i]),color:still.colors[i],depth:still.depth[i]};
     }
+  };
+  // Test hooks for tests/blackhole.py: start the event, jump ahead in it and
+  // read what it did.
+  window.blackhole={
+    state:hole,
+    start() { BlackHole.start(hole); },
+    // Run the event up to `t` seconds in, a twentieth of a second at a time.
+    seek(t) { while (hole.started && hole.t<t) { stepBlackHole(.05); stepDemolition(.05); } },
+    cell:(x,y,z=0)=>demolition.cell(x,y,z),
+    zoom:()=>zoom
   };
   showIdentity();
   enterArea(Split,Split.start);

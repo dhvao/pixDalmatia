@@ -1,6 +1,6 @@
 # Split street plan
 
-New games and restarts begin at the Pjaca (18,24). The 361 × 389 Split grid includes 67,718 connected mainland tiles and 1,439 island tiles. Zagreb has a separate 47 × 52 grid. +X runs east and +Y runs south on both maps. The expanded map opens near the player and lists destinations for the current area.
+New games and restarts begin at the Pjaca (18,24). The 361 × 389 Split grid includes 67,184 connected mainland tiles and 1,439 island tiles. Zagreb has a separate 47 × 52 grid. +X runs east and +Y runs south on both maps. The expanded map opens near the player and lists activities and places for the current area.
 
 The design takes the palace’s four gates and crossing streets, the Peristil and the octagonal cathedral from the historic centre. The play map shortens the routes between the Pjaca, Pazar and Riva. Building footprints, housing blocks, piers and boats are composed for the game’s scale. [Visit Split’s palace guide](https://visitsplit.com/en/448/diocletian-palace) · [Cathedral of Saint Domnius](https://visitsplit.com/en/527/cathedral-of-saint-domnius)
 
@@ -28,8 +28,12 @@ The design takes the palace’s four gates and crossing streets, the Peristil an
 | Cloister Garden | (136,13) | Four stone piers support a shaded walk beside a fountain. |
 | Ropewalk | (137,39) | Parallel ropes stretched on timber racks. |
 | Shipwrights’ Quay | (111,64) | Boat sheds, slipways and hull ribs on the working quay. |
-| Outer Mole | (141,76) | A long walk over water to a masonry harbour light. |
+| Outer Mole | (141,76) | A long walk over water to the masonry harbour light, with Adriatic Star moored on the basin side. |
+| Gat sv. Duje | (110,71) | Ferry ramps, a passenger canopy and the moored Dalmatian Horizon share the inner quay. |
+| Vanjski gat | (128,80) | The international passenger terminal occupies the west arm of the Outer Mole. Walk west to the green navigation beacon at Lukobran lighthouse (120,78). [City Port Basin](https://portsplit.hr/en/city-port-basin) · [Outer berth construction photos](https://www.pomgrad.com/databases/internet/_public/content30.nsf/web30?Openagent=&id=4B2BF0479623CBD8C12581C4004533CF) |
 | Hotel Marjan | (−11,48) | A yellow tower crane works above the open hotel frame on Zapadna obala. Kerum sits by the hoarding just west of the approach. |
+| Zapadna obala | (−16,52) | Follow the palm-lined seawall past Pomorska privreda and Banovina. The Branimir apartments and Hotel Ambasador mark the eastern end. [Waterfront architecture](https://www.mdpi.com/2571-9408/8/2/79) |
+| Zvončac and Meje | (−33,49), (−44,37) | The roundabout links the marina approach and the coast road. Three villas and their gardens lead west toward the Meštrović Gallery and Marjan. [West waterfront street map](https://visitsplit.com/clients/1/downloads/5jcejyvbzwj1bi4.pdf#page=71) · [Roundabout street names](https://dalmatinskiportal.hr/veceras-pocinje-sanacija-rotora-kod-banovine) |
 | Split cruise berth | (21,74) | Take the small boat alongside to board the liner. |
 | Hvar cruise berth and harbour | (−35,98), (−35,105) | The broad quay opens onto a stone square, with a fortress and lavender inland. |
 | Mandrač landing | (17,62) | Board the striped-sail boat at the end of the pier. |
@@ -41,11 +45,17 @@ The design takes the palace’s four gates and crossing streets, the Peristil an
 | Stadion Poljud and Sv. Ante | (9,−38), (−13,−36) | Poljud’s east and west lattice shells cover the concrete bowl. The south gate leads across the eight-lane track and onto the pitch. The monastery stands beside the bay. [Hajduk’s stadium guide](https://hajduk.hr/eng/club/stadium) |
 | Spinut bus stop | (−8,−22) | A single yellow Promet Split bus calls at the shelter and crosses the residential street in front of Kineski zid. |
 | Kineski zid and Karamanova | (4,−22), (37,−42) | The ten-floor slab faces the stadium. A shorter five-floor block faces it across the residential street. The tower court meets the road east of the stadium. |
-| Bene, Kašjuni and Kaštelet | (−60,−10), (−49,32), (−17,48) | Pine shade on Marjan’s north coast gives way to pebble bays along the southern trail. |
+| Bene, Kašjuni and Kaštelet | (−60,−10), (−59,28), (−55,30) | Bene lines the north coast. The Kaštelet chapel stands where the Meje street ends beside the pebble shore, with Kašjuni farther west. |
 | Arheološki muzej | (7,−4) | The garden displays stone fragments and carved sarcophagi between shady pergolas. |
+| Koteks | (77,−58) | North of Gripe, across the ring road: the Gripe sports hall under its folded white roof with the dark glazed gable, flags and wide stone steps; the stepped commercial terraces with planters and the KOTEKS sign; the round white pavilion with its café; and the floodlit football pitch across the road on the lawn. The row of filler flats that stood here made way for it. |
+| Hajdukova zgrada | (119,−62) | The tall pale apartment slab with the Hajduk crest painted almost as wide as its south end wall (blue ring lettered HAJDUK SPLIT round the red and white chequerboard), on the far side of the north road from Koteks. |
 | Tvrđava Gripe | (89,−12) | The Venetian fortress stands on its own hill. From the forecourt at the foot of the stair, look up at the pale limestone bastions, the cordon under the parapets, the cannon, and the Maritime Museum barracks around the parade ground. |
 | Telegrin, Šantine stine and Rt Marjan | (−48,9), (−66,24), (−84,11) | Follow the summit trail to the mast, south to St Jerome’s cliff chapel or west to St George’s headland. |
 | Manuš | (66,−26) | Ulica Marina Držića runs between the tree-lined edge of Đardin and Gripe. A cream tower with an open roof frame stands behind pink and lime shopfronts. |
+| Small Mall | (67,−8) | Two tower cranes and an unfinished concrete frame stand southeast of the Livanjska and Vukovarska junction. [Construction site map](https://mapcarta.com/W1192965281) |
+| Heritage Hotel FERMAI | (53,−3) | The Art Nouveau hotel stands southwest of the junction, with iron balconies overlooking an open forecourt. [Hotel site map](https://mapcarta.com/W108297871) |
+| Lavčević / NOIR | (57,−15) | The rounded glass building faces the junction from the northwest, with a taller office building behind it. [NOIR address](https://noir-restoran.eu/kontakt/) |
+| Konzum Domovinskog rata | (70,−29) | The central branch sits northeast of the junction, beyond the Manuš tower. [Konzum location list](https://www.konzum.hr/novosti/posebna-ponuda-u-odabranim-prodavaonicama) |
 | Kotarska tržnica | (181,33) | A covered produce market opens onto the eastern neighbourhood’s forecourt. |
 | Konzum | (21,−19) | A red fascia faces the small forecourt and the driveable 4×4 on the block between Poljud and the housing slabs. |
 | Spaladium Arena, Brodarica and Kopilica | (33,−76), (76,−75), (121,−97) | The outer avenues pass the arena, Joker plaza, modern flats and the suburban rail platforms. |
@@ -54,21 +64,22 @@ The design takes the palace’s four gates and crossing streets, the Peristil an
 | Palača Nakić and Sinagoga | (15,23), (28,21) | An Art Nouveau façade opens onto the Pjaca. The synagogue sits inside the western palace wall. |
 | Sumporno kupalište and Trg Gaje Bulata | (14,11), (8,7) | The decorated sulphur baths lead up Marmontova to the theatre square. |
 | Šperun, Sv. Frane and Trg Franje Tuđmana | (−4,43), (−3,45), (4,46) | The small Varoš square leads past the church, Bajamonti Palace and the open mouth of Prokurative. |
-| Galerija umjetnina and Sv. Dominik | (52,−1), (69,29) | The art museum neighbours Đardin. The Dominican church faces the market near the Silver Gate. |
-| Galerija Meštrović and Sustipan | (−29,41), (−21,58) | Sculpture gardens and a pine-covered headland with a circular pavilion. Piers at the foot of the headland form the ACI marina. |
+| Galerija umjetnina and Sv. Dominik | (38,1), (69,29) | The art museum sits west of Đardin, beside the northern approach to the palace. The Dominican church faces the market near the Silver Gate. |
+| Galerija Meštrović and Sustipan | (−48,28), (−21,58) | The gallery and sculpture gardens stand past the Meje villas. Sustipan's circular pavilion overlooks the piers of the ACI marina. |
 | Ovčice and Firule | (182,62), (198,62) | A pebble cove gives way to a shallower sandy arc and a tennis court. |
 | Zenta, Trstenik and Žnjan | (210,72), (225,64), (247,72) | Zenta's breakwater shelters moored boats. The path follows the next cove to Žnjan's courts, shade structures and pebble beach. |
 | Split 3 | (215,27) | Follow Ruđera Boškovića past Krstarica’s stepped concrete decks, the low Prima 3 arcade and Papandopulova’s shaded loggias. |
 | Kampus | (215,−24) | The angled University Library overlooks the forecourt. Walk south to the glazed Three Faculties Building, FESB and the student residence. |
+| Kampus Garage | (216,−48) | Drive into the open workshop north of the library to repair or customise a civilian car. |
 | Kampus West | (186,−12) | The planted court has a stepped lecture terrace, sawtooth glasshouse and sundial basin. The crossing at (201,−23) leads toward the library. |
 | Mertojak | (245,28) | The neighbourhood park has a garden and sports court. |
 | Brodosplit · Škver | (34,−98) | Twin gantries span the slipways and hulls. A lattice jib reaches over the east quay beside the assembly hall. |
 | Škver fitting quay | (36,−115) | Zoom out for a view of all three cranes from the north end of the main pier. |
 | Solin and Salona | (135,−122), (126,−152) | The approach from Kopilica turns along the head of the bay. An open passage leads into the amphitheatre ruins. |
-| Gospin otok | (167,−140) | The Jadro splits around the island church of Our Lady. Footbridges cross both channels. Jure Trenerka stands by the church wall asking for a cigarette. |
+| Gospin otok | (167,−140) | The Jadro splits around the island church of Our Lady. Footbridges cross both channels. Jure stands by the church wall asking for a cigarette. |
 | Vranjic | (118,−115) | A stone village and the bell tower of Sv. Martin on the peninsula at the river mouth. |
 | Salona: episcopal centre, Porta Caesarea, Manastirine, Tusculum | (143,−153), (162,−160), (131,−170), (142,−169) | Paths cross the broken north wall to the cemetery basilica and the museum house; the east gate has two octagonal towers. |
-| Cementara Sv. Kajo | (116,−134) | Silos, the preheater tower, the kiln and a striped chimney beside a jetty. |
+| Cementara Sv. Kajo | (123,−129) | Collect three replacement parts around the silos and loading jetty, then fit them at the control bench to start the kiln and conveyor. The repair awards one iron ingot. |
 | Stadion pokraj Jadra | (188,−136) | NK Solin's pitch and covered stand beside the river. |
 | Izvor Jadra | (202,−150) | The spring pool at Majdan with the first arches of Diocletian's aqueduct. |
 | Tvrđava Klis | (174,−185) | The hairpin road from Solin ends below the fortress walls, the domed church of St Vitus and the keep. |
@@ -76,6 +87,7 @@ The design takes the palace’s four gates and crossing streets, the Peristil an
 | Kaštela | (101,−129) to (−15,−139) | From Solin, head west through Sućurac, Gomilica, Kambelovac, Lukšić, Stari, Novi and Štafilić. |
 | Split Airport and coach station | (−54,−150), (−46,−141) | The aircraft apron is north of the terminal, with the coach station and car park on the other side of the access road. |
 | Runway viewpoint | (−83,−148) | Look north along 05/23 from the public side of the airfield. |
+| Resnik viewing garden | (−86,−135) | A shaded terrace and olive paths sit beside the airport access road, above the bay. |
 
 The relative position of Manuš follows the central Split street plan. The façades on Marina Držića use the street-level reference. [Split Tourist Board street map, p. 89](https://visitsplit.com/clients/1/downloads/5oi4d0y1ux6in7f.pdf?lang=hr#page=89)
 

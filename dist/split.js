@@ -13,25 +13,10 @@ const Split = (() => {
   const sphinx={x:43.5,y:28,approach:{x:44.5,y:30.5},landing:{x:43.5,y:30.5}};
   const kerum={x:-13.5,y:48.5,approach:{x:-11.5,y:49.5},landing:{x:-12.5,y:48.6}};
   const enemyTypes={grgur:Grgur,sphinx:Sphinx,kerum:Kerum,jure:Trenerka};
-  let moneySpawned=false;
   const encounter={
     kinds:{...Grgur.kinds,sphinx:Sphinx.kind,kerum:Kerum.kind,jure:Trenerka.kind},
     create(area,player,helpers) {
       const spawns=Object.fromEntries(Object.entries(enemyTypes).map(([kind,type])=>[kind,type.create(area,player,helpers)]));
-      // Spawn money on first entry to Split
-      if(!moneySpawned) {
-        moneySpawned=true;
-        // Deterministic seeded spawning across the walkable map
-        for(let seed=0;seed<30;seed++) {
-          const n=World.noise(seed,42,42);
-          const tx=Math.floor(n*width);
-          const ty=Math.floor(n*height);
-          if(area.walkable(tx,ty)) {
-            const item=n>.6?"note100":"note50";
-            helpers.drop(item,{x:tx+.5,y:ty+.5});
-          }
-        }
-      }
       return {enemies:Object.values(spawns).flatMap(spawn=>spawn.enemies),
         stepEnemy(enemy,dt) {
           spawns[enemy.kind].stepEnemy(enemy,dt);
@@ -123,7 +108,7 @@ const Split = (() => {
   fill(99,0,3,47,"s"); fill(126,4,3,43,"s"); fill(88,37,65,4,"s");
   fill(96,8,16,8,"q"); fill(100,26,14,9,"q"); fill(131,7,16,12,"q");
   fill(89,53,38,13,"k"); fill(105,66,13,4,"j");
-  fill(135,53,4,25,"j"); fill(120,75,33,4,"j"); fill(149,65,4,12,"j");
+  fill(135,53,4,25,"j"); fill(135,75,18,4,"j");
 
   // A roofscape of attached dwellings broken by stepped lanes and small courts.
   for (const [x,y,l,d,seed] of [
@@ -227,28 +212,30 @@ const Split = (() => {
   for (const x of [91,97,117]) place("house",x,54,5,4,"h",x);
   for (const x of [93,104,117]) place("slipway",x,60,6,3,"m");
   for (const x of [92,101,117,124]) place("bollard",x,65,1,1,"m");
-  for (const [x,y,w,d,v] of [[88,67,6,2,2],[99,69,5,2,1],[120,69,7,2,3],[142,66,5,2,0],[143,71,5,2,1]])
+  for (const [x,y,w,d,v] of [[88,67,6,2,2],[99,69,5,2,1],[120,69,7,2,3],[142,66,5,2,0],[142,71,5,2,1]])
     place("boat",x,y,w,d,null,v);
   place("harbourLight",149,75,3,3,"c");
-  for (const x of [121,127,143]) place("bollard",x,77,1,1,"m");
+  place("bollard",143,77,1,1,"m");
 
   Neighbourhoods.build({fill,place,terrace,tile:(x,y)=>grid[y-north]?.[x-west]});
+  RegionalArt.cityPort({fill,place,tile:(x,y)=>grid[y-north]?.[x-west]});
   // Cats and gulls on the old town's paving and quays (no collision).
   Details.scatter({place,tile:(x,y)=>grid[y-north]?.[x-west]},[-20,-10,156,66],2,.5);
   // Dense blocks can enclose a lawn. Make any unreachable floor unwalkable grass.
   Details.seal({fill,tile:(x,y)=>grid[y-north]?.[x-west]},{west,north,width,height},
     {x:Math.floor(start.x),y:Math.floor(start.y)});
   sites.push(...CityPlan.sites,...EastSplit.sites,...Neighbourhoods.sites);
+  sites.push(...RegionalArt.portSites);
   sites.push(...Solin.sites,...Kastela.sites);
   Sailing.stamp(fill,place);
   RegionalArt.touchups({place,tile:(x,y)=>grid[y-north]?.[x-west]});
   for (const port of Sailing.ports) sites.push({name:port.name,port,approach:[Math.floor(port.land.x),Math.floor(port.land.y)],labelOffset:[0,-3]});
   for(const berth of Sailing.berths) sites.push({name:berth.name,sea:true,berth,
     approach:[Math.floor(berth.water.x),Math.floor(berth.water.y)]});
-  sites.push({name:Sailing.wreck.name,sea:true,approach:[Math.floor(Sailing.wreck.x),Math.floor(Sailing.wreck.y)]});
+  sites.push({name:Sailing.wreck.name,sea:true,activity:"danger",approach:[Math.floor(Sailing.wreck.x),Math.floor(Sailing.wreck.y)]});
   fill(Math.floor(kerum.x),Math.floor(kerum.y),1,1,"m");
   const mooredHulls=new Set();
-  for(const o of objects) if(o.type==="boat" || o.type==="ferry" || o.type==="seaRock") {
+  for(const o of objects) if(["boat","ferry","seaRock","portLiner","portCatamaran"].includes(o.type)) {
     for(let y=o.y;y<o.y+o.d;y++) for(let x=o.x;x<o.x+o.w;x++) mooredHulls.add(y*width+x);
   }
   const rows=grid.map(r=>r.join(""));
@@ -316,7 +303,7 @@ const Split = (() => {
     // building can later be cracked, scorched or demolished on its own.
     for (const item of objects) {
       const from=mesh.length;
-      if(!RegionalArt.draw(mesh,item) && !EastSplit.draw(mesh,item) &&
+      if(!RegionalArt.draw(mesh,item) && !EastSplit.draw(mesh,item) && !Koteks.draw(mesh,item) &&
         !Solin.draw(mesh,item) && !Details.draw(mesh,item)) Dalmatia.draw(mesh,item);
       item.faces=[from,mesh.length];
     }

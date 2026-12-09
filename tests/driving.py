@@ -13,7 +13,7 @@ def exercise(page):
     page.evaluate("""()=>{
       const model=Traffic.model;
       Traffic.model=v=>{
-        if(v.vehicle==='rover') {
+        if(v.drivable && v.vehicle==='rover') {
           window.rover=v;
           if(v.occupied) window.paintedPlayer={x:v.x,y:v.y};
         }
@@ -24,6 +24,8 @@ def exercise(page):
     chart(page,"Parked 4×4","Walk here")
     page.get_by_role("button",name="Drive 4×4").click()
     page.wait_for_function("rover.occupied")
+    # The touch controls resize the scene on entry. Aim from the next painted frame.
+    page.evaluate("()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))")
     page.mouse.click(*page.evaluate("()=>floorPixel(30.5,-19.5)"))
     page.wait_for_function("Math.abs(rover.x-30.5)<.08 && !rover.route.length")
     chart_point(page,33,-24)
@@ -47,12 +49,39 @@ def exercise(page):
     page.mouse.up()
     page.get_by_role("button",name="Park and get out").click()
     page.wait_for_function("!rover.occupied && Split.canTravel(hero,hero)")
-    assert page.locator("#character-status").inner_text()=="On foot"
+    page.wait_for_function("document.querySelector('#character-status').textContent==='On foot'")
     page.keyboard.press("f")
     page.wait_for_function("rover.occupied")
     page.locator("#reset").click()
     page.wait_for_function("!rover.occupied && rover.x===27.5 && rover.y===-19.5")
+    if page.viewport_size["width"]<680:
+        joystick_checks(page)
     assert not errors,errors
+
+
+def joystick_checks(page):
+    page.evaluate("Object.assign(hero,{x:26.5,y:-17.5})")
+    page.keyboard.press("f")
+    page.wait_for_function("rover.occupied")
+    page.evaluate("Object.assign(rover,{x:27.5,y:-8.5,angle:0,speed:0,route:[]})")
+    stick=page.locator("#drive-joystick")
+    rect=stick.bounding_box()
+    x,y=rect["x"]+rect["width"]/2,rect["y"]+rect["height"]/2
+
+    page.mouse.move(x,y)
+    page.mouse.down()
+    page.mouse.move(x+17,y-28,steps=3)
+    page.wait_for_function("rover.speed>1 && rover.angle>.07")
+    assert stick.get_attribute("data-active") is not None
+    page.mouse.up()
+    page.wait_for_function("rover.speed===0 && !document.querySelector('#drive-joystick').hasAttribute('data-active')")
+
+    page.mouse.move(x,y)
+    page.mouse.down()
+    page.mouse.move(x,y+28,steps=3)
+    page.wait_for_function("rover.speed < -1")
+    page.mouse.up()
+    page.wait_for_function("rover.speed===0")
 
 
 if __name__=="__main__":

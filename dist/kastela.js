@@ -13,12 +13,14 @@ const Kastela=(()=>{
   const departures={x:-53.5,y:-149.5};
   const runway={x:-60,y:-177,length:76,width:5.8,angle:Math.atan2(-.62,.78)};
   const departureJet={x:-64,y:-167,angle:.16,z:0};
-  const brodosplit={name:"Brodosplit",title:"Brodosplit · Škver shipyard",approach:[34,-98],bounds:[19,-119,63,-93],mapOverview:true};
+  const brodosplit={name:"Brodosplit",title:"Brodosplit · Škver shipyard",mapLabel:"Pilot boat workshop",activity:"service",
+    approach:[34,-98],bounds:[19,-119,63,-93],mapOverview:true};
   const sites=[
-    {name:"Split Airport",title:"Split Airport · SPU Departures",
+    {name:"Split Airport",title:"Split Airport · SPU Departures",mapLabel:"Flight to Zagreb",activity:"travel",
       approach:[Math.floor(departures.x),Math.floor(departures.y)],bounds:[-69,-154,-39,-146]},
     {name:"Airport coach station",title:"Airport coach station · Resnik",approach:[-46,-141],bounds:[-56,-143,-39,-136]},
     {name:"Runway viewpoint",title:"Runway viewpoint · 05/23",approach:[-83,-148],bounds:[-89,-151,-77,-144]},
+    {name:"Resnik viewing garden",approach:[-86,-135],bounds:[-94,-141,-77,-131]},
     ...villages.map(({name,x,shore})=>({name,approach:[x,shore-3],bounds:[x-8,shore-12,x+9,shore+2]})),
     {name:"Salona",title:"Salona · Amphitheatre ruins",approach:[126,-152],bounds:[120,-159,134,-149]},
     {name:"Solin",title:"Solin · Head of Kaštela Bay",approach:[135,-122],bounds:[127,-129,146,-114]},
@@ -79,6 +81,16 @@ const Kastela=(()=>{
     function tint(x,y,w,d,code) {
       for(let j=y;j<y+d;j++) for(let i=x;i<x+w;i++) if("pgvqsekb".includes(tile(i,j))) fill(i,j,1,1,code);
     }
+    function trail(points) {
+      for(let i=1;i<points.length;i++) {
+        const [x,y]=points[i-1],[endX,endY]=points[i];
+        const steps=Math.max(Math.abs(endX-x),Math.abs(endY-y));
+        for(let k=0;k<=steps;k++) {
+          const u=Math.round(x+(endX-x)*k/steps), v=Math.round(y+(endY-y)*k/steps);
+          if(tile(u,v)==="g") fill(u,v,1,1,"b");
+        }
+      }
+    }
     for(const [index,{x,shore}] of villages.entries()) {
       tint(x-8,shore-10,17,9,"p");
       tint(x-3,shore-6,7,5,"q");
@@ -109,6 +121,7 @@ const Kastela=(()=>{
     place("house",79,-124,2,2,"h",45); place("boat",85,-128,3,1,null,2);
     set("stonePlanter",85,-135,1,1,"m");
 
+    coastDetails({place,fill,open,set,tint,trail});
     // Orchard plots, terraces and dry-stone edges climb inland from the coast.
     // Solin (solin.js) owns the ground east of x 110.
     for(let row=-205;row<=-161;row+=9) for(let col=-18;col<110;col+=9) {
@@ -138,7 +151,7 @@ const Kastela=(()=>{
     set("fountain",134,-125,2,2,"c");
     set("marketKiosk",137,-121,2,2,"h",1);
 
-    airport({fill,place,tile,tint,set});
+    airport({fill,place,tile,tint,set,trail});
     shipyard({fill,place});
   }
 
@@ -173,7 +186,37 @@ const Kastela=(()=>{
     place("bench",36,-97,2,1,"m");
   }
 
-  function airport({fill,place,tile,tint,set}) {
+  function coastDetails({place,fill,open,set,tint,trail}) {
+    for (const [x,y,w,d,variant] of [[-11,-167,8,6,0],[10,-170,8,6,1],[30,-165,9,6,2],
+      [51,-172,9,6,0],[73,-170,8,6,1],[92,-166,9,6,2]]) {
+      if(!open(x,y,w,d,"g")) continue;
+      tint(x,y,w,d,"b");
+      place("kastelaVines",x,y,w,d,null,variant);
+      for (const row of [y+1,y+3]) fill(x+1,row,w-2,1,"m");
+      set("dryStoneWall",x,y+d,w-1,1,"w");
+      trail([[x+w-1,y+4],[x+w+2,y+6],[x+w+4,y+10]]);
+    }
+    // Distinct village yards between the houses, with open aisles along the coast.
+    for(const [x,y,w,d,kind] of [[-20,-139,4,2,"oliveCourt"],[1,-141,4,2,"oliveCourt"],
+      [24,-146,4,2,"marketCourt"],[37,-140,4,2,"vinePergola"],[58,-140,4,2,"vinePergola"],
+      [66,-136,4,2,"fishingYard"],[77,-137,4,2,"fishingYard"],[98,-132,4,2,"boatYard"]]) {
+      if(!open(x,y,w,d,"pgqbse")) continue;
+      tint(x,y,w,d,"q");
+      place("kastelaYard",x,y,w,d,null,kind);
+      fill(x,y,w,1,"m");
+    }
+    for(const [x,y] of [[-16,-144],[7,-146],[21,-145],[43,-143],[56,-143],[72,-143],[91,-138],[107,-133]]) {
+      set("pottedCitrus",x,y,1,1,"m",Math.abs(x)%3);
+      set("stonePlanter",x+1,y+1,1,1,"m",1);
+    }
+    for(const [x,y] of [[-5,-160],[16,-163],[37,-161],[68,-166],[84,-162],[103,-159]]) {
+      trail([[x-3,y-2],[x,y],[x+2,y+3],[x+3,y+8]]);
+      set("cypress",x-2,y+1,1,1,"t",1);
+      set("olive",x+2,y-1,2,2,"t",0);
+    }
+  }
+
+  function airport({fill,place,tile,tint,set,trail}) {
     const {x,y,length,width,angle}=runway,c=Math.cos(angle),s=Math.sin(angle);
     for(let j=-205;j<=-161;j++) for(let i=-94;i<=-29;i++)
       if(tile(i,j)==="g") fill(i,j,1,1,"i");
@@ -214,8 +257,39 @@ const Kastela=(()=>{
     place("parkedJet",-56,-168,10,6,null,.09);
     place("baggageTrain",-62,-162,5,2,null);
     place("baggageTrain",-44,-164,5,2,null);
+    for(const [px,py,w,d] of [[-92,-204,16,9],[-89,-189,13,11],[-66,-204,12,8]]) {
+      let field=true;
+      for(let j=py;j<py+d;j++) for(let i=px;i<px+w;i++) if(tile(i,j)!=="i") field=false;
+      if(field) place("resnikField",px,py,w,d,null);
+    }
     for(const [px,py] of [[-90,-143],[-86,-144],[-77,-147],[-28,-135],[-25,-134],[-21,-135]])
       set("olive",px,py,2,2,"t");
+
+    // Public gardens south of the access road. A path joins the viewing terrace,
+    // the airport parking and the low stone wall along the bay.
+    trail([[-84,-145],[-87,-141],[-86,-135],[-81,-134],[-76,-136]]);
+    trail([[-93,-141],[-93,-136],[-90,-133],[-86,-135]]);
+    tint(-89,-138,7,4,"q");
+    set("resnikLookout",-89,-138,5,2,null);
+    set("dryStoneWall",-90,-132,7,1,"w");
+    set("dryStoneWall",-94,-139,2,1,"w");
+    for(const [px,py] of [[-92,-140],[-90,-139],[-84,-141],[-81,-140],[-92,-134],[-81,-132],[-79,-136]])
+      set("olive",px,py,2,2,"t");
+    for(const [px,py] of [[-89,-135],[-84,-135],[-82,-137],[-79,-141],[-78,-133]])
+      set("stonePlanter",px,py,1,1,"m");
+    set("bench",-87,-134,2,1,"m");
+    set("waypost",-83,-139,1,1,"m",1);
+
+    // The eastern fence backs onto a maintenance court with equipment, roof
+    // panels and a service apron. Aircraft still have a clear taxi corridor.
+    tint(-34,-159,12,8,"p");
+    set("resnikDepot",-33,-159,8,5,"h");
+    set("baggageTrain",-32,-153,5,2,"m");
+    set("airportFence",-33,-151,7,1,null);
+    for(const [px,py] of [[-34,-152],[-25,-152],[-21,-156],[-20,-152],[-23,-163]])
+      set("olive",px,py,2,2,"t");
+    set("busShelter",-31,-143,4,1,"m",1);
+    set("marketKiosk",-38,-136,2,2,"h",1);
   }
 
   function district(x,y) {

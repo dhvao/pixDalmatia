@@ -618,7 +618,59 @@ const EastSplit=(()=>{
     }
   }
 
-  const types={pointTower,galleryBlock,steppedSlab,bolBlock,familyHouse,newBuild,modernChurch,hospital,faculty,gripeFortress};
+  function campusGarage(mesh,{x,y,w,d}) {
+    const B=(u,v,z,l,s,h,m)=>box(mesh,x+u,y+v,z,l,s,h,m);
+    const blue=mat([44,88,107]), amber=mat([235,167,62]), rubber=mat([43,49,49]), toolbox=mat([176,60,47]);
+    const cement=mat([165,168,161],"stucco"), light=mat([255,242,188]), shutter=mat([69,103,111]);
+    B(w/2,d/2,.025,w-.12,d-.12,.04,cement);
+    B(w/2,.49,.06,w-.10,.84,2.74,concrete);
+    B(.45,d/2,.06,.80,d-.16,2.10,concreteGrey);
+    // The near wall stays low so the bay and lift are visible from the street.
+    B(w-.45,d/2,.06,.80,d-.16,.71,concreteGrey);
+    B(w-.45,1.0,.76,.65,1.4,1.96,concrete);
+    B(w/2,1.04,2.76,w-.10,1.96,.16,blue);
+    B(w/2,.98,2.92,w-.47,1.65,.11,metal);
+    B(w/2,1.96,2.43,w-.34,.13,.32,blue);
+    B(4.5,2.059,2.29,3.25,.11,.58,ink);
+    for(let i=0;i<15;i++) B(.49+i*.57,.92,3.02,.042,1.64,.055,steel);
+    B(6.87,1.9,3.03,1.05,.11,.10,metal);
+    B(6.87,1.89,3.13,.28,.14,.15,amber);
+
+    const letters=["111100101101111","010101111101101","110101110101101","010101111101101","111100101101111","111100110100111"];
+    letters.forEach((letter,i)=>[...letter].forEach((pixel,k)=>{
+      if(pixel==="1") B(3.20+i*.48+(k%3)*.12,2.123,2.75-Math.floor(k/3)*.095,.106,.025,.078,light);
+    }));
+    for (const side of [-1,1]) {
+      const u=w/2+side*1.66;
+      B(u,2.78,.066,.50,.65,.09,ink);
+      B(u,2.78,.15,.25,.42,1.92,shutter);
+      B(u,2.78,2.067,.29,.45,.10,amber);
+      B(u-side*.38,2.92,.16,.71,.17,.12,amber);
+      B(u,4.96,.069,.10,1.65,.015,amber);
+      B(u,5.82,.069,.52,.10,.015,amber);
+      B(side<0?.52:w-.53,d-.42,.08,.30,.34,.88,blue);
+      for (let i=0;i<4;i++) B(side<0?.52:w-.53,d-.24,.22+i*.145,.32,.034,.073,amber);
+    }
+    for (const u of [4.09,4.91]) {
+      B(u,3.99,.068,.18,2.82,.017,metal);
+      for(let i=0;i<7;i++) B(u,2.85+i*.37,.085,.14,.045,.009,steel);
+    }
+    B(2.06,1.16,.08,1.78,.66,.62,toolbox);
+    B(2.06,1.16,.70,1.86,.68,.076,timber);
+    for(let i=0;i<3;i++) B(2.06,1.503,.19+i*.153,1.41,.05,.043,steel);
+    for(let i=0;i<4;i++) B(1.47+i*.26,1.11,.77,.13,.16,.13+i*.035,i%2?amber:blue);
+    B(2.06,.991,1.06,1.55,.055,.64,metal);
+    for(let i=0;i<6;i++) B(1.45+i*.235,1.028,1.13+(i%2)*.12,.051,.039,.31,steel);
+    for(let i=0;i<3;i++) lathe(mesh,x+7.25,y+1.20,.10+i*.19,[[0,.31],[.14,.31],[.19,.27]],12,rubber);
+    B(7.52,2.08,.08,.63,.39,.49,blue);
+    B(7.52,2.08,.57,.38,.27,.12,metal);
+    for(const u of [2.25,6.75]) {
+      B(u,1.9,2.34,1.05,.26,.082,light);
+      B(u,1.92,2.42,1.12,.30,.043,metal);
+    }
+  }
+
+  const types={pointTower,galleryBlock,steppedSlab,bolBlock,familyHouse,newBuild,modernChurch,hospital,faculty,gripeFortress,campusGarage};
   function draw(mesh,o) {
     const art=types[o.type];
     if(!art) return false;

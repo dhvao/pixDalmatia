@@ -29,7 +29,7 @@ const Solin=(()=>{
   const jadro=[[207,-157],[199,-153],[190,-149],[181,-145],[177,-141],[162,-141],[156,-136],
     [148,-132],[140,-130],[133,-129],[127,-126],[123,-121],[120,-121]];
   const island={x:169.5,y:-141,rx:6,ry:1.9};
-  // Jure Trenerka squats by the west wall of the island church (trenerka.js).
+  // Jure squats by the west wall of the island church (trenerka.js).
   const jure={x:166.5,y:-142.5,approach:{x:167.5,y:-140.5}};
   const klis={x:176,y:-198,w:21,d:11};
   const stadium={x:181,y:-143,w:14,d:9};
@@ -43,7 +43,8 @@ const Solin=(()=>{
     {name:"Manastirine",title:"Manastirine · Early Christian cemetery",approach:[131,-170],bounds:[124,-176,137,-167]},
     {name:"Tusculum",title:"Tusculum · Salona museum house",approach:[142,-169],bounds:[138,-176,146,-167]},
     {name:"Salona basilica",title:"Salona · Episcopal centre",approach:[143,-153],bounds:[136,-162,148,-151]},
-    {name:"Cementara Sv. Kajo",title:"Cementara Sv. Kajo · Cement works",approach:[116,-134],bounds:[111,-134,123,-119]},
+    {name:"Cementara Sv. Kajo",title:"Cementara Sv. Kajo · Cement works",
+      approach:[Math.floor(Cementara.bench.x),Math.floor(Cementara.bench.y)],bounds:[110,-135,127,-119],activity:"service"},
     {name:"Stadion pokraj Jadra",title:"Stadion pokraj Jadra · NK Solin",approach:[188,-136],bounds:[180,-144,196,-134]},
     {name:"Izvor Jadra",title:"Izvor Jadra · Jadro spring at Majdan",approach:[202,-150],bounds:[195,-163,214,-148]},
     {name:"Tvrđava Klis",title:"Tvrđava Klis · Klis Fortress",approach:[174,-185],bounds:[168,-200,198,-183],mapOverview:true}
@@ -158,7 +159,11 @@ const Solin=(()=>{
     place("palm",123,-116,1,1,"t");
 
     // Sv. Kajo cement works on the shore, with a jetty for the bulk carrier.
-    place("cementWorks",112,-133,10,7,"c");
+    const works=Cementara.works;
+    place("cementWorks",works.x,works.y,works.w,works.d,"c");
+    pave(122,-130,4,3,"q");
+    for(const part of Cementara.parts) pave(Math.floor(part.x),Math.floor(part.y),1,1,"q");
+    place("cementBench",Math.floor(Cementara.controls.x),Math.floor(Cementara.controls.y),1,1,"m");
     for(let y=-126;y<=-120;y++) fill(113,y,2,1,"j");
     place("boat",109,-121,4,1,null,2);
 
@@ -228,6 +233,36 @@ const Solin=(()=>{
       else if(n>.6 && open(px,py+1,2,2,"g")) place("olive",px,py+1,2,2,"t");
       else if(n>.42 && open(px,py,1,1,"g")) place("pine",px,py,1,1,"t",Math.floor(n*20));
       else if(n>.3 && open(px,py,3,2,"g")) place("karst",px,py,3,2,"c");
+    }
+    // Between the Visoka towers and the hillside lanes, step down through
+    // a few blocks and garden courts rather than ending all the towers in a row.
+    const transition=[
+      ["pointTower",203,-108,6,5,64],["pointTower",220,-110,5,5,83],
+      ["pointTower",237,-110,5,5,99],["steppedSlab",207,-114,5,4,18],
+      ["steppedSlab",244,-114,7,5,11],["bolBlock",253,-119,5,5,34],
+      ["bolBlock",252,-109,5,5,44]
+    ];
+    const planted=transition.filter(([type,x,y,w,d])=>open(x,y,w,d,"g"));
+    const path=(points)=>{
+      for (let i=1;i<points.length;i++) {
+        const [ax,ay]=points[i-1], [bx,by]=points[i], n=Math.max(Math.abs(bx-ax),Math.abs(by-ay));
+        for (let j=0;j<=n;j++) {
+          const x=Math.round(ax+(bx-ax)*j/n), y=Math.round(ay+(by-ay)*j/n);
+          if (tile(x,y)==="g" && !planted.some(([,u,v,w,d])=>x>=u && x<u+w && y>=v && y<v+d)) fill(x,y,1,1,"b");
+        }
+      }
+    };
+    path([[212,-103],[211,-109],[214,-110],[221,-112],[225,-111]]);
+    path([[225,-111],[231,-112],[238,-112],[242,-116],[243,-124],[247,-128]]);
+    path([[224,-120],[223,-118],[220,-117],[216,-117]]);
+    for (const [type,x,y,w,d,v] of planted) {
+      if (!open(x,y,w,d,"g")) continue;
+      place(type,x,y,w,d,"h",v);
+      for (let u=x+1;u<x+w-1;u++) if (tile(u,y+d)==="g") fill(u,y+d,1,1,"q");
+    }
+    for (const [x,y,v] of [[210,-108,2],[215,-112,4],[225,-115,1],[231,-113,3],
+      [234,-110,5],[242,-114,6],[242,-119,1],[250,-120,7],[245,-129,9]]) {
+      if (open(x,y,1,1,"g")) place("cypress",x,y,1,1,"t",v);
     }
     Details.scatter({place,tile},[118,-200,214,-112],3,1.3);
     return [...placed,...villages];
@@ -389,9 +424,12 @@ const Solin=(()=>{
         for(const z of [2.5,5.8,9.2,13.2]) lathe(mesh,cx+3.8,cy-2.4,z,[[0,.56-z*.02],[.4,.55-z*.02]],10,red);
         B(1.4,2.4,.05,5.4,2.0,3.2,cementDark);
         gable(mesh,cx+1.4,cy+2.4,3.25,5.6,2.2,.7,steel,cementDark);
-        for(let i=0;i<7;i++) B(-2.4+.35*i,3.0+i*.55,4.2-i*.48,.5,.5,.25,steel);
+        Cementara.fixtures(mesh);
         return true;
       }
+      case "cementBench":
+        Cementara.benchModel(mesh,cx,cy);
+        return true;
       case "smallStadium": {
         // Striped pitch, lines and goals, with a covered stand on the north side.
         B(0,1.0,.05,w-.6,d-2.6,.03,turf);
@@ -496,6 +534,6 @@ const Solin=(()=>{
     }
   }
   const types=["bridgeRail","footbridge","gospaOtok","vranjicChurch","stoneMill","salonaWall","salonaTower",
-    "portaCaesarea","basilicaRuin","tusculum","cementWorks","smallStadium","springHouse","aqueduct","klisFortress"];
+    "portaCaesarea","basilicaRuin","tusculum","cementWorks","cementBench","smallStadium","springHouse","aqueduct","klisFortress"];
   return {sites,streets,terrain,build,draw,district,types,jadro,jure};
 })();

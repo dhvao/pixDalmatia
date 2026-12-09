@@ -64,6 +64,10 @@ def exercise(page):
         page.wait_for_function("!vessel.afloat")
         page.wait_for_function("name=>document.querySelector('#room-name').textContent===name",arg=name)
         page.get_by_role("button",name="Board ship").click()
+    # Point steering is straight. Choose an offshore waypoint before turning
+    # along the coast of Gull Islet.
+    chart_point(page,117,102)
+    page.wait_for_function("Math.hypot(vessel.x-117.5,vessel.y-102.5)<.04 && !vessel.course.length",timeout=20000)
     chart_point(page,117,115)
     page.wait_for_function("Math.hypot(vessel.x-117.5,vessel.y-115.5)<.04 && !vessel.course.length",timeout=20000)
     page.keyboard.press("f")
@@ -75,9 +79,9 @@ def exercise(page):
     page.wait_for_function("vessel.attack>0",timeout=35000)
     page.wait_for_function("!document.querySelector('#complete').hidden")
     assert page.locator("#hp-bar").evaluate("e=>e.value")==0
-    assert page.locator("#complete-title").inner_text()=="One boat short."
+    assert page.locator("#complete-title").text_content()=="Dead"
     assert page.locator("#complete").get_attribute("data-cause")=="octopus"
-    page.get_by_role("button",name="Back to the Pjaca").click()
+    page.get_by_role("button",name="Try again").click()
     page.wait_for_function("!vessel.afloat && vessel.attack===0")
     assert page.locator("#room-name").inner_text()=="Pjaca"
     assert not errors,errors

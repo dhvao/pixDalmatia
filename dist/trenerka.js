@@ -1,6 +1,6 @@
 "use strict";
 
-// Jure Trenerka: a man in a black three-stripe tracksuit standing by the
+// Jure: a man in a black three-stripe tracksuit standing by the
 // church on Gospin otok in Solin. He is not a boss and never fights. He asks
 // everyone who comes near for a cigarette. Kerum drops a pack when he is
 // defeated; walk over it to pick it up, then press F (or "Give Jure a
@@ -9,7 +9,7 @@
 // He lives in the encounter list so he gets a nameplate, a speech line and the
 // give action, but he is always `dormant`, so spells and targeting ignore him.
 const Trenerka = (() => {
-  const kind={name:"Jure Trenerka",npc:true};
+  const kind={name:"Jure",npc:true};
   const restAngle=-.55, askRange=3.4;
   const lines={
     ask:"Imaš cigaretu, brate? (Got a cigarette, mate?)",

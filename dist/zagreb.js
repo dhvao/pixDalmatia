@@ -7,7 +7,7 @@ const Zagreb=(()=>{
   // gives their feather room to fade behind the Kaptol frontage.
   const northMargin=24;
   const start={x:35.5,y:22.5};
-  const arrivalSite={name:"Kaptol",title:"Kaptol · Return to Split",approach:[35,22]};
+  const arrivalSite={name:"Kaptol",title:"Kaptol · Return to Split",mapLabel:"Flight to Split",activity:"travel",approach:[35,22]};
   const square={name:"Trg bana Jelačića",title:"Trg bana Jelačića · Ban Jelačić Square",
     approach:[22,35],bounds:[3,29,40,45],mapOverview:true};
   const sites=[

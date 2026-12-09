@@ -24,6 +24,14 @@ button:focus-visible,select:focus-visible,#dungeon:focus-visible {outline:2px so
 #departure-sign::after {content:"";position:absolute;top:100%;left:calc(50% - 7px + var(--sign-arrow));border:7px solid transparent;border-top-color:#e7bc73}
 #departure-sign:hover {background:#285260}
 .stage:has(.map-panel.expanded) #departure-sign {visibility:hidden}
+#garage-entrance {position:absolute;z-index:1;transform:translate(-50%,-100%);width:154px;padding:6px 9px;
+  color:#fff0d1;background:#203a42;border:1px solid #edc277;border-bottom-width:2px;
+  box-shadow:0 3px 8px #11272790;text-align:left}
+#garage-entrance strong {display:block;font:600 15px/1.15 var(--serif)}
+#garage-entrance small {display:block;margin-top:3px;color:#f3c974;font:10px/1.15 var(--mono)}
+#garage-entrance::after {content:"";position:absolute;top:100%;left:calc(50% - 7px + var(--sign-arrow));border:7px solid transparent;border-top-color:#edc277}
+#garage-entrance:hover,#garage-entrance:focus-visible {background:#32525a}
+.stage:has(.map-panel.expanded) #garage-entrance {visibility:hidden}
 
 /* A portable chart opens over the map. Bare corners leave the city in view. */
 .map-panel {position:absolute;right:16px;bottom:13px;width:146px;padding:6px 8px 4px;color:var(--ink);background:var(--paper);
@@ -58,8 +66,9 @@ button:focus-visible,select:focus-visible,#dungeon:focus-visible {outline:2px so
 .map-magnify button+button {border-left:0}
 .map-magnify button:disabled {color:#8f8570;cursor:default}
 .expanded .map-instruction {display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 12px;font:11px/1.6 var(--mono);margin:6px 0}
-.legend-person,.legend-foe {display:inline-block;width:8px;height:8px;background:#84e8d3;border:1px solid #396a61;border-radius:50%}
+.legend-person,.legend-foe,.legend-activity {display:inline-block;width:8px;height:8px;background:#84e8d3;border:1px solid #396a61;border-radius:50%}
 .legend-foe {background:#db746c;border-color:#954e49;border-radius:0;transform:rotate(45deg)}
+.legend-activity {background:#ffce80;border-color:#9a652e;border-radius:0;transform:rotate(45deg)}
 .expanded #city-directions,.expanded .chart-position {display:flex;align-items:center;justify-content:space-between;gap:8px}
 #city-directions select,#city-directions button {color:var(--ink);background:#fcf2da;border:1px solid #948c70;padding:7px;font:13px var(--mono)}
 #city-directions select {min-width:0;flex:1}
@@ -124,23 +133,17 @@ button:focus-visible,select:focus-visible,#dungeon:focus-visible {outline:2px so
 noscript {position:absolute;top:45%;background:var(--paper);color:var(--ink);padding:1em}
 
 /* Folded correspondence from the person who saw the end of the trip. */
-.complete {position:fixed;inset:0;z-index:5;display:grid;place-items:center;padding:16px;background:#15282abf}
-.complete-card {position:relative;width:min(435px,100%);padding:22px 27px 19px;border:1px solid #8c7b59;border-radius:2px;
-  color:#303d37;background:linear-gradient(95deg,transparent 49.5%,#a3835520 49.9%,#fff5d655 50.2%,transparent 51%),#efe1bf;
-  box-shadow:2px 3px 0 #b8a685,0 8px 28px #081c207a}
-.postcard-top,.postcard-bottom {display:flex;align-items:center;justify-content:space-between;gap:14px}
-.postcard-address>span {display:block;color:#8e4937;font:italic bold 18px var(--serif)}
-#end-label {margin-top:7px;font:13px var(--mono);overflow-wrap:anywhere}
-.postage {position:relative;padding:4px;background:#fcf0d3;transform:rotate(4deg);outline:1px dashed #897e64;flex:none}
-.postage i {display:block;width:72px;height:66px;background:url(postmarks.png) no-repeat 0 0;background-size:216px 66px;image-rendering:pixelated}
-.complete[data-cause="sphinx"] .postage i {background-position:-72px 0}
-.complete[data-cause="book"] .postage i {background-position:-144px 0}
-.complete h2 {margin:18px 0 10px;font:600 clamp(1.9rem,4vw,2.45rem)/1.05 var(--serif);letter-spacing:-.035em}
-#end-summary {margin:0;font:18px/1.45 var(--serif);max-width:35ch}
-#end-witness {margin:10px 0 20px;font:italic 16px var(--serif);color:#665742}
-.postcard-bottom {padding-top:12px;border-top:1px solid #af9b76}
-#end-place {font:11px/1.4 var(--mono);color:#765042}
-#replay {flex:none;color:#fff2d4;background:#294e49;border:1px solid #203c37;padding:9px 12px;font:600 15px var(--serif)}
+.complete {position:fixed;inset:0;z-index:5;display:grid;place-items:center;padding:16px;
+  background:radial-gradient(ellipse at center,#2a0d10cc 0%,#0b0507f2 75%);animation:dead-fade .9s ease-out both}
+.complete-card {display:grid;justify-items:center;gap:26px;width:min(420px,100%);padding:38px 28px 32px;
+  border-top:1px solid #8e2f2f;border-bottom:1px solid #8e2f2f;text-align:center;animation:dead-rise 1.1s cubic-bezier(.2,.7,.2,1) both}
+.complete h2 {margin:0;color:#e4574c;font:700 clamp(3.2rem,12vw,5.6rem)/1 var(--serif);letter-spacing:.14em;text-indent:.14em;
+  text-transform:uppercase;text-shadow:0 0 28px #c0392b88,0 3px 0 #3b0f0f}
+#replay {color:#f4e4d6;background:#3a1517;border:1px solid #9b3a37;padding:10px 26px;font:600 16px var(--serif);letter-spacing:.06em;cursor:pointer}
+#replay:hover,#replay:focus-visible {background:#5a1f21;outline:2px solid #e4574c;outline-offset:2px}
+@keyframes dead-fade {from{opacity:0}to{opacity:1}}
+@keyframes dead-rise {from{opacity:0;transform:translateY(14px) scale(.96)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce) {.complete,.complete-card {animation:none}}
 #replay:hover {background:#39655a}
 #replay span {margin-left:5px}
 
@@ -186,8 +189,7 @@ noscript {position:absolute;top:45%;background:var(--paper);color:var(--ink);pad
   .helm-note,#boat-action,#flight-action,#challenge-action {left:9px;transform:none;bottom:10px;max-width:calc(100% - 151px);font-size:14px}
   .map-panel.expanded {width:94%;padding:10px}
   .map-magnify button {min-height:42px;min-width:42px}
-  .complete-card {padding:17px 18px}.postage i {width:60px;height:55px;background-size:180px 55px}
-  .complete[data-cause="sphinx"] .postage i {background-position:-60px 0}.complete[data-cause="book"] .postage i {background-position:-120px 0}
+  .complete-card {padding:26px 18px 24px}
 }
 @media(max-height:470px) {
   .complete-card {max-height:100%;overflow:auto}.map-panel.expanded {max-height:96%}
@@ -234,26 +236,49 @@ noscript {position:absolute;top:45%;background:var(--paper);color:var(--ink);pad
 }
 
 
-#drive-controls {display:flex;gap:4px}
+#drive-controls,.drive-pad {display:flex;align-items:center;gap:4px}
+#drive-joystick {display:none}
+.joystick-knob {pointer-events:none}
 #drive-controls button {width:42px;height:44px;touch-action:none;user-select:none;color:var(--ivory);background:#314d4c;border:1px solid #9b9478;border-radius:3px}
-#drive-controls button:active {background:#59706a}
-#drive-controls #drive-tnt {position:relative;margin-left:4px;padding:0;background:#4a2420;border-color:#b98a6a}
+#drive-controls button.held,#drive-controls button:active {background:#59706a}
+#drive-controls #drive-tnt {position:relative;padding:0;background:#4a2420;border-color:#b98a6a}
+.drive-status {display:grid;justify-items:center;gap:3px}
+#vehicle-condition {font:700 10px/1 var(--mono);color:#e4dbc5}
+#vehicle-condition[data-low="true"] {color:#ffc080}
 #drive-controls #drive-tnt:active {background:#6b322b}
 #drive-controls #drive-tnt:disabled {opacity:.45}
+#drive-controls button small {display:none}
+#drive-controls .drive-pedals button {line-height:1}
 #drive-tnt .skill-mark {display:block;width:24px;height:24px;margin:auto;background-size:22px 22px;background-position:center}
 #drive-tnt b {position:absolute;right:2px;bottom:1px;font:700 10px/1 var(--mono);color:#ffd9a0}
 /* Mid widths: the driving controls (with TNT) need the helm's room. */
 @media(min-width:681px) and (max-width:1000px) {
   #helm:has(#drive-controls:not([hidden])) {gap:7px}
-  #helm:has(#drive-controls:not([hidden])) .compass,#helm:has(#drive-controls:not([hidden])) small {display:none}
+  #helm:has(#drive-controls:not([hidden])) .compass,#helm:has(#drive-controls:not([hidden])) #helm-course {display:none}
 }
 @media(min-width:681px) and (max-width:760px) {
   #helm:has(#drive-controls:not([hidden])) #helm-heading {display:none}
 }
-@media(max-width:600px) {
-  #helm:has(#drive-controls:not([hidden])) {gap:7px}
-  #helm:has(#drive-controls:not([hidden])) .compass {display:none}
-  #helm:has(#drive-controls:not([hidden])) small {max-width:14ch}
+@media(max-width:680px), (pointer:coarse) {
+  #helm:has(#drive-controls:not([hidden])) {justify-content:stretch}
+  #helm:has(#drive-controls:not([hidden])) > :not(#drive-controls) {display:none}
+  #drive-controls {width:100%;justify-content:space-between;gap:4px}
+  #drive-controls .drive-steering {display:none}
+  #drive-joystick {position:relative;display:grid;place-items:center;flex:none;width:clamp(74px,22vw,88px);aspect-ratio:1;
+    border:1px solid #b49a72;border-radius:50%;touch-action:none;user-select:none;
+    background:radial-gradient(circle,transparent 59%,#a4aca347 60% 62%,transparent 63%),radial-gradient(circle,#31504f,#142c30 72%);
+    box-shadow:inset 0 2px 6px #081c21,inset 0 0 0 3px #ffffff0c,0 2px 4px #08171a}
+  #drive-joystick::before {content:"";position:absolute;inset:9px;border-radius:50%;pointer-events:none;
+    background:conic-gradient(from -2deg,#d3ad71 0deg 4deg,transparent 4deg 90deg,#d3ad71 90deg 94deg,transparent 94deg 180deg,#d3ad71 180deg 184deg,transparent 184deg 270deg,#d3ad71 270deg 274deg,transparent 274deg);
+    mask:radial-gradient(circle,transparent 61%,black 62%)}
+  .joystick-knob {width:48%;aspect-ratio:1;border:1px solid #e4c58f;border-radius:50%;
+    background:radial-gradient(circle at 38% 29%,#b0c0ac,#6e8980 42%,#365452 77%);
+    box-shadow:inset 0 0 0 3px #ffffff1c,0 4px 0 #10292d,0 6px 9px #061719b3;
+    transform:translate(var(--stick-x,0px),var(--stick-y,0px))}
+  #drive-joystick[data-active] .joystick-knob {border-color:#ffdeb0}
+  #drive-controls button {width:clamp(49px,16vw,68px);height:55px;font-size:19px}
+  #drive-controls #drive-tnt {width:44px;height:44px}
+  #drive-controls .drive-pedals button small {display:block;margin-top:4px;font:9px/1 var(--mono);color:inherit}
 }
 
 /* Give action sits above the other contextual buttons. */
@@ -278,7 +303,7 @@ noscript {position:absolute;top:45%;background:var(--paper);color:var(--ink);pad
 #inventory-list li {cursor:pointer;transition:transform .1s}
 #inventory-list li:hover {transform:scale(1.05)}
 
-/* Item viewer modal for enlarging banknotes and items */
+/* Item viewer modal */
 #item-viewer {padding:0;border:0;background:transparent}
 #item-viewer::backdrop {background:#0d1612a8}
 .item-viewer-content {background:var(--paper);color:var(--ink);border:1px solid #685e48;box-shadow:2px 3px 8px #0c212699;
@@ -310,3 +335,69 @@ noscript {position:absolute;top:45%;background:var(--paper);color:var(--ink);pad
 }
 /* The status line never wraps, so the footer keeps one height as it changes. */
 .character-status {white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+
+#garage-action {position:absolute;bottom:58px;left:50%;transform:translateX(-50%);z-index:2;
+  padding:9px 16px;background:#25444c;color:#fff0ca;border:1px solid #edc277;border-bottom-width:3px;
+  box-shadow:0 3px 8px #11272790;font:600 15px var(--serif)}
+#garage-action:hover {background:#365c63}
+#garage {width:min(760px,calc(100% - 24px));max-height:calc(100dvh - 24px);padding:0;
+  color:#f3e7cd;background:#203840;border:1px solid #bba274;border-radius:5px;
+  box-shadow:0 18px 65px #0a171bbd;color-scheme:dark}
+#garage::backdrop {background:#081b21a8}
+.garage-header,.garage-footer {display:flex;justify-content:space-between;align-items:center;gap:10px;padding:14px 20px}
+.garage-header {background:#192f36;border-bottom:1px solid #607577}
+.garage-header h2 {margin:0;font:600 30px/1 var(--serif)}
+.garage-header p {margin:5px 0 0;color:#b5c3bd;font:12px var(--mono)}
+#garage-close,.garage-turn button {width:42px;height:42px;color:#f5e7cb;background:#28444c;border:1px solid #708682;font:22px var(--mono)}
+.garage-body {display:grid;grid-template-columns:1.25fr 1fr}
+.garage-display {position:relative;min-width:0;background:radial-gradient(ellipse at 50% 37%,#47666a,#1b3036 78%)}
+#garage-preview {display:block;width:100%;height:auto;touch-action:none;cursor:grab;image-rendering:pixelated;
+  background:repeating-linear-gradient(0deg,#c9dece09 0 1px,transparent 1px 23px),repeating-linear-gradient(90deg,#c9dece09 0 1px,transparent 1px 23px)}
+#garage-preview[data-turning] {cursor:grabbing}
+.garage-turn {display:flex;justify-content:center;gap:6px;position:relative;margin:-22px 0 0;pointer-events:none}
+.garage-turn button {pointer-events:auto;border-radius:3px}
+.garage-repair {display:grid;grid-template-columns:1fr auto;align-items:center;gap:7px 12px;margin:14px 16px 8px}
+.garage-repair label {display:flex;justify-content:space-between;gap:8px;color:#dfd2b8;font:12px var(--mono)}
+.garage-repair progress {grid-area:2/1;width:100%;height:8px;accent-color:#e0ab58}
+#garage-repair {grid-area:1/2/3/3;min-height:42px;padding:6px 9px;border:1px solid #87a398;color:#ecf0dd;background:#355952;font:11px var(--mono)}
+#garage-repair:disabled {opacity:.52;cursor:default}
+#garage-repair-status {grid-column:1/-1;min-height:1.2em;margin:0;color:#bad8b0;font:11px var(--mono)}
+.garage-options {min-width:0;padding:16px 20px;background:#f0e4c8;color:#293e3d;color-scheme:light}
+.garage-options fieldset {min-width:0;margin:0 0 12px;padding:8px 0 0;border:0;border-top:1px solid #ae9d7d}
+.garage-options legend {padding:0 8px 0 0;font:600 18px var(--serif)}
+#garage-paint-name {color:#536763;font:11px var(--mono)}
+#garage-paints {display:grid;grid-template-columns:repeat(4,minmax(36px,1fr));gap:6px}
+#garage-wheels {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+.garage-choice {position:relative;display:grid;place-items:center;min-height:44px;padding:3px;border:2px solid transparent;
+  background:#dfd2b5;color:#233d41;text-align:center;cursor:pointer;font:11px/1.15 var(--mono)}
+.garage-choice input {position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+.garage-choice:has(input:checked) {border-color:#285158;background:#fbefd5}
+.garage-choice:has(input:focus-visible) {outline:2px solid #b86629}
+.garage-swatch {width:100%;height:100%;min-height:31px;background:var(--sample);box-shadow:inset 0 0 0 1px #172b3550}
+.garage-rim {width:24px;height:24px;border:4px solid #2e3e41;border-radius:50%;margin:2px;
+  background:repeating-conic-gradient(var(--sample) 0deg 22deg,#263c41 23deg 59deg)}
+.garage-exterior label {display:flex;align-items:center;gap:7px;min-height:33px;font:12px var(--mono);cursor:pointer}
+.garage-exterior input {width:18px;height:18px;margin:0;accent-color:#2e6058}
+.garage-footer {justify-content:flex-end;border-top:1px solid #607577;background:#192f36}
+.garage-footer button {min-height:44px;padding:8px 16px;color:#1c353a;background:#edc079;border:1px solid #ffe3a1;
+  box-shadow:inset 0 -2px 0 #b4864d;font:600 16px var(--serif)}
+@media(max-width:680px) {
+  #garage-action {left:9px;transform:none;bottom:58px;max-width:calc(100% - 151px)}
+}
+@media(max-width:540px) {
+  .garage-header,.garage-footer {padding:9px 13px}
+  .garage-header h2 {font-size:24px}
+  .garage-body {grid-template-columns:1fr}
+  #garage-preview {height:clamp(110px,23dvh,195px);object-fit:contain}
+  .garage-repair {margin:7px 13px}
+  .garage-options {padding:8px 13px}
+  .garage-options fieldset {margin-bottom:8px}
+  .garage-exterior {display:flex;gap:12px}
+}
+
+.work-task {position:absolute;top:10px;left:10px;z-index:2;width:min(260px,calc(100% - 20px));padding:9px 11px;
+  background:#213d39eb;color:#fff0c9;border:1px solid #a99d7b;box-shadow:2px 3px 0 #102b2a69}
+.work-task b {font:600 18px var(--serif)}
+.work-task p {margin:4px 0 7px;font:11px/1.35 var(--mono)}
+.work-task button {padding:7px 10px;background:#314d4c;color:var(--ivory);border:1px solid #c2aa7b}
+.work-task button:disabled {opacity:.62}

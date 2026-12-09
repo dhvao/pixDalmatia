@@ -17,10 +17,11 @@
      {name:"Outer Mole",approach:[141,76],labelOffset:[0,16]}
    ];
    const mapColors={p:"#b5a78d",s:"#e3d1ae",k:"#c9b894",q:"#e7d5b5","~":"#3a8494",
-@@ -207,6 +208,12 @@
-   for (const x of [121,127,143]) place("bollard",x,77,1,1,"m");
+@@ -207,7 +208,13 @@
+   place("bollard",143,77,1,1,"m");
  
    Neighbourhoods.build({fill,place,terrace,tile:(x,y)=>grid[y-north]?.[x-west]});
+   RegionalArt.cityPort({fill,place,tile:(x,y)=>grid[y-north]?.[x-west]});
 +  fill(265,19,12,18,"p"); fill(260,23,17,3,"s");
 +  fill(266,25,10,7,"q");
 +  terrace(266,19,10,4,150); terrace(267,33,9,4,151);

@@ -109,7 +109,7 @@ const Combat = (() => {
       Object.assign(state, {
         hp:100, fatalHit:null, quiet:0, hurt:0, castTime:0, dash:null, target:null,
         cooldown:{bolt:0,nova:0,dash:0,tnt:0}, shots:[], effects:[], kills:0,
-        enemies:[], items:{...Items.empty(),note50:1,note100:1,tnt:12}, pickups:[], intro:null
+        enemies:[], items:{...Items.empty(),tnt:12}, pickups:[], intro:null
       });
     }
     function enterArea(next,encounters) {

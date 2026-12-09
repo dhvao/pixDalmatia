@@ -1,7 +1,7 @@
 "use strict";
 
 const Kerum = (() => {
-  const kind={name:"Željko Kerum",attack:"prsut",hp:88,windup:1.10,recovery:1.65,speed:1.9,
+  const kind={name:"Kerum",attack:"prsut",hp:88,windup:1.10,recovery:1.65,speed:1.9,
     catchphrase:"Who ordered the pršut? Doesn't matter, it's already on its way!"};
   const material=color=>({color,texture:"fine",sculpture:true});
   const navy=material([53,71,99]), trousers=material([38,50,73]), shirt=material([30,45,66]);

@@ -341,6 +341,21 @@ def reduced_motion(page, pristine):
     assert page.evaluate("demolition.hash()") == pristine
 
 
+def tnt_wrecks_parked_car(page):
+    stand(page, 27.5, -13.5)
+    page.wait_for_function("window.rover?.condition===100")
+    page.evaluate("demolition.blast(rover.x+6,rover.y)")
+    assert page.evaluate("rover.condition") == 100
+
+    stand(page, 27.5, -18.25)
+    page.keyboard.press("t")
+    page.wait_for_function("demolition.charges().length===1")
+    stand(page, 27.5, -13.5)
+    page.wait_for_function("rover.wrecked && rover.condition===0")
+    page.locator("#reset").click()
+    assert page.evaluate("!rover.wrecked && rover.condition===100")
+
+
 def exercise(page, phone=False):
     errors = []
     page.on("pageerror", lambda error: errors.append(str(error)))
@@ -349,7 +364,7 @@ def exercise(page, phone=False):
     page.wait_for_function("!!window.hero")
     page.evaluate("""()=>{
       const model=Traffic.model;
-      Traffic.model=v=>{ if(v.vehicle==='rover') window.rover=v; return model(v); };
+      Traffic.model=v=>{ if(v.drivable && v.vehicle==='rover') window.rover=v; return model(v); };
     }""")
     pristine = page.evaluate("demolition.hash()")
     tnt_drop_fuse_and_scorch(page, phone)
@@ -362,6 +377,7 @@ def exercise(page, phone=False):
     zagreb_pristine = fly_and_back(page)
     restart_restores(page, pristine, zagreb_pristine)
     reduced_motion(page, pristine)
+    tnt_wrecks_parked_car(page)
     assert not errors, errors
 
 

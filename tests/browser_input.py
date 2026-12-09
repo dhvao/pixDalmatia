@@ -48,6 +48,8 @@ def reached(page, x, y, tolerance=.04):
 
 
 def scout(page, tx, ty):
+    page.locator("#map-toggle").click()
+    page.get_by_role("button", name="Full map", exact=True).click()
     pixel = page.evaluate("""([x,y]) => {
       const m=document.querySelector('#minimap'), b=m.getBoundingClientRect();
       const s=Math.min((m.width-20)/Split.width,(m.height-18)/Split.height);
@@ -60,6 +62,49 @@ def scout(page, tx, ty):
 def start_in_court(page):
     page.locator("#reset").click()
     reached(page,18.5,24.5)
+
+
+def observe_chart(page):
+    page.evaluate("""()=>{
+        const map=document.querySelector('#minimap'), ctx=map.getContext('2d');
+        const draw=ctx.drawImage.bind(ctx);
+        ctx.drawImage=(image,sx,sy,sw,sh,dx,dy,dw,dh)=>{
+            const scale=dw/sw;
+            window.chartView={x:dx-sx*scale,y:dy-sy*scale,scale};
+            draw(image,sx,sy,sw,sh,dx,dy,dw,dh);
+        };
+    }""")
+    page.wait_for_function("!!window.chartView")
+    return page.evaluate("chartView")
+
+
+def chart_checks(page, start, move_x, move_y):
+    page.wait_for_function("""([start,x,y])=>chartView.scale===start.scale &&
+        Math.abs(chartView.x-start.x+x*start.scale)<.5 &&
+        Math.abs(chartView.y-start.y+y*start.scale)<.5""", arg=[start,move_x,move_y])
+    assert start["scale"]>5
+    toggle=page.locator("#map-toggle")
+    toggle.click()
+    activities=page.locator('#city-destination optgroup[label="Activities"] > option').all_text_contents()
+    for name in ["Kampus Garage","Jure","Small boat","Cruise ship","Lay the keel","Fit the cabin",
+                 "Launch the pilot boat","Brodosplit TNT refill","Cementara Sv. Kajo TNT refill",
+                 "Peristil Sphinx","Kerum","Parked Coupé"]:
+        assert name in activities
+    center=page.locator("#minimap").bounding_box()
+    x,y=center["x"]+center["width"]/2,center["y"]+center["height"]/2
+    expanded=page.evaluate("chartView")
+    page.mouse.move(x,y)
+    page.mouse.down()
+    page.mouse.move(x+35,y+20,steps=3)
+    page.mouse.up()
+    assert page.evaluate("chartView.x")>expanded["x"]+30
+    page.get_by_role("button",name="Zoom map in").click()
+    assert page.evaluate("chartView.scale")>expanded["scale"]
+    page.get_by_role("button",name="Zoom map out").click()
+    assert page.evaluate("chartView.scale")==expanded["scale"]
+    toggle.click()
+    assert page.evaluate("chartView.scale")==start["scale"]
+    assert abs(page.evaluate("chartView.x")-start["x"]+move_x*start["scale"])<.5
 
 
 def camera_checks(page):
@@ -212,10 +257,12 @@ def exercise(page):
     start_in_court(page)
     start = page.evaluate("()=>Split.start")
     x, y = start["x"], start["y"]
+    initial_chart = observe_chart(page)
     # Native mouse input at a fractional position in the starting tile.
     pixel = page.evaluate("([x,y])=>floorPixel(x,y)", [x+.27,y+.20])
     page.mouse.click(*pixel)
     reached(page,x+.27,y+.20,.06)
+    chart_checks(page,initial_chart,.27,.20)
 
     page.evaluate("()=>order(21.5,24.5)")
     page.wait_for_function("()=>paintedPlayer.x>19.0")

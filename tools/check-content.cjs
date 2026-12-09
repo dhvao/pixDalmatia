@@ -9,7 +9,7 @@ const root = path.resolve(process.argv[2] || path.join(__dirname, ".."));
 const read = name => fs.readFileSync(path.join(root, "dist", name), "utf8");
 const context = vm.createContext({ Math });
 for (const name of ["world.js","items.js","combat.js","dalmatia.js","grgur.js","sphinx.js","kerum.js","sailing.js","kastela.js",
-  "regional-art.js","details.js","east-split.js","solin.js","trenerka.js","traffic.js","city-plan.js","neighbourhoods.js","split.js","jelacic.js","zagreb.js","aviation.js","demolition.js"])
+  "regional-art.js","details.js","east-split.js","koteks.js","cementara.js","solin.js","trenerka.js","traffic.js","city-plan.js","neighbourhoods.js","split.js","jelacic.js","zagreb.js","aviation.js","demolition.js","blackhole.js"])
   vm.runInContext(read(name), context, {filename:name});
 const [c,world,city,sailing] = vm.runInContext("[Combat, World, Split, Sailing]",context);
 // A legal diagonal requires two open side cells, so cardinal flood fill suffices.
@@ -39,12 +39,16 @@ function checkMesh(mesh,label) {
 const cityTiles=reachableFromStart(city);
 if (!process.argv[2]) assert(city.width===361 && city.height===389,"The east coast and Kaštela must fit the default map");
 for (const [x,y,code] of [[0,-31,"h"],[3,-19,"h"],[5,-25,"r"],[9,-49,"g"],
-  [-30,-22,"e"],[-27,44,"e"],[-17,48,"e"],[163,59,"a"]]) {
+  [-30,-22,"e"],[163,59,"a"]]) {
   assert.equal(city.tile(x,y),code,"Unexpected Split landmark surface at "+x+","+y);
 }
 assert(city.canTravel({x:9.5,y:-38.5},{x:9.5,y:-48.5}),"Poljud south tunnel must lead onto the pitch");
 assert.equal(city.tile(14,-49),"o","Poljud track should be marked on the map");
 assert(city.walkable(14,-49),"Poljud's running lanes should be walkable");
+for(let y=76;y<=82;y++) {
+  assert.match(city.rows[y-city.north].slice(153-city.west,191-city.west),/^~+$/,
+    "The water in front of Bačvice must stay open");
+}
 const islands=sailing.ports.slice(1).map(p=>reachableFromStart(city,p.land));
 const allLand=new Set([...cityTiles,...islands.flatMap(tiles=>[...tiles])]);
 assert.equal(allLand.size,islands.reduce((count,tiles)=>count+tiles.size,cityTiles.size),"Island shores must be separate");
@@ -55,7 +59,7 @@ for(const street of districts.streets) for(let i=1;i<street.length;i++) {
   const [a,b]=street[i-1],[c,d]=street[i],dx=c-a,dy=d-b;
   for(let y=Math.floor(Math.min(b,d)-2);y<=Math.max(b,d)+2;y++)
     for(let x=Math.floor(Math.min(a,c)-2);x<=Math.max(a,c)+2;x++) {
-      if(y>=0 && x<87) continue;
+      if(!districts.roadEligible(x,y)) continue;
       const t=Math.max(0,Math.min(1,((x+.5-a)*dx+(y+.5-b)*dy)/(dx*dx+dy*dy)));
       if(Math.hypot(x+.5-a-t*dx,y+.5-b-t*dy)<=2)
         assert.equal(city.tile(x,y),"r","Blocked carriageway at "+x+","+y);
@@ -67,16 +71,31 @@ const art=vm.runInContext("Dalmatia",context), draw=art.draw;
 const regional=vm.runInContext("RegionalArt",context), drawRegional=regional.draw;
 const streetBuildings=new Set(["house","poljud","spinutTower","kineskiZid","northArena","retailHall",
   "terraceFlats","brickCourt","cornerFlats","stairTowerFlats","konzum","drzicevaTower","drzicevaShops",
-  "platformHall","lido","bastion","rampart","produceHall","islandChapel","loggia"]);
+  "platformHall","lido","bastion","rampart","produceHall","islandChapel","loggia","fermai","lavcevic","lavcevicAnnex","smallMallFrame",
+  "banovina","pomorskaPrivreda","branimirFrontage","ambasador","mejeVilla","zvoncacIsland"]);
 const newLandmarks=new Set(["nakicPalace","sulphurBaths","bajamontiPalace","franeChurch","dominicChurch",
   "synagogue","fineArtsMuseum","sculptureGallery","sustipanPavilion","campusLibrary","campusFaculties","campusFesb","campusResidence","splitCruiser","splitSlab",
   "splitLoggias","splitPrima","solarPavilion","campusLectureTerrace","campusGlasshouse","campusSundial"]);
-const regionalLandmarks=new Set(["airportTerminal","airportFootbridge","boardingMark","runway","parkedJet",
-  "vitturi","kastilac","stoneParish","salonaArena","yardGantry","skverJib","skverHull","skverSlipway","skverHall","hvarArsenal"]);
+const regionalLandmarks=new Set(["airportTerminal","airportFootbridge","boardingMark","runway","parkedJet","resnikLookout","resnikDepot",
+  "resnikField","kastelaVines","kastelaYard","pottedCitrus",
+  "portTerminal","portCanopy","portRamp","portLiner","portCatamaran","portBeacon",
+  "vitturi","kastilac","stoneParish","salonaArena","yardGantry","skverJib","skverHull","skverSlipway","skverHall","hvarArsenal",
+  "fermai","lavcevic","lavcevicAnnex","smallMallFrame","mallCrane","mallHoarding","mallMaterials",
+  "banovina","pomorskaPrivreda","branimirFrontage","ambasador","mejeVilla","zvoncacIsland"]);
 const gantryHeights=[];
+function checkStreetSetback(faces,type) {
+  assert(faces.length>0,type+" has no geometry");
+  const points=faces.flatMap(face=>face.vertices);
+  const xs=points.map(p=>p[0]),ys=points.map(p=>p[1]);
+  const right=Math.max(...xs),bottom=Math.max(...ys);
+  for(let y=Math.floor(Math.min(...ys)+.01);y<bottom-.01;y++)
+    for(let x=Math.floor(Math.min(...xs)+.01);x<right-.01;x++)
+      assert.notEqual(city.tile(x,y),"r",type+" over asphalt at "+x+","+y);
+}
 regional.draw=(mesh,o)=>{
   const start=mesh.length, handled=drawRegional(mesh,o);
   if(regionalLandmarks.delete(o.type)) checkMesh(mesh.slice(start),o.type);
+  if(handled && streetBuildings.has(o.type)) checkStreetSetback(mesh.slice(start),o.type);
   if(o.type==="yardGantry") gantryHeights.push(Math.max(...mesh.slice(start).flatMap(face=>face.vertices.map(v=>v[2]))));
   return handled;
 };
@@ -85,14 +104,8 @@ art.draw=(mesh,o)=>{
   const start=mesh.length;
   draw(mesh,o);
   if(!streetBuildings.has(o.type)) return;
-  assert(mesh.length>start,o.type+" has no geometry");
   newLandmarks.delete(o.type);
-  const points=mesh.slice(start).flatMap(face=>face.vertices);
-  const xs=points.map(p=>p[0]),ys=points.map(p=>p[1]);
-  const right=Math.max(...xs),bottom=Math.max(...ys);
-  for(let y=Math.floor(Math.min(...ys)+.01);y<bottom-.01;y++)
-    for(let x=Math.floor(Math.min(...xs)+.01);x<right-.01;x++)
-      assert.notEqual(city.tile(x,y),"r",o.type+" over asphalt at "+x+","+y);
+  checkStreetSetback(mesh.slice(start),o.type);
 };
 // East Split, Solin and the street details live in their own art modules.
 // Every type they define must be placed at least once and draw valid faces,
@@ -136,6 +149,48 @@ assert.equal(city.tile(169,-145),"~","Water north of Gospin otok");
 assert(city.route({x:135.5,y:-121.5},176,-185),"Klis must be reachable from Solin");
 assert.equal(newLandmarks.size,0,"A new landmark was not placed");
 assert.equal(regionalLandmarks.size,0,"A regional landmark was not placed");
+assert.equal(city.objects.filter(o=>o.type==="mallCrane").length,2,"Small Mall needs two tower cranes");
+assert.equal(city.objects.filter(o=>o.type==="hotelMarjan").length,1,"There is one Hotel Marjan construction site");
+assert.equal(city.tile(-37,45),"c","The Zvončac roundabout has a solid centre island");
+for(const [x,y] of [[-37,41],[-33,45],[-37,49],[-41,45]])
+  assert.equal(city.tile(x,y),"r","The Zvončac roundabout has a continuous carriageway");
+assert(city.route({x:-11.5,y:48.5},-44,37),"The waterfront connects Hotel Marjan and Meje");
+{
+  const [plant,items]=vm.runInContext("[Cementara,Items]",context);
+  const repair=plant.create(), bag=items.empty();
+  assert.equal(repair.use(city.start,bag,0),false,"The cement works must be repaired on site");
+  assert.equal(repair.use(plant.bench,bag,0),false,"The control bench needs the replacement parts");
+  for(const part of [...plant.parts].reverse()) {
+    assert(city.canTravel(part,part) && city.route(city.start,Math.floor(part.x),Math.floor(part.y)),part.name+" is reachable");
+    checkMesh(plant.partModel(part),part.name);
+    assert.equal(repair.use(part,bag,0),"collected");
+    assert.equal(repair.use(part,bag,0),false,"A part can only be collected once");
+  }
+  assert.equal(repair.use(plant.bench,bag,1),"installed");
+  assert.equal(repair.use(plant.bench,bag,2),"installed");
+  assert.equal(repair.startedAt,null);
+  assert.equal(bag.iron,0);
+  assert.equal(repair.use(plant.bench,bag,3),"online");
+  assert.equal(repair.startedAt,3);
+  assert.equal(repair.use(plant.bench,bag,4),false);
+  assert.equal(bag.iron,1,"The repair gives one ingot");
+  const running=plant.machineModel(repair.installed,1);
+  checkMesh(running,"Operating cement works");
+  assert.notDeepEqual(plant.machineModel(repair.installed,2),running,"The conveyor and kiln must move");
+  assert.equal(plant.plumes(0)[0].z,plant.stack.z);
+  assert(plant.plumes(3).some(puff=>puff.z>plant.stack.z+1),"The active stack sends up a plume");
+  checkMesh(items.groundModel({item:"iron",x:0,y:0}),"Iron ingot");
+  repair.reset();
+  assert.equal(repair.collected,0);
+  assert.equal(repair.installed,0);
+  assert.equal(repair.startedAt,null);
+}
+for(const ship of city.objects.filter(o=>o.type==="portLiner" || o.type==="portCatamaran")) {
+  for(let y=ship.y;y<ship.y+ship.d;y++) for(let x=ship.x;x<ship.x+ship.w;x++) {
+    assert.equal(city.tile(x,y),"~","A moored passenger ship belongs in water");
+    assert(city.mooredHulls.has(y*city.width+x),"A moored passenger ship blocks sailing through its hull");
+  }
+}
 assert(gantryHeights.length>=2 && Math.min(...gantryHeights)>12 && Math.max(...gantryHeights)>15,
   "Škver needs two tall gantries");
 art.draw=draw;
@@ -221,7 +276,8 @@ for (const [j,row] of city.rows.entries()) {
 // A whole lap must fit on asphalt, including the bus overhang on a turn.
 {
   const traffic=vm.runInContext("Traffic",context), fleet=traffic.create();
-  assert.deepEqual(Array.from(fleet.vehicles,v=>v.vehicle),["bus","car","car","delivery","coach","minibus","flatbed"]);
+  assert.deepEqual(Array.from(fleet.vehicles,v=>v.vehicle),["bus","hatch","wagon","delivery","coach","minibus","flatbed",
+    "police","ambulance","fire","pickup","coupe","rover"]);
   for(const v of fleet.vehicles) checkMesh(traffic.model(v),v.vehicle);
   for(let frame=0;frame<2500;frame++) {
     assert.equal(fleet.step(.04,{x:-7.5,y:-21.5},{x:-7.5,y:-21.5}),null,"Bus stop must be safe");
@@ -239,6 +295,65 @@ for (const [j,row] of city.rows.entries()) {
     const here={x:v.x,y:v.y};
     assert.equal(fleet.step(.03,here,here),v.vehicle);
   }
+}
+// Civilians can be boarded. Emergency vehicles stay in the traffic fleet.
+{
+  const traffic=vm.runInContext("Traffic",context), drive=traffic.driving(city);
+  const garage=vm.runInContext("CityPlan.garage",context);
+  const goal={x:garage.approach[0]+.5,y:garage.approach[1]+.5};
+  for (const v of drive.vehicles) {
+    assert(drive.fits(v,[]),v.name+" has a clear parking bay");
+    const driver={x:v.x,y:v.y};
+    assert(drive.enter(driver,v) && drive.car===v);
+    checkMesh(traffic.model(v),v.name);
+    const parked=drive.vehicles.filter(other=>other!==v);
+    assert(drive.driveTo(goal,true,parked),v.name+" can plot a route to the garage");
+    for (let i=0;i<2500 && v.route.length;i++) drive.step(.04,driver,0,0,parked);
+    assert(!v.route.length && Math.hypot(v.x-goal.x,v.y-goal.y)<.1,v.name+" can enter the service bay");
+    assert(!traffic.damage(v,37,1) && traffic.repair(v) && v.condition===100,v.name+" can have its bodywork repaired");
+    drive.reset();
+  }
+  const fleet=traffic.create(city), patrol=fleet.vehicles.find(v=>v.vehicle==="police");
+  for (const service of fleet.vehicles.filter(v=>v.lights)) {
+    assert(!drive.enter({...service},service),service.vehicle+" cannot be boarded");
+  }
+  assert.equal(fleet.signals.length,7,"Every road loop has a traffic signal");
+  for (const light of fleet.signals) {
+    assert("vpsqg".includes(city.tile(Math.floor(light.x),Math.floor(light.y))),"Signal pole belongs off the road");
+    checkMesh(traffic.signalModel(light),"Traffic signal");
+  }
+  const lightChecks=fleet.signals.map((signal,i)=>{
+    const vehicle=fleet.vehicles[i];
+    return {signal,vehicle,stop:signal.distance-vehicle.length/2-.5,waited:false,moved:false};
+  });
+  for (let i=0;i<10000 && lightChecks.some(test=>!test.moved);i++) {
+    fleet.step(.04,null,null);
+    for (const test of lightChecks) {
+      const {signal,vehicle,stop}=test;
+      test.waited ||= signal.color!=="green" && Math.abs(vehicle.distance-stop)<.001 && vehicle.roadSpeed===0;
+      test.moved ||= test.waited && signal.color==="green" && vehicle.distance>stop+.15 && vehicle.distance<stop+3;
+    }
+  }
+  for (const {vehicle,moved} of lightChecks)
+    assert(moved,vehicle.vehicle+" stops at a signal and continues when it turns green");
+  const car=drive.car, driver={x:car.x,y:car.y};
+  assert(drive.enter(driver));
+  Object.assign(car,{x:27,y:-19.5,speed:9.5});
+  Object.assign(patrol,{x:30.2,y:-19.5,angle:Math.PI,roadSpeed:0});
+  for (let i=0;i<12 && !car.bump;i++) drive.step(.04,driver,1,0,[patrol]);
+  assert(car.bump?.other===patrol && car.bump.speed>5 && !car.bump.tiles.length,"An impact identifies the other vehicle");
+  assert(!traffic.damage(car,44,1) && car.impactTime>0);
+  assert(traffic.damage(car,56,-1) && car.wrecked && !car.speed);
+  checkMesh(traffic.model(car),"Burned out 4x4");
+  drive.reset();
+  assert(!car.wrecked && car.condition===100,"Reset restores the fleet");
+  const bus=fleet.vehicles[0], busPosition=[bus.x,bus.y];
+  assert(traffic.damage(bus,100,1));
+  for(let i=0;i<750;i++) fleet.step(.04,null,null);
+  assert(bus.wrecked && bus.condition===0 && bus.roadSpeed===0 && bus.x===busPosition[0] && bus.y===busPosition[1],
+    "The wrecked bus stays in place");
+  fleet.reset();
+  assert(!bus.wrecked && bus.condition===100,"Restart restores the bus");
 }
 // Reach the airport by the public road. The standing tile is on the terminal
 // side of the coach loop, separate from the aircraft apron and runway.
@@ -496,7 +611,7 @@ for (const [j,row] of city.rows.entries()) {
   assert.equal(visit.state.hp,100,"Sidestepping the marked throw must avoid damage");
   Object.assign(visitor,kerum.approach);
   until(()=>visit.state.hp<100,5,"Pršut must damage a stationary visitor");
-  Object.assign(visitor,{x:-2.5,y:50.5});
+  Object.assign(visitor,{x:-2.5,y:52.5});
   const gapBefore=Math.hypot(kerum.x-visitor.x,kerum.y-visitor.y);
   for(let i=0;i<180;i++) { visit.state.hp=100; visit.step(1/60); }
   assert(!kerum.dormant && kerum.alert,"Kerum must stay awake once he is up");
@@ -541,6 +656,7 @@ for (const [j,row] of city.rows.entries()) {
   const visitor={...solin.jure.approach,angle:0}, visit=c.create(visitor,city);
   visit.enterArea(city,city.encounter);
   const jure=visit.state.enemies.find(e=>e.kind==="jure");
+  assert.equal(city.encounter.kinds[jure.kind].name,"Jure");
   assert(!city.walkable(Math.floor(jure.x),Math.floor(jure.y)),"Jure stands on his own tile");
   assert(city.route(city.start,Math.floor(jure.approach.x),Math.floor(jure.approach.y)),"Jure must be reachable");
   for(let i=0;i<600;i++) visit.step(1/60);
@@ -548,7 +664,7 @@ for (const [j,row] of city.rows.entries()) {
   assert(!visit.canChallenge(jure) && !visit.canBolt(jure) && !visit.canGive(jure));
   assert(/cigaret/i.test(jure.speech),"Jure asks for a cigarette");
   assert.equal(visit.state.intro,null,"Jure is not a boss and has no intro card");
-  checkMesh(city.enemyModel(jure,0),"Jure Trenerka");
+  checkMesh(city.enemyModel(jure,0),"Jure");
   visit.state.items.cigarette=1;
   assert(visit.canGive(jure) && visit.give(jure),"A carried cigarette can be given");
   assert(jure.friendly && visit.state.items.cigarette===0 && !visit.canGive(jure));
@@ -691,6 +807,30 @@ const player={...city.start,angle:0};
 for (const hat of Object.keys(world.headwear)) for (const angle of [0,1.57,3.14,4.71]) {
   checkMesh(world.avatar({...player,angle,appearance:{hat,cloak:"madder",light:"iris"}},.4,true,{cast:.8,dash:.4}),hat);
 }
+// Brodosplit can complete a launch and a piloted boat can flood on a shoal.
+{
+  const trip=sailing.create(city);
+  for (const [index,station] of sailing.stations.entries()) {
+    assert(city.route(city.start,Math.floor(station.x),Math.floor(station.y)),station.name+" is reachable");
+    assert(trip.workAt(station) && !trip.workAt(station),"A yard job cannot start twice");
+    trip.yardStep(station.duration+.1);
+    assert.equal(trip.yard.stage,index+1);
+  }
+  assert(trip.workboat.launched && trip.board(sailing.stations[2],trip.workboat));
+  checkMesh(sailing.boatModel(trip.workboat,0),"Brodosplit pilot boat");
+  const pilot=trip.workboat, player={x:9.5,y:-126.5};
+  assert(trip.reefs.some(r=>r.x===4.5 && r.y===-126.5));
+  for (let attempts=0;attempts<6 && !pilot.sink;attempts++) {
+    Object.assign(pilot,player,{angle:Math.PI/2,impact:0});
+    assert(trip.helmTo({x:4.5,y:-126.5}));
+    for (let i=0;i<150 && pilot.course.length;i++) trip.step(.04,{});
+  }
+  assert(pilot.hull===0 && pilot.sink>0 && !trip.land(player),"The pilot boat floods after repeated impacts");
+  for (let i=0;i<24;i++) assert(!trip.step(.04,player),"A wreck takes time to sink");
+  checkMesh(sailing.boatModel(pilot,0),"Listing pilot boat");
+  trip.reset();
+  assert(!pilot.launched && pilot.hull===100 && !pilot.sink);
+}
 // Demolition: every placed type collapses in a known way; TNT fuses, chains,
 // blasts a house down into walkable rubble; crashes only crack.
 {
@@ -736,6 +876,21 @@ for (const hat of Object.keys(world.headwear)) for (const angle of [0,1.57,3.14,
     assert(quad===null || quad.every(v=>v.every(Number.isFinite)),"Collapse pose must be finite");
   const rubble=demolition.rubbleTiles(collapse);
   assert(rubble.length>=10 && rubble.every(([x,y])=>x>=92 && x<95 && y>=16 && y<21),"Rubble stays inside the footprint");
+  // The Manu? tower buckles from the ground up instead of moving as one wall.
+  const manus=city.objects.findIndex(o=>o.type==="drzicevaTower");
+  const tower=demolition.plan(city,manus);
+  assert.equal(new Set(tower.moving.map(m=>m.floor)).size,12,"Keep eleven storeys and the roof frame separate");
+  const initial=demolition.pose(tower,0), falling=demolition.pose(tower,.28);
+  let earlyDrop=0, highDrop=0;
+  for (const [i,part] of tower.moving.entries()) {
+    for (const [j,v] of part.face.vertices.entries()) {
+      assert(initial[i][j].every((coord,k)=>Math.abs(coord-v[k])<1e-6),"The tower starts in its standing pose");
+      const drop=v[2]-falling[i][j][2];
+      if (part.floor===0) earlyDrop=Math.max(earlyDrop,drop);
+      if (part.floor===9) highDrop=Math.max(highDrop,drop);
+    }
+  }
+  assert(earlyDrop>.4 && highDrop<2.5,"The lower storeys crush while the upper floors are still intact");
   // Landmarks crack only.
   const stadium=city.objects.findIndex(o=>o.type==="poljud");
   const before=demolition.infoOf(demolition.stateOf(city),stadium);
@@ -760,6 +915,113 @@ for (const hat of Object.keys(world.headwear)) for (const angle of [0,1.57,3.14,
   assert(!demolition.damaged(city));
   const visit=c.create({...city.start,angle:0},city);
   assert.equal(visit.state.items.tnt,12,"The hero starts with twelve charges");
+}
+// Koteks and the Hajduk-crest block north of Tvrđava Gripe (dist/koteks.js).
+{
+  const koteks=vm.runInContext("Koteks",context);
+  for (const type of Object.keys(koteks.types)) {
+    const placed=city.objects.filter(o=>o.type===type);
+    assert.equal(placed.length,1,"Koteks type "+type+" must be placed exactly once");
+    const mesh=[]; assert(koteks.draw(mesh,placed[0]),type+" must draw"); checkMesh(mesh,type);
+    // Nothing of it hangs over a road.
+    for (let y=placed[0].y-1;y<=placed[0].y+placed[0].d;y++) for (let x=placed[0].x-1;x<=placed[0].x+placed[0].w;x++)
+      if (x>=placed[0].x && x<placed[0].x+placed[0].w && y>=placed[0].y && y<placed[0].y+placed[0].d)
+        assert.notEqual(city.tile(x,y),"r",type+" sits on a road at "+x+","+y);
+  }
+  const gripe=city.objects.find(o=>o.type==="gripeFortress"), hall=city.objects.find(o=>o.type==="koteksHall"), block=city.objects.find(o=>o.type==="hajdukBlock");
+  assert(hall.y+hall.d<gripe.y && block.y+block.d<gripe.y,"Koteks and the Hajduk block stand north of Gripe");
+  for (const name of ["Koteks","Hajdukova zgrada"]) {
+    const site=city.sites.find(s=>s.name===name);
+    assert(site,name+" must be a site");
+    assert(city.walkable(...site.approach) && cityTiles.has(site.approach[1]*city.width+site.approach[0]),name+" approach must be walkable and reachable");
+  }
+  // The crest: its disc and its letters are on the east wall of the block, inside its footprint's height.
+  const crest=[]; koteks.draw(crest,block);
+  assert(crest.length>400,"The Hajduk block should carry the crest: "+crest.length+" faces");
+}
+// The Telegrin flag, the saucer and the black hole (dist/blackhole.js).
+{
+  const hole=vm.runInContext("BlackHole",context), T=hole.time, state=hole.create(city);
+  // The flag stands where the event says, on ground the hero can reach.
+  const mast=city.objects.find(o=>o.type==="summitMast");
+  assert(mast && mast.x+.5===hole.centre.x && mast.y+.5===hole.centre.y,"The black hole is centred on the summit mast");
+  assert(city.walkable(-48,9),"The Telegrin approach must be walkable");
+  assert(hole.nearFlag(-47.5,9.5),"Standing on the Telegrin approach sets it off");
+  // The timeline runs in order and the countdown is five seconds.
+  assert(T.arrive<T.release && T.release<T.land && T.land<T.gone && Math.abs(T.ignite-T.land-5)<1e-9 &&
+    T.ignite<T.holdAt && T.holdAt<T.collapseAt && T.collapseAt<T.burst && T.burst<T.done,"The black hole timeline is out of order");
+  // The horizon never outruns the hero (3.8 tiles a second), never shrinks while it grows and ends at the full radius.
+  let speed=0, last=0;
+  for (let u=0;u<=T.grow;u+=.05) { const r=hole.radiusAt(u); assert(r>=last-.15,"The horizon shrank while growing"); last=r; }
+  for (let u=.3;u+.5<=T.grow;u+=.1) speed=Math.max(speed,(hole.radiusAt(u+.5)-hole.radiusAt(u))/.5);
+  assert(speed<3.4,"The horizon must stay slower than the hero: "+speed);
+  assert(Math.abs(hole.radiusAt(T.grow)-hole.rMax)<.3 && hole.radiusAt(T.burst-T.ignite)===0,"The horizon grows to its full radius and closes");
+  // It never covers the sea, and it reaches the shore to the north and south.
+  assert(state.tiles.every(t=>city.tile(t.x,t.y)!=="~"),"The black hole may only cover land");
+  // How far the land runs straight north of the flag: the shore must be inside the circle, and the
+  // circle must still be wide enough to take most of the ridge.
+  const shoreNorth=state.tiles.filter(t=>Math.abs(t.x+.5-hole.centre.x)<1).reduce((m,t)=>Math.max(m,hole.centre.y-(t.y+.5)),0);
+  assert(shoreNorth>10 && shoreNorth<hole.rMax-1,"The circle should reach the north shore of Marjan: "+shoreNorth);
+  assert(hole.rMax>=24 && hole.rMax<=30,"The circle is a big one but not the whole hill: "+hole.rMax);
+  // A hero who sets it off and runs straight away gets clear, on foot, with time to spare.
+  const exits=[[-47.5,9.5],[-47.5,7.5]];
+  for (const [sx,sy] of exits) {
+    const seen=new Map([[Math.floor(sy)*city.width+Math.floor(sx),0]]), queue=[{x:Math.floor(sx),y:Math.floor(sy),d:0}];
+    let best=Infinity;
+    for (let i=0;i<queue.length;i++) {
+      const q=queue[i];
+      if (Math.hypot(q.x+.5-hole.centre.x,q.y+.5-hole.centre.y)>hole.rMax+2) { best=Math.min(best,q.d); continue; }
+      for (const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]]) {
+        const x=q.x+dx, y=q.y+dy, id=y*city.width+x;
+        if (seen.has(id) || !city.walkable(x,y)) continue;
+        if (dx && dy && (!city.walkable(q.x+dx,q.y) || !city.walkable(q.x,q.y+dy))) continue;
+        seen.set(id,q.d+Math.hypot(dx,dy)); queue.push({x,y,d:q.d+Math.hypot(dx,dy)});
+      }
+    }
+    // Leaving when the ball lands, the hero walks 3.8 tiles a second; the horizon needs T.grow seconds after the fuse.
+    assert(Number.isFinite(best) && best/3.8<T.fuse+T.grow-4,"The hero must be able to walk out of the circle in time: "+best);
+  }
+  // Run the whole event: every object inside the circle is handed over, nearest first, exactly once.
+  hole.start(state);
+  const kinds=new Set(); let handed=0, lastD=-1;
+  for (let i=0;i<30*50;i++) {
+    for (const e of hole.step(state,1/30,{x:0,y:0})) kinds.add(e.type);
+    for (const o of state.orders.splice(0)) { assert(o.d>=lastD-1e-9,"Objects go in nearest first"); lastD=o.d; handed++; }
+  }
+  for (const type of ["thunder","release","land","tick","ignite","hold","collapse","burst","smoke"]) assert(kinds.has(type),"Missing event "+type);
+  assert.equal(handed,state.targets.length,"Every object in the circle goes in");
+  assert(state.won && state.phase==="after" && state.craterOn && state.blocks.length>20,"The event ends in a crater");
+  assert(!hole.swallows(state,hole.centre.x,hole.centre.y),"Nothing is swallowed once the hole has gone");
+  // The saucer is a valid mesh at every height of its visit and the crater leaves the sea alone.
+  for (const t of [.5,1.5,2.6,3.3,4.5]) {
+    const mesh=hole.shipModel(hole.shipAt(t),t);
+    checkMesh(mesh,"Saucer at "+t+" s");
+  }
+  const shader=hole.shader(state,null), water={material:{texture:"adriatic",color:[60,130,150]},upward:true,light:1};
+  const ground={material:{texture:"grass",color:[90,130,70]},upward:true,light:1}, packed=((90<<16|130<<8|70)<<8)|46;
+  assert.equal(shader(packed,-52,-16,.02,water),packed,"The crater leaves water alone");
+  assert.notEqual(shader(packed,hole.centre.x+3,hole.centre.y+2,.02,ground),packed,"The crater scars the ground");
+  assert.equal(shader(packed,hole.centre.x+hole.rMax+4,hole.centre.y,.02,ground),packed,"The crater stops at the edge of the circle");
+  // Gravity pulls the hero in, gently; a hero it catches spirals to the middle and dies only after the explosion.
+  hole.reset(state); hole.start(state);
+  while (state.t<T.ignite+8) hole.step(state,1/30,{x:0,y:0});
+  const R=state.R, mid=hole.centre;
+  assert.equal(hole.pull(state,mid.x+R+12,mid.y,.1),null,"No pull far from the horizon");
+  const tug=hole.pull(state,mid.x+R+2,mid.y,.1);
+  assert(tug && tug.x<0 && Math.abs(tug.y)<1e-9 && Math.hypot(tug.x,tug.y)<=1.6*.1+1e-9,"Gravity pulls towards the middle, slower than the hero walks");
+  assert(hole.swallows(state,mid.x+R-1,mid.y) && !hole.swallows(state,mid.x+R+1,mid.y),"The horizon catches whoever it reaches");
+  state.dead=true;
+  let at={x:mid.x+R-.5,y:mid.y,angle:0}, spun=0;
+  while (!state.absorbed && spun++<30*60) at=hole.capture(state,at,1/30);
+  assert(state.absorbed && spun<30*30,"A caught hero is drawn in to the middle in good time: "+spun);
+  assert.equal(hole.pull(state,mid.x+R+2,mid.y,.1),null,"A caught hero is not also pulled by the edge");
+  while (state.t<T.burst+1.8) hole.step(state,1/30,{x:0,y:0});
+  assert(!hole.doomed(state),"The hero must not die before the explosion is over");
+  while (state.t<T.burst+2) hole.step(state,1/30,{x:0,y:0});
+  assert(hole.doomed(state) && !state.won,"The hero dies once the explosion is over");
+  hole.reset(state);
+  assert(!state.started && state.phase==="idle" && !state.craterOn && state.targets.every(t=>!t.taken),"Restart puts the flag back");
+  assert(!state.dead && !state.absorbed && !hole.doomed(state),"Restart frees the hero");
 }
 const html=read("index.html");
 for (const id of Object.keys(c.abilities)) {

@@ -10,9 +10,11 @@ python3 tests/split_city.py
 python3 tests/sailing.py
 python3 tests/traffic.py
 python3 tests/driving.py
+python3 tests/garage.py
 python3 tests/flight.py
 python3 tests/wardrobe.py
 python3 tests/demolition.py
+python3 tests/blackhole.py
 ```
 
 On Windows, if `node` is not installed, use the Node that ships with Python Playwright: see [the guide](guide/README.md#commands-on-windows). The browser suites launch Firefox; with only Chromium installed, run them from a copy in which `.firefox` is replaced by `.chromium`.
@@ -21,7 +23,11 @@ The content checker flood-fills from the Pjaca and each island landing, validate
 
 The browser suites cover fractionally aimed clicks, routing, camera panning and follow, touch input, the 40% desktop and 20% phone zoom limits, the 110% maximum, the phone zoom buttons, animated and reduced-motion sea highlights across the map edge, the reversed outline behind a warehouse and palm fronds, its disappearance in an open view, city navigation via the fish market, Prokurative and Voćni trg, selecting both statues and fighting them, and restart. The demolition suite drops TNT with **T**, the footer button and the 4×4's own TNT button, times the fuse, checks the scorch, chaining and hero damage, cracks a house with a real crash, checks that crashes into a fortress redraw only bands of it and match a full redraw, brings down a house, a point tower, one bay of a gallery block and a café, walks onto the rubble, flies to Zagreb and back with the damage kept, checks that the bag never holds more than 12, and restores the exact original picture on Restart, also under reduced motion. The wardrobe suite checks saved and cancelled edits, keyboard entry, name validation, preview rotation, persistence across reloads, and unavailable or invalid browser storage. Desktop and narrow viewports are exercised.
 
+The content checker also covers the Telegrin event (`dist/blackhole.js`): the timeline order and the five-second fuse, a horizon that never outruns the hero and never covers water, shores inside the circle, a walk out of the circle in time, every object inside it handed over once and nearest first, the pull, the capture and the death only after the explosion, the saucer's meshes, and a crater that leaves the sea alone. `tests/blackhole.py` plays the event in the browser at desktop and phone sizes: the beacon, the saucer, the thrown ball, the fuse, dying inside the hole (caught, drawn in, killed after the blast), escaping, the collapse and the crater, Restart restoring the exact picture, and the same under reduced motion.
+
 For new scenery, walk the actual approach and try a click inside a solid footprint. Check the whole silhouette at 50% zoom and the street face at 100%. For a new attack, try standing still, stepping sideways and moving behind a wall before release.
+
+The garage suite drives into the bay from the chart, checks repair and preview rotation, cancels a paint draft, applies upgrades and enters a separate parked car. The content checker routes every parked car to the garage, rejects attempts to board emergency vehicles and verifies that a wrecked bus stays put until Restart.
 
 To measure camera performance, close the other browser suites and run `python3 tests/camera_pan.py`. Each zoom level starts in a fresh 1280 × 800 Firefox page and drags the camera across the city for 180 frames. The output gives average FPS, the 95th percentile of time spent in the game frame, and the 95th percentile of the interval between frames. Pass a second copy’s `dist/index.html` as the script argument to compare builds on the same machine.
 
