@@ -65,8 +65,9 @@
   const driveInputs=new Map();
   const driveControls=document.querySelector("#drive-controls");
   const driveButtons=driveControls.querySelectorAll("[data-drive]");
-  // The finger driving the 4×4 on a touch screen, if one is down on the map.
-  const finger={id:null,x:0,y:0,startX:0,startY:0,since:0,moved:false,driving:false};
+  const driveJoystick=document.querySelector("#drive-joystick");
+  const joystickKnob=driveJoystick.querySelector(".joystick-knob");
+  const driveStick={id:null,throttle:0,steer:0};
   const driveTnt=document.querySelector("#drive-tnt"), driveTntCount=document.querySelector("#drive-tnt-count");
   const vehicleCondition=document.querySelector("#vehicle-condition");
   const roadObstacles=()=>[...traffic.vehicles,...drive.vehicles];
@@ -2876,19 +2877,10 @@
       } else if(car.occupied && battle.hp>0) {
         const held=new Set(driveInputs.values());
         for (const button of driveButtons) button.classList.toggle("held",held.has(button.dataset.drive));
-        const touch=finger.id!==null || [...driveInputs.keys()].some(key=>key.startsWith("touch:"));
+        const touch=driveStick.id!==null || [...driveInputs.keys()].some(key=>key.startsWith("touch:"));
         const throttle=Number(held.has("gas"))-Number(held.has("reverse"));
         const steer=Number(held.has("right"))-Number(held.has("left"));
-        let aim={throttle:0,steer:0};
-        // A held or sliding finger drives; a quick tap is left to pointerup.
-        if(finger.id!==null && (finger.moved || performance.now()-finger.since>220)) {
-          finger.driving=true;
-          car.route=[];
-          const target=pointerTarget({clientX:finger.x,clientY:finger.y});
-          aim=drive.toward(target,dt,roadObstacles());
-          marker={...target,time};
-        }
-        drive.step(dt,player,throttle || aim.throttle,steer || aim.steer,roadObstacles(),touch);
+        drive.step(dt,player,throttle || driveStick.throttle,steer || driveStick.steer,roadObstacles(),touch);
       } else if (battle.hp>0) pursue(dt);
       if(car.occupied && car.bump) { handleCrash(car.bump); car.bump=null; }
       if (area===Split) breakSignals(dt);
@@ -3226,16 +3218,6 @@
   canvas.addEventListener("pointerdown",event=>{
     if (!viewport || finished || drag || event.button>2) return;
     event.preventDefault();
-    if (car.occupied && !teleportArmed && !expandedMap && event.button===0 && event.pointerType!=="mouse") {
-      event.preventDefault();
-      if (finger.id!==null) return;
-      canvas.focus({preventScroll:true});
-      Object.assign(finger,{id:event.pointerId,x:event.clientX,y:event.clientY,startX:event.clientX,startY:event.clientY,
-        since:performance.now(),moved:false,driving:false});
-      canvas.setPointerCapture(event.pointerId);
-      setCameraLocked(true);
-      return;
-    }
     if (event.button===1 || event.pointerType==="touch") {
       canvas.focus({preventScroll:true});
       const panning=event.button===1;
@@ -3248,42 +3230,20 @@
     issuePointerOrder(event);
   });
 
-  function releaseFinger() {
-    const id=finger.id;
-    if(id===null) return;
-    if(finger.driving) marker=null;
-    finger.id=null;
-    drive.release();
-    if(canvas.hasPointerCapture(id)) canvas.releasePointerCapture(id);
-  }
   canvas.addEventListener("pointerup",event=>{
-    if (finger.id===event.pointerId) {
-      const tap=!finger.driving && !finger.moved && !finished;
-      releaseFinger();
-      if (tap) issuePointerOrder(event);
-      return;
-    }
     if (!drag || drag.id!==event.pointerId) return;
     const tap=!drag.panning && !finished;
     cancelGesture();
     if (tap) issuePointerOrder(event);
   });
-  canvas.addEventListener("pointercancel",event=>{
-    if (finger.id===event.pointerId) releaseFinger(); else cancelGesture();
-  });
+  canvas.addEventListener("pointercancel",cancelGesture);
   canvas.addEventListener("lostpointercapture",event=>{
-    if (finger.id===event.pointerId) releaseFinger();
     if (drag?.id===event.pointerId) cancelGesture();
   });
   window.addEventListener("blur",cancelGesture);
 
   canvas.addEventListener("pointermove", event => {
     if (!viewport || finished || expandedMap) return;
-    if (finger.id===event.pointerId) {
-      finger.x=event.clientX; finger.y=event.clientY;
-      if (Math.hypot(finger.x-finger.startX,finger.y-finger.startY)>12) finger.moved=true;
-      return;
-    }
     if (drag && drag.id===event.pointerId) {
       const dx=event.clientX-drag.x, dy=event.clientY-drag.y;
       if (!drag.panning && Math.hypot(dx,dy)<7) return;
@@ -3563,11 +3523,53 @@
   const drivingKeys={ArrowUp:"gas",KeyW:"gas",ArrowDown:"reverse",KeyS:"reverse",
     ArrowLeft:"left",KeyA:"left",ArrowRight:"right",KeyD:"right"};
   document.addEventListener("keyup",event=>driveInputs.delete(event.code));
+  // The stick steers the car itself: up drives forward, down reverses, left
+  // and right turn, and anywhere between does both.
+  function readDriveStick(event) {
+    const rect=driveJoystick.getBoundingClientRect();
+    const radius=(rect.width-joystickKnob.offsetWidth)/2;
+    const dx=event.clientX-rect.left-rect.width/2, dy=event.clientY-rect.top-rect.height/2;
+    const range=Math.max(radius,Math.hypot(dx,dy));
+    const x=dx/range, y=dy/range;
+    // A little slack on each axis, so straight up is straight ahead.
+    const axis=v=>Math.sign(v)*Math.max(0,Math.min(1,(Math.abs(v)-.22)/.45));
+    driveStick.steer=axis(x);
+    // A car cannot turn on the spot: pushed straight sideways it creeps round.
+    driveStick.throttle=axis(-y) || Math.abs(driveStick.steer)*.35;
+    driveJoystick.style.setProperty("--stick-x",`${x*radius}px`);
+    driveJoystick.style.setProperty("--stick-y",`${y*radius}px`);
+  }
+  function releaseDriveStick() {
+    const id=driveStick.id;
+    if(id===null) return;
+    Object.assign(driveStick,{id:null,throttle:0,steer:0});
+    driveJoystick.removeAttribute("data-active");
+    driveJoystick.style.removeProperty("--stick-x");
+    driveJoystick.style.removeProperty("--stick-y");
+    if(driveJoystick.hasPointerCapture(id)) driveJoystick.releasePointerCapture(id);
+  }
   function clearDriveInput() {
     driveInputs.clear();
-    releaseFinger();
+    releaseDriveStick();
   }
   window.addEventListener("blur",clearDriveInput);
+  driveJoystick.addEventListener("pointerdown",event=>{
+    if(!car.occupied || expandedMap || finished || event.button!==0 || driveStick.id!==null) return;
+    event.preventDefault();
+    driveJoystick.setPointerCapture(event.pointerId);
+    driveStick.id=event.pointerId;
+    driveJoystick.setAttribute("data-active","");
+    setCameraLocked(true);
+    readDriveStick(event);
+  });
+  driveJoystick.addEventListener("pointermove",event=>{
+    if(driveStick.id===event.pointerId) readDriveStick(event);
+  });
+  for(const type of ["pointerup","pointercancel","lostpointercapture"]) {
+    driveJoystick.addEventListener(type,event=>{
+      if(driveStick.id===event.pointerId) releaseDriveStick();
+    });
+  }
   // From the 4×4 a charge rolls out behind it (the skill bar is hidden there).
   driveTnt.addEventListener("click",()=>{ if(car.occupied) placeCharge(); });
   const pointerDriveKey=event=>event.pointerType+":"+event.pointerId;

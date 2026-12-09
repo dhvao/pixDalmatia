@@ -239,7 +239,8 @@ noscript {position:absolute;top:45%;background:var(--paper);color:var(--ink);pad
 
 
 #drive-controls,.drive-pad {display:flex;align-items:center;gap:4px}
-#drive-hint {display:none}
+#drive-joystick {display:none}
+.joystick-knob {pointer-events:none}
 #dungeon {-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
 #drive-controls button {width:42px;height:44px;touch-action:none;user-select:none;color:var(--ivory);background:#314d4c;border:1px solid #9b9478;border-radius:3px}
 #drive-controls button.held,#drive-controls button:active {background:#59706a}
@@ -266,7 +267,16 @@ noscript {position:absolute;top:45%;background:var(--paper);color:var(--ink);pad
   #helm:has(#drive-controls:not([hidden])) > :not(#drive-controls) {display:none}
   #drive-controls {width:100%;justify-content:space-between;gap:4px}
   #drive-controls .drive-pad {display:none}
-  #drive-hint {display:block;flex:1;font:italic 15px/1.25 var(--serif)}
+  #drive-joystick {position:relative;display:grid;place-items:center;flex:none;margin:0 auto;width:clamp(116px,min(40vw,30vh),156px);aspect-ratio:1;
+    border:1px solid #b49a72;border-radius:50%;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;
+    background:radial-gradient(circle,#31504f,#142c30 72%);box-shadow:inset 0 2px 6px #081c21,inset 0 0 0 3px #ffffff0c,0 2px 4px #08171a}
+  #drive-joystick i {position:absolute;font:normal 13px/1 var(--mono);color:#d3ad71;pointer-events:none}
+  .stick-up {top:7px} .stick-down {bottom:7px} .stick-left {left:7px} .stick-right {right:7px}
+  .joystick-knob {width:44%;aspect-ratio:1;border:1px solid #e4c58f;border-radius:50%;
+    background:radial-gradient(circle at 38% 29%,#b0c0ac,#6e8980 42%,#365452 77%);
+    box-shadow:inset 0 0 0 3px #ffffff1c,0 4px 0 #10292d,0 6px 9px #061719b3;
+    transform:translate(var(--stick-x,0px),var(--stick-y,0px))}
+  #drive-joystick[data-active] .joystick-knob {border-color:#ffdeb0}
   #drive-controls #drive-tnt {width:44px;height:44px}
 }
 

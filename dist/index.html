@@ -187,7 +187,10 @@
       </div>
       <div id="helm" hidden><span class="compass" aria-hidden="true"><i></i></span><div><b id="helm-heading">At the tiller</b><small id="helm-course"></small></div>
         <div id="drive-controls" role="group" aria-label="Driving controls" hidden>
-          <span id="drive-hint">Hold the map to drive · tap to go there</span>
+          <div id="drive-joystick" role="group" aria-label="Driving stick. Push up to drive forward, down to reverse, left or right to turn, or between them for both. Let go to stop.">
+            <i class="stick-up" aria-hidden="true">▲</i><i class="stick-down" aria-hidden="true">▼</i><i class="stick-left" aria-hidden="true">◀</i><i class="stick-right" aria-hidden="true">▶</i>
+            <span class="joystick-knob" aria-hidden="true"></span>
+          </div>
           <div class="drive-pad drive-steering" role="group" aria-label="Steering">
             <button type="button" data-drive="left" aria-label="Steer left">◀</button>
             <button type="button" data-drive="right" aria-label="Steer right">▶</button>

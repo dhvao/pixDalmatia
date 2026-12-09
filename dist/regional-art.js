@@ -339,6 +339,31 @@ const RegionalArt=(()=>{
         sign("NOIR",.079,(u,z)=>block(u,2.95,1.39+z,.073,.027,.073,white));
         return true;
       }
+      case "cubeBlock": {
+        // Flat-roofed boxes of three heights pushed together, on a glazed ground floor.
+        const white=mat([222,218,206],"stucco"), ochre=mat([204,166,112],"stucco"), slate=mat([142,158,168],"stucco");
+        const lip=mat([236,232,222]), windows=mat([52,70,86]), green=mat([88,134,72]);
+        function volume(u,n,width,depth,height,finish) {
+          block(u,n,.05,width,depth,height,finish);
+          block(u,n,height+.05,width+.1,depth+.1,.14,lip);
+          for(let z=1.35;z+.55<height;z+=.95) {
+            for(let k=0;k<Math.floor(width/.8);k++)
+              block(u-width/2+.5+k*.8,n+depth/2+.02,z,.46,.06,.55,windows);
+            for(let k=0;k<Math.floor(depth/.8);k++)
+              block(u+width/2+.02,n-depth/2+.5+k*.8,z,.06,.46,.55,windows);
+          }
+          block(u,n+depth/2+.03,.2,width-.3,.07,.8,windows);
+          block(u+width/2+.03,n,.2,.07,depth-.3,.8,windows);
+        }
+        volume(0,-1.65,4.4,3.0,5.2,white);
+        volume(-1.0,1.45,2.4,3.2,3.8,ochre);
+        volume(1.2,1.15,2.0,2.6,2.6,slate);
+        // Roof plant on the tall box and a planted terrace on the low one.
+        block(-.7,-1.9,5.39,1.4,1.1,.5,slate);
+        block(1.1,-1.1,5.39,.8,.8,.3,windows);
+        for(const [u,n] of [[.65,.45],[1.75,.5],[1.2,1.9]]) block(u,n,2.79,.45,.45,.4,green);
+        return true;
+      }
       case "lavcevicAnnex": {
         const plaster=mat([200,196,181],"stucco"), brick=mat([148,106,94],"brick");
         const windows=mat([61,78,86]), side=w/2-.16, front=d/2-.16;

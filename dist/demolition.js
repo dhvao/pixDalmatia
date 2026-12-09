@@ -29,7 +29,7 @@ const Demolition=(()=>{
   const fuseTime=5, radius=3.5, maxCharges=24, maxParticles=2600, bagSize=12;
   const kinds={
     pancake:"hajdukBlock greySlab house wallHouse familyHouse bolBlock cornerFlats stairTowerFlats terraceFlats brickCourt newBuild faculty "+
-      "campusFaculties campusResidence splitPrima konzum schoolBlock washingtonBlock osManus drzicevaShops stoneMill drzicevaTower tusculum springHouse airportHangar wharfStore "+
+      "campusFaculties campusResidence splitPrima konzum schoolBlock cubeBlock washingtonBlock osManus drzicevaShops stoneMill drzicevaTower tusculum springHouse airportHangar wharfStore "+
       "palace frontage nama savingsBank popovicHouse radoHouse hotelDubrovnik",
     topple:"pointTower spinutTower campanile clock arnirTower harbourLight summitMast column cementWorks "+
       "yardGantry skverJib airportTower stoneGate ilicaTower maryColumn streetLamp lanternPost waypost cityClock squareLamp",

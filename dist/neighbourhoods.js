@@ -270,6 +270,10 @@ const Neighbourhoods=(()=>{
     fill(49,-25,10,9,"q");
     place("lavcevicAnnex",51,-29,8,5,"h");
     place("lavcevic",51,-22,8,6,"h");
+    // A stepped, boxy block on the bare paving west of Lavčević, ringed with trees.
+    place("cubeBlock",45,-26,5,7,"h");
+    for(const [x,y,n] of [[44,-27,2],[44,-24,5],[44,-21,1],[46,-28,7],[48,-28,3],[46,-18,4],[49,-18,6]])
+      place("streetTree",x,y,1,1,"t",n);
     fill(49,-9,9,7,"q");
     place("fermai",49,-9,9,5,"h");
     place("stonePlanter",57,-3,1,1,"m");

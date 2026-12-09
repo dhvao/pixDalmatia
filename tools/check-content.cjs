@@ -70,7 +70,7 @@ for(const street of districts.streets) for(let i=1;i<street.length;i++) {
 const art=vm.runInContext("Dalmatia",context), draw=art.draw;
 const regional=vm.runInContext("RegionalArt",context), drawRegional=regional.draw;
 const streetBuildings=new Set(["house","poljud","spinutTower","kineskiZid","northArena","retailHall",
-  "terraceFlats","brickCourt","cornerFlats","stairTowerFlats","konzum","schoolBlock","washingtonBlock","osManus","drzicevaTower","drzicevaShops",
+  "terraceFlats","brickCourt","cornerFlats","stairTowerFlats","konzum","schoolBlock","cubeBlock","washingtonBlock","osManus","drzicevaTower","drzicevaShops",
   "platformHall","lido","bastion","rampart","produceHall","islandChapel","loggia","fermai","lavcevic","lavcevicAnnex","smallMallFrame",
   "banovina","pomorskaPrivreda","branimirFrontage","ambasador","mejeVilla","zvoncacIsland"]);
 const newLandmarks=new Set(["nakicPalace","sulphurBaths","bajamontiPalace","franeChurch","dominicChurch",
@@ -80,7 +80,7 @@ const regionalLandmarks=new Set(["airportTerminal","airportFootbridge","boarding
   "resnikField","kastelaVines","kastelaYard","pottedCitrus",
   "portTerminal","portCanopy","portRamp","portLiner","portCatamaran","portBeacon",
   "vitturi","kastilac","stoneParish","salonaArena","yardGantry","skverJib","skverHull","skverSlipway","skverHall","hvarArsenal",
-  "fermai","lavcevic","lavcevicAnnex","smallMallFrame","mallCrane","mallHoarding","mallMaterials",
+  "fermai","lavcevic","lavcevicAnnex","cubeBlock","smallMallFrame","mallCrane","mallHoarding","mallMaterials",
   "banovina","pomorskaPrivreda","branimirFrontage","ambasador","mejeVilla","zvoncacIsland"]);
 const gantryHeights=[];
 function checkStreetSetback(faces,type) {
