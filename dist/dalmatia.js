@@ -72,6 +72,95 @@ const Dalmatia = (() => {
       }
       x++;
     }
+    grassPaths(mesh,rows,west,north);
+  }
+
+  // Worn footpaths across lawns, decorative only. Each mid-sized lawn (a park or
+  // courtyard garden, not a hillside) gets one trail between the two paved edges
+  // that lie furthest apart, as a desire line people would actually walk; lawns
+  // over ~150 tiles get a second one. The trail only runs over grass.
+  function grassPaths(mesh,rows,west,north) {
+    const height=rows.length, width=rows[0].length;
+    const trail=mat([196,178,134],"earth"), edge=mat([162,160,112],"earth");
+    const grass=(x,y)=>"gi".includes(rows[y]?.[x]||"~");
+    const paved=(x,y)=>"pqsvkjdf".includes(rows[y]?.[x]||"~");
+    const seen=new Uint8Array(width*height);
+    const strip=(a,b,w,z,m)=>{
+      const dx=b[0]-a[0], dy=b[1]-a[1], len=Math.hypot(dx,dy)||1;
+      const nx=-dy/len*w/2, ny=dx/len*w/2;
+      let q=[[a[0]+nx,a[1]+ny,z],[b[0]+nx,b[1]+ny,z],[b[0]-nx,b[1]-ny,z],[a[0]-nx,a[1]-ny,z]];
+      const cr=(q[1][0]-q[0][0])*(q[2][1]-q[0][1])-(q[1][1]-q[0][1])*(q[2][0]-q[0][0]);
+      if(cr<0) q=q.reverse();
+      surface(mesh,q,m);
+    };
+    const draw=(a,b,seed)=>{
+      const len=Math.hypot(b[0]-a[0],b[1]-a[1]), n=Math.max(2,Math.round(len/1.2));
+      const nx=-(b[1]-a[1])/len, ny=(b[0]-a[0])/len;
+      const pts=[];
+      for(let i=0;i<=n;i++) {
+        const t=i/n, bow=Math.sin(t*Math.PI)*(World.noise(seed,7,3)-.5)*1.6+(i%n?(World.noise(seed,i,5)-.5)*.35:0);
+        pts.push([a[0]+(b[0]-a[0])*t+nx*bow,a[1]+(b[1]-a[1])*t+ny*bow]);
+      }
+      if(!pts.every(([x,y])=>grass(Math.floor(x),Math.floor(y)))) return false;
+      for(let i=1;i<pts.length;i++) { strip(pts[i-1],pts[i],.3,.052,edge); strip(pts[i-1],pts[i],.19,.058,trail); }
+      return true;
+    };
+    // Door paths: where a lawn touches the street-facing wall of a building (south
+    // or east, the sides the camera sees), a short winding path leads from the
+    // door across the grass to the nearest paving, with a pad at the doorstep.
+    const claimed=new Set(), isBuilding=(x,y)=>(rows[y]?.[x]||"~")==="h";
+    for(let y=1;y<height-1;y++) for(let x=1;x<width-1;x++) {
+      if(!grass(x,y)) continue;
+      for(const [bx,by,dx,dy] of [[0,-1,0,1],[-1,0,1,0]]) {
+        if(!isBuilding(x+bx,y+by)) continue;
+        if(World.noise(x,y,83)>.6) continue;
+        let n=0, cx=x, cy=y;
+        while(grass(cx,cy) && n<7) { cx+=dx; cy+=dy; n++; }
+        if(!paved(cx,cy) || n<2) continue;
+        const key=Math.floor(x/4)+","+Math.floor(y/4);
+        if(claimed.has(key)) continue;
+        // Enter the facade at the door, leave at the middle of the paving edge.
+        const sway=(World.noise(x,y,89)-.5)*1.2;
+        const a=[west+x+.5+(dy?0:-.45*dx)+0, north+y+.5+(dx?0:-.45*dy)];
+        const b=[west+cx+.5-(dx?.5*dx:0)+(dy?sway:0), north+cy+.5-(dy?.5*dy:0)+(dx?sway:0)];
+        const pts=[a];
+        for(let i=1;i<=3;i++) {
+          const t=i/3, wob=Math.sin(t*Math.PI)*sway;
+          pts.push([a[0]+(b[0]-a[0])*t+(dy?wob:0),a[1]+(b[1]-a[1])*t+(dx?wob:0)]);
+        }
+        if(!pts.every(([px,py])=>grass(Math.floor(px-west),Math.floor(py-north))||paved(Math.floor(px-west),Math.floor(py-north)))) continue;
+        for(let i=1;i<pts.length;i++) { strip(pts[i-1],pts[i],.4,.052,edge); strip(pts[i-1],pts[i],.27,.058,trail); }
+        // Doorstep pad.
+        strip([a[0]-.3*(dy||0)*1,a[1]-.3*(dx||0)],[a[0]+.3*(dy||0),a[1]+.3*(dx||0)],.5,.06,edge);
+        claimed.add(key);
+      }
+    }
+    for(let y0=0;y0<height;y0++) for(let x0=0;x0<width;x0++) {
+      if(seen[y0*width+x0]||!grass(x0,y0)) continue;
+      const tiles=[], stack=[[x0,y0]]; seen[y0*width+x0]=1;
+      while(stack.length) {
+        const [x,y]=stack.pop(); tiles.push([x,y]);
+        for(const [i,j] of [[1,0],[-1,0],[0,1],[0,-1]]) {
+          const nx=x+i, ny=y+j;
+          if(nx<0||ny<0||nx>=width||ny>=height||seen[ny*width+nx]||!grass(nx,ny)) continue;
+          seen[ny*width+nx]=1; stack.push([nx,ny]);
+        }
+      }
+      if(tiles.length<16 || tiles.length>400) continue;
+      const ends=tiles.filter(([x,y])=>paved(x+1,y)||paved(x-1,y)||paved(x,y+1)||paved(x,y-1))
+        .map(([x,y])=>[west+x+.5,north+y+.5]);
+      const pairs=[];
+      for(let i=0;i<ends.length;i++) for(let j=i+1;j<ends.length;j++)
+        pairs.push([Math.hypot(ends[i][0]-ends[j][0],ends[i][1]-ends[j][1]),ends[i],ends[j]]);
+      pairs.sort((p,q)=>q[0]-p[0]);
+      let made=0;
+      const want=tiles.length>150?2:1, used=[];
+      for(const [len,a,b] of pairs) {
+        if(len<5 || made>=want) break;
+        if(used.some(([c,d])=>Math.hypot(a[0]-c[0],a[1]-c[1])<4 || Math.hypot(b[0]-d[0],b[1]-d[1])<4)) continue;
+        if(draw(a,b,Math.floor(a[0]*31+a[1]*17))) { made++; used.push([a,b]); }
+      }
+    }
   }
 
   // Continue the eastern edge into the mainland. Take every section directly
@@ -1235,6 +1324,148 @@ const Dalmatia = (() => {
         block(0,d*.24,1.17,1.22,.76,1.12,limestone);
         block(0,d*.24+.39,1.17,.42,.055,.84,voidInk);
         roof(mesh,cx,cy+d*.24,2.29,1.48,.98,.36,roofs[1]);
+      }
+      return;
+    }
+    if(type==="washingtonBlock") {
+      // Ulica Georgea Washingtona 4-7: a cream-rendered 1960s block, five floors under ONE
+      // flat roof. A blank west end, a middle with recessed loggias, white railings and
+      // perforated concrete screens, and an east end with loggias.
+      const cream=mat([226,212,180],"stucco"), shade=mat([201,186,153],"stucco");
+      const white=mat([244,241,232]), lattice=mat([214,210,198],"brick"), hole=mat([92,90,84]);
+      const glass=mat([70,88,98]), blind=mat([186,132,74]), slab=mat([205,200,188]);
+      const basement=mat([120,112,98],"stucco");
+      const floor=.95, z0=.05, front=1.5, F=5, top=z0+.8+F*floor;
+      const tints=[blind,canvasCloth[0],shutters[0]];
+      // Dark half-sunk ground floor and a flat concrete canopy over the entrance steps.
+      block(0,-.2,z0,5.9,3.2,.8,basement);
+      block(-.9,1.62,.62,2.0,.5,.05,slab);
+      // One body for the whole building, then the single roof slab and parapet on top.
+      block(-2.2,-.2,z0+.8,1.6,3.0,F*floor,cream);
+      block(0,-.3,z0+.8,2.8,2.5,F*floor,cream);
+      block(2.2,.5,z0+.8,1.6,2.8,F*floor,cream);
+      block(0,.15,top,5.95,3.3,.1,slab);
+      block(0,1.75,top+.1,5.95,.05,.3,white);
+      block(0,-1.5,top+.1,5.95,.05,.3,white);
+      block(-2.95,.15,top+.1,.05,3.3,.3,white);
+      block(2.95,.15,top+.1,.05,3.3,.3,white);
+      // West end: blank wall with a stair slit.
+      for(let f=0;f<F;f++) block(-1.4+.01,1.15,z0+.8+f*floor+.35,.05,.1,.55,glass);
+      // Middle: a loggia on each floor behind a projecting slab.
+      for(let f=0;f<F;f++) {
+        const z=z0+.8+f*floor;
+        block(0,.5,z,2.9,2.0,.09,slab);
+        block(0,front-.05,z+.09,2.8,.05,.4,white);
+        block(.62,front-.05,z+.09,.62,.07,.75,lattice);
+        for(let r=0;r<3;r++) block(.62,front-.01,z+.2+r*.22,.5,.03,.06,hole);
+        for(const u of [-.95,.2,1.15]) {
+          block(u,.97,z+.14,.5,.04,.7,glass);
+          if((f+Math.round(u*4))%2===0) block(u+.42,.96,z+.1,.32,.06,.62,tints[(f+Math.round(u*3)+9)%3]);
+        }
+        // East end loggias.
+        block(2.2,1.0,z,1.7,.9,.09,slab);
+        block(2.2,1.44,z+.09,1.6,.04,.4,white);
+        block(2.2,1.04,z+.2,.55,.04,.6,glass);
+        block(2.92,.5,z+.3,.05,.8,.5,glass);
+      }
+      // Low roof gear only: the roof stays one flat plane.
+      block(2.2,-.2,top+.1,.5,.35,.12,mat([68,80,100]));
+      block(-.5,.3,top+.1,.5,.45,.12,shade);
+      block(-1.9,.4,top+.1,.3,.05,.2,white);
+      block(.9,.2,top+.1,.35,.18,.2,white);
+      return;
+    }
+    if(type==="osManus") {
+      // OŠ Manuš, Vukovarska 11: a monumental stone school (built 1911-13 as the Martinis-Marchi
+      // home), three storeys of ashlar, a pedimented centre, green shutters, a hipped tile roof
+      // and the old chapel, now the gym, as a lower wing on the east.
+      const stone=mat([214,198,160],"ashlar"), plinth=mat([170,152,120],"ashlar");
+      const glass=mat([70,92,100]), green=shutters[0], pale=mat([236,226,198],"ashlar");
+      const floor=1.1, z0=.05, bw=w-2.4, bd=d-.6, south=bd/2;
+      const cxm=-1.2;
+      block(cxm,0,z0,bw,bd,.55,plinth);
+      block(cxm,0,z0+.55,bw-.1,bd-.1,3*floor,stone);
+      // Rows of arched-looking windows with shutters on the south and east faces.
+      const bays=Math.floor(bw/1.15);
+      for(let f=0;f<3;f++) for(let k=0;k<bays;k++) {
+        const u=cxm-bw/2+(k+.5)*bw/bays, z=z0+.55+f*floor+.28;
+        if(Math.abs(u-cxm)<.7 && f===0) continue;
+        block(u,south+.01,z,.46,.05,.66,glass);
+        block(u-.32,south+.03,z,.14,.05,.66,green); block(u+.32,south+.03,z,.14,.05,.66,green);
+        block(u,south+.03,z+.7,.58,.05,.08,pale);
+      }
+      for(let f=0;f<3;f++) block(cxm+bw/2,.3,z0+.55+f*floor+.28,.05,.46,.66,glass);
+      // Pedimented central entrance block with steps and a double door.
+      block(cxm,south+.2,z0,2.0,.5,3*floor+.55,pale);
+      block(cxm,south+.46,z0+.55,.9,.06,1.0,iron);
+      block(cxm,south+.5,z0,2.0,.5,.2,plinth);
+      block(cxm,south+.2,z0+.55+3*floor,2.2,.6,.18,pale);
+      roof(mesh,cx+cxm,cy+south+.2,z0+.55+3*floor+.18,2.2,.62,.45,roofs[3]);
+      // Cornice and the hipped roof.
+      block(cxm,0,z0+.55+3*floor,bw+.18,bd+.18,.16,pale);
+      roof(mesh,cx+cxm,cy,z0+.55+3*floor+.16,bw+.3,bd+.3,1.15,roofs[0]);
+      block(cxm+1.4,-.4,z0+.55+3*floor+.9,.35,.35,.9,stone);
+      // The chapel wing: two storeys, a tall arched window and its own hipped roof.
+      const wx=bw/2+cxm+1.0, wd=bd-.7, wh=2*floor+.6;
+      block(wx+.3,.1,z0,2.2,wd,.55,plinth);
+      block(wx+.3,.1,z0+.55,2.1,wd-.1,wh,stone);
+      block(wx+.3,.1+wd/2+.01,z0+.9,.55,.05,1.5,glass);
+      block(wx+.3,.1+wd/2+.03,z0+2.35,.7,.05,.1,pale);
+      block(wx+.3+1.06,.1,z0+.9,.05,.55,1.4,glass);
+      roof(mesh,cx+wx+.3,cy+.1,z0+.55+wh,2.4,wd+.2,.85,roofs[2]);
+      // Flagpole at the gate.
+      block(cxm-2.6,south+.9,z0,.06,.06,3.2,iron);
+      block(cxm-2.4,south+.9,z0+2.75,.4,.04,.28,canvasCloth[0]);
+      return;
+    }
+    if(type==="schoolBlock") {
+      // Three-storey Split school or seminary behind a low stone wall, hedge and
+      // palms, like the 1900s buildings on Zrinsko-Frankopanska. v: 0 Tehnička škola
+      // (pale grey render, flag), 1 Nadbiskupsko sjemenište (peach, balcony, arched
+      // timber door), 2 Industrijska škola (cream, plain).
+      const k=v%3;
+      const wall=[mat([222,223,212],"stucco"),mat([226,178,138],"stucco"),mat([234,218,174],"stucco")][k];
+      const trim=mat([242,238,224],"stucco"), glass=mat([62,78,88]), ivy=mat([62,104,64]), stoneWall=mat([160,152,128],"ashlar");
+      const slat=[shutters[0],shutters[2],shutters[1]][k];
+      const bd=d-1, by=-d/2+bd/2, sy=-d/2+bd, floor=1.1, H=.3+3*floor;
+      block(0,by,.05,w-.4,bd,H,wall);
+      block(0,by+.03,.05,w-.34,bd+.06,.3,travertine);
+      block(0,by+.09,H-.02,w-.2,bd+.18,.16,trim);
+      roof(mesh,cx,cy+by+.15,H+.14,w-.1,bd+.3,.7,roofs[(v+1)%4]);
+      block(w/2-1.6,by-.2,H+.2,.4,.4,.9,limestone);
+      const cols=Math.max(3,Math.floor((w-1.2)/1.25)), gap=(w-1.2)/cols;
+      for(let f=0;f<3;f++) for(let i=0;i<cols;i++) {
+        const u=(i-(cols-1)/2)*gap, z=.52+f*floor, door=k===1 && f===0 && i===Math.floor(cols/2);
+        if(door) continue;
+        block(u,sy+.02,z,.52,.05,.62,glass);
+        block(u,sy+.04,z+.62,.66,.08,.09,trim);
+        block(u,sy+.05,z-.07,.64,.09,.06,trim);
+        if(k===1) { block(u-.33,sy+.03,z,.15,.05,.62,slat); block(u+.33,sy+.03,z,.15,.05,.62,slat); }
+      }
+      if(k===1) {
+        const u=((Math.floor(cols/2))-(cols-1)/2)*gap;
+        block(u,sy+.03,.05,.82,.07,1.0,timber); block(u,sy+.05,1.0,1.0,.08,.12,trim);
+        block(u-.55,sy+.05,.05,.1,.08,1.1,trim); block(u+.55,sy+.05,.05,.1,.08,1.1,trim);
+        block(u,sy+.30,.05+floor+.4,1.9,.55,.09,limestone);
+        for(let b=-4;b<=4;b++) block(u+b*.21,sy+.54,.05+floor+.5,.04,.04,.36,iron);
+        block(u,sy+.54,.05+floor+.86,1.9,.05,.05,iron);
+      } else {
+        const u=0;
+        block(u,sy+.04,.05,.9,.07,1.05,glass); block(u,sy+.07,1.05,1.2,.1,.1,trim);
+        block(u-.55,sy+.08,.05,.1,.08,1.1,trim); block(u+.55,sy+.08,.05,.1,.08,1.1,trim);
+      }
+      // Yard wall with a gate gap, ivy hedge and two palms.
+      const half=(w-.2-1.4)/2, wy=d/2-.15;
+      for(const sgn of [-1,1]) {
+        block(sgn*(.7+half/2),wy,.05,half,.22,.45,stoneWall);
+        block(sgn*(.7+half/2),wy-.18,.46,half,.3,.5,ivy);
+        block(sgn*.72,wy,.05,.2,.26,.85,trim);
+        palm(mesh,cx+sgn*(w/2-1.9),cy+d/2-1.65);
+      }
+      if(k===0) {
+        const px=-w/2+.5;
+        block(px,wy-.3,.05,.06,.06,2.9,iron);
+        [[210,52,52],[240,240,235],[44,70,150]].forEach((c,j)=>block(px+.22,wy-.3,2.5+(2-j)*.13,.4,.03,.13,mat(c)));
       }
       return;
     }

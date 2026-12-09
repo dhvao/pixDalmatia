@@ -4,7 +4,7 @@
 const Combat = (() => {
   const abilities = {
     bolt: { key: "Q", name: "Starbolt", cooldown: 1, role: "Ranged", description: "Fire at your target or the nearest visible enemy." },
-    nova: { key: "W", name: "Ember Nova", cooldown: 4.5, role: "Area stun", description: "Release a ring that damages and staggers nearby foes." },
+    teleport: { key: "W", name: "Rift Step", cooldown: 5, role: "Teleport", description: "Teleport instantly to the pointer, anywhere on the map. Foes lose you for a moment." },
     dash: { key: "E", name: "Veilstep", cooldown: 3.5, role: "Evade", description: "Dash toward the pointer or along your path. Evade incoming damage." },
     // game.js places the charge (demolition.js runs the fuse); the bag holds the count.
     tnt: { key: "T", name: "TNT", cooldown: .4, role: "Demolish", description: "Drop a charge at your feet. It explodes after five seconds: walk away." }
@@ -108,7 +108,7 @@ const Combat = (() => {
       encounter=null;
       Object.assign(state, {
         hp:100, fatalHit:null, quiet:0, hurt:0, castTime:0, dash:null, target:null,
-        cooldown:{bolt:0,nova:0,dash:0,tnt:0}, shots:[], effects:[], kills:0,
+        cooldown:{bolt:0,teleport:0,dash:0,tnt:0}, shots:[], effects:[], kills:0,
         enemies:[], items:{...Items.empty(),tnt:12}, pickups:[], intro:null
       });
     }
@@ -155,7 +155,7 @@ const Combat = (() => {
       state.effects.push({type,...point(where),age:0,duration,...extra});
     }
     function hurtPlayer(amount,source) {
-      if (state.dash || state.hp<=0) return;
+      if (state.dash || state.blink>0 || state.hp<=0) return;
       state.hp=Math.max(0,state.hp-amount);
       if (!state.hp) state.fatalHit=source;
       state.hurt=.24;
@@ -197,8 +197,23 @@ const Combat = (() => {
         const d=direction(player,toward);
         player.angle=Math.atan2(-d.x,d.y);
         launch(player,toward,false);
-      } else if (id==="nova") {
-        effect("nova",player,.52,{hit:new Set()});
+      } else if (id==="teleport") {
+        // Land on the open ground nearest the pointer, anywhere in the area.
+        const dir=direction(player,aim || forward);
+        let spot=aim ? area.standingPoint(aim) : null;
+        for (let r=.5;r<=4 && !spot && aim;r+=.5) for (let k=0;k<16 && !spot;k++) {
+          const a=k*Math.PI/8;
+          spot=area.standingPoint({x:aim.x+Math.cos(a)*r,y:aim.y+Math.sin(a)*r});
+        }
+        if (!spot || dist(player,spot)<1) return false;
+        const from=point(player);
+        effect("vanish",from,.42,{to:point(spot)});
+        player.x=spot.x; player.y=spot.y;
+        player.angle=Math.atan2(-dir.x,dir.y);
+        state.shots=state.shots.filter(s=>!s.hostile || dist(s,spot)>1.2);
+        for (const e of state.enemies) { e.wind=null; e.pounce=null; e.charge=null; }
+        state.blink=.3;
+        effect("arrive",spot,.55,{from});
       } else if (id==="dash") {
         const dir=direction(player,aim || forward);
         const first={x:player.x+dir.x*.18,y:player.y+dir.y*.18};
@@ -245,6 +260,7 @@ const Combat = (() => {
       for (const id of Object.keys(abilities)) state.cooldown[id]=Math.max(0,state.cooldown[id]-dt);
       state.hurt=Math.max(0,state.hurt-dt);
       state.castTime=Math.max(0,state.castTime-dt);
+      state.blink=Math.max(0,(state.blink||0)-dt);
       if (state.dash) {
         const dash=state.dash;
         dash.trail-=dt;
@@ -254,13 +270,6 @@ const Combat = (() => {
       }
       for (const fx of state.effects) {
         fx.age+=dt;
-        if (fx.type!=="nova") continue;
-        const radius=Math.min(1,fx.age/fx.duration)*3.2;
-        for (const enemy of state.enemies) {
-          if (enemy.hp && !enemy.dormant && !fx.hit.has(enemy.id) && dist(enemy,fx)<=radius+.24 && inSight(fx,enemy)) {
-            fx.hit.add(enemy.id); hurtEnemy(enemy,30,.85);
-          }
-        }
       }
       state.effects=state.effects.filter(fx=>fx.age<fx.duration);
       for (const enemy of state.enemies) encounter.stepEnemy(enemy,dt);

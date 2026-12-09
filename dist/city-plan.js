@@ -49,10 +49,58 @@ const CityPlan=(()=>{
     [[198,-72],[199,-40],[202,-13],[202,7]],
     [[231,-71],[230,-42],[231,-17],[229,13],[233,47]],
     [[255,-66],[252,-37],[254,-14],[254,16],[249,48]],
-    [[201,-13],[211,-16],[230,-17],[254,-14],[261,-14]]
+    [[201,-13],[211,-16],[230,-17],[254,-14],[261,-14]],
+    // The second way into the high-rises: it leaves the road south of the Jadro
+    // and ends at the car park west of the towers.
+    [[198,-133],[201,-130],[203,-126],[203,-116],[200,-112],[196,-111]]
   ];
   const coastWalk=[[172,60],[181,61],[188,64],[193,63],[198,61],[203,64],[210,68],
     [217,67],[225,63],[231,66],[237,70],[247,71],[261,72]];
+
+  // A car park at the end of the new road and thin footpaths through the lawns
+  // between the high-rises. The grass stays; only single tiles are paved, and
+  // only where the ground is still open lawn.
+  function northAccess({fill,place,tile}) {
+    const [lotX,lotY,lotW,lotD]=[189,-108,10,6];
+    for(let y=lotY;y<lotY+lotD;y++) for(let x=lotX;x<lotX+lotW;x++)
+      if("gv".includes(tile(x,y))) fill(x,y,1,1,"v");
+    place("parkingLot",lotX,lotY,lotW,lotD,null);
+    for(const row of [lotY,lotY+lotD-2]) for(let i=0;i<lotW;i+=2) {
+      const n=World.noise(lotX+i,row,811);
+      if(n>.3 && "v".includes(tile(lotX+i,row)) && "v".includes(tile(lotX+i,row+1)))
+        place("parkedCar",lotX+i,row,1,2,"m",Math.floor(n*40));
+    }
+    // Shortest open-lawn route from a tile to any tile of the target row. Bends cost extra, so the
+    // paths run straight through the gaps between buildings.
+    function route(from,to) {
+      const key=(x,y,h)=>x+","+y+","+h, best=new Map(), queue=[{x:from[0],y:from[1],h:4,cost:0,prev:null}];
+      best.set(key(from[0],from[1],4),0);
+      while(queue.length) {
+        queue.sort((a,b)=>a.cost-b.cost);
+        const cur=queue.shift();
+        if(cur.y===to[1]) {
+          const path=[];
+          for(let n=cur;n;n=n.prev) path.push([n.x,n.y]);
+          return path;
+        }
+        for(const [h,[dx,dy]] of [[0,[1,0]],[1,[-1,0]],[2,[0,1]],[3,[0,-1]]]) {
+          const x=cur.x+dx, y=cur.y+dy;
+          if(!"gp".includes(tile(x,y))) continue;
+          const cost=cur.cost+1+(cur.h!==4 && cur.h!==h?4:0), id=key(x,y,h);
+          if(best.has(id) && best.get(id)<=cost) continue;
+          best.set(id,cost); queue.push({x,y,h,cost,prev:cur});
+        }
+      }
+      return [];
+    }
+    const pave=path=>{ for(const [x,y] of path) if(tile(x,y)==="g") fill(x,y,1,1,"p"); };
+    // The lot opens onto the lawn row above the first line of towers, which
+    // becomes a footpath all the way east.
+    for(let x=lotX+lotW;x<262;x++) if(tile(x,-102)==="g") fill(x,-102,1,1,"p");
+    for(let x=lotX;x<lotX+lotW;x++) if(tile(x,-102)==="g") fill(x,-102,1,1,"p");
+    // Short cuts south between the blocks to the street along their far side.
+    for(const x of [186,200,213,226,238,249,258]) { const r=route([x,-102],[x,-78]); pave(r); }
+  }
 
   function build({fill,place,tile,lane,clear}) {
     function landscape(x,y,w,d,code) {
@@ -219,6 +267,7 @@ const CityPlan=(()=>{
     const blocks=EastSplit.plots({fill,place,tile,clear});
     Details.amenities({fill,place,tile},blocks,[EastSplit.eastSeam]);
     Details.scatter({place,tile},[118,-101,263,59],1,1,[EastSplit.eastSeam]);
+    northAccess({fill,place,tile});
     fixtures("flowerStand",[[9,-4,1],[19,-18,2],[39,-42,0],[72,-73,1],[84,70,0],[180,34,2]],1,1,"m");
     fixtures("waypost",[[14,51,0],[80,70,1],[174,59,2],[190,62,1],[220,64,2],[248,71,0]],1,1,"m");
     const [gx,gy,east,south]=garage.bounds, width=east-gx, depth=south-gy-2;

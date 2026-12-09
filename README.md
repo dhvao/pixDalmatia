@@ -88,7 +88,7 @@ Open [the local game](http://127.0.0.1:8000).
 | Plan a walk | Expand the current map, choose a destination and **Walk here**, or click a walkable tile. |
 | Scout | Move the mouse to a window edge, middle-drag or touch-drag. Right-click the minimap to scout. Press **Space** to follow the hero again. |
 | Step and zoom | Arrow keys step in screen-relative directions. The wheel zooms from 40% to 110% on desktop. On a phone, use **−** and **+** below the minimap to zoom from 20% to 110%. |
-| Cast | **Q** Starbolt, **W** Ember Nova, **E** Veilstep. The footer buttons also cast. |
+| Cast | **Q** Starbolt, **W** Rift Step, **E** Veilstep. The footer buttons also cast. |
 | TNT | **T** or the **TNT** button drops a charge at your feet; it explodes after five seconds. You start with 12, and the crates at Brodosplit and the Sv. Kajo cement works refill the bag. Two or three charges beside a house bring it down; towers topple, long blocks lose a bay, churches become ruins. From the 4×4, **T** or the TNT button beside the driving controls drops a charge behind it. The bag holds at most 12. |
 | Crash | Drive the 4×4 into a building at speed to crack it. Crashes never bring anything down; Restart repairs everything. |
 

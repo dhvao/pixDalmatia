@@ -55,7 +55,7 @@ The design takes the palace’s four gates and crossing streets, the Peristil an
 | Small Mall | (67,−8) | Two tower cranes and an unfinished concrete frame stand southeast of the Livanjska and Vukovarska junction. [Construction site map](https://mapcarta.com/W1192965281) |
 | Heritage Hotel FERMAI | (53,−3) | The Art Nouveau hotel stands southwest of the junction, with iron balconies overlooking an open forecourt. [Hotel site map](https://mapcarta.com/W108297871) |
 | Lavčević / NOIR | (57,−15) | The rounded glass building faces the junction from the northwest, with a taller office building behind it. [NOIR address](https://noir-restoran.eu/kontakt/) |
-| Konzum Domovinskog rata | (70,−29) | The central branch sits northeast of the junction, beyond the Manuš tower. [Konzum location list](https://www.konzum.hr/novosti/posebna-ponuda-u-odabranim-prodavaonicama) |
+| Washingtona | (73,−29) | A nine-storey stepped tower and five-storey balcony slab among cypresses, modelled on Ulica Georgea Washingtona. |
 | Kotarska tržnica | (181,33) | A covered produce market opens onto the eastern neighbourhood’s forecourt. |
 | Konzum | (21,−19) | A red fascia faces the small forecourt and the driveable 4×4 on the block between Poljud and the housing slabs. |
 | Spaladium Arena, Brodarica and Kopilica | (33,−76), (76,−75), (121,−97) | The outer avenues pass the arena, Joker plaza, modern flats and the suburban rail platforms. |

@@ -40,7 +40,7 @@
 <body>
   <div class="game">
     <main class="stage outdoors coastal">
-      <canvas id="dungeon" tabindex="0" aria-label="Walk through Split. Select the ground to move or a foe to attack. Q casts Starbolt, W casts Ember Nova, E casts Veilstep, and T drops TNT."
+      <canvas id="dungeon" tabindex="0" aria-label="Walk through Split. Select the ground to move or a foe to attack. Q casts Starbolt, W casts Rift Step, E casts Veilstep, and T drops TNT."
               title="Select the ground to walk or a foe to attack"></canvas>
       <div id="player-label" class="player-label" aria-hidden="true">YOU</div>
       <button id="departure-sign" type="button" title="Go to the marked boarding point" hidden><span aria-hidden="true">✈</span> Zagreb departures</button>
@@ -181,13 +181,13 @@
 
       <div class="skillbar" role="group" aria-label="Abilities">
         <button class="skill bolt" id="skill-bolt" type="button" title="Starbolt · Shoot the selected or nearest visible foe"><i class="skill-mark" aria-hidden="true"></i><kbd>Q</kbd><span>Starbolt<small id="timer-bolt">Ready</small></span></button>
-        <button class="skill nova" id="skill-nova" type="button" title="Ember Nova · Damage and stagger nearby foes"><i class="skill-mark" aria-hidden="true"></i><kbd>W</kbd><span>Ember Nova<small id="timer-nova">Ready</small></span></button>
+        <button class="skill teleport" id="skill-teleport" type="button" title="Rift Step · Teleport to the pointer"><i class="skill-mark" aria-hidden="true"></i><kbd>W</kbd><span>Rift Step<small id="timer-teleport">Ready</small></span></button>
         <button class="skill dash" id="skill-dash" type="button" title="Veilstep · Dash toward the pointer or along your path and evade damage"><i class="skill-mark" aria-hidden="true"></i><kbd>E</kbd><span>Veilstep<small id="timer-dash">Ready</small></span></button>
         <button class="skill tnt" id="skill-tnt" type="button" title="TNT · Drop a charge at your feet. It explodes after five seconds"><i class="skill-mark" aria-hidden="true"></i><kbd>T</kbd><span>TNT<small id="timer-tnt">12 left</small></span></button>
       </div>
       <div id="helm" hidden><span class="compass" aria-hidden="true"><i></i></span><div><b id="helm-heading">At the tiller</b><small id="helm-course"></small></div>
         <div id="drive-controls" role="group" aria-label="Driving controls" hidden>
-          <div id="drive-joystick" role="group" aria-label="Driving joystick. Drag up to accelerate, down to reverse, and sideways to steer.">
+          <div id="drive-joystick" role="group" aria-label="Driving stick. Hold a finger on it and point where you want the vehicle to go. Push further to go faster, point behind the vehicle to reverse, and let go to stop.">
             <span class="joystick-knob" aria-hidden="true"></span>
           </div>
           <div class="drive-pad drive-steering" role="group" aria-label="Steering">

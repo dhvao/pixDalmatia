@@ -5,13 +5,16 @@
 const Neighbourhoods=(()=>{
   const sites=[
     {name:"Hotel Marjan",title:"Hotel Marjan · Zapadna obala",approach:[-11,48],bounds:[-16,44,-7,49]},
-    {name:"Konzum Domovinskog rata",title:"Konzum · Domovinskog rata",approach:[70,-29],bounds:[67,-33,75,-28]},
+    {name:"Washingtona",title:"Washingtona · Tower in the cypresses",approach:[73,-29],bounds:[67,-35,78,-28]},
     {name:"Small Mall",title:"Small Mall · Construction site",approach:[67,-8],bounds:[65,-10,83,1],mapOverview:true},
     {name:"Heritage Hotel FERMAI",title:"Heritage Hotel FERMAI · Livanjska ulica",approach:[53,-3],bounds:[48,-11,59,-2]},
     {name:"Lavčević",title:"Lavčević · NOIR, Bihaćka ulica",approach:[57,-15],bounds:[48,-30,61,-13]},
     {name:"Manuš",title:"Manuš · Ulica Marina Držića",approach:[66,-26],bounds:[59,-33,76,-14]},
     {name:"Kotarska tržnica",title:"Kotarska tržnica · Neighbourhood market",approach:[181,33],bounds:[175,26,191,35]},
-    {name:"Konzum",title:"Konzum · Spinut neighbourhood market",approach:[21,-19],bounds:[15,-26,31,-17]},
+    {name:"Konzum",title:"Konzum · Spinut neighbourhood market",approach:[24,-17],bounds:[21,-20,32,-16]},
+    {name:"Tehnička škola",title:"Tehnička škola za strojarstvo i mehatroniku · Zrinsko-Frankopanska 23",approach:[18,-21],bounds:[14,-25,23,-20]},
+    {name:"Sjemenište",title:"Nadbiskupsko sjemenište i klasična gimnazija · Zrinsko-Frankopanska",approach:[27,-21],bounds:[23,-25,32,-20]},
+    {name:"Industrijska škola",title:"Industrijska škola · Zrinsko-Frankopanska 40",approach:[16,-16],bounds:[12,-20,21,-15]},
     {name:"Telegrin",title:"Telegrin · Marjan ridge lookout",approach:[-48,9],bounds:[-53,4,-43,13]},
     {name:"Šantine stine",title:"Šantine stine · Cliffs and St Jerome’s chapel",approach:[-66,24],bounds:[-72,13,-52,28]},
     {name:"Rt Marjan",title:"Rt Marjan · St George’s headland",approach:[-84,11],bounds:[-93,5,-77,23]},
@@ -270,8 +273,19 @@ const Neighbourhoods=(()=>{
     fill(49,-9,9,7,"q");
     place("fermai",49,-9,9,5,"h");
     place("stonePlanter",57,-3,1,1,"m");
-    fill(67,-33,8,5,"q");
-    place("konzum",67,-33,8,3,"h");
+    // Tower and slab in a garden of cypress and pine, with a paved path to the door.
+    fill(67,-34,10,6,"g"); fill(67,-28,10,1,"q"); fill(72,-30,2,2,"q");
+    place("washingtonBlock",70,-34,6,4,"h");
+    for(const [x,y,n] of [[68,-33,0],[69,-31,3],[69,-29,2],[76,-34,4],[76,-32,0],[77,-30,2],
+      [77,-34,1],[68,-35,4],[75,-30,8],[70,-30,6]])
+      place(n%4===1?"pine":n%4===3?"streetTree":"cypress",x,y,1,1,"t",n*5+2);
+
+    // Across Vukovarska from the block: OŠ Manuš, its football pitch and a few houses on the lawn.
+    place("osManus",58,-48,8,4,"h",0);
+    place("koteksPitch",68,-49,9,6,"q",1);
+    place("house",82,-49,3,3,"h",611); place("house",87,-49,3,3,"h",612);
+    place("house",92,-49,3,3,"h",613);
+    place("cypress",80,-49,1,1,"t",31);
 
     fill(67,-9,2,1,"q");
     for(let y=-8;y<=0;y++) for(let x=65;x<=81;x++)
@@ -349,8 +363,6 @@ const Neighbourhoods=(()=>{
     pave(107,-68,19,10,"q");
     place("hajdukBlock",109,-67,8,9,"h",0);
     place("bench",119,-60,2,1,"m"); place("bench",122,-65,1,2,"m");
-    // The pitch of the sports centre lies across the road from the hall, on the lawn north of Gripe.
-    place("koteksPitch",88,-50,12,6,"q",0);
 
     // The full-height Rendićeva slab faces Poljud. Its lower companion
     // stands across the tree-lined residential street and green courts.
@@ -445,10 +457,14 @@ const Neighbourhoods=(()=>{
       place("parasol",x,y,1,1,"m",v);
     place("bench",158,55,2,1,"m");
     // The old museum plot now faces the Spinut bus loop and the apartment slabs.
-    fill(16,-24,14,7,"v"); fill(25,-20,9,3,"r");
-    place("konzum",18,-24,10,3,"h");
-    place("bikeRack",17,-20,2,1,"m"); place("bench",19,-18,2,1,"m");
-    place("streetTree",16,-18,1,1,"t",3);
+    // Zrinsko-Frankopanska: two schools face the street on the north row, the
+    // Industrijska škola and Konzum share the south row.
+    fill(14,-25,18,9,"v");
+    place("schoolBlock",14,-25,9,5,"h",0); fill(14,-21,9,1,"v");
+    place("schoolBlock",23,-25,9,5,"h",1); fill(23,-21,9,1,"v");
+    place("schoolBlock",12,-20,9,5,"h",2); fill(12,-16,9,1,"v");
+    place("konzum",21,-20,10,3,"h");
+    place("bikeRack",21,-17,2,1,"m");
     // Pazar leads to the ferry gates along the east side of the old waterfront.
     lane([[75,31],[77,33],[78,35],[78,44],[80,47]],2,"s");
     lane([[81,50],[83,52],[84,54]],2,"k");
@@ -459,6 +475,22 @@ const Neighbourhoods=(()=>{
     Kastela.build({fill,place,tile,lane});
     Solin.build({fill,place,tile,lane,terrace,clear});
     finishRoads();
+    busStops(place,tile);
+  }
+  // A shelter beside the kerb at every stop of the yellow buses, on whichever
+  // side of the street has paving or grass to spare.
+  function busStops(place,tile) {
+    const free=(x,y,w,d)=>{
+      for(let j=y;j<y+d;j++) for(let i=x;i<x+w;i++) if(!"pgv".includes(tile(i,j))) return false;
+      return true;
+    };
+    for(const {x,y,angle} of Traffic.busStops()) {
+      if(Math.abs(Math.sin(angle))>.2) continue;
+      const near=Math.round(x-2);
+      const spot=[[near,Math.round(y-3)],[near,Math.round(y+2)],[near,Math.round(y-4)],[near,Math.round(y+3)],
+        [near-2,Math.round(y-3)],[near+2,Math.round(y+2)]].find(([sx,sy])=>free(sx,sy,4,1));
+      if(spot) place("busShelter",spot[0],spot[1],4,1,"m");
+    }
   }
   function district(x,y) {
     if (x>=193) {

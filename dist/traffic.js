@@ -17,7 +17,7 @@ const Traffic=(()=>{
   };
   const routes=[
     {line:[[-13,-25],[10,-25],[20,-29],[34,-29],[34,-14],[18,-13],[-8,-13],[-13,-18]],
-      vehicle:"bus",length:4.35,width:1.23,speed:3.55,start:2,stop:6.5},
+      vehicle:"bus",length:4.35,width:1.23,speed:3.55,start:2,stops:[6.5,42,90]},
     {line:[[42,-31],[72,-39],[105,-41],[104,-55],[76,-52],[49,-52],[47,-46],[45,-36]],
       vehicle:"hatch",...civilian.hatch,speed:civilian.hatch.cruise,start:36},
     {line:[[108,-41],[148,-41],[151,-24],[148,-8],[114,-11],[107,-16]],
@@ -34,6 +34,13 @@ const Traffic=(()=>{
   ]) {
     const {length,width,cruise:speed,paint}=services[vehicle] ?? civilian[vehicle];
     routes.push({vehicle,line:routes[route].line,length,width,speed,start,paint,lights:Boolean(services[vehicle])});
+  }
+  // The yellow Promet buses: more of them, round the same loops, each
+  // pausing at the stops of its line. `busLines` is route index → stop
+  // distances; neighbourhoods.js puts a shelter at each one.
+  const busLines={0:[6.5,42,90],2:[20,90],3:[20,68]};
+  for (const [route,start] of [[0,62],[2,6],[2,108],[3,52]]) {
+    routes.push({...routes[0],line:routes[route].line,start,stops:busLines[route]});
   }
   function track(points) {
     const path=[], ends=[];
@@ -99,7 +106,7 @@ const Traffic=(()=>{
   }
   function driving(area) {
     const parking=[
-      ["rover",27.5,-19.5],["hatch",71.5,-13.5],["wagon",112.5,-9.5],
+      ["rover",24.5,-15.3],["hatch",71.5,-13.5],["wagon",112.5,-9.5],
       ["pickup",84.5,-85.5],["coupe",219.5,-43.8]
     ].map(([vehicle,x,y])=>({vehicle,...civilian[vehicle],x,y}));
     const vehicles=parking.map(spec=>({...spec,drivable:true}));
@@ -360,6 +367,7 @@ const Traffic=(()=>{
     }
     function reset() {
       impacts.length=0;
+      for (const signal of signals) { signal.broken=false; signal.tilt=0; }
       clock=0;
       updateSignals();
       vehicles.forEach(restart);
@@ -391,7 +399,7 @@ const Traffic=(()=>{
         }));
         let stopAt=Infinity;
         for (const signal of routeSignals[i]) {
-          if (signal.color==="green") continue;
+          if (signal.broken || signal.color==="green") continue;
           const position=(signal.distance-v.length/2-.5+course.length)%course.length;
           const nextStop=position<start-1e-6 ? position+course.length : position;
           stopAt=Math.min(stopAt,nextStop);
@@ -404,9 +412,8 @@ const Traffic=(()=>{
           travel=Math.max(0,stopAt-start);
           v.roadSpeed=0;
         }
-        const stop=routes[i].stop;
-        if(stop!==undefined && start<stop && start+travel>=stop) {
-          travel=stop-start; v.wait=2.5;
+        for(const stop of routes[i].stops ?? []) for(const at of [stop,stop+course.length]) {
+          if(start<at && start+travel>=at) { travel=at-start; v.wait=2.5; }
         }
         if(travel<=0) return;
         const steps=Math.max(1,Math.ceil((travel+(from?Math.hypot(to.x-from.x,to.y-from.y):0))/.12));
@@ -696,7 +703,7 @@ const Traffic=(()=>{
     })}));
   }
   function signalModel(signal) {
-    const mesh=[],{x,y,angle,color}=signal;
+    const mesh=[],{x,y,angle}=signal,color=signal.broken ? null : signal.color;
     const place=(z,w,d,h,material)=>World.box(mesh,x,y,z,w,d,h,material,1,angle);
     place(.05,.31,.31,.12,steel);
     place(.17,.075,.075,1.77,steel);
@@ -705,8 +712,16 @@ const Traffic=(()=>{
       const material=color===key ? signalColors[key] : soot;
       place(1.68+i*.19,.295,.295,.10,material);
     }
-    return mesh;
+    if (!signal.tilt) return mesh;
+    // Felled: the whole post tips about its base, away from the car.
+    const c=Math.cos(signal.tilt), s=Math.sin(signal.tilt);
+    return mesh.map(face=>({...face,vertices:face.vertices.map(([vx,vy,vz])=>{
+      const run=vz*s;
+      return [x+(vx-x)+signal.fallX*run-0,y+(vy-y)+signal.fallY*run,Math.max(.04,vz*c)];
+    })}));
   }
   const signalColors={green:mat([97,244,143]),amber:mat([255,201,58]),red:mat([250,74,66])};
-  return {lines,create,model,driving,damage,repair,paints,wheels,bodyDistanceSquared,signalModel};
+  // Where the buses of each line stop: [{x,y,angle}] on the kerb lane.
+  const busStops=()=>Object.entries(busLines).flatMap(([route,list])=>list.map(d=>tracks[route].pose(d)));
+  return {lines,busStops,create,model,driving,damage,repair,paints,wheels,bodyDistanceSquared,signalModel};
 })();

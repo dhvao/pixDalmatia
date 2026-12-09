@@ -29,7 +29,7 @@ An **area** is an object like `Split` or `Zagreb` with: `width height west north
 
 ## Combat and encounters
 
-- Spells (`Combat.abilities` in `combat.js`): **Q Starbolt** (ranged, 1 s cooldown), **W Ember Nova** (area stun, 4.5 s), **E Veilstep** (dash and evade, 3.5 s).
+- Spells (`Combat.abilities` in `combat.js`): **Q Starbolt** (ranged, 1 s cooldown), **W Rift Step** (teleport instantly to the pointer anywhere in the area, 5 s; brief invulnerability and foes lose their wind-up), **E Veilstep** (dash and evade, 3.5 s).
 - `Combat.create(player,area)` owns health, projectiles and hits. `cast(id,target)`, `step(dt)`, `enterArea(area,encounter)`.
 - Each area provides `encounter.create(area,player,helpers)` returning enemies and a `stepEnemy`. Split combines Grgur (`grgur.js`), the sphinx (`sphinx.js`) and Kerum (`kerum.js`); Zagreb has Ban Jelačić (`jelacic.js`).
 - `Combat.stationaryThrower` is the shared logic for a seated or standing figure that wakes, aims at where you were and throws (Grgur's book, Kerum's pršut). A new thrower can reuse it: give it a position, a sight check and a projectile mesh.
@@ -59,7 +59,7 @@ Catchphrases live on each boss's `kind`: `Grgur.kinds.grgur`, `Sphinx.kind`, `Ke
 - Every loop is also stamped as a street, so it gets asphalt automatically.
 - Corners are rounded: the path leaves each point 2.6 tiles before it and rejoins 2.6 tiles after, so **every segment must be at least about 6 tiles long**. Vehicles drive 0.42 tiles right of the centre line.
 - The checker drives every vehicle for 2,500 steps and asserts each corner of its body stays on `r`. Adding a vehicle means updating the fleet assertion in `tools/check-content.cjs`.
-- Moving vehicles hit the player on foot (the run ends). Buses pause at `stop`.
+- Moving vehicles hit the player on foot (the run ends). Buses pause at each distance in `stops` (`busLines` in `traffic.js` lists them for the yellow Promet buses; `neighbourhoods.js` puts a shelter at every one). A car at 3 tiles/s or more snaps lamp posts and slender (1×1) trees, which fall away from it, and fells a traffic light, which then stays dark and is ignored by traffic until Restart.
 - All seven road loops have traffic lights. Moving traffic brakes for red and amber, stops before the signal with clearance for the front bumper, and continues on green when the lane is clear.
 - The parked 4×4 (`Traffic.driving(area)`) can drive on any walkable tile where its body fits, by click route or by keys (WASD/arrows) and the on-screen pedals. **F** gets in and out.
 - On mobile, the joystick accelerates forward when dragged up, reverses when dragged down, and steers when dragged sideways. Release it to let the vehicle slow down.

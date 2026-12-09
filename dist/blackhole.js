@@ -42,7 +42,7 @@ const BlackHole=(()=>{
   const hover={x:centre.x+4,y:centre.y-1,z:4.6};
 
   // Seconds from the moment the hero comes close.
-  const time={arrive:2.0,leave:3.3,gone:5.4,release:2.6,land:3.4,fuse:5,grow:13,hold:1.6,collapse:1.3,shock:3.2};
+  const time={arrive:1.3,leave:2.1,gone:3.3,release:1.7,land:2.3,fuse:5,grow:12,hold:1.2,collapse:1.0,shock:2.6};
   time.ignite=time.land+time.fuse;
   time.holdAt=time.ignite+time.grow;
   time.collapseAt=time.holdAt+time.hold;
@@ -70,7 +70,7 @@ const BlackHole=(()=>{
     if (u<time.grow) {
       const s=u/time.grow;
       // The small pulse makes the edge heave without changing its pace.
-      return .7+(rMax-.7)*(.34*s+.66*Math.pow(s,1.5))+.12*Math.sin(u*5)*Math.min(1,s*4);
+      return .7+(rMax-.7)*(.6*s+.4*Math.pow(s,1.5))+.12*Math.sin(u*5)*Math.min(1,s*4);
     }
     const h=u-time.grow;
     if (h<time.hold) {
@@ -79,7 +79,7 @@ const BlackHole=(()=>{
       return rMax+.12*Math.sin(h*9)-rMax*.05*breath;
     }
     const c=(h-time.hold)/time.collapse;
-    if (c>=1) return 0;
+    if (c>=1-1e-9) return 0;
     // The iris closes slowly at first, so the crater shows as it draws back.
     return rMax*.95*Math.pow(1-c,1.7);
   }
@@ -252,7 +252,7 @@ const BlackHole=(()=>{
     for (const at of [.5,1.6]) if (cross(at)) out.push({type:"thunder"});
     if (cross(time.release)) out.push({type:"release"});
     if (cross(time.land)) out.push({type:"land"});
-    for (let n=5;n>=1;n--) if (cross(time.ignite-n)) { s.rings.push({x:orbSpot.x,y:orbSpot.y,age:0,life:.9,r1:5.5-n*.5,kind:"tick",z:.1}); out.push({type:"tick",n}); }
+    for (let n=Math.ceil(time.fuse);n>=1;n--) if (cross(time.ignite-n)) { s.rings.push({x:orbSpot.x,y:orbSpot.y,age:0,life:.9,r1:5.5-n*.5,kind:"tick",z:.1}); out.push({type:"tick",n}); }
     if (cross(time.ignite)) {
       s.rings.push({x:centre.x,y:centre.y,age:0,life:1.4,r1:14,kind:"ignite",z:.1});
       out.push({type:"ignite"});
@@ -439,8 +439,7 @@ const BlackHole=(()=>{
     const d=Math.hypot(x-centre.x,y-centre.y), t=s.t;
     if (s.dead && s.phase!=="after") return s.absorbed?"There is nothing left of Marjan to see.":"Too late. It is pulling you in…";
     switch (s.phase) {
-      case "idle": return d>trigger*3?"A violet light pulses above the flag at Telegrin, on the Marjan ridge. Go and see.":
-        d>trigger?"The light over the flag is brighter. Walk up to it.":"";
+      case "idle": return "";  // the violet beacon over the flag is hint enough
       case "arrive": return "Something is coming down out of the sky.";
       case "drop": return t<time.release?"A saucer hangs over the ridge.":"It threw something at the flag.";
       case "fuse": return `Whatever it is goes off in ${Math.max(1,Math.ceil(time.ignite-t))}. Run!`;
@@ -535,8 +534,24 @@ const BlackHole=(()=>{
       fx.sign(lerp(a[0],b[0],f),lerp(a[1],b[1],f),lerp(a[2],b[2],f),glyph,rgb);
     }
   }
+  // The singularity's radius on screen, in tiles. Shared by the glyph sphere
+  // in `glyphs` and the disk and lens in `drawSky`.
+  const sphereScale=s=>clamp(.5+.085*s.R,.5,3.1)*(s.phase==="collapse"?.55+.45*s.R/rMax:1);
   function glyphs(s,now,fx) {
     const {sign,rgbOf}=fx, calm=fx.calm, t=s.t;
+    // The sphere itself is glyphs, not a painted disc: dense and hot-edged,
+    // a dark violet void with a few dim specks at its heart.
+    if (active(s) && s.R>.5 && fx.blob) {
+      // Brightness climbs from a near-black core to a hot rim, with grain and
+      // a slow shimmer; the ramp turns it into text.
+      const ramp=" .:-=+*#%@", flick=now*3;
+      fx.blob(centre.x,centre.y,bodyZ,sphereScale(s),7,(d,n,du,dv)=>{
+        const swirl=.5+.5*Math.sin(Math.atan2(dv,du)*3+d*9-flick*2);
+        const v=clamp(.08+.5*d*d*d+.28*d*swirl+.3*(n-.5)*(.4+d)+.4*smooth(.82,1,d),0,1);
+        const g=ramp[Math.min(9,Math.floor(v*10))], k=.35+.65*v;
+        return [g,rgbOf((150+105*smooth(.8,1,d))*k+30,(60+130*smooth(.8,1,d))*k+8,(235-110*smooth(.8,1,d))*k+40)];
+      });
+    }
     // The beacon: a column of violet light up from the flag, a ring that
     // swells out to the trigger distance, motes that spiral up.
     if (s.phase==="idle" && fx.onScreen(centre.x,centre.y,7)) {
@@ -891,7 +906,7 @@ const BlackHole=(()=>{
     if (s.phase==="idle") return;
     if (s.phase!=="idle" && active(s) && s.R>.5) {
       const m=groundMatrix(fx.project), [bx,by]=fx.project(centre.x,centre.y,bodyZ);
-      const rs=clamp(.5+.085*s.R,.5,3.1)*(s.phase==="collapse"?.55+.45*s.R/rMax:1), U=fx.unit, px=rs*U;
+      const rs=sphereScale(s), U=fx.unit, px=rs*U;
       if (fx.onScreen(centre.x,centre.y,rs*2+10)) {
         ctx.setTransform(dpr*scale,0,0,dpr*scale,dpr*dx,dpr*dy);
         ctx.save();
@@ -919,9 +934,8 @@ const BlackHole=(()=>{
         });
         disk(null);
         ctx.restore();
-        // The black sphere, then the near half of the disk across its face.
+        // The sphere is glyphs (see `glyphs`); the near half of the disk across its face.
         ctx.save();
-        ctx.fillStyle="#000"; ctx.beginPath(); ctx.arc(bx,by,px,0,TAU); ctx.fill();
         ctx.globalCompositeOperation="lighter";
         disk(true);
         // The far side of the disk, bent over and under the sphere.

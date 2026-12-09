@@ -25,10 +25,11 @@
 // (`item.faces=[from,to]` in split.js and zagreb.js).
 const Demolition=(()=>{
   const {box,surface,noise,axisX:AX,axisY:AY}=World;
+  const BREAK_SPEED=3;  // tiles/s at which a car snaps a lamp post or a thin tree
   const fuseTime=5, radius=3.5, maxCharges=24, maxParticles=2600, bagSize=12;
   const kinds={
     pancake:"hajdukBlock house wallHouse familyHouse bolBlock cornerFlats stairTowerFlats terraceFlats brickCourt newBuild faculty "+
-      "campusFaculties campusResidence splitPrima konzum drzicevaShops stoneMill drzicevaTower tusculum springHouse airportHangar wharfStore "+
+      "campusFaculties campusResidence splitPrima konzum schoolBlock washingtonBlock osManus drzicevaShops stoneMill drzicevaTower tusculum springHouse airportHangar wharfStore "+
       "palace frontage nama savingsBank popovicHouse radoHouse hotelDubrovnik",
     topple:"pointTower spinutTower campanile clock arnirTower harbourLight summitMast column cementWorks "+
       "yardGantry skverJib airportTower stoneGate ilicaTower maryColumn streetLamp lanternPost waypost cityClock squareLamp",
@@ -1147,10 +1148,23 @@ const Demolition=(()=>{
     s.version++;
     return report(out,{collapses,scorch});
   }
+  // True when everything the tiles touch is scenery a car brushes aside (trees,
+  // lamp posts, small props), so the car itself should barely be scratched.
+  function soft(area,tiles) {
+    const s=stateOf(area), occupancy=occupancyOf(s);
+    let any=false;
+    for (const [x,y] of tiles) for (const index of occupancy.get(y*100003+x) ?? []) {
+      const kind=infoOf(s,index).kind;
+      if (kind==="none") continue;
+      if (!["tree","prop","light","topple"].includes(kind)) return false;
+      any=true;
+    }
+    return any;
+  }
   // The 4×4 hit solid tiles at `speed` tiles/s. Crashes crack, never
   // collapse. Returns the same {cracked,windows} as `blast`.
   function crash(area,tiles,speed,at) {
-    const s=stateOf(area), out=changes();
+    const s=stateOf(area), out=changes(), collapses=[];
     if (speed<2.5) return report(out);
     const occupancy=occupancyOf(s), seen=new Set();
     for (const [x,y] of tiles) for (const index of occupancy.get(y*100003+x) ?? []) {
@@ -1159,6 +1173,16 @@ const Demolition=(()=>{
       const info=infoOf(s,index);
       if (info.kind==="none" || info.status!=="standing") continue;
       const st=statsOf(s,info);
+      // Lamp posts and slender trees are not built to stop a car: at a fair
+      // pace they snap and fall away from it.
+      const slender=(info.kind==="topple" && st.hp<=26+7*st.H+1e-6) || (info.kind==="tree" && (o=>o.w*o.d)(s.objects[index])<=1);
+      if (slender && speed>=BREAK_SPEED) {
+        info.damage=st.hp;
+        info.status="falling";
+        collapses.push({index,from:{x:at.from?.x ?? at.x,y:at.from?.y ?? at.y}});
+        s.version++;
+        continue;
+      }
       // A full-speed hit (9.5 tiles/s) is about a quarter of a house's strength.
       const amount=6+(speed-2.5)*6;
       const cap=(info.kind==="landmark"?280:st.hp*.8);
@@ -1169,7 +1193,7 @@ const Demolition=(()=>{
       crackChange(s,info,hit,!capped && setLevel(s,info),out);
       s.version++;
     }
-    return report(out);
+    return report(out,{collapses});
   }
   function occupancyOf(s) {
     if (s.occupancy) return s.occupancy;
@@ -1981,7 +2005,7 @@ const Demolition=(()=>{
   }
 
   const known=type=>kindOfType.has(type);
-  return {kinds,kindOf,known,fuseTime,radius,bagSize,attach,stateOf,infoOf,statsOf,plan,pose,ruinRise,blast,crash,rubbleTiles,
+  return {soft,kinds,kindOf,known,fuseTime,radius,bagSize,attach,stateOf,infoOf,statsOf,plan,pose,ruinRise,blast,crash,rubbleTiles,
     crush,inZone,scorchBox,shader,place,charges,particles,clouds,collapses,begin,step,finish,flush,reset,damaged,explode,puff,vehicleSmoke,glyphs,
     model,depots,get calm(){return calm;},set calm(v){calm=v;}};
 })();

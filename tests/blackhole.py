@@ -44,7 +44,8 @@ def trigger(page):
 def beacon_and_saucer(page):
     assert state(page, "phase") == "idle" and not state(page, "started")
     place(page, -64.5, 22.5)
-    page.wait_for_function("document.querySelector('#objective-text').textContent.includes('Telegrin')")
+    page.wait_for_timeout(300)
+    assert "Telegrin" not in page.evaluate("document.querySelector('#objective-text').textContent"), "The beacon needs no caption"
     assert not state(page, "started"), "The flag must wait until the hero walks up to it"
     trigger(page)
     assert state(page, "phase") == "arrive"
@@ -84,11 +85,11 @@ def swallowed(page, pristine):
     # Stay put at the flag and the horizon catches you. You are drawn in, the
     # whole event plays out, and only then does it kill you.
     T = clock(page)
-    seek(page, T["ignite"] + 4.2)
+    seek(page, T["ignite"] + 2)
     assert state(page, "dead") and hp(page) > 0, "Caught, but not dead yet"
     says(page, "pulling you in", "nothing left")
     x0 = page.evaluate("hero.x")
-    seek(page, T["ignite"] + 8)
+    seek(page, T["ignite"] + 10)
     assert state(page, "absorbed") and hp(page) > 0, "Drawn in to the middle, still alive while it grows"
     assert abs(page.evaluate("hero.x") - x0) > 1 or abs(page.evaluate("hero.y") - 9.5) > 1, "The hero was carried to the middle"
     seek(page, T["burst"] + .8)
@@ -113,7 +114,7 @@ def escape_and_crater(page, pristine):
     before = page.evaluate("c=>c.map(([x,y])=>blackhole.cell(x,y,.05).color)", cells)
     sea = page.evaluate("([x,y])=>blackhole.cell(x,y,0).color", SEA)
     place(page, *SAFE)
-    seek(page, T["ignite"] + 9)
+    seek(page, T["ignite"] + 6.5)
     assert hp(page) == 100, "A hero well clear is not touched"
     radius = state(page, "R")
     assert 8 < radius < 24, radius

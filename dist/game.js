@@ -67,7 +67,7 @@
   const driveButtons=driveControls.querySelectorAll("[data-drive]");
   const driveJoystick=document.querySelector("#drive-joystick");
   const joystickKnob=driveJoystick.querySelector(".joystick-knob");
-  const driveStick={id:null,throttle:0,steer:0};
+  const driveStick={id:null,heading:0,power:0};
   const driveTnt=document.querySelector("#drive-tnt"), driveTntCount=document.querySelector("#drive-tnt-count");
   const vehicleCondition=document.querySelector("#vehicle-condition");
   const roadObstacles=()=>[...traffic.vehicles,...drive.vehicles];
@@ -861,6 +861,7 @@
     }
     queueRepaint(dirty);
   }
+  let vehicleHitUntil=0;
   function wreckVehicle(vehicle) {
     blastEffect(vehicle.x,vehicle.y,1.18);
     const distance=Math.hypot(player.x-vehicle.x,player.y-vehicle.y);
@@ -876,7 +877,8 @@
   function handleCrash(bump) {
     if (bump.speed<1.3 || !scene) return;
     const {vehicle,other,speed,x,y,tiles}=bump;
-    const damage=Math.round(Math.min(46,(speed-1)**1.25*2.25));
+    const cushion=!other && tiles.length && Demolition.soft(area,tiles) ? .2 : 1;
+    const damage=Math.round(Math.min(46,(speed-1)**1.25*2.25)*cushion);
     const side=vehicle && (x-vehicle.x)*Math.sin(vehicle.angle)-(y-vehicle.y)*Math.cos(vehicle.angle)<0 ? -1 : 1;
     const wrecks=[];
     if (vehicle && Traffic.damage(vehicle,damage,side)) wrecks.push(vehicle);
@@ -884,12 +886,31 @@
     Demolition.puff(area,x,y,.45,Math.round(8+speed*3),[150,147,139]);
     shakeAt(x,y,2+speed*.8);
     if (speed>=2.5 && tiles.length) {
-      const result=Demolition.crash(area,tiles,speed,bump);
-      queueRepaint(growCracks(emptyRect(),result));
+      const result=Demolition.crash(area,tiles,speed,{...bump,from:vehicle ? {x:vehicle.x,y:vehicle.y} : undefined});
+      const dirty=growCracks(emptyRect(),result);
+      for (const order of result.collapses) {
+        const r=beginCollapse(order);
+        if (r) grow(dirty,r.c0,r.r0,r.c1,r.r1);
+      }
+      queueRepaint(dirty);
       flushRepaints();
     }
     for (const wreck of wrecks) wreckVehicle(wreck);
     mapStamp=-Infinity;
+  }
+  // Traffic lights stand on the kerb, off the tile grid. The 4×4 snaps one
+  // off its base if it hits it at pace; it falls away from the car and the
+  // light stops working. A felled signal stays down until Restart.
+  function breakSignals(dt) {
+    for (const signal of traffic.signals) {
+      if (signal.broken) { signal.tilt=Math.min(1.5,(signal.tilt ?? 0)+dt*3.2); continue; }
+      if (!car.occupied || Math.abs(car.speed)<2.2 || Traffic.bodyDistanceSquared(car,signal)>.3*.3) continue;
+      const dx=signal.x-car.x, dy=signal.y-car.y, d=Math.hypot(dx,dy) || 1;
+      Object.assign(signal,{broken:true,tilt:0,fallX:dx/d,fallY:dy/d});
+      Demolition.puff(area,signal.x,signal.y,.4,10,[170,170,160]);
+      shakeAt(signal.x,signal.y,2.5);
+      car.speed*=.75;
+    }
   }
   function stepVehicleEffects(dt) {
     for (const vehicle of roadObstacles()) {
@@ -1943,11 +1964,40 @@
     for (const fx of battle.effects) {
       if (!onScreen(fx)) continue;
       const t=fx.age/fx.duration;
-      if (fx.type==="nova" || fx.type==="slam") {
-        const nova=fx.type==="nova";
-        const r=Math.max(.15,(nova?3.2:fx.radius ?? 2.15)*t);
-        arc(fx.x,fx.y,r,.24,nova?0xffda82:0xfe7357,"*",56);
-        arc(fx.x,fx.y,r*.82,.13,nova?0xdf974f:0xd65f4e,"+",28);
+      if (fx.type==="slam") {
+        const r=Math.max(.15,(fx.radius ?? 2.15)*t);
+        arc(fx.x,fx.y,r,.24,0xfe7357,"*",56);
+        arc(fx.x,fx.y,r*.82,.13,0xd65f4e,"+",28);
+      } else if (fx.type==="vanish") {
+        // Rift Step, departure: rings pinch shut around the caster while a
+        // spiral of glyphs is drawn up into a closing column of light.
+        const k=1-t;
+        arc(fx.x,fx.y,Math.max(.1,1.5*k*k),.08,0x9a7bff,"*",40,t*6);
+        arc(fx.x,fx.y,Math.max(.1,1.0*k),.9*t+.1,0x7fe7ff,"+",28,-t*8);
+        for (let i=0;i<14;i++) {
+          const a=i*Math.PI*2/14+t*9, rr=.75*k;
+          sign(fx.x+Math.cos(a)*rr,fx.y+Math.sin(a)*rr,.15+t*3.6+(i%3)*.25,i%2?"*":"+",i%3?0xb69cff:0xc9f6ff);
+        }
+        // A fading streak left along the jump.
+        const span=Math.hypot(fx.to.x-fx.x,fx.to.y-fx.y), n=Math.min(40,Math.ceil(span*1.5));
+        for (let i=1;i<=n;i++) {
+          const f=i/(n+1);
+          if (f>t*2) break;
+          sign(fx.x+(fx.to.x-fx.x)*f,fx.y+(fx.to.y-fx.y)*f,.4+Math.sin(f*Math.PI)*.6,
+            i%2?":":"*",i%3?0x8fb4ff:0xc9f6ff);
+        }
+      } else if (fx.type==="arrive") {
+        // Arrival: a ring bursts outward, a second one chases it, and sparks
+        // spiral up and fall back as the flash dies.
+        arc(fx.x,fx.y,Math.max(.12,2.1*Math.sqrt(t)),.06,0x7fe7ff,"*",56,t*4);
+        arc(fx.x,fx.y,Math.max(.12,1.5*t),.5*(1-t)+.08,0xb69cff,"+",36,-t*5);
+        if (t<.35) circle(fx.x,fx.y,.9*(1-t/.35),0xe7fbff,"@");
+        for (let i=0;i<6;i++) sign(fx.x,fx.y,.2+i*.7*(1-t*.5),t<.5?"|":":",i%2?0xc9f6ff:0xa98bff);
+        for (let i=0;i<16;i++) {
+          const a=i*Math.PI/8+t*7, rr=.2+t*.95;
+          sign(fx.x+Math.cos(a)*rr,fx.y+Math.sin(a)*rr,.2+Math.sin(Math.min(1,t*1.4)*Math.PI)*(1.2+(i%4)*.35),
+            t<.6?(i%2?"*":"+"):".",i%2?0xc9f6ff:0xa98bff);
+        }
       } else if (fx.type==="pickup") {
         for (let i=0;i<12;i++) {
           const a=i*Math.PI/6+t;
@@ -2689,7 +2739,7 @@
 
   function labelWalkingCanvas() {
     canvas.setAttribute("aria-label",area.mapName.replace(/ map$/,"")+
-      ". Select the ground to walk. Q casts Starbolt, W casts Ember Nova, E casts Veilstep, and T drops TNT.");
+      ". Select the ground to walk. Q casts Starbolt, W casts Rift Step, E casts Veilstep, and T drops TNT.");
   }
 
   function canFly() {
@@ -2781,9 +2831,12 @@
     if (id==="tnt") { placeCharge(); return; }
     if (finished || expandedMap || ship.afloat || car.occupied) return;
     const destination=id==="dash" ? aim || path[0] : aim;
+    if (id==="teleport" && area===Split && destination && localPort(player)!==localPort(destination)) return;
     if (!fight.cast(id,destination)) return;
     if (id==="dash") {
       path=[]; marker=null; battle.target=null;
+    } else if (id==="teleport") {
+      path=[]; marker=null; pendingMove=null; clearDriveInput();
     }
     updateHud();
   }
@@ -2835,9 +2888,21 @@
         const touch=driveStick.id!==null || [...driveInputs.keys()].some(key=>key.startsWith("touch:"));
         const throttle=Number(held.has("gas"))-Number(held.has("reverse"));
         const steer=Number(held.has("right"))-Number(held.has("left"));
-        drive.step(dt,player,throttle || driveStick.throttle,steer || driveStick.steer,roadObstacles(),touch);
+        let aim={throttle:0,steer:0};
+        if(driveStick.id!==null && driveStick.power>0) {
+          // Steer towards the pointed heading. Within 125° of the nose drive
+          // forward; pointing behind the car reverses with the rear swinging round.
+          const turn=Math.atan2(Math.sin(driveStick.heading-car.angle),Math.cos(driveStick.heading-car.angle));
+          if(Math.abs(turn)<2.18) aim={throttle:driveStick.power*(Math.abs(turn)>1.2?.6:1),steer:Math.max(-1,Math.min(1,turn/.55))};
+          else {
+            const back=Math.atan2(Math.sin(driveStick.heading-car.angle-Math.PI),Math.cos(driveStick.heading-car.angle-Math.PI));
+            aim={throttle:-driveStick.power,steer:-Math.max(-1,Math.min(1,back/.55))};
+          }
+        }
+        drive.step(dt,player,throttle || aim.throttle,steer || aim.steer,roadObstacles(),touch);
       } else if (battle.hp>0) pursue(dt);
       if(car.occupied && car.bump) { handleCrash(car.bump); car.bump=null; }
+      if (area===Split) breakSignals(dt);
       fight.step(dt);
       stepDemolition(dt);
       stepBlackHole(dt);
@@ -2855,7 +2920,14 @@
         const hit=area===Split && traffic.step(dt,walkingFrom,player,drive.vehicles);
         if (area===Split) for (const impact of traffic.impacts) handleCrash(impact);
         if(hit && battle.hp>0) {
-          battle.hp=0; battle.fatalHit=hit; endRun();
+          // Being clipped by a vehicle hurts but is not fatal on its own; a short
+          // grace stops one pass from landing every frame.
+          if(time>=vehicleHitUntil) {
+            vehicleHitUntil=time+1.2;
+            fight.hurtPlayer(35,hit);
+            shakeAt(player.x,player.y,3);
+            if(battle.hp<=0) endRun();
+          }
         } else if(boarding && !path.length && voyage.board(player,boarding)) {
           ship=voyage.active;boarding=false;
           if(sailAfterBoard) {
@@ -3440,16 +3512,22 @@
     const dx=event.clientX-rect.left-rect.width/2, dy=event.clientY-rect.top-rect.height/2;
     const range=Math.max(radius,Math.hypot(dx,dy));
     const x=dx/range, y=dy/range;
-    const axis=value=>Math.sign(value)*Math.max(0,(Math.abs(value)-.13)/.87);
-    driveStick.steer=axis(x);
-    driveStick.throttle=axis(-y);
+    // Point-to-drive: the thumb shows where on screen the 4×4 should head. The
+    // screen direction turns into a world heading; how far it is pushed sets
+    // the speed. Inside the dead zone the car stops.
+    const push=Math.min(1,Math.hypot(x,y));
+    driveStick.power=push<.2?0:Math.min(1,(push-.2)/.55);
+    if(push>=.2) {
+      const su=x/push, f=y/push/slope;
+      driveStick.heading=Math.atan2(f*axisX-su*axisY,su*axisX+f*axisY);
+    }
     driveJoystick.style.setProperty("--stick-x",`${x*radius}px`);
     driveJoystick.style.setProperty("--stick-y",`${y*radius}px`);
   }
   function releaseDriveStick() {
     const id=driveStick.id;
     if(id===null) return;
-    Object.assign(driveStick,{id:null,steer:0,throttle:0});
+    Object.assign(driveStick,{id:null,power:0});
     driveJoystick.removeAttribute("data-active");
     driveJoystick.style.removeProperty("--stick-x");
     driveJoystick.style.removeProperty("--stick-y");
