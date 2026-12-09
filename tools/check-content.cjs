@@ -952,19 +952,14 @@ for (const hat of Object.keys(world.headwear)) for (const angle of [0,1.57,3.14,
   // The timeline runs in order and the countdown is five seconds.
   assert(T.arrive<T.release && T.release<T.land && T.land<T.gone && Math.abs(T.ignite-T.land-5)<1e-9 &&
     T.ignite<T.holdAt && T.holdAt<T.collapseAt && T.collapseAt<T.burst && T.burst<T.done,"The black hole timeline is out of order");
-  // The horizon never outruns the hero (3.8 tiles a second), never shrinks while it grows and ends at the full radius.
-  let speed=0, last=0;
+  // The hole is over in three seconds; the horizon never shrinks while it grows and ends at the full radius.
+  assert(Math.abs(T.done-T.ignite-3)<1e-9,"The black hole should be over three seconds after the countdown: "+(T.done-T.ignite));
+  let last=0;
   for (let u=0;u<=T.grow;u+=.05) { const r=hole.radiusAt(u); assert(r>=last-.15,"The horizon shrank while growing"); last=r; }
-  for (let u=.3;u+.5<=T.grow;u+=.1) speed=Math.max(speed,(hole.radiusAt(u+.5)-hole.radiusAt(u))/.5);
-  assert(speed<3.4,"The horizon must stay slower than the hero: "+speed);
   assert(Math.abs(hole.radiusAt(T.grow)-hole.rMax)<.3 && hole.radiusAt(T.burst-T.ignite)===0,"The horizon grows to its full radius and closes");
-  // It never covers the sea, and it reaches the shore to the north and south.
+  // It never covers the sea.
   assert(state.tiles.every(t=>city.tile(t.x,t.y)!=="~"),"The black hole may only cover land");
-  // How far the land runs straight north of the flag: the shore must be inside the circle, and the
-  // circle must still be wide enough to take most of the ridge.
-  const shoreNorth=state.tiles.filter(t=>Math.abs(t.x+.5-hole.centre.x)<1).reduce((m,t)=>Math.max(m,hole.centre.y-(t.y+.5)),0);
-  assert(shoreNorth>10 && shoreNorth<hole.rMax-1,"The circle should reach the north shore of Marjan: "+shoreNorth);
-  assert(hole.rMax>=24 && hole.rMax<=30,"The circle is a big one but not the whole hill: "+hole.rMax);
+  assert(hole.rMax>=14 && hole.rMax<=18,"The circle can be walked out of during the countdown: "+hole.rMax);
   // A hero who sets it off and runs straight away gets clear, on foot, with time to spare.
   const exits=[[-47.5,9.5],[-47.5,7.5]];
   for (const [sx,sy] of exits) {
@@ -980,8 +975,8 @@ for (const hat of Object.keys(world.headwear)) for (const angle of [0,1.57,3.14,
         seen.set(id,q.d+Math.hypot(dx,dy)); queue.push({x,y,d:q.d+Math.hypot(dx,dy)});
       }
     }
-    // Leaving when the ball lands, the hero walks 3.8 tiles a second; the horizon needs T.grow seconds after the fuse.
-    assert(Number.isFinite(best) && best/3.8<T.fuse+T.grow-4,"The hero must be able to walk out of the circle in time: "+best);
+    // Leaving when the ball lands, the hero walks 3.8 tiles a second and must be clear before the fuse ends.
+    assert(Number.isFinite(best) && best/3.8<T.fuse-.5,"The hero must be able to walk out of the circle in time: "+best);
   }
   // Run the whole event: every object inside the circle is handed over, nearest first, exactly once.
   hole.start(state);
@@ -990,9 +985,9 @@ for (const hat of Object.keys(world.headwear)) for (const angle of [0,1.57,3.14,
     for (const e of hole.step(state,1/30,{x:0,y:0})) kinds.add(e.type);
     for (const o of state.orders.splice(0)) { assert(o.d>=lastD-1e-9,"Objects go in nearest first"); lastD=o.d; handed++; }
   }
-  for (const type of ["thunder","release","land","tick","ignite","hold","collapse","burst","smoke"]) assert(kinds.has(type),"Missing event "+type);
+  for (const type of ["thunder","release","land","tick","ignite","hold","collapse","burst"]) assert(kinds.has(type),"Missing event "+type);
   assert.equal(handed,state.targets.length,"Every object in the circle goes in");
-  assert(state.won && state.phase==="after" && state.craterOn && state.blocks.length>20,"The event ends in a crater");
+  assert(state.won && state.phase==="after" && state.craterOn && state.blocks.length>=9,"The event ends in a crater");
   assert(!hole.swallows(state,hole.centre.x,hole.centre.y),"Nothing is swallowed once the hole has gone");
   // The saucer is a valid mesh at every height of its visit and the crater leaves the sea alone.
   for (const t of [.5,1.2,1.8,2.2,3.1]) {
@@ -1006,7 +1001,7 @@ for (const hat of Object.keys(world.headwear)) for (const angle of [0,1.57,3.14,
   assert.equal(shader(packed,hole.centre.x+hole.rMax+4,hole.centre.y,.02,ground),packed,"The crater stops at the edge of the circle");
   // Gravity pulls the hero in, gently; a hero it catches spirals to the middle and dies only after the explosion.
   hole.reset(state); hole.start(state);
-  while (state.t<T.ignite+8) hole.step(state,1/30,{x:0,y:0});
+  while (state.t<T.ignite+1) hole.step(state,1/30,{x:0,y:0});
   const R=state.R, mid=hole.centre;
   assert.equal(hole.pull(state,mid.x+R+12,mid.y,.1),null,"No pull far from the horizon");
   const tug=hole.pull(state,mid.x+R+2,mid.y,.1);
@@ -1017,9 +1012,9 @@ for (const hat of Object.keys(world.headwear)) for (const angle of [0,1.57,3.14,
   while (!state.absorbed && spun++<30*60) at=hole.capture(state,at,1/30);
   assert(state.absorbed && spun<30*30,"A caught hero is drawn in to the middle in good time: "+spun);
   assert.equal(hole.pull(state,mid.x+R+2,mid.y,.1),null,"A caught hero is not also pulled by the edge");
-  while (state.t<T.burst+1.8) hole.step(state,1/30,{x:0,y:0});
+  while (state.t<T.done-.1) hole.step(state,1/30,{x:0,y:0});
   assert(!hole.doomed(state),"The hero must not die before the explosion is over");
-  while (state.t<T.burst+2) hole.step(state,1/30,{x:0,y:0});
+  while (state.t<T.done+.1) hole.step(state,1/30,{x:0,y:0});
   assert(hole.doomed(state) && !state.won,"The hero dies once the explosion is over");
   hole.reset(state);
   assert(!state.started && state.phase==="idle" && !state.craterOn && state.targets.every(t=>!t.taken),"Restart puts the flag back");

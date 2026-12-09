@@ -401,3 +401,6 @@ noscript {position:absolute;top:45%;background:var(--paper);color:var(--ink);pad
 .work-task p {margin:4px 0 7px;font:11px/1.35 var(--mono)}
 .work-task button {padding:7px 10px;background:#314d4c;color:var(--ivory);border:1px solid #c2aa7b}
 .work-task button:disabled {opacity:.62}
+
+/* Rift Step armed on touch: the next tap on the map is the landing spot. */
+.skill.armed {border-color:var(--gold);background-color:#3b4466;box-shadow:0 0 0 2px #9a7bffaa,0 0 12px #7fe7ff88}

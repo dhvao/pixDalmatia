@@ -1211,36 +1211,33 @@
   const holeFx={sign,blob,project,rgbOf,unit,cellY:world.cellY,onScreen:onScreenAt,
     get calm() { return motionPreference.matches; }};
   const holeView=()=>({dpr:viewport.dpr,width:viewport.width,height:viewport.height,scale:viewport.scale,dx:viewport.dx,dy:viewport.dy});
-  // Rock, paint and landmarks cannot fall; the horizon just takes them.
-  function hideObject(index) {
-    const range=area.objects[index]?.faces;
-    if (!range) return null;
-    const changed=[];
-    for (let i=range[0];i<range[1];i++) {
-      if (scene.hidden[i]) continue;
-      changed.push(measure(packedFace(scene,i)));
-      scene.hidden[i]=1; scene.pieces.set(i,[]);
+  // Everything in the circle is taken out of the baked scene at once, under
+  // the ignition flash, with one shadow update. Nothing changes on screen until
+  // the crater blocks are redrawn under the void. No falling buildings: a
+  // hundred collapses in three seconds is what made this stutter.
+  function hideTargets() {
+    const s=Demolition.stateOf(Split), changed=[];
+    for (const target of hole.targets) {
+      const range=area.objects[target.index]?.faces;
+      if (!range || Demolition.infoOf(s,target.index).status!=="standing") continue;
+      for (let i=range[0];i<range[1];i++) {
+        if (scene.hidden[i]) continue;
+        changed.push(measure(packedFace(scene,i)));
+        scene.hidden[i]=1; scene.pieces.set(i,[]);
+      }
     }
-    if (!changed.length) return null;
-    const rect=objectRect(index), receivers=updateShadows(changed);
-    const dirty=grow(emptyRect(),rect.c0,rect.r0,rect.c1,rect.r1);
-    if (receivers) grow(dirty,receivers.c0,receivers.r0,receivers.c1,receivers.r1);
-    return dirty;
+    if (changed.length) updateShadows(changed);
   }
-  // The horizon reaches an object. Buildings and trees come down towards the
-  // middle: the collapse code falls away from `from`, so that is the object's
-  // own position mirrored through the hole.
+  // The horizon reaches an object: bits of it fly in and, unless it is rock or
+  // a landmark, its footprint turns to rubble.
   function consume(order) {
     const s=Demolition.stateOf(Split), info=Demolition.infoOf(s,order.index);
-    if (info.status!=="standing") return null;
-    BlackHole.burst(hole,order,order.kind==="tree"?6:order.kind==="none"?3:14);
-    if (info.kind==="none" || info.kind==="landmark") return hideObject(order.index);
-    Demolition.statsOf(s,info);
-    const bays=info.bays ? info.bays.list.filter(b=>!b.fallen).map(b=>b.k) : null;
-    if (bays && !bays.length) return null;
-    if (!bays) info.status="falling";
-    const c=BlackHole.centre;
-    return beginCollapse({index:order.index,bays,from:{x:2*order.x-c.x,y:2*order.y-c.y}});
+    if (info.status!=="standing") return;
+    BlackHole.burst(hole,order,order.kind==="none"?1:3);
+    if (info.kind==="none" || info.kind==="landmark") return;
+    info.status="ruined"; s.ruined.add(order.index);
+    const o=area.objects[order.index];
+    setRubble(Demolition.rubbleTiles({area:Split,index:order.index,tiles:[{x:o.x,y:o.y,w:o.w,d:o.d}]}));
   }
   // The ground shakes for everyone on Marjan, less far away.
   function holeShake(strength,from=BlackHole.centre) {
@@ -1254,12 +1251,12 @@
       case "thunder": holeShake(7); break;
       case "land": Demolition.puff(Split,o.x,o.y,.3,34,[172,160,148]); holeShake(8); break;
       case "tick": holeShake(3+(5-e.n)*.6); break;
-      case "ignite": Demolition.puff(Split,c.x,c.y,.5,70,[130,96,180]); holeShake(15); break;
+      case "ignite": hideTargets(); Demolition.puff(Split,c.x,c.y,.5,30,[130,96,180]); holeShake(15); break;
       case "hold": holeShake(9); break;
       case "collapse": holeShake(13); break;
       case "burst": {
         // The last of it goes off everywhere inside the crater.
-        for (let i=0;i<9;i++) {
+        for (let i=0;i<4;i++) {
           const a=Math.random()*Math.PI*2, r=Math.sqrt(Math.random())*BlackHole.rMax*.78;
           const x=c.x+Math.cos(a)*r, y=c.y+Math.sin(a)*r;
           if (BlackHole.isLand(hole,x,y)) blastEffect(x,y,1.1+Math.random()*.5);
@@ -1269,10 +1266,6 @@
         mapStamp=-Infinity;
         break;
       }
-      case "smoke":
-        Demolition.clouds.push({kind:"smoke",area:Split,x:e.x,y:e.y,z:.5,vx:.25,vy:-.1,r0:.5,r1:1.15,rise:3.4,age:0,delay:0,life:3.6,
-          seed:Math.floor(Math.random()*65536),tint:[64,58,54]});
-        break;
     }
   }
   // Once the void covers Marjan the ground under it is redrawn as a crater,
@@ -1285,7 +1278,7 @@
       const b=hole.blocks[hole.blockIndex];
       if (!all && !hole.craterFull && b.far>hole.R-1.5) break;
       hole.blockIndex++;
-      repaintScene(worldRect({x0:b.x0,y0:b.y0,x1:b.x1,y1:b.y1,z0:0,z1:2.6}));
+      repaintScene(worldRect({x0:b.x0,y0:b.y0,x1:b.x1,y1:b.y1,z0:0,z1:7}));
       if (!all && performance.now()-started>5) break;
     }
   }
@@ -1297,18 +1290,14 @@
       setCameraLocked(true);
     }
     for (const e of BlackHole.step(hole,dt,player)) holeEvent(e);
-    // A few objects a frame, nearest the middle first.
-    for (let budget=3;hole.orders.length && budget>0;budget--) {
-      const rect=consume(hole.orders.shift());
-      if (rect) queueRepaint(rect);
-    }
+    for (const order of hole.orders.splice(0)) consume(order);
     repaintCrater(false);
     const c=BlackHole.centre, d=Math.hypot(player.x-c.x,player.y-c.y);
     if (!motionPreference.matches && hole.shake>0)
       shake.amp=Math.max(shake.amp,hole.shake*.6*Math.max(.12,1-(hole.R>1?Math.max(0,d-hole.R):d*.5)/45));
     // The sky opens: ease the view out so the whole thing can be seen.
     const T=BlackHole.time;
-    if (hole.t>T.ignite-2 && hole.t<T.ignite+5 && zoom>.62 && !motionPreference.matches) {
+    if (hole.t>T.ignite-2 && hole.t<T.done && zoom>.62 && !motionPreference.matches) {
       zoom=Math.max(.62,zoom-dt*.16);
       updateCameraZoom();
     }
@@ -1592,7 +1581,9 @@
     }
     const flash=isPlayer ? battle.hurt : actor.hurt;
     const flashInk=flash>.12 && !motionPreference.matches ? (isPlayer ? 0xe29a89 : 0xffdfbd) : undefined;
-    paintFigure(ctx,grid,pixels,ox,oy,flashInk,scenery || actor.large || actor.maritime || actor.vehicle,!scenery && !vehicleSurface && !actor.sink,vehicleSurface ?? grid);
+    // The crane, the cruise liner and the yard share one fine grid. Each paints
+    // on its own canvas: reusing one within a frame made them blink on phones.
+    paintFigure(ctx,grid,pixels,ox,oy,flashInk,scenery || actor.large || actor.maritime || actor.vehicle,!scenery && !vehicleSurface && !actor.sink,grid===cruiseGrid?actor:vehicleSurface ?? grid);
   }
 
   // Compose the fine ASCII body into one small bitmap per actor. Letters are
@@ -3156,8 +3147,23 @@
     return nearest;
   }
 
+  // Touch has no hover, so Rift Step is two taps: the button arms it, then a tap
+  // on the map picks where to land. The button again (or any other ability) cancels.
+  let teleportArmed=false, lastButtonPointer="mouse";
+  function armTeleport(on) {
+    teleportArmed=on;
+    skillButtons.teleport.button.classList.toggle("armed",on);
+    skillButtons.teleport.button.setAttribute("aria-pressed",String(on));
+    canvas.style.cursor=on?"crosshair":"default";
+  }
   function issuePointerOrder(event) {
     canvas.focus({ preventScroll: true });
+    if (teleportArmed) {
+      const destination=pointerTarget(event);
+      armTeleport(false);
+      if (destination) { aim=destination; useAbility("teleport"); }
+      return;
+    }
     if (expandedMap) setMapExpanded(false);
     if(car.occupied) {
       const destination=pointerTarget(event);
@@ -3368,7 +3374,15 @@
   for (const [id,{button}] of Object.entries(skillButtons)) {
     const ability=Combat.abilities[id];
     button.title=ability.name+" ("+ability.key+") · "+ability.description;
+    button.addEventListener("pointerdown",event=>{ lastButtonPointer=event.pointerType; });
     button.addEventListener("click",() => {
+      if (id==="teleport" && (lastButtonPointer==="touch" || lastButtonPointer==="pen" || teleportArmed)) {
+        if (!teleportArmed && !button.disabled && !finished && !expandedMap && !ship.afloat && !car.occupied) armTeleport(true);
+        else armTeleport(false);
+        canvas.focus({preventScroll:true});
+        return;
+      }
+      if (teleportArmed) armTeleport(false);
       useAbility(id);
       if (!finished) canvas.focus({preventScroll:true});
     });

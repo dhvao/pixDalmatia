@@ -92,17 +92,17 @@ Walk within 4.2 tiles of the tricolour on the summit mast at Telegrin (tile −5
 | 0–2 | `arrive` | A saucer drops out of the sky; thunder and the view drifts up towards it (`look`). |
 | 2–3.4 | `drop` | It hangs east of the flag, scans it, throws a ball at the mast and flies off (gone at 5.4 s). |
 | 3.4–8.4 | `fuse` | The ball lands, floats up and shakes. A glyph countdown hangs above it; the danger ring shows the farthest reach. |
-| 8.4–21.4 | `grow` | The singularity opens. The horizon grows to 28 tiles, never faster than about 3 tiles a second (the hero walks 3.8). Everything it reaches is pulled in nearest first. |
-| 21.4–23 | `hold` | Full size, shaking. |
-| 23–24.3 | `collapse` | The horizon pinches shut. |
-| 24.3 on | `after` | Shockwave, a crater of ash, magma cracks and ruins, embers and smoke. |
+| 8.4–10.2 | `grow` | The singularity opens. The horizon grows to 16 tiles, far faster than the hero walks, so the escape is the countdown. |
+| 10.2–10.5 | `hold` | Full size, shaking. |
+| 10.5–10.9 | `collapse` | The horizon pinches shut. |
+| 10.9 on | `after` | A short shockwave (over by 11.4 s), then a crater of ash, magma cracks, rubble and embers. |
 
-- **The hero.** Within nine tiles of the horizon gravity pulls them in (`pull`, up to 1.6 tiles a second, so running still works). A hero the horizon reaches is caught: they spiral to the middle (`capture`), are hidden when they arrive, the whole event plays out, and they die 1.9 s after the blast (`doomed`). A hero outside at the end got away. No orders are accepted once caught.
-- **Objects.** `targets` lists every object inside the circle by distance. `step` hands them over as `orders`; `consume` makes buildings and trees fall *towards* the middle (it mirrors the object's position through the hole and passes that as the blast point, because the collapse code falls away from it) and hides rock and paint. Three a frame at most.
+- **The hero.** Within nine tiles of the horizon gravity pulls them in (`pull`, up to 1.6 tiles a second, so running still works). A hero the horizon reaches is caught: they spiral to the middle (`capture`), are hidden when they arrive, the whole event plays out, and they die when the blast is over, 3 s after the countdown (`doomed`). A hero outside at the end got away. No orders are accepted once caught.
+- **Objects.** `targets` lists every object inside the circle by distance. At ignition `hideTargets` takes them all out of the baked scene at once, with one shadow update; they stay on screen until the crater blocks are redrawn under the void. `step` hands them over as `orders` and `consume` throws a few bits and turns the footprint to rubble (rock and landmarks stay solid). Nothing topples: animating a hundred collapses made the event stutter.
 - **Land and water.** The black void is clipped to land runs built once (`runsOf`, `pathOf`). Water inside the horizon is drawn as a maelstrom (`drawSea`: dark violet, spiral foam, ripples running in, the rim carried across it) and the last shockwave runs out over it.
-- **The crater.** `shader` wraps the demolition shader. Blocks of 10×10 tiles are redrawn (`repaintCrater`) once the horizon is well past them, so it happens unseen under the void; everything is redrawn by the end of `grow`. Restart replays the dirty rectangles as for any damage.
-- **Tuning** lives at the top of the file: `rMax`, `trigger`, `time`, `hover`. Keep `radiusAt` slower than the hero (the checker fails otherwise) and keep the walk out of the circle under `fuse + grow − 4` seconds.
-- **Reduced motion** holds the view still, drops the shake, the lens and strobing flashes, and keeps the same timeline.
+- **The crater.** `shader` wraps the demolition shader. Blocks of 10×10 tiles are redrawn (`repaintCrater`) once the horizon is well past them, so it happens unseen under the void; the rest is redrawn a few blocks a frame from `hold` on. Restart replays the dirty rectangles as for any damage.
+- **Tuning** lives at the top of the file: `rMax`, `trigger`, `time`, `hover`. The checker requires the hole to be over 3 s after the countdown and the walk out of the circle to take less than `fuse − 0.5` seconds.
+- **Reduced motion** holds the view still, drops the shake and strobing flashes, and keeps the same timeline.
 
 ## Sailing
 

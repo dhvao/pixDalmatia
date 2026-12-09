@@ -78,24 +78,24 @@ def fuse_is_five_seconds(page):
     seek(page, T["ignite"] - .2)
     assert state(page, "phase") == "fuse"
     seek(page, T["ignite"] + .2)
-    assert state(page, "phase") == "grow" and 0 < state(page, "R") < 3
+    assert state(page, "phase") == "grow" and 0 < state(page, "R") < 4
 
 
 def swallowed(page, pristine):
     # Stay put at the flag and the horizon catches you. You are drawn in, the
     # whole event plays out, and only then does it kill you.
     T = clock(page)
-    seek(page, T["ignite"] + 2)
+    seek(page, T["ignite"] + .8)
     assert state(page, "dead") and hp(page) > 0, "Caught, but not dead yet"
     says(page, "pulling you in", "nothing left")
     x0 = page.evaluate("hero.x")
-    seek(page, T["ignite"] + 10)
+    seek(page, T["burst"] - .1)
     assert state(page, "absorbed") and hp(page) > 0, "Drawn in to the middle, still alive while it grows"
     assert abs(page.evaluate("hero.x") - x0) > 1 or abs(page.evaluate("hero.y") - 9.5) > 1, "The hero was carried to the middle"
-    seek(page, T["burst"] + .8)
+    seek(page, T["burst"] + .2)
     assert state(page, "phase") == "after" and hp(page) > 0, "Alive through the collapse and the blast"
     assert not state(page, "won")
-    seek(page, T["burst"] + 3.3)
+    seek(page, T["done"] + .2)
     page.wait_for_selector("#complete:not([hidden])", timeout=8000)
     assert hp(page) == 0
     assert page.locator("#complete-title").text_content() == "Dead"
@@ -110,21 +110,21 @@ def escape_and_crater(page, pristine):
     trigger(page)
     T = clock(page)
     seek(page, T["ignite"] + .2)
-    cells = [[-45.5, 12.5], [-40.5, 3.5], [-56.5, 14.5], [-50.5, 20.5], [-62.5, 6.5]]
+    cells = [[-45.5, 12.5], [-42.5, 5.5], [-56.5, 11.5], [-50.5, 16.5], [-59.5, 7.5]]
     before = page.evaluate("c=>c.map(([x,y])=>blackhole.cell(x,y,.05).color)", cells)
     sea = page.evaluate("([x,y])=>blackhole.cell(x,y,0).color", SEA)
     place(page, *SAFE)
-    seek(page, T["ignite"] + 6.5)
+    seek(page, T["ignite"] + 1)
     assert hp(page) == 100, "A hero well clear is not touched"
     radius = state(page, "R")
-    assert 8 < radius < 24, radius
+    assert 5 < radius < 14, radius
     taken = state(page, "cursor")
-    assert taken > 30, f"Only {taken} objects have gone in"
-    seek(page, T["holdAt"] + .8)
+    assert taken > 10, f"Only {taken} objects have gone in"
+    seek(page, T["holdAt"] + .1)
     assert state(page, "phase") == "hold" and state(page, "craterOn")
     assert state(page, "cursor") == page.evaluate("blackhole.state.targets.length"), "Everything is swallowed by the time it stops"
     says(page, "cannot grow", "Stay clear")
-    seek(page, T["burst"] + .8)
+    seek(page, T["done"])
     assert state(page, "phase") == "after" and state(page, "won") and hp(page) == 100
     page.wait_for_function("demolition.collapsing()===0", timeout=30000)
     page.wait_for_timeout(300)

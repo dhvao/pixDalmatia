@@ -362,6 +362,8 @@ const Neighbourhoods=(()=>{
     place("bench",84,-58,2,1,"m"); place("bench",70,-58,2,1,"m");
     pave(107,-68,19,10,"q");
     place("hajdukBlock",109,-67,8,9,"h",0);
+    // Its darker twin without the crest, on the green patch to the east.
+    place("greySlab",128,-67,8,9,"h",0);
     place("bench",119,-60,2,1,"m"); place("bench",122,-65,1,2,"m");
 
     // The full-height Rendićeva slab faces Poljud. Its lower companion

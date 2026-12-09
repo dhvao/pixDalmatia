@@ -33,16 +33,16 @@ const BlackHole=(()=>{
   const centre={x:-50.5,y:7.5};
   const orbSpot={x:centre.x+.9,y:centre.y+.9};
   const trigger=4.2;
-  // The farthest the horizon reaches. The shore stops it north and south;
-  // east and west it spreads over the ridge.
-  const rMax=28;
+  // The farthest the horizon reaches: small enough to walk out of during the
+  // five-second countdown.
+  const rMax=16;
   const bodyZ=5.6;
   // Where the saucer hangs while it throws: east of the flag and low enough
   // that the camera, which follows the hero on the platform, sees all of it.
   const hover={x:centre.x+4,y:centre.y-1,z:4.6};
 
   // Seconds from the moment the hero comes close.
-  const time={arrive:1.3,leave:2.1,gone:3.3,release:1.7,land:2.3,fuse:5,grow:12,hold:1.2,collapse:1.0,shock:2.6};
+  const time={arrive:1.3,leave:2.1,gone:3.3,release:1.7,land:2.3,fuse:5,grow:1.8,hold:.3,collapse:.4,shock:.5};
   time.ignite=time.land+time.fuse;
   time.holdAt=time.ignite+time.grow;
   time.collapseAt=time.holdAt+time.hold;
@@ -63,8 +63,8 @@ const BlackHole=(()=>{
     return "after";
   }
 
-  // The horizon radius `u` seconds after ignition. It starts slow and speeds
-  // up, but never past 3 tiles a second: the hero walks 3.8.
+  // The horizon radius `u` seconds after ignition. The whole hole is over in
+  // three seconds, far faster than the hero walks: the escape is the countdown.
   function radiusAt(u) {
     if (u<=0) return 0;
     if (u<time.grow) {
@@ -75,7 +75,7 @@ const BlackHole=(()=>{
     const h=u-time.grow;
     if (h<time.hold) {
       // One breath in before the end: the horizon draws back a little.
-      const breath=smooth(time.hold-.7,time.hold,h);
+      const breath=smooth(0,time.hold,h);
       return rMax+.12*Math.sin(h*9)-rMax*.05*breath;
     }
     const c=(h-time.hold)/time.collapse;
@@ -102,7 +102,7 @@ const BlackHole=(()=>{
     // `absorbed`: they have reached the middle. They die only once the
     // whole event is over.
     return {started:false,t:0,phase:"idle",R:0,dead:false,absorbed:false,won:false,orders:[],particles:[],bolts:[],rings:[],
-      cursor:0,craterOn:false,craterFull:false,blocks:[],blockIndex:0,embers:[],smokers:[],ship:null,orb:null,emit:0,bolt:0,
+      cursor:0,craterOn:false,craterFull:false,blocks:[],blockIndex:0,embers:[],ship:null,orb:null,emit:0,bolt:0,
       seed:Math.floor(Math.random()*9999),shake:0};
   }
   // Rows of neighbouring tiles as runs {y,x0,x1} (x1 inclusive): a few
@@ -260,8 +260,9 @@ const BlackHole=(()=>{
     if (cross(time.holdAt)) { s.craterFull=true; out.push({type:"hold"}); }
     if (cross(time.collapseAt)) out.push({type:"collapse"});
     if (cross(time.burst)) {
-      s.rings.push({x:centre.x,y:centre.y,age:0,life:2.6,r1:rMax*1.45,kind:"blast",z:.12});
-      s.rings.push({x:centre.x,y:centre.y,age:-.18,life:2.2,r1:rMax*1.1,kind:"blast2",z:.1});
+      s.rings.push({x:centre.x,y:centre.y,age:0,life:time.shock,r1:rMax*1.45,kind:"blast",z:.12});
+      s.rings.push({x:centre.x,y:centre.y,age:-.1,life:time.shock-.1,r1:rMax*1.1,kind:"blast2",z:.1});
+      s.particles.length=0; s.bolts.length=0;
       out.push({type:"burst"});
     }
     s.phase=phaseOf(true,t);
@@ -282,12 +283,6 @@ const BlackHole=(()=>{
     stepRings(s,dt);
     stepParticles(s,dt);
     stepBolts(s,dt);
-    if (s.phase==="after") {
-      for (const sm of s.smokers) {
-        sm.clock-=dt;
-        if (sm.clock<=0) { sm.clock=1.6+Math.random()*2.4; out.push({type:"smoke",x:sm.x,y:sm.y}); }
-      }
-    }
     s.shake=rumble(s);
     return out;
   }
@@ -299,7 +294,7 @@ const BlackHole=(()=>{
       case "grow": return 2+4*s.R/rMax;
       case "hold": return 6.5;
       case "collapse": return 7+5*smooth(time.collapseAt,time.burst,s.t);
-      case "after": return 9*Math.exp(-(s.t-time.burst)*1.6);
+      case "after": return 9*Math.exp(-(s.t-time.burst)*6);
       default: return 0;
     }
   }
@@ -318,20 +313,10 @@ const BlackHole=(()=>{
     }
     s.blocks=[...seen.values()].sort((a,b)=>a.far-b.far);
     s.blockIndex=0;
-    // Embers glow in the ash and smoke keeps rising from the ruins.
+    // Embers glow in the ash.
     for (const t of s.tiles) {
       if (t.d>rMax*.92) break;
       if (noise(t.x,t.y,7)>.93) s.embers.push({x:t.x+.2+noise(t.x,t.y,8)*.6,y:t.y+.2+noise(t.x,t.y,9)*.6,seed:t.x*131+t.y});
-    }
-    const pick=s.targets.filter(t=>t.kind!=="none" && t.kind!=="tree" && t.kind!=="prop");
-    for (let i=0;i<Math.min(8,pick.length);i++) {
-      const t=pick[Math.floor(noise(i,3,11)*pick.length)];
-      s.smokers.push({x:t.x,y:t.y,clock:Math.random()*2});
-    }
-    for (let i=0;i<8;i++) {
-      const a=noise(i,5,12)*TAU, r=Math.sqrt(noise(i,6,13))*rMax*.7;
-      const x=centre.x+Math.cos(a)*r, y=centre.y+Math.sin(a)*r;
-      if (isLand(s,x,y)) s.smokers.push({x,y,clock:Math.random()*2});
     }
   }
 
@@ -345,7 +330,7 @@ const BlackHole=(()=>{
   const paletteOf=type=>/pine|cypress|tree|olive|palm|oleander|agave/.test(type)?palettes.tree:
     /karst|ridge|rock|Rock|chapel|Chapel|parapet|wall|mast|Mast|waypost/.test(type)?palettes.stone:
     /illa|ouse|alle|flats|gallery|Gallery/.test(type)?palettes.house:palettes.ground;
-  const maxParticles=620;
+  const maxParticles=220;
   function spawnBit(s,x,y,z,color,pull=1) {
     if (s.particles.length>=maxParticles) return;
     s.particles.push({x,y,z,z0:z,age:0,life:7,pull:(.75+Math.random()*.6)*pull,spin:.7+Math.random()*.9,
@@ -429,12 +414,12 @@ const BlackHole=(()=>{
   // Returns where they are now; `absorbed` is set when they are gone.
   function capture(s,p,dt) {
     const dx=p.x-centre.x, dy=p.y-centre.y, r=Math.hypot(dx,dy), a=Math.atan2(dy,dx);
-    const r2=Math.max(0,r-(1.5+16/(r+2.5))*dt), a2=a+(4.2/(r+1.2))*dt;
+    const r2=Math.max(0,r-(3+3*r)*dt), a2=a+(9/(r+1.2))*dt;
     if (r2<1.1) s.absorbed=true;
     return {x:centre.x+Math.cos(a2)*r2,y:centre.y+Math.sin(a2)*r2,angle:p.angle+dt*9};
   }
   // The hero dies when the explosion is over, not before.
-  const doomed=s=>s.dead && s.phase==="after" && s.t>=time.burst+1.9;
+  const doomed=s=>s.dead && s.phase==="after" && s.t>=time.done;
   function note(s,x,y) {
     const d=Math.hypot(x-centre.x,y-centre.y), t=s.t;
     if (s.dead && s.phase!=="after") return s.absorbed?"There is nothing left of Marjan to see.":"Too late. It is pulling you in…";
@@ -894,9 +879,9 @@ const BlackHole=(()=>{
       }
     } else {
       const a=t-time.burst;
-      flash=[255,244,226,Math.exp(-a*1.5)];
-      tint=[96,68,58,.18*Math.exp(-a/16)];
-      vig=[40,20,10,.16*Math.exp(-a/9)];
+      flash=[255,244,226,Math.exp(-a*7)];
+      tint=[96,68,58,.18*Math.exp(-a*7)];
+      vig=[40,20,10,.16*Math.exp(-a*7)];
     }
     if (calm) { flash[3]*=.3; vig[3]*=.5; }
     return {tint,vig,flash};
@@ -947,17 +932,6 @@ const BlackHole=(()=>{
         ctx.lineWidth=px*.07; ctx.strokeStyle="rgba(255,248,230,.95)"; ctx.beginPath(); ctx.arc(bx,by,px*1.04,0,TAU); ctx.stroke();
         ctx.lineWidth=px*.28; ctx.strokeStyle="rgba(190,120,255,.22)"; ctx.beginPath(); ctx.arc(bx,by,px*1.16,0,TAU); ctx.stroke();
         ctx.restore();
-        // The lens: what lies near it is stretched out round the ring.
-        const D={x:dpr*(scale*bx+dx),y:dpr*(scale*by+dy)}, Rd=px*scale*dpr;
-        ctx.setTransform(1,0,0,1,0,0);
-        for (const [outer,zoom] of [[2.9,1.7],[2.1,1.35]]) {
-          ctx.save();
-          ctx.beginPath(); ctx.arc(D.x,D.y,Rd*outer,0,TAU); ctx.arc(D.x,D.y,Rd*1.07,0,TAU,true); ctx.clip("evenodd");
-          const half=Rd*outer/zoom;
-          ctx.globalAlpha=.85;
-          ctx.drawImage(ctx.canvas,D.x-half,D.y-half,half*2,half*2,D.x-Rd*outer,D.y-Rd*outer,Rd*outer*2,Rd*outer*2);
-          ctx.restore();
-        }
       }
     }
     // The sky over everything.

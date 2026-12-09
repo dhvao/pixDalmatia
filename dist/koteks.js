@@ -18,7 +18,7 @@ const Koteks=(()=>{
   const {box,lathe,surface,noise}=World;
   const mat=(color,texture="fine")=>({color,texture,coastal:true});
   // Roof facets and concrete.
-  const roofA=mat([250,249,244],"stucco"), roofB=mat([228,231,233],"stucco"), roofC=mat([205,210,216],"stucco");
+  const roofA=mat([184,190,196],"stucco"), roofB=mat([164,171,179],"stucco"), roofC=mat([146,154,164],"stucco");
   const fascia=mat([236,234,226],"stucco"), slab=mat([244,242,234],"stucco"), concrete=mat([200,196,186],"stucco");
   const ribs=mat([186,192,200],"stucco"), glass=mat([38,52,64]), glassBand=mat([110,134,150]), mullion=mat([26,30,34]), rail=mat([48,52,56]);
   const steps=mat([204,196,178],"ashlar"), riser=mat([172,166,150],"ashlar"), paving=mat([206,202,190],"pavers");
@@ -31,6 +31,7 @@ const Koteks=(()=>{
   const turfA=mat([70,150,66]), turfB=mat([86,166,78]), chalk=mat([250,250,246]), track=mat([196,98,70]);
   // The apartment slab.
   const wall=mat([238,236,228],"stucco"), wallLow=mat([204,200,190],"stucco"), band=mat([222,220,212],"stucco");
+  const wallDark=mat([158,156,150],"stucco"), wallLowDark=mat([126,124,120],"stucco"), bandDark=mat([140,138,132],"stucco");
   const window=mat([70,88,104]), blueRing=mat([18,66,172]), crestRed=mat([214,30,46]), crestWhite=mat([255,255,252]), crestRedDark=mat([150,18,32]), navy=mat([10,36,110]);
 
   // Both winding orders: surface() keeps only the one facing the camera.
@@ -84,21 +85,27 @@ const Koteks=(()=>{
     const bw=w-1.4, north=-d/2+.35, depth=d-1.0, tiers=4, fh=1.12, setback=(depth-2.4)/(tiers-1), left=-bw/2;
     B(0,0,.02,w-.3,d-.3,.08,paving);
     for(let i=0;i<tiers;i++) {
-      const run=depth-(tiers-1-i)*setback, top=.1+(i+1)*fh, edgeY=north+run;
+      const run=depth-i*setback, top=.1+(i+1)*fh, edgeY=north+run;
       B(0,north+run/2,.1,bw,run,(i+1)*fh,i%2?wall:band);
       // The paved roof of the tier below shows as a light strip in front of this one.
-      if(i<tiers-1) B(0,edgeY+setback/2+.1,.1+(i+1)*fh,bw-.2,setback-.2,.04,paving);
+      if(i>0) {
+        // The roof of the tier below shows in front of this one as a planted terrace.
+        const bz=.1+i*fh;
+        B(0,edgeY+setback/2+.3,bz,bw-.2,setback-.6,.05,turfA);
+        B(0,edgeY+setback-.2,bz,bw-.4,.45,.05,paving);
+        for(let k=0;k<5;k++) B(-bw/2+1+k*(bw-2)/4,edgeY+.9+r(120+i*11+k)*(setback-1.8),bz+.05,.45,.45,.25+r(150+i*11+k)*.3,shrub[(k+i)%3]);
+      }
       // Dark glass ribbon with a lighter reflection and mullions, then the white lip and the planter.
       B(0,edgeY+.01,top-fh+.22,bw-.6,.06,.62,glass);
       B(0,edgeY+.02,top-fh+.58,bw-.6,.05,.1,glassBand);
       for(let k=0;k<=7;k++) B(-bw/2+.4+k*(bw-.8)/7,edgeY+.03,top-fh+.22,.07,.06,.62,mullion);
-      B(0,edgeY+.16,top-.3,bw+.1,.34,.3,fascia,1.3);
+      B(0,edgeY+.2,top-.36,bw+.2,.46,.36,fascia,1.4);
       B(0,edgeY+.28,top,bw,.38,.28,planter,1.2);
-      B(0,edgeY+.28,top+.28,bw-.15,.32,.2,shrub[(v+i)%3]);
+      for(let k=0;k<4;k++) B(-bw*.375+k*bw/4,edgeY+.28,top+.28,bw/4-1,.32,.2,shrub[(v+i)%3]);
       for(let k=0;k<9;k++) {
         const u=-bw/2+.3+k*(bw-.6)/8;
-        if(r(10+i*9+k)>.35) B(u,edgeY+.46,top-.12,.34,.1,.34,shrub[(k+i)%3]);
-        if(r(70+i*9+k)>.6) B(u,edgeY+.28,top+.46,.28,.28,.24,shrub[(k+i+1)%3]);
+        if(r(10+i*9+k)>.7) B(u,edgeY+.46,top-.12,.34,.1,.34,shrub[(k+i)%3]);
+        if(r(70+i*9+k)>.85) B(u,edgeY+.28,top+.46,.28,.28,.24,shrub[(k+i+1)%3]);
       }
       for(let k=0;k<7;k++) B(-bw/2+.4+k*(bw-.8)/6,edgeY+.46,top+.3,.06,.06,.45,rail);
       B(0,edgeY+.46,top+.72,bw-.2,.05,.05,rail);
@@ -107,9 +114,29 @@ const Koteks=(()=>{
     }
     const topZ=.1+tiers*fh;
     // The pavilion on the roof with its window, and a lift housing.
-    B(left+2.8,north+1.7,topZ,4.6,2.8,1.9,slab,1.3);
-    B(left+2.8,north+3.12,topZ+.6,1.9,.06,.9,glass);
-    B(left+2.8,north+1.7,topZ+1.9,4.8,3.0,.12,fascia,1.3);
+    {
+      const px=cx+left+3.6, py=cy+north+1.5, hz=2.1, bx=3.6, by=1.5, tx=2.7, ty=.8;
+      B(left+3.6,north+1.5,topZ,tx*2,ty*2,hz,slab,1.3);
+      // Sloped south and east faces, leaning back like the truncated pyramid of the real building.
+      panel(mesh,[[px-bx,py+by,topZ],[px+bx,py+by,topZ],[px+tx,py+ty,topZ+hz],[px-tx,py+ty,topZ+hz]],slab,1.35);
+      panel(mesh,[[px+bx,py+by,topZ],[px+bx,py-by,topZ],[px+tx,py-ty,topZ+hz],[px+tx,py+ty,topZ+hz]],roofB,1.15);
+      // Round windows in the sloping face: a white rim, a dark pane and a pale reflection.
+      const tt=.5, fy=py+by+(ty-by)*tt, fz=topZ+hz*tt, len=Math.hypot(by-ty,hz);
+      const ax=[0,(ty-by)/len,hz/len], nrm=[0,hz/len,(by-ty)/len];
+      const round=(u,r,m,off)=>{
+        const c=[px+u+nrm[0]*off,fy+nrm[1]*off,fz+nrm[2]*off], n=18;
+        for(let i=0;i<n;i++) {
+          const a=i*Math.PI*2/n, b=(i+1)*Math.PI*2/n;
+          const P=q=>[c[0]+Math.cos(q)*r,c[1]+Math.sin(q)*r*ax[1],c[2]+Math.sin(q)*r*ax[2]];
+          surface(mesh,[c,P(a),P(b),P(b)],m,1.4); surface(mesh,[c,P(b),P(a),P(a)],m,1.4);
+        }
+      };
+      for(let k=0;k<5;k++) {
+        const u=-2.4+k*1.2;
+        round(u,.46,fascia,.03); round(u,.36,mullion,.06); round(u-.1,.14,glassBand,.08);
+      }
+      B(left+3.6,north+1.5,topZ+hz,tx*2+.5,ty*2+.5,.14,fascia,1.4);
+    }
     B(left+7.2,north+1.4,topZ,1.6,1.6,1.1,concrete);
     for(let k=0;k<3;k++) box(mesh,cx+left+1.6+k*1.3,cy+north+.8,topZ+2.02,.05,.05,1.1,pole);
     // The KOTEKS sign on a dark plaque over the entrance of the lowest tier.
@@ -139,34 +166,78 @@ const Koteks=(()=>{
   function koteksHall(mesh,o) {
     const {x,y,w,d,variant:v=0}=o, cx=x+w/2, cy=y+d/2, B=blocks(mesh,cx,cy);
     const west=cx-w/2+.5, east=cx+w/2-.5, north=cy-d/2+.4, stepsDepth=3.0, south=cy+d/2-stepsDepth;
-    const bodyH=2.5, ridgeY=north+(south-north)*.3, mid=(north+south)/2;
+    const bodyH=3.0, ridgeY=north+(south-north)*.3, mid=(north+south)/2;
     B(0,mid-cy,.02,w-.4,south-north+.4,.1,concrete);
     // Dark glazed body: bays of glass between white piers, a pale reflection band, a balcony rail.
     B(0,mid-cy,.12,w-1,south-north,bodyH,glass);
-    for(let k=0;k<=6;k++) B(-(w-1.4)/2+k*(w-1.4)/6,south-cy+.04,.12,.45,.2,bodyH,slab,1.4);
+    for(let k=0;k<=6;k++) B(-(w-1.4)/2+k*(w-1.4)/6,south-cy+.04,.12,.45,.2,bodyH-.35,slab,1.4);
     B(0,south-cy+.05,1.35,w-1,.07,.14,glassBand);
     B(0,south-cy+.07,2.0,w-.8,.22,.1,fascia,1.4);
-    for(let k=0;k<22;k++) B(-(w-1.2)/2+k*(w-1.2)/21,south-cy+.3,2.1,.05,.05,.4,rail);
-    B(0,south-cy+.3,2.5,w-1.2,.05,.05,rail);
     // The folded roof: three facets, each with its own pitch, tone and deep eaves.
-    const eaveY=south+.9, zEave=bodyH+.3, span=east-west, ridgeZ=[5.4,4.7,4.0,3.5];
+    const eaveY=south+.9, zEave=bodyH+.3, span=east-west, ridgeZ=[7.0,6.0,5.0,4.2];
     const cuts=[west-.4,west+span*.38,west+span*.7,east+.6];
-    for(let i=0;i<3;i++) {
-      const x0=cuts[i], x1=cuts[i+1], set=i*.35, zi=zEave+.12*i;
-      panel(mesh,[[x0,eaveY-set,zi],[x1,eaveY-set,zi-.08*(i>0)],[x1,ridgeY,ridgeZ[i+1]],[x0,ridgeY,ridgeZ[i]]],[roofA,roofB,roofC][i],1.25);
-      // Fascia along the eave and a ridge cap on each facet; ribs run down the slope.
-      box(mesh,(x0+x1)/2,eaveY-set+.05,zi-.12,x1-x0,.16,.2,fascia,1.4);
-      box(mesh,(x0+x1)/2,ridgeY,(ridgeZ[i]+ridgeZ[i+1])/2-.06,x1-x0,.12,.12,fascia,1.4);
-      const ribCount=Math.round((x1-x0)/1.4);
-      for(let k=1;k<ribCount;k++) {
-        const xr=x0+k*(x1-x0)/ribCount, zr=ridgeZ[i]+(ridgeZ[i+1]-ridgeZ[i])*k/ribCount;
-        panel(mesh,[[xr-.03,eaveY-set,zi+.02],[xr+.03,eaveY-set,zi+.02],[xr+.03,ridgeY,zr+.02],[xr-.03,ridgeY,zr+.02]],ribs);
+    // A point on facet i: u runs west to east, t from the eave up to the ridge.
+    // The facets twist, so everything lying on the roof takes its height from here.
+    const roofPt=(i,u,t,lift=0)=>{
+      const x0=cuts[i], x1=cuts[i+1], y0=eaveY-i*.35, z0=zEave+.12*i-.08*(i>0)*u;
+      const z1=ridgeZ[i]+(ridgeZ[i+1]-ridgeZ[i])*u;
+      return [x0+(x1-x0)*u, y0+(ridgeY-y0)*t, z0+(z1-z0)*t+lift];
+    };
+    // Faces carry four corners, so a triangle repeats its last one; both windings.
+    const tri=(a,b,c,m,light)=>{ surface(mesh,[a,b,c,c],m,light); surface(mesh,[a,c,b,b],m,light); };
+    // A patch of roof cut into narrow triangles, so it follows the twist.
+    const sheet=(i,u0,u1,t0,t1,m,light,lift=0)=>{
+      const n=Math.ceil((u1-u0)*(cuts[i+1]-cuts[i])/.5);
+      for(let k=0;k<n;k++) {
+        const a=u0+(u1-u0)*k/n, b=u0+(u1-u0)*(k+1)/n;
+        const p=roofPt(i,a,t0,lift), q=roofPt(i,b,t0,lift), r=roofPt(i,b,t1,lift), t=roofPt(i,a,t1,lift);
+        tri(p,q,r,m,light); tri(p,r,t,m,light);
       }
+    };
+    for(let i=0;i<3;i++) {
+      const x0=cuts[i], x1=cuts[i+1], width=x1-x0;
+      sheet(i,0,1,0,1,[roofA,roofB,roofC][i],.95);
+      // Fascia along the eave and a ridge cap, both following the slope of the facet; ribs run down it.
+      for(const t of [0,1]) {
+        const p=roofPt(i,0,t), q=roofPt(i,1,t), drop=t?.08:.18;
+        panel(mesh,[[p[0],p[1],p[2]-drop],[q[0],q[1],q[2]-drop],[q[0],q[1],q[2]+.1],[p[0],p[1],p[2]+.1]],fascia,1.4);
+      }
+      const ribCount=Math.round(width/1.4);
+      for(let k=1;k<ribCount;k++) sheet(i,k/ribCount-.05/width,k/ribCount+.05/width,0,1,ribs,1,.05);
+      // Close the step up from the facet to the west.
+      if(i) panel(mesh,[roofPt(i-1,1,0),roofPt(i,0,0),roofPt(i,0,1),roofPt(i-1,1,1)],fascia,1.1);
+    }
+    // Slit windows cut diagonally into the low east facet, as on the real roof.
+    for(let k=0;k<4;k++) {
+      const u=.12+k*.2;
+      panel(mesh,[roofPt(2,u,.12,.12),roofPt(2,u+.09,.12,.12),roofPt(2,u+.17,.42,.12),roofPt(2,u+.08,.42,.12)],mullion,1.1);
     }
     // A long skylight in the middle facet.
-    panel(mesh,[[cuts[1]+.6,eaveY-.35-1.0,zEave+.2],[cuts[2]-.6,eaveY-.35-1.0,zEave+.18],[cuts[2]-.6,ridgeY+.8,ridgeZ[2]-.4],[cuts[1]+.6,ridgeY+.8,ridgeZ[1]-.3]],glass,1.1);
+    sheet(1,.22,.78,.42,.66,glass,1.1,.1);
     // The north slope closes the form (hidden from the camera).
     panel(mesh,[[west-.4,ridgeY,ridgeZ[0]],[east+.6,ridgeY,ridgeZ[3]],[east+.6,north-.2,zEave-.2],[west-.4,north-.2,zEave+.2]],roofC);
+    // White concrete wedges leaning out from the eave to the plaza, stepping down eastward as in the photograph.
+    for(let k=0;k<3;k++) {
+      const x0=west+6.4+k*2.6, x1=x0+2.2, zt=zEave-.5-k*.35;
+      panel(mesh,[[x0,south+1.2,1.0],[x1,south+1.2,1.0],[x1,south+.05,zt],[x0,south+.05,zt]],slab,1.45);
+      panel(mesh,[[x0,south+1.2,.9],[x0,south+1.2,1.0],[x0+.02,south+.05,zt],[x0+.02,south+.05,zt-.1]],fascia,1.2);
+    }
+    // Hajduk graffiti sprayed across the wedges: blue letters over a red swoosh,
+    // with a few drips. Each pixel lies on the sloping face of its wedge.
+    ["HAJ","DUK","ST"].forEach((word,k)=>{
+      const x0=west+6.4+k*2.6, zt=zEave-.5-k*.35, px=.17, pitch=4*px;
+      const at=(u,t)=>[x0+u,south+1.2-1.15*t,1.04+(zt-1)*t];
+      const spray=(u,t,w,h,m)=>panel(mesh,[at(u,t),at(u+w,t),at(u+w,t+h),at(u,t+h)],m,2);
+      const left=1.1-(word.length*pitch-px)/2;
+      [...word].forEach((ch,n)=>letters[ch].forEach((row,j)=>{
+        for(let i=0;i<3;i++) if(row[i]==="1") {
+          const u=left+n*pitch+i*px, t=.32+(4-j)*.13;
+          spray(u,t,px,.13,blueRing);
+          if(j===4 && noise(k,n*3+i,41)>.7) spray(u+.05,t-.07,.07,.07,blueRing);
+        }
+      }));
+      spray(.15,.12,1.9,.08,flagRed);
+    });
     // The glazed east gable: a dark trapezoid under the overhang with ribbed bands, framed in white.
     panel(mesh,[[east+.02,south,.12],[east+.02,north,.12],[east+.02,north,bodyH+.55],[east+.02,south,zEave+.05]],glass);
     for(let k=0;k<4;k++) panel(mesh,[[east+.04,south,.5+k*.55],[east+.04,north,.5+k*.55],[east+.04,north,.58+k*.55],[east+.04,south,.58+k*.55]],glassBand);
@@ -252,22 +323,26 @@ const Koteks=(()=>{
   // crest painted almost as wide as the wall: a blue ring lettered HAJDUK on
   // top and SPLIT underneath round a red and white chequerboard.
   function hajdukBlock(mesh,o) {
+    const plain=o.type==="greySlab";
+    // The twin on the green patch: the same slab in a darker, weathered concrete, with a bare end wall.
+    const wallM=plain?wallDark:wall, lowM=plain?wallLowDark:wallLow, bandM=plain?bandDark:band;
     const {x,y,w,d}=o, cx=x+w/2, cy=y+d/2, B=blocks(mesh,cx,cy);
     const floors=9, fh=1.05, bw=w-.5, bd=d-.5, h=floors*fh+.3, south=bd/2, east=bw/2;
-    B(0,0,.05,bw,bd,h,wall);
-    B(0,0,.05,bw+.06,bd+.06,fh*1.2,wallLow);
+    B(0,0,.05,bw,bd,h,wallM);
+    B(0,0,.05,bw+.06,bd+.06,fh*1.2,lowM);
     B(0,0,h+.05,bw+.4,bd+.4,.2,fascia,1.3);
-    // The long east face: a balcony band and a ribbon of windows on every storey, a stair-core strip.
+    // The long east face: a balcony bandM and a ribbon of windows on every storey, a stair-core strip.
     for(let f=0;f<floors;f++) {
       const z=.05+f*fh;
-      if(f>0) B(east+.2,0,z,.45,bd-.3,.1,band,1.2);
+      if(f>0) B(east+.2,0,z,.45,bd-.3,.1,bandM,1.2);
       for(let k=0;k<7;k++) B(east+.02,-bd/2+.9+k*(bd-1.8)/6,z+.36,.05,.55,.5,window);
     }
     B(east+.03,south-.7,.05+fh,.06,.55,h-fh-.3,glassBand);
-    // The south end wall: plain and bright, with shops at the foot.
+    // The south end wallM: plain and bright, with shops at the foot.
     for(let k=0;k<3;k++) B(-bw/2+1.4+k*2.5,south+.02,.3,1.6,.05,.75,window);
     B(0,south+.2,fh*1.2,bw,.3,.08,fascia,1.4);
-    // The crest, painted nearly as wide as the wall, on the south face, a hand's breadth proud.
+    if(!plain) {
+    // The crest, painted nearly as wide as the wallM, on the south face, a hand's breadth proud.
     const R=Math.min(bw/2-.2,3.1), midZ=.05+h*.55, plane=south+.06;
     const disc=(rad,off,m)=>{
       const n=32;
@@ -280,7 +355,7 @@ const Koteks=(()=>{
         surface(mesh,[c,Bp,A,A],m,2.1);
       }
     };
-    // Layers from the outside in: a white edge so the crest stands off the wall, the blue ring, a thin navy
+    // Layers from the outside in: a white edge so the crest stands off the wallM, the blue ring, a thin navy
     // line, the white field and the red and white chequerboard.
     const inner=R*.72;
     disc(R*1.05,.01,crestWhite);
@@ -305,13 +380,14 @@ const Koteks=(()=>{
     }
     for(const side of [-1,1]) for(const [dx,dz,k] of [[0,0,1],[.5,0,.6],[-.5,0,.6],[0,.5,.6],[0,-.5,.6]])
       box(mesh,cx+side*ringMid+dx*mark*k,cy+plane+.2,midZ+dz*mark*1.6-mark*.8*k,mark*k*1.6,.12,mark*k*1.6,crestWhite,2.3);
+    }
     // Roof: lift housing, antennas.
     B(-bw*.2,0,h+.25,2.0,1.8,1.0,concrete);
-    B(bw*.25,-bd*.15,h+.25,1.0,1.0,1.6,wallLow);
+    B(bw*.25,-bd*.15,h+.25,1.0,1.0,1.6,lowM);
     for(let k=0;k<3;k++) box(mesh,cx+bw*.1+k*.5,cy-bd*.3,h+.25,.04,.04,1.6+k*.3,pole);
   }
 
-  const types={koteksTerraces,koteksHall,koteksPavilion,koteksPitch,hajdukBlock};
+  const types={koteksTerraces,koteksHall,koteksPavilion,koteksPitch,hajdukBlock,greySlab:hajdukBlock};
   function draw(mesh,o) {
     const art=types[o.type];
     if(!art) return false;
