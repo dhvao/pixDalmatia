@@ -55,6 +55,7 @@
   let sites=[];
   const driveInputs=new Map();
   const driveControls=document.querySelector("#drive-controls");
+  const driveTnt=document.querySelector("#drive-tnt"), driveTntCount=document.querySelector("#drive-tnt-count");
   function markCar() {
     const point=drive.doors()[0] || car;
     carSite.approach=[Math.floor(point.x),Math.floor(point.y)];
@@ -70,6 +71,8 @@
   const inventoryPanel=document.querySelector("#inventory"), inventoryToggle=document.querySelector("#inventory-toggle");
   const inventoryList=document.querySelector("#inventory-list"), inventoryEmpty=document.querySelector("#inventory-empty");
   const inventoryCount=document.querySelector("#inventory-count");
+  const itemViewer=document.querySelector("#item-viewer"), itemViewerIcon=document.querySelector("#item-viewer-icon");
+  const itemViewerName=document.querySelector("#item-viewer-name"), itemViewerDesc=document.querySelector("#item-viewer-desc");
   let introEnemy=null, inventoryKey="";
   const departureSign=document.querySelector("#departure-sign");
   const jet={aircraft:true,...Aviation.departureJet};
@@ -94,6 +97,9 @@
   const palette = new Map();
   const paper=new Map();
   let sampleSunShadow;
+  // Cracks and scorch marks from demolition.js, applied while a damaged
+  // rectangle of the scene is re-rasterised (see repaintScene).
+  let shadeModifier=null;
   const motionPreference = window.matchMedia("(prefers-reduced-motion: reduce)");
   const textures = {
     stone: " ...,,:';-=+",
@@ -260,19 +266,33 @@
     return (ink << 8) | glyph.charCodeAt(0);
   }
 
-  function triangle(target, a, b, c, va, vb, vc, face, grid) {
+  // `clip` ({c0,r0,c1,r1}, inclusive cells) limits the fill to one rectangle.
+  // Every cell is solved on its own, so a clipped redraw matches a full one.
+  function triangle(target, a, b, c, va, vb, vc, face, grid, clip) {
     const dxB = b[0] - a[0], dyB = b[1] - a[1];
     const dxC = c[0] - a[0], dyC = c[1] - a[1];
     const determinant = dxB * dyC - dyB * dxC;
     if (Math.abs(determinant) < .0001) return;
     const { cellX, cellY, columns, rows } = grid;
-    const minX = Math.max(0, Math.ceil(Math.min(a[0], b[0], c[0]) / cellX - .5));
-    const maxX = Math.min(columns - 1, Math.floor(Math.max(a[0], b[0], c[0]) / cellX - .5));
-    const minY = Math.max(0, Math.ceil(Math.min(a[1], b[1], c[1]) / cellY - .5));
-    const maxY = Math.min(rows - 1, Math.floor(Math.max(a[1], b[1], c[1]) / cellY - .5));
+    const minX = Math.max(clip ? clip.c0 : 0, Math.ceil(Math.min(a[0], b[0], c[0]) / cellX - .5));
+    const maxX = Math.min(clip ? clip.c1 : columns - 1, Math.floor(Math.max(a[0], b[0], c[0]) / cellX - .5));
+    const minY = Math.max(clip ? clip.r0 : 0, Math.ceil(Math.min(a[1], b[1], c[1]) / cellY - .5));
+    const maxY = Math.min(clip ? clip.r1 : rows - 1, Math.floor(Math.max(a[1], b[1], c[1]) / cellY - .5));
     for (let row = minY; row <= maxY; row++) {
       const y = (row + .5) * cellY - a[1];
-      for (let col = minX; col <= maxX; col++) {
+      // Visit only the span this row crosses (plus a column of margin); the
+      // per-cell test below still decides, so the result is unchanged.
+      let left = Infinity, right = -Infinity;
+      const rowY = y + a[1];
+      for (const [p, q] of [[a, b], [b, c], [c, a]]) {
+        if ((rowY < p[1] && rowY < q[1]) || (rowY > p[1] && rowY > q[1])) continue;
+        if (p[1] === q[1]) { left = Math.min(left, p[0], q[0]); right = Math.max(right, p[0], q[0]); continue; }
+        const x = p[0] + (rowY - p[1]) * (q[0] - p[0]) / (q[1] - p[1]);
+        left = Math.min(left, x); right = Math.max(right, x);
+      }
+      const from = left === Infinity ? minX : Math.max(minX, Math.floor(left / cellX - .5) - 1);
+      const to = right === -Infinity ? maxX : Math.min(maxX, Math.ceil(right / cellX - .5) + 1);
+      for (let col = from; col <= to; col++) {
         const x = (col + .5) * cellX - a[0];
         const wb = (x * dyC - y * dxC) / determinant;
         const wc = (y * dxB - x * dyB) / determinant;
@@ -281,9 +301,10 @@
         const depth = a[2] * wa + b[2] * wb + c[2] * wc;
         const index = row * columns + col;
         if (depth <= target.depth[index]) continue;
-        const packed = shade(va[0] * wa + vb[0] * wb + vc[0] * wc,
-          va[1] * wa + vb[1] * wb + vc[1] * wc, va[2] * wa + vb[2] * wb + vc[2] * wc,
-          face);
+        const px = va[0] * wa + vb[0] * wb + vc[0] * wc;
+        const py = va[1] * wa + vb[1] * wb + vc[1] * wc, pz = va[2] * wa + vb[2] * wb + vc[2] * wc;
+        let packed = shade(px, py, pz, face);
+        if (shadeModifier) packed = shadeModifier(packed, px, py, pz, face);
         target.depth[index] = depth;
         target.glyphs[index] = packed & 255;
         target.colors[index] = packed >>> 8;
@@ -291,10 +312,22 @@
     }
   }
 
-  function raster(target, mesh, grid = world, projection = project) {
+  function raster(target, mesh, grid = world, projection = project, clip = null) {
     for (const face of mesh) {
       const [va, vb, vc, vd] = face.vertices;
       const a = projection(...va), b = projection(...vb), c = projection(...vc), d = projection(...vd);
+      triangle(target, a, b, c, va, vb, vc, face, grid, clip);
+      triangle(target, a, c, d, va, vc, vd, face, grid, clip);
+    }
+  }
+
+  // Draw faces at moved positions while shading them at their original ones,
+  // so a falling wall keeps its texture (demolition.js `pose`).
+  function rasterMoved(target, faces, positions, grid, projection) {
+    for (let k = 0; k < faces.length; k++) {
+      if (!positions[k]) continue;
+      const face = faces[k], [va, vb, vc, vd] = face.vertices, [pa, pb, pc, pd] = positions[k];
+      const a = projection(...pa), b = projection(...pb), c = projection(...pc), d = projection(...pd);
       triangle(target, a, b, c, va, vb, vc, face, grid);
       triangle(target, a, c, d, va, vc, vd, face, grid);
     }
@@ -309,7 +342,7 @@
   function loadWorld() {
     const saved=bakedAreas.get(area);
     if(saved) {
-      ({left,top,still,terrainOverview}=saved);
+      ({left,top,still,terrainOverview,scene}=saved);
       Object.assign(world,saved.dimensions);
     } else bakeWorld();
     overlay.clear();
@@ -317,6 +350,7 @@
     paintedActors.length=0;
     terrainPages.clear();
     mapCache=null;
+    restoreScene();
   }
 
   function bakeWorld() {
@@ -335,9 +369,14 @@
     world.columns = Math.ceil((right+unit-left)/world.cellX);
     world.rows = Math.ceil((bottom+unit-top)/world.cellY);
     still=buffer(world);
-    sampleSunShadow=area.sunShadows?.(geometry);
+    const shadows=area.sunShadows?.(geometry);
+    sampleSunShadow=shadows;
     raster(still,geometry);
     sampleSunShadow=null;
+    const packStart=performance.now();
+    scene=packScene(geometry);
+    scene.shadows=shadows;
+    demolitionStats.pack=performance.now()-packStart;
     terrainOverview=document.createElement("canvas");
     terrainOverview.width=world.columns; terrainOverview.height=world.rows;
     const brush=terrainOverview.getContext("2d");
@@ -352,7 +391,9 @@
       image.data[j+3]=255;
     }
     brush.putImageData(image,0,0);
-    bakedAreas.set(area,{left,top,still,terrainOverview,dimensions:{columns:world.columns,rows:world.rows}});
+    bakedAreas.set(area,{left,top,still,terrainOverview,scene,dimensions:{columns:world.columns,rows:world.rows}});
+    const packed=scene;
+    Demolition.attach(area,index=>objectFaces(packed,index));
   }
 
   function terrainPage(col0,row0,cols,rows) {
@@ -404,6 +445,614 @@
     while (terrainPages.size>limit) terrainPages.delete(terrainPages.keys().next().value);
   }
 
+  // ---------------------------------------------------------------------------
+  // Destructible scenery (demolition.js). The baked mesh is kept in packed form
+  // (Float64 vertices, so a redraw reproduces the bake exactly) with each face's
+  // owning object and its cell rectangle. A crash, a blast or a collapse then
+  // re-rasterises only the rectangle it touched: faces that fell are hidden,
+  // the parts that stand are drawn as clipped pieces, the ruin as extra faces.
+  let scene=null;
+  const demolitionStats={pack:0,repaints:0,lastRepaint:0,lastShadow:0,lastCells:0,lastFaces:0,layer:0};
+  function packScene(geometry) {
+    const n=geometry.length;
+    const verts=new Float64Array(n*12), light=new Float64Array(n), flags=new Uint8Array(n);
+    const mat=new Uint32Array(n), owner=new Int32Array(n).fill(-1), box=new Int32Array(n*4), sun=new Float32Array(n*4);
+    const materials=[], ids=new Map();
+    let maxZ=0;
+    (area.objects ?? []).forEach((o,k)=>{ if(o.faces) owner.fill(k,o.faces[0],o.faces[1]); });
+    const {cellX,cellY}=world;
+    for (let i=0;i<n;i++) {
+      const face=geometry[i];
+      let id=ids.get(face.material);
+      if (id===undefined) { id=materials.length; materials.push(face.material); ids.set(face.material,id); }
+      mat[i]=id; light[i]=face.light;
+      let bits=(face.upward?1:0)|(face.edge==="\\"?2:0);
+      let u0=Infinity,u1=-Infinity,v0=Infinity,v1=-Infinity,s0=Infinity,s1=-Infinity,t0=Infinity,t1=-Infinity;
+      const vertices=face.vertices;
+      for (let k=0;k<4;k++) {
+        const vertex=vertices[k], x=vertex[0], y=vertex[1], z=vertex[2], o=i*12+k*3;
+        verts[o]=x; verts[o+1]=y; verts[o+2]=z;
+        const u=(x*axisX-y*axisY)*unit-left, v=((x*axisY+y*axisX)*slope-z*rise)*unit-top;
+        if (u<u0) u0=u; if (u>u1) u1=u; if (v<v0) v0=v; if (v>v1) v1=v;
+        const su=x+.72*z, sv=y-.36*z;
+        if (su<s0) s0=su; if (su>s1) s1=su; if (sv<t0) t0=sv; if (sv>t1) t1=sv;
+        if (z>=.24) bits|=4;
+        if (z>maxZ) maxZ=z;
+      }
+      flags[i]=bits;
+      const j=i*4;
+      box[j]=Math.ceil(u0/cellX-.5); box[j+1]=Math.ceil(v0/cellY-.5);
+      box[j+2]=Math.floor(u1/cellX-.5); box[j+3]=Math.floor(v1/cellY-.5);
+      sun[j]=s0; sun[j+1]=t0; sun[j+2]=s1; sun[j+3]=t1;
+    }
+    return {n,verts,light,flags,mat,materials,owner,box,sun,maxZ,hidden:new Uint8Array(n),pieces:new Map(),
+      extras:[],dirty:[],windows:[],objectRects:new Map(),restorePending:false,shadows:null};
+  }
+  function packedFace(packed,i) {
+    const v=packed.verts, o=i*12, flags=packed.flags[i];
+    return {vertices:[[v[o],v[o+1],v[o+2]],[v[o+3],v[o+4],v[o+5]],[v[o+6],v[o+7],v[o+8]],[v[o+9],v[o+10],v[o+11]]],
+      material:packed.materials[packed.mat[i]],light:packed.light[i],upward:(flags&1)===1,edge:flags&2?"\\":"/",
+      owner:packed.owner[i],index:i};
+  }
+  function objectFaces(packed,index) {
+    const range=area.objects?.[index]?.faces, out=[];
+    if (!range) return out;
+    for (let i=range[0];i<range[1];i++) out.push(packedFace(packed,i));
+    return out;
+  }
+  // Cell rectangle and sun-space bounds of a face that is not in the packed mesh.
+  function measure(face) {
+    let u0=Infinity,u1=-Infinity,v0=Infinity,v1=-Infinity,s0=Infinity,s1=-Infinity,t0=Infinity,t1=-Infinity,casts=false;
+    for (const [x,y,z] of face.vertices) {
+      const [u,v]=project(x,y,z);
+      u0=Math.min(u0,u); u1=Math.max(u1,u); v0=Math.min(v0,v); v1=Math.max(v1,v);
+      s0=Math.min(s0,x+.72*z); s1=Math.max(s1,x+.72*z); t0=Math.min(t0,y-.36*z); t1=Math.max(t1,y-.36*z);
+      if (z>=.24) casts=true;
+    }
+    face.box=[Math.ceil(u0/world.cellX-.5),Math.ceil(v0/world.cellY-.5),Math.floor(u1/world.cellX-.5),Math.floor(v1/world.cellY-.5)];
+    face.sun=casts?[s0,t0,s1,t1]:null;
+    return face;
+  }
+  const emptyRect=()=>({c0:Infinity,r0:Infinity,c1:-Infinity,r1:-Infinity});
+  function grow(rect,c0,r0,c1,r1) {
+    rect.c0=Math.min(rect.c0,c0); rect.r0=Math.min(rect.r0,r0); rect.c1=Math.max(rect.c1,c1); rect.r1=Math.max(rect.r1,r1);
+    return rect;
+  }
+  function objectRect(index) {
+    let rect=scene.objectRects.get(index);
+    if (rect) return rect;
+    rect=emptyRect();
+    const range=area.objects?.[index]?.faces;
+    if (range) for (let i=range[0];i<range[1];i++) {
+      const j=i*4;
+      grow(rect,scene.box[j],scene.box[j+1],scene.box[j+2],scene.box[j+3]);
+    }
+    scene.objectRects.set(index,rect);
+    return rect;
+  }
+  function facesRect(faces,rect=emptyRect()) {
+    for (const f of faces) grow(rect,...f.box);
+    return rect;
+  }
+  // A world-space box (tiles) as a cell rectangle.
+  function worldRect({x0,y0,x1,y1,z0=0,z1=0},rect=emptyRect()) {
+    for (const x of [x0,x1]) for (const y of [y0,y1]) for (const z of [z0,z1]) {
+      const [u,v]=project(x,y,z), c=Math.floor(u/world.cellX), r=Math.floor(v/world.cellY);
+      grow(rect,c,r,c,r);
+    }
+    return rect;
+  }
+  // A band of an object's facade (tile-space u = x·axisX − y·axisY), full
+  // height, as cells: what a new crack changes.
+  function windowRect({index,u0,u1}) {
+    const r=objectRect(index), col=u=>Math.floor(project(u/axisX,0,0)[0]/world.cellX);
+    return {c0:Math.max(r.c0,col(u0)-1),r0:r.r0,c1:Math.min(r.c1,col(u1)+1),r1:r.r1};
+  }
+  function growCracks(dirty,result) {
+    for (const index of result.cracked) { const r=objectRect(index); grow(dirty,r.c0,r.r0,r.c1,r.r1); }
+    // Bands are queued on their own: two hits far apart on a fortress are
+    // two narrow redraws, not one across everything between them.
+    for (const w of result.windows) queueRepaint(windowRect(w));
+    return dirty;
+  }
+  // Recompute sun shadows for faces whose casters changed, then return the
+  // cells whose shading may differ (`receivers`).
+  function updateShadows(changed) {
+    if (!scene.shadows?.redo) return null;
+    let s0=Infinity,t0=Infinity,s1=-Infinity,t1=-Infinity;
+    for (const f of changed) {
+      if (!f.sun) continue;
+      s0=Math.min(s0,f.sun[0]); t0=Math.min(t0,f.sun[1]); s1=Math.max(s1,f.sun[2]); t1=Math.max(t1,f.sun[3]);
+    }
+    if (!(s1>=s0)) return null;
+    s0-=.45; t0-=.45; s1+=.45; t1+=.45;
+    const started=performance.now();
+    const casters=[], {n,sun,flags,hidden,pieces}=scene;
+    // The height field snaps the window outward to whole samples (.2 tiles)
+    // and the lookup is bilinear, so casters and receivers get a margin.
+    const m=.5;
+    const overlaps=b=>b && b[0]<=s1+m && b[2]>=s0-m && b[1]<=t1+m && b[3]>=t0-m;
+    for (let i=0;i<n;i++) {
+      const j=i*4;
+      if (!(flags[i]&4) || sun[j]>s1+m || sun[j+2]<s0-m || sun[j+1]>t1+m || sun[j+3]<t0-m) continue;
+      if (!hidden[i]) casters.push(packedFace(scene,i));
+      else for (const piece of pieces.get(i) ?? []) if (overlaps(piece.sun)) casters.push(piece);
+    }
+    for (const f of scene.extras) if (overlaps(f.sun)) casters.push(f);
+    scene.shadows.redo(casters,s0,t0,s1,t1);
+    scene.windows.push([s0,t0,s1,t1]);
+    // Only surfaces whose sun-space footprint meets the window can change
+    // shade. Take the part of each that can lie in it: a receiver at height
+    // z looks up x+.72z, y-.36z.
+    const receivers=emptyRect(), {verts,box}=scene;
+    const receive=(x0,y0,z0,x1,y1,z1,b)=>{
+      const rx0=Math.max(x0,s0-m-.72*z1), rx1=Math.min(x1,s1+m-.72*z0), ry0=Math.max(y0,t0-m+.36*z0), ry1=Math.min(y1,t1+m+.36*z1);
+      if (rx1<rx0 || ry1<ry0) return;
+      const r=worldRect({x0:rx0,x1:rx1,y0:ry0,y1:ry1,z0,z1});
+      grow(receivers,Math.max(r.c0-1,b[0]),Math.max(r.r0-1,b[1]),Math.min(r.c1+1,b[2]),Math.min(r.r1+1,b[3]));
+    };
+    for (let i=0;i<n;i++) {
+      const j=i*4;
+      if (sun[j]>s1+m || sun[j+2]<s0-m || sun[j+1]>t1+m || sun[j+3]<t0-m) continue;
+      let x0=Infinity,y0=Infinity,z0=Infinity,x1=-Infinity,y1=-Infinity,z1=-Infinity;
+      for (let k=i*12;k<i*12+12;k+=3) {
+        x0=Math.min(x0,verts[k]); x1=Math.max(x1,verts[k]); y0=Math.min(y0,verts[k+1]); y1=Math.max(y1,verts[k+1]);
+        z0=Math.min(z0,verts[k+2]); z1=Math.max(z1,verts[k+2]);
+      }
+      receive(x0,y0,z0,x1,y1,z1,[box[j],box[j+1],box[j+2],box[j+3]]);
+    }
+    for (const f of [...scene.extras,...[...pieces.values()].flat()]) {
+      let x0=Infinity,y0=Infinity,z0=Infinity,x1=-Infinity,y1=-Infinity,z1=-Infinity;
+      for (const [x,y,z] of f.vertices) { x0=Math.min(x0,x); x1=Math.max(x1,x); y0=Math.min(y0,y); y1=Math.max(y1,y); z0=Math.min(z0,z); z1=Math.max(z1,z); }
+      receive(x0,y0,z0,x1,y1,z1,f.box);
+    }
+    demolitionStats.lastShadow=performance.now()-started;
+    return receivers.c1>=receivers.c0 ? receivers : null;
+  }
+  // Re-rasterise one rectangle of the baked scene with every change applied.
+  function repaintScene(rect,record=true) {
+    if (!scene || !(rect.c1>=rect.c0)) return;
+    const started=performance.now();
+    const c0=Math.max(0,rect.c0-1), r0=Math.max(0,rect.r0-1);
+    const c1=Math.min(world.columns-1,rect.c1+1), r1=Math.min(world.rows-1,rect.r1+1);
+    if (c1<c0 || r1<r0) return;
+    for (let r=r0;r<=r1;r++) {
+      const a=r*world.columns+c0, b=r*world.columns+c1+1;
+      still.depth.fill(-Infinity,a,b); still.glyphs.fill(0,a,b); still.colors.fill(0,a,b);
+    }
+    const list=[], {n,box,hidden,pieces}=scene;
+    const inside=b=>b[0]<=c1 && b[2]>=c0 && b[1]<=r1 && b[3]>=r0;
+    for (let i=0;i<n;i++) {
+      const j=i*4;
+      if (box[j]>c1 || box[j+2]<c0 || box[j+1]>r1 || box[j+3]<r0) continue;
+      if (!hidden[i]) list.push(packedFace(scene,i));
+      else for (const piece of pieces.get(i) ?? []) if (inside(piece.box)) list.push(piece);
+    }
+    for (const f of scene.extras) if (inside(f.box)) list.push(f);
+    const clip={c0,r0,c1,r1};
+    const scanned=performance.now();
+    sampleSunShadow=scene.shadows;
+    shadeModifier=Demolition.shader(area);
+    raster(still,list,world,project,clip);
+    sampleSunShadow=null; shadeModifier=null;
+    const rastered=performance.now();
+    patchOverview(clip);
+    // Pages on screen are rebuilt now so the change shows this frame; cached
+    // pages off screen are dropped and rebuilt when they come into view.
+    const view=viewport ? {
+      c0:Math.floor(-viewport.dx/viewport.scale/world.cellX),r0:Math.floor(-viewport.dy/viewport.scale/world.cellY),
+      c1:Math.ceil((viewport.width-viewport.dx)/viewport.scale/world.cellX),r1:Math.ceil((viewport.height-viewport.dy)/viewport.scale/world.cellY)} : null;
+    for (let py=Math.floor(r0/pageRows);py<=Math.floor(r1/pageRows);py++)
+      for (let px=Math.floor(c0/pageColumns);px<=Math.floor(c1/pageColumns);px++) {
+        const key=py*Math.ceil(world.columns/pageColumns)+px;
+        if (!terrainPages.has(key)) continue;
+        const col=px*pageColumns, row=py*pageRows;
+        const visible=view && col<=view.c1 && col+pageColumns>=view.c0 && row<=view.r1 && row+pageRows>=view.r0;
+        if (!visible) { terrainPages.delete(key); continue; }
+        terrainPages.set(key,terrainPage(col,row,Math.min(pageColumns,world.columns-col),Math.min(pageRows,world.rows-row)));
+      }
+    restingFigures=new WeakMap();
+    lastDraw=-Infinity;
+    demolitionStats.split=[scanned-started,rastered-scanned,performance.now()-rastered].map(Math.round);
+    if (record && !scene.dirty.some(d=>d.c0<=c0 && d.r0<=r0 && d.c1>=c1 && d.r1>=r1)) scene.dirty.push(clip);
+    demolitionStats.repaints++;
+    demolitionStats.lastRepaint=performance.now()-started;
+    demolitionStats.lastCells=(c1-c0+1)*(r1-r0+1);
+    demolitionStats.lastFaces=list.length;
+  }
+  // Several charges can go off in one frame: collect their rectangles and
+  // redraw each overlapping group once (flushRepaints, end of the step).
+  const pendingRepaints=[];
+  function queueRepaint(rect) {
+    if (rect && rect.c1>=rect.c0) pendingRepaints.push({...rect});
+  }
+  function flushRepaints() {
+    const list=pendingRepaints.splice(0);
+    for (let merged=true;merged;) {
+      merged=false;
+      for (let i=0;i<list.length && !merged;i++) for (let j=i+1;j<list.length;j++) {
+        const a=list[i], b=list[j];
+        if (a.c0>b.c1+2 || b.c0>a.c1+2 || a.r0>b.r1+2 || b.r0>a.r1+2) continue;
+        grow(a,b.c0,b.r0,b.c1,b.r1); list.splice(j,1); merged=true; break;
+      }
+    }
+    for (const rect of list) repaintScene(rect);
+  }
+  function patchOverview({c0,r0,c1,r1}) {
+    const g=terrainOverview.getContext("2d"), w=c1-c0+1, h=r1-r0+1;
+    const image=g.createImageData(w,h), tone=area.paperTone;
+    for (let r=0;r<h;r++) for (let c=0;c<w;c++) {
+      const i=(r0+r)*world.columns+c0+c;
+      if (!still.glyphs[i]) continue;
+      const ink=still.colors[i], j=(r*w+c)*4;
+      image.data[j]=(ink>>16)*tone[0]+tone[3];
+      image.data[j+1]=(ink>>8&255)*tone[1]+tone[4];
+      image.data[j+2]=(ink&255)*tone[2]+tone[5];
+      image.data[j+3]=255;
+    }
+    g.putImageData(image,c0,r0);
+  }
+  // Rubble tiles: walkable, drivable and drawn on the map.
+  function setRubble(tiles) {
+    if (!tiles.length || !area.setTiles) return;
+    const g=mapCache?.getContext("2d");
+    if (g) g.fillStyle=area.mapColors.x;
+    for (const [x,y] of tiles) {
+      area.setTiles(x,y,1,1,"x");
+      g?.fillRect(x-area.west,y-area.north,1,1);
+    }
+    drive.forgetTiles();
+    mapStamp=-Infinity;
+  }
+  // A building starts to fall: hide what falls, keep the stump, recompute
+  // its shadow and redraw. The falling part is drawn each frame by drawLayers.
+  function beginCollapse(order) {
+    const collapse=Demolition.plan(area,order.index,{from:order.from,bays:order.bays});
+    const range=area.objects[order.index].faces;
+    const changed=[];
+    for (let i=range[0];i<range[1];i++) {
+      if (scene.hidden[i] || collapse.hide.has(i)) changed.push(measure(packedFace(scene,i)));
+      scene.hidden[i]=0; scene.pieces.delete(i);
+    }
+    for (const i of collapse.hide) {
+      scene.hidden[i]=1;
+      scene.pieces.set(i,(collapse.keep.get(i) ?? []).map(measure));
+    }
+    for (const list of scene.pieces.values()) for (const f of list) if (f.owner===order.index) changed.push(f);
+    for (const f of collapse.ruin) measure(f);
+    const rect=objectRect(order.index);
+    const receivers=updateShadows(changed);
+    const dirty=grow(emptyRect(),rect.c0,rect.r0,rect.c1,rect.r1);
+    if (receivers) grow(dirty,receivers.c0,receivers.r0,receivers.c1,receivers.r1);
+    // Under reduced motion the building is replaced by its ruin next frame.
+    if (motionPreference.matches) collapse.duration=.05;
+    Demolition.begin(collapse);
+    const size=Math.min(1,(collapse.H+Math.sqrt((collapse.base.x1-collapse.base.x0)*(collapse.base.y1-collapse.base.y0)))/14);
+    shakeAt(collapse.centre.x,collapse.centre.y,2+size*8);
+    return dirty;
+  }
+  // The collapse has landed: bake the ruin (and settled bricks) in for good.
+  function commitRuin(collapse,ruin) {
+    for (const f of ruin) measure(f);
+    scene.extras.push(...ruin);
+    const receivers=updateShadows(ruin);
+    const rect=facesRect(ruin);
+    if (receivers) grow(rect,receivers.c0,receivers.r0,receivers.c1,receivers.r1);
+    queueRepaint(rect);
+    setRubble(Demolition.rubbleTiles(collapse));
+  }
+  // Restart: put every damaged area back as it was baked. The loaded area is
+  // redrawn now; others when they are next loaded.
+  function restoreScene() {
+    if (!scene?.restorePending) return;
+    scene.restorePending=false;
+    scene.hidden.fill(0); scene.pieces.clear(); scene.extras.length=0;
+    const windows=scene.windows.splice(0), dirty=scene.dirty.splice(0);
+    const {n,sun,flags}=scene;
+    if (scene.shadows?.redo) for (const [s0,t0,s1,t1] of windows) {
+      const casters=[];
+      for (let i=0;i<n;i++) {
+        const j=i*4;
+        if ((flags[i]&4) && sun[j]<=s1+.5 && sun[j+2]>=s0-.5 && sun[j+1]<=t1+.5 && sun[j+3]>=t0-.5) casters.push(packedFace(scene,i));
+      }
+      scene.shadows.redo(casters,s0,t0,s1,t1);
+    }
+    for (const rect of dirty) repaintScene(rect,false);
+    mapCache=null; mapStamp=-Infinity;
+  }
+
+  // --- TNT, crashes and the effects drawn over the scene ----------------------
+  const blasts=[];
+  const shake={amp:0};
+  // Camera shake falls off with distance from the hero.
+  function shakeAt(x,y,strength) {
+    if (motionPreference.matches) return;
+    const d=Math.hypot(player.x-x,player.y-y);
+    shake.amp=Math.max(shake.amp,strength*Math.max(0,1-d/22));
+  }
+  function placeCharge() {
+    if (finished || expandedMap || flight || ship.afloat || battle.hp<=0 || battle.dash) return false;
+    if (!(battle.items.tnt>0) || battle.cooldown.tnt>0) return false;
+    let spot={x:player.x,y:player.y};
+    if (car.occupied) {
+      // From the 4×4 the charge rolls out behind it.
+      spot={x:car.x-Math.cos(car.angle)*1.75,y:car.y-Math.sin(car.angle)*1.75};
+      if (!area.walkable(Math.floor(spot.x),Math.floor(spot.y))) return false;
+    }
+    if (!Demolition.place(area,spot.x,spot.y)) return false;
+    battle.items.tnt--;
+    battle.cooldown.tnt=Combat.abilities.tnt.cooldown;
+    battle.castTime=.3;
+    updateHud();
+    return true;
+  }
+  function detonate(charge) {
+    const {x,y}=charge, R=Demolition.radius;
+    // Charges going off together make one bigger fireball, not a stack.
+    const near=blasts.find(b=>b.area===area && b.age<.35 && Math.hypot(b.x-x,b.y-y)<3);
+    if (near) { near.size=Math.min(1.6,near.size*1.25); near.age=Math.min(near.age,.1); }
+    else blasts.push({x,y,age:0,area,size:1,seed:Math.floor(Math.random()*65536)});
+    const [gu,gv]=project(x,y,0), ground=still.colors[Math.floor(gv/world.cellY)*world.columns+Math.floor(gu/world.cellX)] ?? 0x787064;
+    Demolition.explode(area,x,y,[ground>>16&255,ground>>8&255,ground&255]);
+    shakeAt(x,y,14);
+    // The hero: dangerous at the charge, never fatal from full health alone.
+    const d=Math.hypot(player.x-x,player.y-y);
+    if (d<R && !flight && !ship.afloat) {
+      const amount=Math.round((car.occupied?.5:1)*(6+46*Math.pow(1-d/R,1.3)));
+      fight.hurtPlayer(amount,"tnt");
+    }
+    for (const e of battle.enemies) {
+      if (e.hp<=0 || e.dormant || e.npc || e.friendly) continue;
+      const de=Math.hypot(e.x-x,e.y-y);
+      if (de<R+(e.hitRadius ?? .46)) fight.hurtEnemy(e,Math.round(85*(1-Math.min(1,de/R)*.6)),1.4);
+    }
+    const result=Demolition.blast(area,x,y);
+    const dirty=growCracks(worldRect(Demolition.scorchBox(result.scorch)),result);
+    for (const order of result.collapses) {
+      const r=beginCollapse(order);
+      if (r) grow(dirty,r.c0,r.r0,r.c1,r.r1);
+    }
+    queueRepaint(dirty);
+  }
+  function handleCrash(bump) {
+    if (bump.speed<2.5 || !scene) return;
+    const result=Demolition.crash(area,bump.tiles,bump.speed,bump);
+    Demolition.puff(area,bump.x,bump.y,.45,Math.max(18,Math.round(10+bump.speed*3)));
+    shakeAt(bump.x,bump.y,2+bump.speed*.8);
+    queueRepaint(growCracks(emptyRect(),result));
+    flushRepaints();
+  }
+  function stepDemolition(dt) {
+    Demolition.calm=motionPreference.matches;
+    const {detonated,finished:landed}=Demolition.step(dt,area);
+    for (const charge of detonated) detonate(charge);
+    for (const collapse of landed) {
+      commitRuin(collapse,Demolition.finish(collapse));
+      landing(collapse);
+    }
+    flushRepaints();
+    for (const b of blasts) b.age+=dt;
+    while (blasts.length && blasts[0].age>1.6) blasts.shift();
+    for (const depot of Demolition.depots(area)) {
+      if (ship.afloat || car.occupied || battle.items.tnt>=Demolition.bagSize || Math.hypot(player.x-depot.x,player.y-depot.y)>1.35) continue;
+      battle.items.tnt=Demolition.bagSize;
+      fight.effect("pickup",player,1.6,{item:"tnt"});
+    }
+  }
+  // A toppled tower lands: it hurts whoever stood there and crushes what it
+  // falls on, which may come down in turn.
+  function landing(collapse) {
+    const result=Demolition.crush(collapse), {collapses,zones}=result;
+    if (!zones.length) return;
+    const heavy=collapse.kind!=="tree" && collapse.kind!=="prop";
+    for (const zone of zones) {
+      const end={x:zone.x+zone.dir.x*zone.length*.7,y:zone.y+zone.dir.y*zone.length*.7};
+      shakeAt(end.x,end.y,heavy?4+Math.min(10,collapse.H*.7):1.5);
+      Demolition.puff(collapse.area,end.x,end.y,.3,heavy?40:12);
+      if (!flight && !ship.afloat && Demolition.inZone(player,zone)) fight.hurtPlayer(heavy?34:12,"tnt");
+      for (const e of battle.enemies)
+        if (e.hp>0 && !e.dormant && !e.npc && !e.friendly && Demolition.inZone(e,zone)) fight.hurtEnemy(e,heavy?70:20,1.2);
+    }
+    const dirty=growCracks(emptyRect(),result);
+    for (const order of collapses) { const r=beginCollapse(order); if (r) grow(dirty,r.c0,r.r0,r.c1,r.r1); }
+    queueRepaint(dirty);
+  }
+  // Leaving an area: finish its collapses, take back lit charges.
+  function flushDemolition() {
+    if (!scene) return;
+    const {finished:done,refunded}=Demolition.flush(area);
+    for (const {collapse,ruin} of done) commitRuin(collapse,ruin);
+    flushRepaints();
+    // Charges still lit go back in the bag, which never holds more than it can.
+    battle.items.tnt=Math.max(battle.items.tnt,Math.min(Demolition.bagSize,battle.items.tnt+refunded));
+    blasts.length=0; shake.amp=0;
+  }
+  // The falling part of each collapse, drawn over the terrain. Each frame the
+  // moved faces are rasterised into a small buffer on the world grid and only
+  // cells in front of the baked scene are stamped.
+  const layers=[];
+  function buildLayers() {
+    layers.length=0;
+    if (!scene || !viewport) return;
+    const vc0=Math.max(0,Math.floor(-viewport.dx/viewport.scale/world.cellX)-1);
+    const vr0=Math.max(0,Math.floor(-viewport.dy/viewport.scale/world.cellY)-1);
+    const vc1=Math.min(world.columns-1,Math.ceil((viewport.width-viewport.dx)/viewport.scale/world.cellX)+1);
+    const vr1=Math.min(world.rows-1,Math.ceil((viewport.height-viewport.dy)/viewport.scale/world.cellY)+1);
+    for (const c of Demolition.collapses) {
+      if (c.area!==area || c.done) continue;
+      const t=Math.min(1,c.age/Math.max(.001,c.duration));
+      if (c.layer && time-c.layer.time<1/30 && c.layer.view===`${vc0},${vr0},${vc1},${vr1}`) { layers.push(c.layer); continue; }
+      const started=performance.now();
+      const positions=Demolition.pose(c,t), faces=c.moving.map(m=>m.face);
+      const rise=Demolition.ruinRise(t);
+      const ruinPositions=rise>.02 ? c.ruin.map(f=>f.vertices.map(([x,y,z])=>[x,y,.04+(z-.04)*rise])) : [];
+      let u0=Infinity,u1=-Infinity,v0=Infinity,v1=-Infinity;
+      for (const set of [positions,ruinPositions]) for (const quad of set) if (quad) for (const [x,y,z] of quad) {
+        const [u,v]=project(x,y,z);
+        u0=Math.min(u0,u); u1=Math.max(u1,u); v0=Math.min(v0,v); v1=Math.max(v1,v);
+      }
+      const c0=Math.max(vc0,Math.floor(u0/world.cellX)-1), c1=Math.min(vc1,Math.ceil(u1/world.cellX)+1);
+      const r0=Math.max(vr0,Math.floor(v0/world.cellY)-1), r1=Math.min(vr1,Math.ceil(v1/world.cellY)+1);
+      if (c1<c0 || r1<r0) { c.layer=null; continue; }
+      const cols=c1-c0+1, rows=r1-r0+1;
+      const grid={cellX:world.cellX,cellY:world.cellY,columns:cols,rows};
+      const buf=buffer(grid);
+      const ox=c0*world.cellX, oy=r0*world.cellY;
+      const local=(x,y,z)=>{const [u,v,d]=project(x,y,z);return [u-ox,v-oy,d];};
+      rasterMoved(buf,faces,positions,grid,local);
+      if (ruinPositions.length) rasterMoved(buf,c.ruin,ruinPositions,grid,local);
+      for (let r=0;r<rows;r++) for (let k=0;k<cols;k++) {
+        const i=r*cols+k;
+        if (buf.glyphs[i] && buf.depth[i]<=still.depth[(r0+r)*world.columns+c0+k]) buf.glyphs[i]=0;
+      }
+      const image=c.layer?.image ?? document.createElement("canvas");
+      if (image.width!==cols*stampW || image.height!==rows*stampH) { image.width=cols*stampW; image.height=rows*stampH; }
+      const g=image.getContext("2d"), data=g.createImageData(image.width,image.height);
+      const rgba=new Uint32Array(data.data.buffer);
+      for (let r=0;r<rows;r++) for (let k=0;k<cols;k++) {
+        const i=r*cols+k;
+        if (!buf.glyphs[i]) continue;
+        copyStamp(rgba,r*stampH*image.width+k*stampW,image.width,glyphStamp(buf.glyphs[i],buf.colors[i],"terrain"));
+      }
+      g.putImageData(data,0,0);
+      c.layer={c0,r0,cols,rows,depth:buf.depth,glyphs:buf.glyphs,image,time,view:`${vc0},${vr0},${vc1},${vr1}`};
+      layers.push(c.layer);
+      demolitionStats.layer=performance.now()-started;
+    }
+  }
+  function drawLayers() {
+    for (const L of layers) ctx.drawImage(L.image,L.c0*world.cellX,L.r0*world.cellY,L.cols*world.cellX,L.rows*world.cellY);
+  }
+  function demolitionGlyphs(now) {
+    const calm=motionPreference.matches;
+    for (const c of Demolition.charges) {
+      if (c.area!==area || !onScreen(c)) continue;
+      const tip=.5+.16*Math.max(0,c.fuse/Demolition.fuseTime);
+      if (calm) sign(c.x+.05,c.y+.02,tip+.06,"*",0xffd27a);
+      else {
+        const flick=Math.floor(now*28+c.id*3)%3;
+        sign(c.x+.05,c.y+.02,tip+.07,"*+x"[flick],[0xfff4b8,0xffb347,0xff7a3a][flick]);
+        for (let i=0;i<5;i++) {
+          const a=now*19+i*1.26+c.id, r=.08+.22*((now*7+i*.37)%1);
+          sign(c.x+.05+Math.cos(a)*r,c.y+.02+Math.sin(a)*r*.6,tip+.06+.16*((now*5+i*.3)%1),i%2?".":"'",i%3?0xffc96a:0xfff0b0);
+        }
+        // A thread of fuse smoke curls up and fades.
+        for (let i=0;i<3;i++) {
+          const k=(now*.7+i/3)%1, grey=Math.round(150-60*k);
+          sign(c.x+.05+k*.22+Math.sin(now*3+i*2)*.05,c.y+.02-k*.12,tip+.25+k*.65,k<.45?":":".",grey<<16|grey<<8|(grey-6));
+        }
+      }
+      // The danger ring pulses for the last two seconds.
+      if (c.fuse<2.2) arc(c.x,c.y,Demolition.radius,.08,Math.floor(now*6)%2||calm?0xff6a4a:0xc9402c,calm?".":"!",64,now*.6);
+    }
+    // Dust from collapses and the smoke over each blast, as billowing puffs:
+    // lit on top, shaded underneath, fraying at the edge as they thin.
+    for (const cloud of Demolition.clouds) {
+      if (cloud.area!==area || cloud.delay>0) continue;
+      const smoke=cloud.kind==="smoke";
+      const t=cloud.age/cloud.life, grow=1-Math.exp(-cloud.age*(smoke?1:1.4));
+      const r=cloud.r0+(cloud.r1-cloud.r0)*grow;
+      const frame=calm?0:Math.floor(cloud.age*(smoke?4:6));
+      const shade=dv=>dv<0?1+.2*Math.min(1,-dv*1.5):1-(smoke?.3:.2)*Math.min(1,dv*1.5);
+      if (smoke) {
+        // Soot grey going paler as it rises; it breaks into separate billows
+        // with gaps between them, and thins to wisps.
+        const grey=56+46*t;
+        blob(cloud.x,cloud.y,cloud.z+grow*cloud.rise,r,cloud.seed+frame,(d,n,du,dv,m)=>{
+          if (m<.3+d*d*.55+t*.4-n*.12) return null;
+          if (n<d*d*.6+t*.95-.2+(cloud.thin?.2:0)) return null;
+          const k=shade(dv)*(.6+.7*m)+(n-.5)*.12;
+          const dense=m+(1-d)*.3-t*.5;
+          const glyph=dense>.9?"@":dense>.7?"%":dense>.5?"&":dense>.3?"o":":";
+          return [glyph,rgbOf(grey*k,grey*.97*k,grey*.94*k)];
+        },cloud.seed);
+        continue;
+      }
+      const [tr,tg,tb]=cloud.tint;
+      blob(cloud.x,cloud.y,cloud.z+grow*cloud.rise,r,cloud.seed+frame,(d,n,du,dv,m)=>{
+        if (m*.9+n*.25<d*d*.9+t*.7-.05) return null;
+        if (n<.35 && d>.7) return null;
+        const k=(.62+.4*m)*shade(dv)*(1-t*.22);
+        const band=m-t*.3;
+        const glyph=band>.72?"@":band>.56?"%":band>.4?"&":band>.24?":":".";
+        return [glyph,rgbOf(tr*k,tg*k,tb*k)];
+      },cloud.seed);
+    }
+    Demolition.glyphs(area,now,sign);
+    for (const b of blasts) {
+      if (b.area!==area) continue;
+      // Shock ring on the ground; under reduced motion a still ring, briefly.
+      if (calm) { if (b.age<.3) arc(b.x,b.y,2.2,.1,0xe8c590,"o",72); }
+      else if (b.age<.5) {
+        const t=b.age/.5, r=.3+4.4*Math.sqrt(t);
+        arc(b.x,b.y,r,.1,t<.4?0xfff4d2:0xe8c590,t<.3?"O":"o",84);
+        arc(b.x,b.y,r*.86,.07,0xd9a26b,".",60,.3);
+      }
+      // The fireball: a white core blooming into orange, then a dark smoke
+      // ball that breaks up so the building behind shows through.
+      const life=calm?.5:1;
+      if (b.age>life) continue;
+      const t=b.age/life, frame=calm?0:Math.floor(b.age*24), size=b.size ?? 1;
+      const r=Math.min(1.6,(calm?.9:.45+.7*Math.sqrt(Math.min(1,b.age/.35))+t*.1)*size);
+      blob(b.x,b.y,calm?.5:.35+b.age*1.2,r,b.seed+frame,(d,n,du,dv,m)=>{
+        if (d>.7+.2*m+.1*n) return null;
+        const heat=(1-d)*(1-t*1.15)+(m-.5)*.45+(n-.5)*.2-dv*.12;
+        if (t>.45 && n<(t-.45)*1.3+.5) return null;
+        if (heat>.78) return ["@",0xfffbe6];
+        if (heat>.58) return ["#",0xffde7a];
+        if (heat>.4) return ["%",0xffa643];
+        if (heat>.24) return ["*",0xec6a2e];
+        if (heat>.1) return ["+",0xa8402a];
+        return [n>.5?"&":"%",rgbOf(64+m*44,58+m*38,54+m*32)];
+      },calm?b.seed:b.seed+Math.floor(b.age*8));
+    }
+  }
+  const rgbOf=(r,g,b)=>Math.max(0,Math.min(255,Math.round(r)))<<16|Math.max(0,Math.min(255,Math.round(g)))<<8|Math.max(0,Math.min(255,Math.round(b)));
+  // Fill a round puff of glyphs (fireball, dust) straight into the overlay,
+  // depth-tested as a sphere against the scene. paint(d,n,du,dv) returns
+  // [glyph,rgb] or null; d is 0 at the centre and 1 at the rim, n is noise.
+  function blob(x,y,z,radius,seed,paint,billow=seed) {
+    const [u,v,depth]=project(x,y,z), R=radius*unit;
+    const c0=Math.max(0,visibleCells.c0,Math.floor((u-R)/world.cellX)), c1=Math.min(world.columns-1,visibleCells.c1,Math.ceil((u+R)/world.cellX));
+    const r0=Math.max(0,visibleCells.r0,Math.floor((v-R)/world.cellY)), r1=Math.min(world.rows-1,visibleCells.r1,Math.ceil((v+R)/world.cellY));
+    for (let row=r0;row<=r1;row++) for (let col=c0;col<=c1;col++) {
+      const du=((col+.5)*world.cellX-u)/R, dv=((row+.5)*world.cellY-v)/R, d=Math.sqrt(du*du+dv*dv);
+      if (d>=1) continue;
+      // m: a smooth field over ~5 cells for billows; n: per-cell grain.
+      const fx=(col-u/world.cellX)/5+50, fy=(row-v/world.cellY)/4+50, ix=Math.floor(fx), iy=Math.floor(fy), ax=fx-ix, ay=fy-iy;
+      const sx=ax*ax*(3-2*ax), sy=ay*ay*(3-2*ay);
+      const m00=noise(ix,iy,billow), m10=noise(ix+1,iy,billow), m01=noise(ix,iy+1,billow), m11=noise(ix+1,iy+1,billow);
+      const m=m00+(m10-m00)*sx+(m01-m00)*sy+(m00-m10-m01+m11)*sx*sy;
+      const out=paint(d,noise(col,row,seed),du,dv,m);
+      if (!out) continue;
+      const near=depth+radius*Math.sqrt(1-d*d)*.8, index=row*world.columns+col;
+      if (still.depth[index]>near+.035 || (overlay.get(index)?.depth ?? -Infinity)>near) continue;
+      let hidden=false;
+      for (const L of layers) {
+        const lc=col-L.c0, lr=row-L.r0;
+        if (lc>=0 && lr>=0 && lc<L.cols && lr<L.rows && L.glyphs[lr*L.cols+lc] && L.depth[lr*L.cols+lc]>near) { hidden=true; break; }
+      }
+      if (!hidden) overlay.set(index,{depth:near,glyph:out[0].charCodeAt(0),rgb:out[1]});
+    }
+  }
+  // A short white flash over the blast.
+  function drawFlashes() {
+    for (const b of blasts) {
+      if (b.area!==area || b.age>.24) continue;
+      const [x,y]=project(b.x,b.y,.6), t=b.age/.24, r=unit*(2.5+5*t);
+      const glow=ctx.createRadialGradient(x,y,0,x,y,r);
+      const a=(motionPreference.matches?.25:.7)*(1-t);
+      glow.addColorStop(0,`rgba(255,250,228,${a})`);
+      glow.addColorStop(.45,`rgba(255,196,110,${a*.55})`);
+      glow.addColorStop(1,"rgba(255,140,60,0)");
+      ctx.save();
+      ctx.globalCompositeOperation="lighter";
+      ctx.fillStyle=glow;
+      ctx.fillRect(x-r,y-r,r*2,r*2);
+      ctx.restore();
+    }
+  }
+
   function setCameraLocked(locked) {
     camera.locked=locked;
     edge={x:0,y:0};
@@ -438,6 +1087,10 @@
     const [u,v] = project(camera.x,camera.y,flying?jet.z*.80:0);
     viewport.dx = viewport.width*.5 - u*viewport.scale;
     viewport.dy = viewport.height*(viewport.width<750?.61:.59) - v*viewport.scale;
+    if (shake.amp>.05 && !motionPreference.matches) {
+      viewport.dx+=shake.amp*(Math.sin(time*71)+.55*Math.sin(time*39+1.3))/1.55;
+      viewport.dy+=shake.amp*(Math.cos(time*63)+.5*Math.sin(time*47+.4))/1.5*.8;
+    }
     const [px,py] = screenPoint(player.x,player.y,2.56);
     playerLabel.hidden=!!flight || !!ship.attack || px<12 || px>viewport.width-12 || py<18 || py>viewport.height;
     playerLabel.style.left = `${px}px`;
@@ -480,8 +1133,13 @@
     const col = Math.floor(px / world.cellX) + offsetX;
     const row = Math.floor(py / world.cellY) + offsetY;
     if (col < 0 || col >= world.columns || row < 0 || row >= world.rows) return;
+    if (col < visibleCells.c0 || col > visibleCells.c1 || row < visibleCells.r0 || row > visibleCells.r1) return;
     const index = row * world.columns + col;
     if (Math.max(overlay.get(index)?.depth ?? -Infinity,still.depth[index]) > depth+.035) return;
+    for (const L of layers) {
+      const lc=col-L.c0, lr=row-L.r0;
+      if (lc>=0 && lr>=0 && lc<L.cols && lr<L.rows && L.glyphs[lr*L.cols+lc] && L.depth[lr*L.cols+lc]>depth+.035) return;
+    }
     overlay.set(index,{depth,glyph:glyph.charCodeAt(0),rgb});
   }
 
@@ -517,7 +1175,7 @@
       RegionalArt.plane(plane,actor.x,actor.y,actor.angle,actor.z);
     }
     const model = plane || (actor.tram ? area.tramModel(actor) : crane ? Dalmatia.craneJib(actor,now) : actor.vehicle ? Traffic.model(actor) : actor.cruise ? Sailing.liner(actor,now) : actor.maritime ? Sailing.vessel(actor,now) : isPlayer ? World.avatar(player,now,path.length>0,pose) :
-      isProjectile ? area.projectileModel(actor) : area.enemyModel(actor,now));
+      isProjectile ? (actor.prop ? Demolition.model(actor,now) : area.projectileModel(actor)) : area.enemyModel(actor,now));
     const ox = footX-anchorX, oy = footY-anchorY;
     // A resting monument has a fixed pose, position and scenery depth.
     const resting=actor.dormant && restingFigures.get(model);
@@ -740,6 +1398,13 @@
       const title=document.createElement("b"); title.textContent=item.name+(battle.items[id]>1?" × "+battle.items[id]:"");
       const note=document.createElement("small"); note.textContent=item.description;
       text.append(title,note); li.append(icon,text);
+      // Add click handler to view item enlarged
+      li.addEventListener("click",()=>{
+        Items.drawIcon(itemViewerIcon,id);
+        itemViewerName.textContent=item.name;
+        itemViewerDesc.textContent=item.description;
+        itemViewer.showModal();
+      });
       return li;
     }));
     inventoryEmpty.hidden=held.length>0;
@@ -876,6 +1541,29 @@
       }
       if (e.speech) tag(e.speech,x,top-12*em,"#fbf1d6","#2b2a22");
     }
+    // TNT: the seconds left over each charge, and a tag over the supply crates.
+    textStyle(ctx,13*em);
+    ctx.font=`700 ${13*em}px "DejaVu Sans Mono", Consolas, monospace`;
+    for (const c of Demolition.charges) {
+      if (c.area!==area || !onScreen(c)) continue;
+      let [x,y]=project(c.x,c.y,1.35);
+      const urgent=c.fuse<1.5 && !motionPreference.matches && Math.floor(time*8)%2===0;
+      const text=String(Math.max(1,Math.ceil(c.fuse))), w=ctx.measureText(text).width+8*em, h=15*em;
+      // Keep clear of the hero's name plate when the charge is at their feet.
+      if (!playerLabel.hidden) {
+        const [lx,ly]=project(player.x,player.y,2.56), half=(playerLabel.offsetWidth/2+4)*em;
+        if (Math.abs(x-lx)<half+w/2 && Math.abs(y-(ly-6*em))<h+12*em) x=lx+(x>=lx?1:-1)*(half+w/2+2*em);
+      }
+      ctx.fillStyle="#1d0d0a"; ctx.fillRect(x-w/2-em,y-h*.55-em,w+2*em,h+2*em);
+      ctx.fillStyle=urgent?"#c8321f":"#5a1d14"; ctx.fillRect(x-w/2,y-h*.55,w,h);
+      ctx.fillStyle=urgent?"#fff6dc":"#ffd9a0"; ctx.fillText(text,x,y+.5*em);
+    }
+    textStyle(ctx,9*em);
+    for (const depot of Demolition.depots(area)) {
+      if (!onScreen(depot)) continue;
+      const [x,y]=project(depot.x,depot.y,1.45);
+      tag("TNT · refill",x,y,"#4a1a14","#ffd9a0");
+    }
     for (const fx of battle.effects) {
       if ((fx.type==="pickup" || fx.type==="gift") && onScreen(fx)) {
         const [x,y]=project(fx.x,fx.y,2.5+(motionPreference.matches?0:fx.age*.6));
@@ -890,9 +1578,56 @@
     }
   }
 
+  // Cells in view (plus a margin) for sign() and blob(); set at each paint.
+  let visibleCells={c0:0,r0:0,c1:Infinity,r1:Infinity};
+  // Few glyphs are written with fillText. Dust clouds and fireballs can make
+  // thousands, so those are stamped into page-sized bitmaps like the terrain.
+  const overlayPool=new Map();
+  function drawOverlay() {
+    if (overlay.size<260) {
+      for (const [i,{glyph,rgb}] of overlay) {
+        const x = i%world.columns*world.cellX, y=Math.floor(i/world.columns)*world.cellY;
+        ctx.fillStyle="#121511";
+        ctx.fillRect(x,y,world.cellX,world.cellY);
+        output(ctx,i,glyph,rgb);
+      }
+      return;
+    }
+    const pagesAcross=Math.ceil(world.columns/pageColumns), groups=new Map();
+    for (const [i,cell] of overlay) {
+      const col=i%world.columns, row=(i-col)/world.columns;
+      const key=Math.floor(row/pageRows)*pagesAcross+Math.floor(col/pageColumns);
+      let list=groups.get(key);
+      if (!list) groups.set(key,list=[]);
+      list.push(col,row,cell);
+    }
+    let slot=0;
+    for (const [key,list] of groups) {
+      let page=overlayPool.get(slot);
+      if (!page) {
+        const canvas=document.createElement("canvas");
+        canvas.width=pageColumns*stampW; canvas.height=pageRows*stampH;
+        const g=canvas.getContext("2d"), image=g.createImageData(canvas.width,canvas.height);
+        overlayPool.set(slot,page={canvas,g,image,rgba:new Uint32Array(image.data.buffer)});
+      }
+      slot++;
+      page.rgba.fill(0);
+      const px=key%pagesAcross, py=(key-px)/pagesAcross, col0=px*pageColumns, row0=py*pageRows;
+      for (let k=0;k<list.length;k+=3) {
+        const cell=list[k+2];
+        copyStamp(page.rgba,(list[k+1]-row0)*stampH*page.canvas.width+(list[k]-col0)*stampW,page.canvas.width,
+          glyphStamp(cell.glyph,cell.rgb,"terrain"));
+      }
+      page.g.putImageData(page.image,0,0);
+      ctx.drawImage(page.canvas,col0*world.cellX,row0*world.cellY,pageColumns*world.cellX,pageRows*world.cellY);
+    }
+  }
+
   function paint() {
     paintedActors.length = 0;
     overlay.clear();
+    visibleCells={c0:Math.floor(-viewport.dx/viewport.scale/world.cellX)-2,r0:Math.floor(-viewport.dy/viewport.scale/world.cellY)-2,
+      c1:Math.ceil((viewport.width-viewport.dx)/viewport.scale/world.cellX)+2,r1:Math.ceil((viewport.height-viewport.dy)/viewport.scale/world.cellY)+2};
     const animationTime = motionPreference.matches ? 0 : time;
     if (hovered && !finished && !marker) circle(hovered.x, hovered.y, .34, 0x88764f, ".");
     if (path.length) {
@@ -906,7 +1641,9 @@
       circle(marker.x, marker.y, .31 + Math.max(0, .28 - age) * .65, tint, "+");
       sign(marker.x, marker.y, .09, "+", tint);
     }
+    buildLayers();
     combatGlyphs(animationTime);
+    demolitionGlyphs(animationTime);
     if(!ship.afloat && !car.occupied) circle(player.x,player.y,.78,0x81fff0,"+");
 
     const {dpr,scale,dx,dy,width,height} = viewport;
@@ -921,16 +1658,14 @@
       ctx.fillRect(-dx/scale,-dy/scale,width/scale,height/scale);
     }
     drawTerrain();
+    drawLayers();
     textStyle(ctx,world.cellX*1.50);
-    for (const [i,{glyph,rgb}] of overlay) {
-      const x = i%world.columns*world.cellX, y=Math.floor(i/world.columns)*world.cellY;
-      ctx.fillStyle="#121511";
-      ctx.fillRect(x,y,world.cellX,world.cellY);
-      output(ctx,i,glyph,rgb);
-    }
+    drawOverlay();
     const actors=battle.enemies.filter(e=>(e.hp>0 || e.fall>0) && onScreen(e));
     for (const shot of battle.shots) if (shot.type && onScreen(shot)) actors.push(shot);
     for (const item of battle.pickups) if (item.area===area && onScreen(item)) actors.push(item);
+    for (const charge of Demolition.charges) if (charge.area===area && onScreen(charge)) actors.push(charge);
+    for (const depot of Demolition.depots(area)) if (onScreen(depot)) actors.push(depot);
     if(area===Split) {
       for(const vehicle of traffic.vehicles) if(onScreen(vehicle)) actors.push(vehicle);
       for(const object of [area.crane,voyage.cruise,voyage.boat,car,jet]) if(onScreen(object)) actors.push(object);
@@ -940,6 +1675,7 @@
     if ((!flight || flight.swapped) && !ship.afloat && !car.occupied && onScreen(player)) actors.push(player);
     actors.sort((a,b)=>(a.x-b.x)*axisY+(a.y-b.y)*axisX);
     for (const actor of actors) drawActor(actor,animationTime);
+    drawFlashes();
     MapClouds.draw(ctx,area,viewport,screenPoint,unproject,animationTime);
     combatLabels();
     if (marker?.blocked && time-marker.time<.45) {
@@ -1169,6 +1905,11 @@
     teleportZagreb.hidden=!inSplit;
     teleportZagreb.disabled=riding || Boolean(flight);
     driveControls.hidden=!car.occupied;
+    if(car.occupied) {
+      const left=battle.items.tnt>0?battle.items.tnt:0, off=!left || battle.cooldown.tnt>0 || finished || expandedMap;
+      if(driveTnt.disabled!==off) driveTnt.disabled=off;
+      if(driveTntCount.textContent!==String(left)) { driveTntCount.textContent=String(left); driveTnt.setAttribute("aria-label",`Drop TNT behind the 4×4, ${left} left`); }
+    }
     if(skillbar.hidden!==riding) {
       skillbar.hidden=riding;
       helm.hidden=!riding;
@@ -1231,9 +1972,11 @@
     }
     for (const [id,{button,timer}] of Object.entries(skillButtons)) {
       const wait=battle.cooldown[id];
-      const text=wait>0 ? Math.ceil(wait*10)/10+"s" : Combat.abilities[id].role;
+      const tnt=id==="tnt";
+      const text=tnt ? (battle.items.tnt>0 ? battle.items.tnt+" left" : "Empty") :
+        wait>0 ? Math.ceil(wait*10)/10+"s" : Combat.abilities[id].role;
       if (timer.textContent!==text) timer.textContent=text;
-      const disabled=riding || finished || wait>0 || Boolean(battle.dash) || expandedMap || Boolean(flight);
+      const disabled=riding || finished || wait>0 || Boolean(battle.dash) || expandedMap || Boolean(flight) || (tnt && !(battle.items.tnt>0));
       if (button.disabled!==disabled) button.disabled=disabled;
     }
     const room=area.roomAt(camera.x,camera.y)?.name ?? area.regionName;
@@ -1260,6 +2003,18 @@
     closeBossIntro();
     setInventoryOpen(false);
     finishFlight();
+    // Every cracked, scorched or fallen building goes back up.
+    for (const [place,saved] of bakedAreas) {
+      if (!Demolition.damaged(place) && !saved.scene?.extras.length && !saved.scene?.dirty.length) continue;
+      place.restoreTiles?.();
+      // After a lot of damage a fresh bake is quicker than redrawing each patch.
+      if (saved.scene?.dirty.length>60) {
+        bakedAreas.delete(place);
+        if (place===area) still=null;
+      } else if (saved.scene) saved.scene.restorePending=true;
+    }
+    Demolition.reset();
+    blasts.length=0; shake.amp=0; layers.length=0;
     driveInputs.clear(); drive.reset(); markCar();
     traffic.reset();
     voyage.reset();ship=voyage.active;boarding=false;sailAfterBoard=null;walkAfterLanding=null;
@@ -1269,6 +2024,8 @@
     stage.inert=false; controls.inert=false;
     player.angle=-.25;
     enterArea(Split,Split.start);
+    restoreScene();
+    drive.forgetTiles();
   }
 
   function move(dt) {
@@ -1297,6 +2054,7 @@
 
   function enterArea(next,arrival) {
     if(next!==area || !still) {
+      if(next!==area) flushDemolition();
       area=next;
       areaEnteredAt=time;
       loadWorld();
@@ -1329,7 +2087,7 @@
 
   function labelWalkingCanvas() {
     canvas.setAttribute("aria-label",area.mapName.replace(/ map$/,"")+
-      ". Select the ground to walk. Q casts Starbolt, W casts Ember Nova, and E casts Veilstep.");
+      ". Select the ground to walk. Q casts Starbolt, W casts Ember Nova, E casts Veilstep, and T drops TNT.");
   }
 
   function canFly() {
@@ -1410,6 +2168,7 @@
       book:["A very heavy book.", "We heard it hit the paving from the flower stall. By the time I looked up, Grgur was back on his plinth, looking innocent.", "The flower seller at the Golden Gate", "Struck by Grgur’s book"],
       prsut:["Pršut on the promenade.", "I picked up your lantern by the hoarding. Next time, duck when he lifts his arm.", "A passerby on Zapadna obala", "Struck by Kerum’s pršut"],
       sphinx:["About your sandal.", "The sphinx is back on its plinth. Your sandal’s still under one paw. I thought I’d leave it there.", "The sacristan at the Peristil", "Caught by the sphinx"],
+      tnt:["A short fuse.", "We found your lantern under a layer of dust, past the scorch mark. Next time, count to five from further away.", "The site foreman", "Caught in your own blast"],
       jelacic:["Under the horse’s hooves.", "The square is quiet again. I left your lantern at the White Clock.", "A passerby on Ban Jelačić Square", "Defeated by Ban Jelačić"],
       street:["I kept your place.", "Someone brought your lantern back to the square. I’ve hung it by the door so you can find us again.", "The innkeeper on the Pjaca", "Fallen in Split"]
     };
@@ -1424,6 +2183,7 @@
   }
 
   function useAbility(id) {
+    if (id==="tnt") { placeCharge(); return; }
     if (finished || expandedMap || ship.afloat || car.occupied) return;
     const destination=id==="dash" ? aim || path[0] : aim;
     if (!fight.cast(id,destination)) return;
@@ -1470,7 +2230,9 @@
         drive.step(dt,player,Number(held.has("gas"))-Number(held.has("reverse")),
           Number(held.has("right"))-Number(held.has("left")),traffic.vehicles);
       } else pursue(dt);
+      if(car.occupied && car.bump) { handleCrash(car.bump); car.bump=null; }
       fight.step(dt);
+      stepDemolition(dt);
       if (battle.intro && !introEnemy && battle.hp>0) showBossIntro(battle.intro);
       if (battle.hp<=0) endRun();
       else {
@@ -1494,6 +2256,7 @@
         }
       }
     }
+    shake.amp=shake.amp>.1?shake.amp*Math.exp(-dt*5.5):0;
     updateHud();
     if (viewport && !flight && !finished && !expandedMap && (edge.x || edge.y)) {
       panCamera(edge.x*dt*760,edge.y*dt*760);
@@ -1992,7 +2755,9 @@
     ArrowLeft:"left",KeyA:"left",ArrowRight:"right",KeyD:"right"};
   document.addEventListener("keyup",event=>driveInputs.delete(event.code));
   window.addEventListener("blur",()=>driveInputs.clear());
-  for(const button of driveControls.querySelectorAll("button")) {
+  // From the 4×4 a charge rolls out behind it (the skill bar is hidden there).
+  driveTnt.addEventListener("click",()=>{ if(car.occupied) placeCharge(); });
+  for(const button of driveControls.querySelectorAll("button[data-drive]")) {
     button.addEventListener("pointerdown",event=>{
       if(!car.occupied || expandedMap || finished) return;
       event.preventDefault(); button.setPointerCapture(event.pointerId);
@@ -2086,6 +2851,8 @@
   giveAction.addEventListener("click",giveItem);
   inventoryToggle.addEventListener("click",()=>setInventoryOpen(inventoryPanel.hidden));
   document.querySelector("#inventory-close").addEventListener("click",()=>setInventoryOpen(false));
+  document.querySelector(".item-viewer-close").addEventListener("click",()=>itemViewer.close());
+  itemViewer.addEventListener("click",event=>{if(event.target===itemViewer) itemViewer.close();});
   challengeAction.addEventListener("click",()=>{
     if(challengeAction.hidden || finished || flight || expandedMap) return;
     if(!fight.challenge(battle.enemies.find(fight.canChallenge))) return;
@@ -2100,6 +2867,56 @@
     driveInputs.clear(); cancelGesture(); ignoreEdge=true;
     return true;
   });
+  // Test hooks for tests/demolition.py: read the damage state and drive TNT,
+  // crashes and collapses without input.
+  window.demolition={
+    stats:demolitionStats,
+    get area() { return area===Split?"Split":"Zagreb"; },
+    find(type,nth=0) {
+      const list=(area.objects ?? []).map((o,i)=>o.type===type?i:-1).filter(i=>i>=0);
+      return list[nth] ?? -1;
+    },
+    object:index=>({...area.objects[index]}),
+    info(index) {
+      const s=Demolition.stateOf(area), i=Demolition.infoOf(s,index), st=Demolition.statsOf(s,i);
+      return {kind:i.kind,damage:i.damage,level:i.level,status:i.status,hp:st.hp,height:st.H,
+        bays:i.bays?.list.map(b=>b.fallen) ?? null};
+    },
+    place:(x,y)=>Boolean(Demolition.place(area,x,y)),
+    detonateAll() { for (const c of Demolition.charges) if (c.area===area) c.fuse=Math.min(c.fuse,.01); },
+    blast(x,y) { detonate({x,y,id:0}); flushRepaints(); },
+    crash(index,speed=8,at=null) {
+      const o=area.objects[index], tiles=[];
+      for (let y=o.y;y<o.y+o.d;y++) for (let x=o.x;x<o.x+o.w;x++) tiles.push([x,y]);
+      handleCrash({speed,tiles,x:at?.x ?? o.x+o.w/2,y:at?.y ?? o.y+o.d});
+    },
+    // Redraw an object's whole rectangle (a windowed redraw must match it).
+    redraw(index) { repaintScene(objectRect(index)); },
+    collapse(index,bays) {
+      const s=Demolition.stateOf(area), i=Demolition.infoOf(s,index);
+      Demolition.statsOf(s,i);
+      if (i.status!=="standing") return false;
+      if (i.bays && !bays) bays=[Math.floor(i.bays.list.length/2)];
+      if (!i.bays) i.status="falling";
+      const rect=beginCollapse({index,bays,from:null});
+      if (rect) repaintScene(rect);
+      return true;
+    },
+    charges:()=>Demolition.charges.filter(c=>c.area===area).map(c=>({x:c.x,y:c.y,fuse:c.fuse})),
+    collapsing:()=>Demolition.collapses.filter(c=>c.area===area).length,
+    particles:()=>Demolition.particles.filter(p=>p.area===area).length,
+    rubble:()=>area.rows.reduce((n,row)=>n+row.split("x").length-1,0),
+    // A checksum of the baked scene: Restart must bring back the same picture.
+    hash() {
+      let h=2166136261;
+      for (let i=0;i<still.glyphs.length;i+=7) h=Math.imul(h^still.glyphs[i]^still.colors[i],16777619);
+      return h>>>0;
+    },
+    cell(x,y,z=0) {
+      const [u,v]=project(x,y,z), i=Math.floor(v/world.cellY)*world.columns+Math.floor(u/world.cellX);
+      return {glyph:String.fromCharCode(still.glyphs[i]),color:still.colors[i],depth:still.depth[i]};
+    }
+  };
   showIdentity();
   enterArea(Split,Split.start);
   new ResizeObserver(resize).observe(canvas);

@@ -5,7 +5,9 @@ const Combat = (() => {
   const abilities = {
     bolt: { key: "Q", name: "Starbolt", cooldown: 1, role: "Ranged", description: "Fire at your target or the nearest visible enemy." },
     nova: { key: "W", name: "Ember Nova", cooldown: 4.5, role: "Area stun", description: "Release a ring that damages and staggers nearby foes." },
-    dash: { key: "E", name: "Veilstep", cooldown: 3.5, role: "Evade", description: "Dash toward the pointer or along your path. Evade incoming damage." }
+    dash: { key: "E", name: "Veilstep", cooldown: 3.5, role: "Evade", description: "Dash toward the pointer or along your path. Evade incoming damage." },
+    // game.js places the charge (demolition.js runs the fuse); the bag holds the count.
+    tnt: { key: "T", name: "TNT", cooldown: .4, role: "Demolish", description: "Drop a charge at your feet. It explodes after five seconds: walk away." }
   };
   const dist = (a,b) => Math.hypot(a.x-b.x,a.y-b.y);
   const point = a => ({x:a.x,y:a.y});
@@ -106,8 +108,8 @@ const Combat = (() => {
       encounter=null;
       Object.assign(state, {
         hp:100, fatalHit:null, quiet:0, hurt:0, castTime:0, dash:null, target:null,
-        cooldown:{bolt:0,nova:0,dash:0}, shots:[], effects:[], kills:0,
-        enemies:[], items:Items.empty(), pickups:[], intro:null
+        cooldown:{bolt:0,nova:0,dash:0,tnt:0}, shots:[], effects:[], kills:0,
+        enemies:[], items:{...Items.empty(),note50:1,note100:1,tnt:12}, pickups:[], intro:null
       });
     }
     function enterArea(next,encounters) {
@@ -281,7 +283,8 @@ const Combat = (() => {
       if (state.hp>0 && state.quiet>5) state.hp=Math.min(100,state.hp+dt*3);
     }
     reset();
-    return {state,reset,cast,step,canBolt,canChallenge,challenge,canGive,give,enterArea};
+    // hurtPlayer, hurtEnemy and effect are shared with TNT blasts (game.js).
+    return {state,reset,cast,step,canBolt,canChallenge,challenge,canGive,give,enterArea,hurtPlayer,hurtEnemy,effect};
   }
   return {create,abilities,visible,stationaryThrower};
 })();

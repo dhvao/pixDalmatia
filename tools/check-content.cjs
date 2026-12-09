@@ -9,7 +9,7 @@ const root = path.resolve(process.argv[2] || path.join(__dirname, ".."));
 const read = name => fs.readFileSync(path.join(root, "dist", name), "utf8");
 const context = vm.createContext({ Math });
 for (const name of ["world.js","items.js","combat.js","dalmatia.js","grgur.js","sphinx.js","kerum.js","sailing.js","kastela.js",
-  "regional-art.js","details.js","east-split.js","solin.js","trenerka.js","traffic.js","city-plan.js","neighbourhoods.js","split.js","jelacic.js","zagreb.js","aviation.js"])
+  "regional-art.js","details.js","east-split.js","solin.js","trenerka.js","traffic.js","city-plan.js","neighbourhoods.js","split.js","jelacic.js","zagreb.js","aviation.js","demolition.js"])
   vm.runInContext(read(name), context, {filename:name});
 const [c,world,city,sailing] = vm.runInContext("[Combat, World, Split, Sailing]",context);
 // A legal diagonal requires two open side cells, so cardinal flood fill suffices.
@@ -690,6 +690,76 @@ for (const [j,row] of city.rows.entries()) {
 const player={...city.start,angle:0};
 for (const hat of Object.keys(world.headwear)) for (const angle of [0,1.57,3.14,4.71]) {
   checkMesh(world.avatar({...player,angle,appearance:{hat,cloak:"madder",light:"iris"}},.4,true,{cast:.8,dash:.4}),hat);
+}
+// Demolition: every placed type collapses in a known way; TNT fuses, chains,
+// blasts a house down into walkable rubble; crashes only crack.
+{
+  const demolition=vm.runInContext("Demolition",context), zagreb=vm.runInContext("Zagreb",context);
+  const items=vm.runInContext("Items",context);
+  assert(items.ids.includes("tnt") && c.abilities.tnt.key==="T","TNT item and T ability");
+  for (const area of [city,zagreb]) {
+    // New types fall back to a kind guessed from their size; list them in
+    // `kinds` (demolition.js) to choose how they fall.
+    for (const o of area.objects) assert(Object.keys(demolition.kinds).includes(demolition.kindOf(o)),"Bad collapse kind for "+o.type);
+    assert(area.mapColors.x && !area.rows.some(row=>row.includes("x")),"Rubble 'x' is runtime only and needs a map colour");
+    assert(area.setTiles && area.restoreTiles,"Area needs setTiles/restoreTiles for rubble");
+  }
+  for (const depot of demolition.depots(city)) assert(cityTiles.has(Math.floor(depot.y)*city.width+Math.floor(depot.x)),
+    "TNT crate at "+depot.x+","+depot.y+" must stand on reachable ground");
+  const mesh=city.build();
+  demolition.reset();
+  demolition.attach(city,index=>{
+    const [from,to]=city.objects[index].faces;
+    return mesh.slice(from,to).map((face,k)=>({...face,owner:index,index:from+k}));
+  });
+  const house=city.objects.findIndex(o=>o.type==="house" && o.x===92 && o.y===16);
+  assert(house>=0,"Demolition sample house moved");
+  // Fuse: five seconds, and a charge inside another blast follows it.
+  demolition.place(city,95.4,18);
+  demolition.step(1,city);
+  demolition.place(city,95.4,20);
+  assert.equal(demolition.step(3.9,city).detonated.length,0);
+  assert.equal(demolition.step(.15,city).detonated.length,1,"A charge goes off after five seconds");
+  assert.equal(demolition.step(.3,city).detonated.length,1,"A charge in the blast goes off with it");
+  // Crashes crack but never bring a building down.
+  for (let k=0;k<12;k++) demolition.crash(city,[[94,18]],9.5,{x:95,y:18});
+  const cracked=demolition.infoOf(demolition.stateOf(city),house);
+  assert(cracked.level>0 && cracked.status==="standing","A crash cracks without collapsing");
+  // Three charges beside a house bring it down.
+  let order=null;
+  for (const [x,y] of [[95.4,18],[95.4,20],[93.5,21.4]]) order=demolition.blast(city,x,y).collapses.find(o=>o.index===house) || order;
+  assert(order,"Three charges should collapse a house");
+  const collapse=demolition.plan(city,house,{from:order.from});
+  checkMesh(collapse.ruin,"House ruin");
+  for (const list of collapse.keep.values()) if (list.length) checkMesh(list,"House stump");
+  for (const t of [0,.5,1]) for (const quad of demolition.pose(collapse,t))
+    assert(quad===null || quad.every(v=>v.every(Number.isFinite)),"Collapse pose must be finite");
+  const rubble=demolition.rubbleTiles(collapse);
+  assert(rubble.length>=10 && rubble.every(([x,y])=>x>=92 && x<95 && y>=16 && y<21),"Rubble stays inside the footprint");
+  // Landmarks crack only.
+  const stadium=city.objects.findIndex(o=>o.type==="poljud");
+  const before=demolition.infoOf(demolition.stateOf(city),stadium);
+  for (let k=0;k<20;k++) demolition.blast(city,city.objects[stadium].x+1,city.objects[stadium].y+1);
+  assert.equal(before.status,"standing","Landmarks never collapse");
+  // A charge where one already went off deepens that scorch mark rather
+  // than adding another (each mark costs shading time on every redraw).
+  demolition.reset();
+  const marks=demolition.stateOf(city).scorches;
+  demolition.blast(city,95.4,23.6); demolition.blast(city,95.7,23.9);
+  assert.equal(marks.length,1,"A second charge on the same spot reuses its scorch mark");
+  // A new crack that leaves the crack level alone redraws only its band of
+  // the facade.
+  const sameLevel=[1,2,3,4,5,6].map(()=>demolition.crash(city,[[94,20]],3,{x:93,y:21})).pop();
+  assert(sameLevel.cracked.length===0 && sameLevel.windows.length===1 && sameLevel.windows[0].u1>sameLevel.windows[0].u0,
+    "A crash at the same crack level redraws a window, not the whole house");
+  // Rubble is made of the building's own solid materials, never its glass.
+  const ruin=demolition.plan(city,house,{from:{x:95.4,y:22}}).ruin;
+  assert(!ruin.some(f=>f.material.texture==="fine" && f.material.color[2]>=f.material.color[0]+20 && f.material.color.reduce((a,b)=>a+b)<330),
+    "Window glass must not go into rubble");
+  demolition.reset();
+  assert(!demolition.damaged(city));
+  const visit=c.create({...city.start,angle:0},city);
+  assert.equal(visit.state.items.tnt,12,"The hero starts with twelve charges");
 }
 const html=read("index.html");
 for (const id of Object.keys(c.abilities)) {

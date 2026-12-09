@@ -31,11 +31,22 @@ const MapClouds = (() => {
 
   function draw(ctx,area,viewport,screenPoint,unproject,time) {
     const {width,height,dpr}=viewport;
-    const {west,north}=area, east=west+area.width, south=north+area.height;
-    const feather=area.drawSea?4:2.6;
+    const {west,north}=area;
+    const base=area.drawSea?4:2.6;
+    const edges=(setting,fallback)=>typeof setting==="number"
+      ? {west:setting,north:setting,east:setting,south:setting}
+      : {west:setting?.west??fallback,north:setting?.north??fallback,
+        east:setting?.east??fallback,south:setting?.south??fallback};
+    const feather=edges(area.cloudFeather,base), margin=edges(area.cloudMargin,0);
+    const fw=feather.west, fn=feather.north, fe=feather.east, fs=feather.south;
+    const mw=margin.west, mn=margin.north, me=margin.east, ms=margin.south;
+    const w=area.width, h=area.height;
+    const clearLeft=fw-mw, clearTop=fn-mn, clearRight=w+me-fe, clearBottom=h+ms-fs;
+    const clearWidth=clearRight-clearLeft, clearHeight=clearBottom-clearTop;
     const inside=[[0,0],[width,0],[width,height],[0,height]].every(([u,v])=>{
       const {x,y}=unproject(u,v);
-      return x>=west+feather && x<=east-feather && y>=north+feather && y<=south-feather;
+      return x>=west+clearLeft && x<=west+clearRight &&
+        y>=north+clearTop && y<=north+clearBottom;
     });
     if(inside) return;
 
@@ -61,7 +72,6 @@ const MapClouds = (() => {
 
     brush.setTransform((ux-u)*sx,(vx-v)*sy,(uy-u)*sx,(vy-v)*sy,u*sx,v*sy);
     brush.globalCompositeOperation="destination-out";
-    const w=area.width, h=area.height;
     function fade(x,y,width,height,endX,endY) {
       const edge=brush.createLinearGradient(x,y,endX,endY);
       edge.addColorStop(0,"#0000");
@@ -72,18 +82,24 @@ const MapClouds = (() => {
     // Leave a cloud layer outside the finite ground and feather it toward the interior.
     const blend=.12;
     brush.fillStyle="#000";
-    brush.fillRect(feather-blend,feather-blend,w-2*(feather-blend),h-2*(feather-blend));
-    fade(0,feather,feather,h-2*feather,feather,feather);
-    fade(w,feather,feather,h-2*feather,w-feather,feather);
-    fade(feather,0,w-2*feather,feather,feather,feather);
-    fade(feather,h,w-2*feather,feather,feather,h-feather);
-    for(const left of [0,w-feather]) for(const top of [0,h-feather]) {
-      const x=left===0?feather:left, y=top===0?feather:top;
-      const corner=brush.createRadialGradient(x,y,0,x,y,feather);
+    brush.fillRect(clearLeft-blend,clearTop-blend,clearWidth+2*blend,clearHeight+2*blend);
+    fade(-mw,clearTop,fw,clearHeight,clearLeft,clearTop);
+    fade(w+me,clearTop,fe,clearHeight,clearRight,clearTop);
+    fade(clearLeft,-mn,clearWidth,fn,clearLeft,clearTop);
+    fade(clearLeft,h+ms,clearWidth,fs,clearLeft,clearBottom);
+    for(const [left,top,width,height,x,y] of [
+      [-mw,-mn,fw,fn,clearLeft,clearTop],
+      [w+me-fe,-mn,fe,fn,clearRight,clearTop],
+      [-mw,h+ms-fs,fw,fs,clearLeft,clearBottom],
+      [w+me-fe,h+ms-fs,fe,fs,clearRight,clearBottom]
+    ]) {
+      if(width<=0 || height<=0) continue;
+      const radius=Math.max(width,height);
+      const corner=brush.createRadialGradient(x,y,0,x,y,radius);
       corner.addColorStop(0,"#000");
       corner.addColorStop(1,"#0000");
       brush.fillStyle=corner;
-      brush.fillRect(left,top,feather,feather);
+      brush.fillRect(left,top,width,height);
     }
 
     ctx.save();

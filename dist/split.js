@@ -13,10 +13,25 @@ const Split = (() => {
   const sphinx={x:43.5,y:28,approach:{x:44.5,y:30.5},landing:{x:43.5,y:30.5}};
   const kerum={x:-13.5,y:48.5,approach:{x:-11.5,y:49.5},landing:{x:-12.5,y:48.6}};
   const enemyTypes={grgur:Grgur,sphinx:Sphinx,kerum:Kerum,jure:Trenerka};
+  let moneySpawned=false;
   const encounter={
     kinds:{...Grgur.kinds,sphinx:Sphinx.kind,kerum:Kerum.kind,jure:Trenerka.kind},
     create(area,player,helpers) {
       const spawns=Object.fromEntries(Object.entries(enemyTypes).map(([kind,type])=>[kind,type.create(area,player,helpers)]));
+      // Spawn money on first entry to Split
+      if(!moneySpawned) {
+        moneySpawned=true;
+        // Deterministic seeded spawning across the walkable map
+        for(let seed=0;seed<30;seed++) {
+          const n=World.noise(seed,42,42);
+          const tx=Math.floor(n*width);
+          const ty=Math.floor(n*height);
+          if(area.walkable(tx,ty)) {
+            const item=n>.6?"note100":"note50";
+            helpers.drop(item,{x:tx+.5,y:ty+.5});
+          }
+        }
+      }
       return {enemies:Object.values(spawns).flatMap(spawn=>spawn.enemies),
         stepEnemy(enemy,dt) {
           spawns[enemy.kind].stepEnemy(enemy,dt);
@@ -65,7 +80,7 @@ const Split = (() => {
   ];
   const mapColors={p:"#b5a78d",s:"#e3d1ae",k:"#c9b894",q:"#e7d5b5","~":"#3a8494",
     e:"#cccbba",r:"#677579",v:"#c8c2af",a:"#dcbf89",b:"#bfab8a",g:"#89a17c",h:"#ad7157",w:"#968d7e",c:"#d6b378",m:"#bc8560",t:"#578270",j:"#b99e79",
-    u:"#515866",f:"#a8a9a0",i:"#819b77",o:"#ae5946"};
+    u:"#515866",f:"#a8a9a0",i:"#819b77",o:"#ae5946",x:"#8f8273"};
   function fill(x,y,w,d,code) {
     for (let row=y;row<y+d;row++) {
       grid[row-north].fill(code,x-west,x-west+w);
@@ -238,7 +253,19 @@ const Split = (() => {
   }
   const rows=grid.map(r=>r.join(""));
   const tile=(x,y)=>rows[y-north]?.[x-west] ?? " ";
-  const walkable=(x,y)=>"pskqjgaborve".includes(tile(x,y));
+  // "x" is rubble left by a collapsed building (see demolition.js). It is never
+  // in the authored rows; setTiles writes it at runtime and restoreTiles undoes it.
+  const walkable=(x,y)=>"pskqjgaborvex".includes(tile(x,y));
+  const pristineRows=rows.slice();
+  function setTiles(x,y,w,d,code) {
+    for (let row=y;row<y+d;row++) {
+      const i=row-north, s=rows[i];
+      if (s===undefined) continue;
+      const a=Math.max(0,x-west), b=Math.min(s.length,x-west+w);
+      if (b>a) rows[i]=s.slice(0,a)+code.repeat(b-a)+s.slice(b);
+    }
+  }
+  function restoreTiles() { for (let i=0;i<rows.length;i++) rows[i]=pristineRows[i]; }
   const {canTravel,standingPoint,route}=World.walking({width,walkable});
   function roomAt(x,y) {
     for(const berth of Sailing.berths) if(Sailing.distance({x,y},berth.water)<2) return {name:berth.name};
@@ -285,13 +312,19 @@ const Split = (() => {
     Dalmatia.ground(mesh,surfaces,west,north);
     Dalmatia.hinterland(mesh,surfaces,west,north);
     // Each art module returns true when it owns the type; Dalmatia is the fallback.
-    for (const item of objects) if(!RegionalArt.draw(mesh,item) && !EastSplit.draw(mesh,item) &&
-      !Solin.draw(mesh,item) && !Details.draw(mesh,item)) Dalmatia.draw(mesh,item);
+    // `item.faces` records the slice of the mesh each object drew, so a
+    // building can later be cracked, scorched or demolished on its own.
+    for (const item of objects) {
+      const from=mesh.length;
+      if(!RegionalArt.draw(mesh,item) && !EastSplit.draw(mesh,item) &&
+        !Solin.draw(mesh,item) && !Details.draw(mesh,item)) Dalmatia.draw(mesh,item);
+      item.faces=[from,mesh.length];
+    }
     Kerum.chair(mesh,kerum);
     return mesh;
   }
   const crane=Dalmatia.craneAt(objects.find(o=>o.type==="hotelMarjan"));
-  return {crane,width,height,west,north,rows,mooredHulls,tile,walkable,canTravel,standingPoint,route,roomAt,start,sites,mapColors,build,get drawSea(){return Dalmatia.drawSea;},
+  return {crane,width,height,west,north,rows,objects,setTiles,restoreTiles,mooredHulls,tile,walkable,canTravel,standingPoint,route,roomAt,start,sites,mapColors,build,get drawSea(){return Dalmatia.drawSea;},
     monument,sphinx,kerum,encounter,enemyModel:(actor,now)=>enemyTypes[actor.kind].model(actor,now),
     projectileModel:shot=>shot.type==="pickup"?Items.groundModel(shot):
       (shot.type==="prsut"?Kerum:Grgur).projectile(shot),

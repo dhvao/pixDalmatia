@@ -68,7 +68,8 @@ const Traffic=(()=>{
     const radius=Math.hypot(car.length,car.width)/2;
     const ground=area.walkable;
     function reset() {
-      Object.assign(car,{x:27.5,y:-19.5,angle:0,speed:0,occupied:false,route:[],avoidWait:0});
+      Object.assign(car,{x:27.5,y:-19.5,angle:0,speed:0,occupied:false,route:[],avoidWait:0,bump:null});
+      turnCells?.clear();
     }
     function fits(p,traffic) {
       const radius=Math.hypot(p.length,p.width)/2;
@@ -77,6 +78,22 @@ const Traffic=(()=>{
           if(!ground(x,y) &&
               overlap(p,{x:x+.5,y:y+.5,length:1,width:1,angle:0})) return false;
       return !traffic.some(v=>overlap(p,v));
+    }
+    // The solid tiles under a body that does not fit: what the bumper hit.
+    function blockedTiles(p) {
+      const radius=Math.hypot(p.length,p.width)/2, tiles=[];
+      for(let y=Math.floor(p.y-radius);y<=Math.floor(p.y+radius);y++)
+        for(let x=Math.floor(p.x-radius);x<=Math.floor(p.x+radius);x++)
+          if(!ground(x,y) && overlap(p,{x:x+.5,y:y+.5,length:1,width:1,angle:0})) tiles.push([x,y]);
+      return tiles;
+    }
+    // A crash at speed is reported once in car.bump for game.js (demolition.js
+    // cracks what was hit). Traffic is not scenery and is left out.
+    function bump(next,speed) {
+      const tiles=blockedTiles(next);
+      if(!tiles.length) return;
+      const ahead=Math.sign(speed)*car.length/2;
+      car.bump={speed:Math.abs(speed),tiles,x:next.x+Math.cos(next.angle)*ahead,y:next.y+Math.sin(next.angle)*ahead};
     }
     function doors(traffic=[]) {
       const cs=Math.cos(car.angle),sn=Math.sin(car.angle);
@@ -203,6 +220,7 @@ const Traffic=(()=>{
       for(let i=0;i<n;i++) {
         const next={...car,x:car.x+travel/n*dx/gap,y:car.y+travel/n*dy/gap,angle:car.angle+turn/n};
         if(!fits(next,traffic)) {
+          bump(next,car.speed);
           car.speed=0;
           // Ease into the next clear part of the lane before swinging the
           // nose if a kerb or a passing vehicle catches the outside corner.
@@ -233,13 +251,15 @@ const Traffic=(()=>{
       for(let i=0;i<n;i++) {
         const length=travel/n, turn=length*steer*.64, heading=car.angle+turn/2;
         const next={...car,x:car.x+Math.cos(heading)*length,y:car.y+Math.sin(heading)*length,angle:car.angle+turn};
-        if(!fits(next,traffic)) {car.speed=0;break;}
+        if(!fits(next,traffic)) {bump(next,car.speed);car.speed=0;break;}
         Object.assign(car,next);
       }
       Object.assign(player,{x:car.x,y:car.y,angle:car.angle-Math.PI/2});
     }
     reset();
-    return {car,reset,fits,doors,canEnter,enter,leave,driveTo,step};
+    // Rubble opened tiles (or Restart closed them): forget cached turn room.
+    const forgetTiles=()=>turnCells.clear();
+    return {car,reset,fits,doors,canEnter,enter,leave,driveTo,step,forgetTiles};
   }
   function create() {
     const vehicles=routes.map(({vehicle,length,width,speed},i)=>({vehicle,length,width,speed,paint:i}));

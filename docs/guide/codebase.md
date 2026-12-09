@@ -26,6 +26,7 @@ Everything that runs is in `dist/`. Each file defines one global object. The lis
 | 18 | `map-clouds.js` | `MapClouds` | The cloud layer drawn beyond the edge of the finite map | `draw` |
 | 19 | `aviation.js` | `Aviation` | Flight timeline Split ↔ Zagreb, plane pose, transition clouds | `departures`, `pose`, `trip`, `cover`, `clouds`, `title` |
 | 20 | `combat.js` | `Combat` | Spells, hits, projectiles, enemy stepping, the persistent chase of the throwing bosses, the bag (`state.items`), ground pickups, giving items, the intro trigger | `create` → `{state, cast, step, canBolt, canChallenge, challenge, canGive, give, enterArea, reset}`, `abilities`, `visible`, `stationaryThrower` |
+| 20b | `demolition.js` | `Demolition` | **Destructible scenery**: how each object type collapses (`kinds`), damage and crack levels per object, scorch marks, TNT charges and their fuse, the collapse plan (stump, falling pieces, ruin mesh), the falling animation (`pose`), dust, bricks and fireball particles, the crack/scorch shade modifier, TNT and crate models | `kinds`, `bagSize`, `plan`, `pose`, `blast`, `crash`, `crush`, `shader`, `scorchBox`, `place`, `step`, `finish`, `flush`, `reset`, `glyphs`, `clouds`, `model`, `depots` |
 | 21 | `wardrobe.js` | `Wardrobe` | Character editor dialog and saved appearance | `read`, `mount` |
 | 22 | `game.js` | (none) | Rendering, camera, input, HUD, minimap and chart, flight, driving, sailing control, nameplates and speech, the boss intro card, the give button and the bag panel; starts the run | — |
 
@@ -41,7 +42,7 @@ Everything that runs is in `dist/`. Each file defines one global object. The lis
    ```
 
    A module's `draw` returns `true` when it drew the type. `Dalmatia.draw` is the fallback and draws nothing for unknown types.
-2. `game.js` `bakeWorld()` projects that mesh, adds sun shadows and writes depth, glyph and colour buffers. This is slow and happens once per area; the result is cached in 40 × 32-cell pages.
+2. `game.js` `bakeWorld()` projects that mesh, adds sun shadows and writes depth, glyph and colour buffers. This is slow and happens once per area; the result is cached in 40 × 32-cell pages. The mesh is then kept in packed form (`packScene`) with each face's owning object (the area build records `item.faces=[from,to]`), so a crash, a blast or a collapse can re-rasterise just the rectangle it touched (`repaintScene`). See [demolition](mechanics.md#demolition-tnt-and-crashes).
 3. Each frame `tick()` moves the player, enemies, traffic, boats and the camera, draws the cached terrain pages, then the moving figures (each with its own small mesh), then the HUD and minimap.
 
 ## How the Split grid is built (order matters)

@@ -30,13 +30,14 @@
   <script defer src="map-clouds.js"></script>
   <script defer src="aviation.js"></script>
   <script defer src="combat.js"></script>
+  <script defer src="demolition.js"></script>
   <script defer src="wardrobe.js"></script>
   <script defer src="game.js"></script>
 </head>
 <body>
   <div class="game">
     <main class="stage outdoors coastal">
-      <canvas id="dungeon" tabindex="0" aria-label="Walk through Split. Select the ground to move or a foe to attack. Q casts Starbolt, W casts Ember Nova, and E casts Veilstep."
+      <canvas id="dungeon" tabindex="0" aria-label="Walk through Split. Select the ground to move or a foe to attack. Q casts Starbolt, W casts Ember Nova, E casts Veilstep, and T drops TNT."
               title="Select the ground to walk or a foe to attack"></canvas>
       <div id="player-label" class="player-label" aria-hidden="true">YOU</div>
       <button id="departure-sign" type="button" title="Go to the marked boarding point" hidden><span aria-hidden="true">✈</span> Zagreb departures</button>
@@ -76,6 +77,18 @@
         <ul id="inventory-list"></ul>
         <p id="inventory-empty">Nothing yet. Things you pick up appear here.</p>
       </section>
+      <dialog id="item-viewer" class="item-viewer" aria-label="Item details">
+        <div class="item-viewer-content">
+          <button type="button" class="item-viewer-close" aria-label="Close">×</button>
+          <div class="item-viewer-display">
+            <canvas id="item-viewer-icon" width="240" height="240" role="img" aria-label="Item enlarged"></canvas>
+          </div>
+          <div class="item-viewer-text">
+            <h3 id="item-viewer-name"></h3>
+            <p id="item-viewer-desc"></p>
+          </div>
+        </div>
+      </dialog>
       <div id="boss-intro" class="boss-intro" role="dialog" aria-modal="true" aria-labelledby="boss-intro-name" aria-describedby="boss-intro-line" hidden>
         <div class="boss-card">
           <canvas id="boss-intro-portrait" width="240" height="280" role="img" aria-label="Boss portrait"></canvas>
@@ -125,6 +138,7 @@
         <button class="skill bolt" id="skill-bolt" type="button" title="Starbolt · Shoot the selected or nearest visible foe"><i class="skill-mark" aria-hidden="true"></i><kbd>Q</kbd><span>Starbolt<small id="timer-bolt">Ready</small></span></button>
         <button class="skill nova" id="skill-nova" type="button" title="Ember Nova · Damage and stagger nearby foes"><i class="skill-mark" aria-hidden="true"></i><kbd>W</kbd><span>Ember Nova<small id="timer-nova">Ready</small></span></button>
         <button class="skill dash" id="skill-dash" type="button" title="Veilstep · Dash toward the pointer or along your path and evade damage"><i class="skill-mark" aria-hidden="true"></i><kbd>E</kbd><span>Veilstep<small id="timer-dash">Ready</small></span></button>
+        <button class="skill tnt" id="skill-tnt" type="button" title="TNT · Drop a charge at your feet. It explodes after five seconds"><i class="skill-mark" aria-hidden="true"></i><kbd>T</kbd><span>TNT<small id="timer-tnt">12 left</small></span></button>
       </div>
       <div id="helm" hidden><span class="compass" aria-hidden="true"><i></i></span><div><b id="helm-heading">At the tiller</b><small id="helm-course"></small></div>
         <div id="drive-controls" role="group" aria-label="Driving controls" hidden>
@@ -132,6 +146,7 @@
           <button type="button" data-drive="right" aria-label="Steer right">▶</button>
           <button type="button" data-drive="reverse" aria-label="Brake or reverse">▼</button>
           <button type="button" data-drive="gas" aria-label="Accelerate">▲</button>
+          <button type="button" id="drive-tnt" class="tnt" aria-label="Drop TNT behind the 4×4" title="TNT · Drop a charge behind the 4×4 (T)"><i class="skill-mark" aria-hidden="true"></i><b id="drive-tnt-count">12</b></button>
         </div></div>
       <div class="tools"><div id="zoom-value" class="zoom" title="Scroll to zoom">ZOOM 100%</div>
       <div class="toolbar">

@@ -72,7 +72,7 @@ def exercise(page, reduced=False):
         assert page.evaluate("lifted===0")
     assert page.locator("#map-title").inner_text() == "Zagreb map"
     assert camera_view(page) == split_view
-    assert page.locator("#city-destination option").count() == 6
+    assert page.locator("#city-destination option").count() == page.evaluate("Zagreb.sites.length")
 
     chart(page, "Zagrebačka katedrala · Zagreb Cathedral", "Walk here")
     page.wait_for_function("hero.x===35.5 && hero.y===17.5")

@@ -109,14 +109,16 @@ const Dalmatia = (() => {
     const density=5,pad=9,cols=(width+pad*2)*density,rows=(height+pad*2)*density;
     const tops=new Float32Array(cols*rows).fill(-Infinity);
     const u=(x,z)=>(pad+x-west+.72*z)*density, v=(y,z)=>(pad+y-north-.36*z)*density;
+    // `clip` limits the fill to a window of samples (used by redo below).
+    let clip=null;
     function triangle(a,b,c) {
       const dx=b[0]-a[0],dy=b[1]-a[1],ex=c[0]-a[0],ey=c[1]-a[1];
       const det=dx*ey-dy*ex;
       if (Math.abs(det)<.001) return;
-      const left=Math.max(0,Math.ceil(Math.min(a[0],b[0],c[0])-.5));
-      const right=Math.min(cols-1,Math.floor(Math.max(a[0],b[0],c[0])-.5));
-      const top=Math.max(0,Math.ceil(Math.min(a[1],b[1],c[1])-.5));
-      const bottom=Math.min(rows-1,Math.floor(Math.max(a[1],b[1],c[1])-.5));
+      const left=Math.max(clip?clip[0]:0,Math.ceil(Math.min(a[0],b[0],c[0])-.5));
+      const right=Math.min(clip?clip[2]:cols-1,Math.floor(Math.max(a[0],b[0],c[0])-.5));
+      const top=Math.max(clip?clip[1]:0,Math.ceil(Math.min(a[1],b[1],c[1])-.5));
+      const bottom=Math.min(clip?clip[3]:rows-1,Math.floor(Math.max(a[1],b[1],c[1])-.5));
       for (let j=top;j<=bottom;j++) for (let i=left;i<=right;i++) {
         const px=i+.5-a[0],py=j+.5-a[1];
         const wb=(px*ey-py*ex)/det,wc=(dx*py-dy*px)/det;
@@ -125,18 +127,33 @@ const Dalmatia = (() => {
         if (z>tops[index]) tops[index]=z;
       }
     }
-    for (const {vertices} of mesh) {
-      if (vertices.every(p=>p[2]<.24)) continue;
-      const [a,b,c,d]=vertices.map(([x,y,z])=>[u(x,z),v(y,z),z]);
-      triangle(a,b,c); triangle(a,c,d);
+    function cast(faces) {
+      for (const {vertices} of faces) {
+        if (vertices.every(p=>p[2]<.24)) continue;
+        const [a,b,c,d]=vertices.map(([x,y,z])=>[u(x,z),v(y,z),z]);
+        triangle(a,b,c); triangle(a,c,d);
+      }
     }
-    return (x,y,z)=>{
+    cast(mesh);
+    const sample=(x,y,z)=>{
       const sx=u(x,z)-.5,sy=v(y,z)-.5,ix=Math.floor(sx),iy=Math.floor(sy);
       if (ix<0 || iy<0 || ix+1>=cols || iy+1>=rows) return 0;
       const ax=sx-ix,ay=sy-iy,i=ix+iy*cols,h=z+.23;
       return (1-ay)*((1-ax)*(tops[i]>h)+ax*(tops[i+1]>h))+
         ay*((1-ax)*(tops[i+cols]>h)+ax*(tops[i+cols+1]>h));
     };
+    // Recompute one window of the height field after scenery changes
+    // (demolition.js). The window is in sun space: x+.72z by y-.36z, in tiles.
+    // `faces` must be every surface that can cast into that window.
+    sample.redo=(faces,x0,y0,x1,y1)=>{
+      clip=[Math.max(0,Math.floor(u(x0,0))),Math.max(0,Math.floor(v(y0,0))),
+        Math.min(cols-1,Math.ceil(u(x1,0))),Math.min(rows-1,Math.ceil(v(y1,0)))];
+      if (clip[2]<clip[0] || clip[3]<clip[1]) { clip=null; return; }
+      for (let j=clip[1];j<=clip[3];j++) tops.fill(-Infinity,j*cols+clip[0],j*cols+clip[2]+1);
+      cast(faces);
+      clip=null;
+    };
+    return sample;
   }
 
   function twoSidedTriangle(mesh,a,b,c,material) {

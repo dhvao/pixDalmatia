@@ -3,12 +3,16 @@
 // Kaptol, Dolac and the main square. Keep new plots and their approaches here.
 const Zagreb=(()=>{
   const width=62, height=68, west=0, north=0;
+  // Clouds start well beyond the map on the north side. This grass strip
+  // gives their feather room to fade behind the Kaptol frontage.
+  const northMargin=24;
   const start={x:35.5,y:22.5};
   const arrivalSite={name:"Kaptol",title:"Kaptol · Return to Split",approach:[35,22]};
   const square={name:"Trg bana Jelačića",title:"Trg bana Jelačića · Ban Jelačić Square",
     approach:[22,35],bounds:[3,29,40,45],mapOverview:true};
   const sites=[
     {name:"Zagrebačka katedrala",title:"Zagrebačka katedrala · Zagreb Cathedral",approach:[35,17],bounds:[30,3,41,20]},
+    {name:"Crkva sv. Marka",title:"Crkva sv. Marka · St. Mark's Church",approach:[53,11],bounds:[46,1,61,14]},
     {name:"Dolac",title:"Dolac · Open Market",approach:[16,23],bounds:[12,18,23,25]},
     square,
     {name:"Petrinjska",title:"Petrinjska · East Courtyards",approach:[55,50],bounds:[47,28,62,62],mapOverview:true},
@@ -46,6 +50,14 @@ const Zagreb=(()=>{
   for(const [x,y] of [[29,17],[41,17],[31,23],[39,23]]) place("lanternPost",x,y,1,1,"m");
   place("waypost",37,23,1,1,"m",1);
   place("maryColumn",36,17,1,1,"c");
+
+  // St. Mark's square on the grass shelf northeast of the close, where the
+  // clouds begin: paving first, then the church and its street furniture.
+  fill(46,1,15,13,"q");
+  place("markoChurch",49,3,10,6,"c");
+  for(const [x,y] of [[47,12],[58,12]]) place("streetTree",x,y,1,1,"t",x+y);
+  for(const [x,y] of [[50,10],[54,10]]) place("bench",x,y,2,1,"m");
+  for(const [x,y] of [[47,9],[60,9]]) place("squareLamp",x,y,1,1,"m");
 
   // Ilica opens from the west, with Radićeva branching north and Gajeva south.
   // Splavnica and Harmica pass through the northern frontage to Pod zidom.
@@ -162,7 +174,18 @@ const Zagreb=(()=>{
 
   const rows=grid.map(row=>row.join(""));
   const tile=(x,y)=>rows[y]?.[x] ?? " ";
-  const walkable=(x,y)=>"dfgpqrs".includes(tile(x,y));
+  const walkable=(x,y)=>"dfgpqrsx".includes(tile(x,y));
+  // Rubble from demolition.js; see Split.setTiles.
+  const pristineRows=rows.slice();
+  function setTiles(x,y,w,d,code) {
+    for (let row=y;row<y+d;row++) {
+      const s=rows[row];
+      if (s===undefined) continue;
+      const a=Math.max(0,x), b=Math.min(s.length,x+w);
+      if (b>a) rows[row]=s.slice(0,a)+code.repeat(b-a)+s.slice(b);
+    }
+  }
+  function restoreTiles() { for (let i=0;i<rows.length;i++) rows[i]=pristineRows[i]; }
   const {canTravel,standingPoint,route}=World.walking({width,walkable});
 
   // The tram loop. The old Ilica lane turns back on itself: east along the
@@ -208,7 +231,7 @@ const Zagreb=(()=>{
     return [pose(0,travel),pose(1,travel+loopLength*0.55)];
   }
 
-  const {box,lathe,surface}=World;
+  const {box,lathe,surface,noise}=World;
   const mat=(color,texture="fine")=>({color,texture,coastal:true});
   const limestone=mat([220,209,180],"ashlar"), cream=mat([238,223,192],"ashlar");
   const slate=mat([83,107,112],"stone"), dark=mat([65,89,97]), gold=mat([213,166,72]);
@@ -221,6 +244,12 @@ const Zagreb=(()=>{
   const bronze=mat([122,102,66]), statue=mat([230,222,204]);
   const canopyRed=mat([178,74,60]), awning=mat([205,107,83]);
   const glass=mat([133,168,175]), waterTeal=mat([86,152,160]);
+  // Glazed roof tiles for St. Mark's: the chequer field, green and gilt bands.
+  // The real roof reads as red, blue and white glazed tiles, not red and cream,
+  // so the field needs a blue glaze alongside the red one.
+  const tileGreen=mat([74,128,88],"pantile"), tileGold=mat([212,164,74],"pantile");
+  const tileWhite=mat([238,232,216],"pantile"), glazeRed=mat([176,82,60],"pantile");
+  const glazeBlue=mat([92,124,178],"pantile");
 
   function streets(mesh) {
     const granite=mat([143,134,118],"ashlar"), setts=mat([153,145,128],"pavers");
@@ -410,6 +439,157 @@ const Zagreb=(()=>{
       block(u,n,12.40,.07,.07,.62,gold);
       block(u,n,12.62,.36,.074,.068,gold);
     }
+  }
+
+  // Crkva sv. Marka on the grass shelf above Kaptol: a Romanesque hall church
+  // under an almost vertical roof of glazed chequer tiles, two heraldic shields
+  // on the south slope, a polygonal apse and the tall bell tower with its
+  // copper cap standing beside the choir, as in the aerial reference.
+  function markoChurch(mesh,{x,y,w,d}) {
+    const cx=x+w/2, cy=y+d/2;
+    const wall=mat([232,224,204],"ashlar"), trim=mat([246,240,222],"ashlar");
+    const naveL=7.0, naveD=4.6, eaves=3.9, ridge=7.25, half=2.45;
+    const at=(u,v,z)=>[cx+u,cy+v,z];
+    const block=(u,v,z,l,s,h,m)=>box(mesh,...at(u,v,z),l,s,h,m);
+
+    // Plinth, hall walls and the cornice under the eaves.
+    block(0,0,.05,naveL+.34,naveD+.34,.30,limestone);
+    block(0,0,.29,naveL,naveD,eaves-.29,wall);
+    block(0,0,eaves-.12,naveL+.16,naveD+.16,.14,trim);
+
+    // Buttresses and lancets along the south face; a plain wall to the north.
+    for(const u of [-3.5,-1.75,0,1.75,3.5]) block(u,naveD/2+.10,.29,.40,.28,eaves-.50,trim);
+    for(const u of [-2.62,-.87,.87,2.62]) {
+      if(Math.abs(u+.87)<.01) continue; // the middle bay carries the side portal
+      block(u,naveD/2+.02,1.10,.48,.07,1.34,voidInk);
+      block(u,naveD/2+.04,2.40,.60,.06,.10,trim);
+    }
+
+    // A side portal on the south wall between the two middle buttresses, so
+    // the church has an entrance from the square as well as the west front.
+    // It is a projecting porch: solid jambs and a gable cap read from every
+    // angle, unlike flat wall quads which vanish edge-on.
+    block(-1.42,naveD/2+.42,.33,.26,.50,2.10,limestone);
+    block(-.32,naveD/2+.42,.33,.26,.50,2.10,limestone);
+    block(-.87,naveD/2+.42,.33,.84,.44,1.90,voidInk);
+    block(-.87,naveD/2+.66,.35,.05,.06,1.36,gold);
+    surface(mesh,[at(-1.60,naveD/2+.18,2.43),at(-.14,naveD/2+.18,2.43),at(-.87,naveD/2+.18,3.05),at(-.87,naveD/2+.18,3.05)],limestone);
+    surface(mesh,[at(-.87,naveD/2+.68,3.05),at(-.14,naveD/2+.68,2.43),at(-1.60,naveD/2+.68,2.43),at(-.87,naveD/2+.68,3.05)],limestone);
+    surface(mesh,[at(-1.60,naveD/2+.18,2.43),at(-.87,naveD/2+.18,3.05),at(-.87,naveD/2+.68,3.05),at(-1.60,naveD/2+.68,2.43)],cream);
+    surface(mesh,[at(-.87,naveD/2+.18,3.05),at(-.14,naveD/2+.18,2.43),at(-.14,naveD/2+.68,2.43),at(-.87,naveD/2+.68,3.05)],cream);
+
+    // The steep slopes: a glazed red, blue and white chequer over the whole
+    // field, laid as one layer of quads so no two surfaces fight for the same
+    // depth. In the reference the tiles run in diagonal bands of three colours.
+    const nu=16, nv=5;
+    function slope(side) {
+      for(let i=0;i<nu;i++) for(let j=0;j<nv;j++) {
+        const u0=-3.6+7.2*i/nu, u1=-3.6+7.2*(i+1)/nu;
+        const p=(u,t)=>at(u,side*t*half,ridge-(ridge-eaves)*t);
+        // Diagonal bands step by one row per column, so the colour runs down the
+        // slope in stripes as the real glaze does. The border keeps a tighter
+        // two-colour chequer to frame the field.
+        const border=i<2||i>=nu-2||j===nv-1;
+        const band=(i+j)%3;
+        const m=border?((i+j)%2?tileWhite:glazeRed)
+          :band===0?glazeRed:band===1?tileWhite:glazeBlue;
+        surface(mesh,side>0?[p(u0,j/nv),p(u1,j/nv),p(u1,(j+1)/nv),p(u0,(j+1)/nv)]
+          :[p(u0,(j+1)/nv),p(u1,(j+1)/nv),p(u1,j/nv),p(u0,j/nv)],m);
+      }
+    }
+    slope(1); slope(-1);
+    block(0,0,ridge-.04,7.3,.24,.16,tileRedLit);
+    block(0,half,eaves-.18,7.3,.12,.20,tileRedLit);
+    block(0,-half,eaves-.18,7.3,.12,.20,tileRedLit);
+
+    // Gable ends close the hall; the west one carries the door and a rose.
+    surface(mesh,[at(-3.5,-naveD/2,eaves),at(-3.5,naveD/2,eaves),at(-3.5,0,ridge),at(-3.5,0,ridge)],wall);
+    surface(mesh,[at(3.5,naveD/2,eaves),at(3.5,-naveD/2,eaves),at(3.5,0,ridge),at(3.5,0,ridge)],wall);
+    function pointed(u,off,width,height,z0,m) {
+      const p=(v,z)=>at(u-off,v,z);
+      surface(mesh,[p(-width/2,z0),p(width/2,z0),p(width/2,z0+height*.62),p(-width/2,z0+height*.62)],m);
+      surface(mesh,[p(-width/2,z0+height*.62),p(width/2,z0+height*.62),p(0,z0+height),p(0,z0+height)],m);
+    }
+    pointed(-3.5,.02,1.94,2.72,.33,limestone);
+    pointed(-3.5,.03,1.62,2.44,.335,cream);
+    pointed(-3.5,.04,1.30,2.16,.34,voidInk);
+    block(-3.54,0,.35,.06,.05,1.62,gold);
+    for(const v of [-.95,.95]) pointed(-3.5,.02,.42,1.05,4.55,voidInk);
+    const rose=(u,z)=>at(-3.52,u,z);
+    for(let i=0;i<8;i++) {
+      const a=i*Math.PI/4, b=(i+1)*Math.PI/4;
+      surface(mesh,[rose(0,6.05),rose(.40*Math.cos(b),6.05+.40*Math.sin(b)),
+        rose(.40*Math.cos(a),6.05+.40*Math.sin(a)),rose(0,6.05)],i%2?dark:slate);
+    }
+    block(-3.5,0,ridge,.08,.08,.52,gold);
+    block(-3.5,0,ridge+.22,.34,.07,.06,gold);
+
+    // The heraldic shields ride the south slope: the Croatian chequer and a
+    // white shield with a dark charge, each framed in gilt or red.
+    function shield(u0,t0,cols,rows,pick,border) {
+      const sw=.155, st=.088;
+      const p=(u,t)=>at(u,t*half,ridge-(ridge-eaves)*t+.06);
+      // A plain cream backing plate sits under the arms first. Without it the
+      // chequer shows through the shield and the heraldry dissolves into it.
+      // It needs its own lift, below the tiles but clear of the roof plane.
+      const q=(u,t)=>at(u,t*half,ridge-(ridge-eaves)*t+.03);
+      surface(mesh,[q(u0-.10,t0-.10),q(u0+cols*sw+.10,t0-.10),
+        q(u0+cols*sw+.10,t0+rows*st+.10),q(u0-.10,t0+rows*st+.10)],tileWhite);
+      for(let i=0;i<cols;i++) for(let j=0;j<rows;j++) {
+        const edge=i===0||j===0||i===cols-1||j===rows-1;
+        surface(mesh,[p(u0+i*sw,t0+j*st),p(u0+(i+1)*sw,t0+j*st),
+          p(u0+(i+1)*sw,t0+(j+1)*st),p(u0+i*sw,t0+(j+1)*st)],edge?border:pick(i,j));
+      }
+    }
+    shield(-1.62,.30,4,5,(i,j)=>(i+j)%2?tileWhite:glazeRed,tileGold);
+    shield(.78,.30,4,5,(i,j)=>((j===2&&i>0&&i<3)||((i===1||i===2)&&j===1))?voidInk:tileWhite,glazeRed);
+    // A frieze of glazed diamonds runs along the south eaves.
+    const diamond=(u,t)=>at(u,t*half,ridge-(ridge-eaves)*t+.05);
+    for(let k=0;k<15;k++) {
+      const u=-3.4+k*.46;
+      surface(mesh,[diamond(u,.84),diamond(u+.23,.92),diamond(u,1.0),diamond(u-.23,.92)],
+        k%2?tileGreen:tileGold);
+    }
+
+    // The polygonal apse with its banded conical roof closes the east end,
+    // set clear of the nave so its cone stands free against the paving.
+    const au=4.35;
+    lathe(mesh,cx+au,cy,.05,[[0,1.62],[3.4,1.58]],8,wall);
+    lathe(mesh,cx+au,cy,3.45,[[0,1.72],[.18,1.72]],8,trim);
+    lathe(mesh,cx+au,cy,3.60,[[0,1.86],[1.15,1.16]],8,glazeRed);
+    lathe(mesh,cx+au,cy,4.75,[[0,1.17],[1.55,.12]],8,tileGreen);
+    lathe(mesh,cx+au,cy,6.30,[[0,.09],[.26,.045]],8,gold);
+    block(cx+au,cy,6.56,.06,.06,.40,gold);
+    block(cx+au,cy+1.55,1.30,.40,.06,.90,voidInk);
+    box(mesh,cx+au+1.15,cy+1.15,1.30,.70,.06,.90,voidInk,1,-Math.PI/4);
+
+    // The bell tower rises from the choir behind the hall, on the north side as
+    // in the reference photo. Standing it on the south side put its 14-unit shaft
+    // between the camera and the west front, hiding the door and the rose window.
+    const tu=2.0, tv=-3.3;
+    block(tu,tv,.05,2.6,2.6,.30,limestone);
+    block(tu,tv,.29,2.3,2.3,10.36,wall);
+    for(const z of [3.0,5.4,7.8]) block(tu,tv,z,2.44,2.44,.12,trim);
+    for(const du of [-1.05,1.05]) for(const dv of [-1.05,1.05])
+      block(tu+du,tv+dv,.29,.30,.30,10.36,trim);
+    // Belfry: tall lancet openings on all four faces between the pilasters.
+    for(const [du,dv,rot] of [[0,1.16,0],[0,-1.16,0],[1.16,0,Math.PI/2],[-1.16,0,Math.PI/2]]) {
+      box(mesh,cx+tu+du,cy+tv+dv,8.85,.62,.07,1.40,voidInk,1,rot);
+      box(mesh,cx+tu+du*1.02,cy+tv+dv*1.02,10.22,.74,.06,.10,trim,1,rot);
+    }
+    block(tu,tv,10.65,2.62,2.62,.18,trim);
+    lathe(mesh,cx+tu,cy+tv,10.83,[[0,1.02],[.92,.96]],8,wall);
+    for(const [du,dv] of [[0,.98],[0,-.98],[.98,0],[-.98,0]])
+      box(mesh,cx+tu+du,cy+tv+dv,11.15,.34,.06,.62,voidInk);
+    // The cap is a Baroque onion dome, not a cone: the radius swells past the
+    // base to a bulb, necks in sharply, then runs up a slender spire to an orb.
+    lathe(mesh,cx+tu,cy+tv,11.75,[[0,1.06],[.30,1.24],[.62,1.28],[.95,1.18],
+      [1.25,.92],[1.50,.62],[1.72,.40]],10,copper[1]);
+    lathe(mesh,cx+tu,cy+tv,13.47,[[0,.42],[.22,.46],[.48,.44],[.72,.34],
+      [.95,.22],[1.15,.13]],10,copper[2]);
+    lathe(mesh,cx+tu,cy+tv,14.62,[[0,.14],[.18,.16],[.34,.13],[.46,.07]],8,gold);
+    block(cx+tu,cy+tv,15.08,.06,.06,.40,gold);
+    block(cx+tu,cy+tv,15.24,.28,.06,.05,gold);
   }
 
   function fountain(mesh,{x,y,w,d}) {
@@ -914,9 +1094,17 @@ const Zagreb=(()=>{
   function build() {
     const mesh=[];
     box(mesh,width/2,height/2,-.69,width,height,.37,mat([125,120,99],"earth"));
+    const apron=Array.from({length:northMargin},(_,row)=>Array.from({length:width},
+      (_,x)=>noise(Math.floor(x/3),Math.floor(row/3)+31)<.22?"i":"g"));
+    Dalmatia.ground(mesh,apron,west,north-northMargin,{shoreline:false});
     Dalmatia.ground(mesh,ground,west,north,{shoreline:false});
     streets(mesh);
     for(const prop of objects) {
+      const from=mesh.length;
+      draw(prop);
+      prop.faces=[from,mesh.length];
+    }
+    function draw(prop) {
       if(prop.type==="cathedral") cathedral(mesh,prop);
       else if(prop.type==="kaptolFountain") fountain(mesh,prop);
       else if(prop.type==="palace") palace(mesh,prop);
@@ -939,6 +1127,7 @@ const Zagreb=(()=>{
       else if(prop.type==="mandusevac") mandusevac(mesh,prop);
       else if(prop.type==="dolacStand") dolacStand(mesh,prop);
       else if(prop.type==="maryColumn") maryColumn(mesh,prop);
+      else if(prop.type==="markoChurch") markoChurch(mesh,prop);
       else Dalmatia.draw(mesh,prop);
     }
     return mesh;
@@ -956,11 +1145,13 @@ const Zagreb=(()=>{
   const mapColors={...Split.mapColors,g:"#8ca589",q:"#e0caa6",d:"#ddc19a",c:"#a4896b"};
   const [squareX,squareY]=square.approach;
   const squareEntrance={x:squareX+.5,y:squareY+.5};
-  return {width,height,west,north,rows,tile,walkable,canTravel,standingPoint,route,roomAt,start,sites,mapColors,build,
+  return {width,height,west,north,rows,objects,setTiles,restoreTiles,tile,walkable,canTravel,standingPoint,route,roomAt,start,sites,mapColors,build,
+    projectileModel:shot=>Items.groundModel(shot),
     squareEntrance,tramPoses,tramModel,tramLoopLength:loopLength,
     encounter:{kinds:{jelacic:Jelacic.kind},create:Jelacic.create},enemyModel:Jelacic.model,
     sightGrid:{walkable:(x,y)=>walkable(x,y) ||
       (Math.abs(x+.5-Jelacic.spawn.x)<=1 && Math.abs(y+.5-Jelacic.spawn.y)<=1)},
     sunShadows:mesh=>Dalmatia.sunShadows(mesh,width,height,west,north),
-    paperTone:Split.paperTone,background:"#738c7e",mapName:"Zagreb map",regionName:"ZAGREB"};
+    paperTone:Split.paperTone,background:"#738c7e",cloudMargin:{north:northMargin},
+    mapName:"Zagreb map",regionName:"ZAGREB"};
 })();

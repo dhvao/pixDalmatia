@@ -1,0 +1,1909 @@
+"use strict";
+
+// Destructible scenery. A car crash cracks a building, TNT scorches the ground
+// and, once a building has taken enough, it collapses the way its kind would:
+//
+//   pancake    houses and blocks: storeys drop, wall stumps, a rubble heap
+//              with the roof lying on top
+//   topple     towers, masts, chimneys, lamp posts: rotate about the base edge
+//              away from the blast and smash into a line of debris
+//   sectional  long slabs and walls: only the bays that took the damage fall,
+//              the neighbours stand with a broken edge
+//   shell      churches, palaces, Roman stone: the roof caves in, the walls
+//              stay at broken height
+//   light      kiosks, canopies, stalls: splinter at once into planks
+//   tree       knocked flat away from the blast, a charred stump stays
+//   prop       benches, bins, cars: thrown and flattened
+//   landmark   stadiums, fortresses, the airport: crack and scorch only
+//   none       paint, decals, boats, animals: scorch only
+//
+// This file is state and geometry only (no DOM). game.js keeps the baked
+// scene in packed form, re-rasterises the rectangle a change touches with
+// `shader` applied, draws the falling pieces from `pose` and the particles from
+// `glyphs`, and wires the T key. Each area keeps its own damage until
+// `reset` (Restart). Faces are tagged with their object by the area build
+// (`item.faces=[from,to]` in split.js and zagreb.js).
+const Demolition=(()=>{
+  const {box,surface,noise,axisX:AX,axisY:AY}=World;
+  const fuseTime=5, radius=3.5, maxCharges=24, maxParticles=2600, bagSize=12;
+  const kinds={
+    pancake:"house wallHouse familyHouse bolBlock cornerFlats stairTowerFlats terraceFlats brickCourt newBuild faculty "+
+      "campusFaculties campusResidence splitPrima konzum drzicevaShops stoneMill tusculum springHouse airportHangar wharfStore "+
+      "palace frontage nama savingsBank popovicHouse radoHouse hotelDubrovnik",
+    topple:"pointTower spinutTower drzicevaTower campanile clock arnirTower harbourLight summitMast column cementWorks "+
+      "yardGantry skverJib airportTower stoneGate ilicaTower maryColumn streetLamp lanternPost waypost cityClock squareLamp",
+    sectional:"galleryBlock splitSlab kineskiZid splitCruiser splitLoggias steppedSlab campusFesb campusLibrary retailHall "+
+      "skverHall hospital arcadeWing wall salonaWall stoneWall dryStoneWall parapet courtWall rampart aqueduct "+
+      "airportFootbridge airportFence",
+    shell:"cathedral temple vestibule protiron colonnade loggia gate tower guard venetianTower bastion nakicPalace "+
+      "bajamontiPalace papalic milesi sulphurBaths theatre fineArtsMuseum sculptureGallery synagogue franeChurch "+
+      "dominicChurch islandChapel arnir cellarVault fishHall sustipanPavilion campusLectureTerrace modernChurch gospaOtok "+
+      "vranjicChurch salonaTower portaCaesarea stoneParish kastilac vitturi cambiTower hvarArsenal markoChurch",
+    light:"campusGlasshouse produceHall platformHall solarPavilion beachCanopy lido pergola cafe stall fishCounter "+
+      "flowerStand parasol busShelter washline loom ropeRack press sportCourt slipway footCage playground coachShelter "+
+      "marketKiosk cafeTable tramShelter dolacStand",
+    tree:"olive palm pine streetTree cypress oleander agave",
+    prop:"bench bikeRack bollard stonePlanter parkedCar fountain campusSundial netBasket gardenFigure marulic antiquity "+
+      "bins scooter basketCourt bridgeRail skverSteel parkedJet baggageTrain kaptolFountain",
+    landmark:"poljud northArena gripeFortress klisFortress basilicaRuin smallStadium runway airportTerminal skverHull "+
+      "salonaArena banPlinth hotelMarjan plinth sphinxDais mandusevac footbridge",
+    none:"gardenBeds lavender beachTowels rosette crossing roadDash railBed karst ridgeFace seaRock boat ferry wreck cat "+
+      "gull parkingLot apronGuides boardingMark parkingBays skverSlipway"
+  };
+  const kindOfType=new Map();
+  for (const [kind,list] of Object.entries(kinds)) for (const type of list.split(" ")) kindOfType.set(type,kind);
+  // Ground paint and animals never hold a tile against rubble.
+  const decals=new Set(("gardenBeds lavender beachTowels rosette crossing roadDash railBed cat gull parkingLot apronGuides "+
+    "boardingMark parkingBays skverSlipway").split(" "));
+  // Hit points: a + b·footprint area + c·height. Two or three charges beside a
+  // house bring it down; big blocks take more; landmarks never fall.
+  const toughness={pancake:[70,7,6],topple:[60,6,10],sectional:[60,8,6],shell:[90,9,8],light:[26,3,0],
+    tree:[34,0,2],prop:[20,2,0],landmark:[300,2,0]};
+
+  function rng(seed) {
+    let a=seed>>>0;
+    return ()=>{
+      a=a+0x6D2B79F5|0;
+      let t=Math.imul(a^a>>>15,1|a);
+      t=t+Math.imul(t^t>>>7,61|t)^t;
+      return ((t^t>>>14)>>>0)/4294967296;
+    };
+  }
+  const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+  const smooth=(a,b,v)=>{const t=clamp((v-a)/(b-a),0,1);return t*t*(3-2*t);};
+  // Smooth value noise for render patches and ragged edges.
+  function field(u,v,seed) {
+    const iu=Math.floor(u), iv=Math.floor(v), fu=u-iu, fv=v-iv;
+    const su=fu*fu*(3-2*fu), sv=fv*fv*(3-2*fv);
+    const a=noise(iu,iv,seed), b=noise(iu+1,iv,seed), c=noise(iu,iv+1,seed), d=noise(iu+1,iv+1,seed);
+    return a+(b-a)*su+(c-a)*sv+(a-b-c+d)*su*sv;
+  }
+  const luminance=([r,g,b])=>.3*r+.59*g+.11*b;
+
+  // ---------------------------------------------------------------- per area
+  const areas=new Map();
+  function stateOf(area) {
+    let s=areas.get(area);
+    if (!s) {
+      s={area,objects:area.objects || [],info:new Map(),scorches:[],scorchGrid:new Map(),cracked:new Map(),
+        ruined:new Set(),facesOf:hooks.get(area) ?? null,occupancy:null,version:0};
+      areas.set(area,s);
+    }
+    return s;
+  }
+  // game.js (or the checker) tells us how to read an object's original faces.
+  // The hook outlives `reset`, because the baked scene does.
+  const hooks=new Map();
+  function attach(area,facesOf) { hooks.set(area,facesOf); stateOf(area).facesOf=facesOf; }
+  function kindOf(o) {
+    const known=kindOfType.get(o.type);
+    if (known) return known;
+    const area=o.w*o.d;
+    return area>150 ? "landmark" : "pancake";
+  }
+  function protectedSpots(area) {
+    const spots=[];
+    for (const key of ["monument","sphinx","kerum"]) if (area[key]) spots.push(area[key]);
+    const split=typeof Split!=="undefined" && area===Split;
+    if (split && typeof Solin!=="undefined") spots.push(Solin.jure);
+    if (split && typeof Aviation!=="undefined") spots.push(Aviation.departures);
+    if (typeof Jelacic!=="undefined" && Jelacic.spawn && area.encounter?.kinds?.jelacic) spots.push(Jelacic.spawn);
+    return spots;
+  }
+  // Lazily measured facts about one object: footprint, mesh bounds, the
+  // material palette, hit points and, for long blocks, its bays.
+  function infoOf(s,index) {
+    let info=s.info.get(index);
+    if (info) return info;
+    const o=s.objects[index];
+    let kind=kindOf(o);
+    if (kind!=="none" && kind!=="landmark") {
+      for (const p of s.spots ??= protectedSpots(s.area)) {
+        if (p && p.x>=o.x-1 && p.x<=o.x+o.w+1 && p.y>=o.y-1 && p.y<=o.y+o.d+1) { kind="landmark"; break; }
+      }
+    }
+    info={index,o,kind,damage:0,level:0,impacts:[],status:"standing",stats:null,bays:null,seed:index*7919+o.x*31+o.y*17};
+    s.info.set(index,info);
+    return info;
+  }
+  function statsOf(s,info) {
+    if (info.stats) return info.stats;
+    const o=info.o, faces=s.facesOf ? s.facesOf(info.index) : [];
+    let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity,H=0;
+    let bx0=Infinity,by0=Infinity,bx1=-Infinity,by1=-Infinity;
+    const zs=[];
+    for (const f of faces) {
+      let top=-Infinity;
+      for (const [x,y,z] of f.vertices) {
+        x0=Math.min(x0,x); y0=Math.min(y0,y); x1=Math.max(x1,x); y1=Math.max(y1,y); H=Math.max(H,z); top=Math.max(top,z);
+      }
+      zs.push(top);
+    }
+    for (const f of faces) for (const [x,y,z] of f.vertices) {
+      if (z<.06 || z>Math.max(.9,Math.min(1.8,H*.45))) continue;
+      if (x<o.x-.6 || x>o.x+o.w+.6 || y<o.y-.6 || y>o.y+o.d+.6) continue;
+      bx0=Math.min(bx0,x); by0=Math.min(by0,y); bx1=Math.max(bx1,x); by1=Math.max(by1,y);
+    }
+    if (!(bx1-bx0>.08 && by1-by0>.08)) { bx0=o.x+.1; by0=o.y+.1; bx1=o.x+o.w-.1; by1=o.y+o.d-.1; }
+    if (!faces.length) { x0=o.x; y0=o.y; x1=o.x+o.w; y1=o.y+o.d; H=1; }
+    zs.sort((a,b)=>a-b);
+    const bodyH=zs.length ? zs[Math.floor(zs.length*.85)] : H;
+    const palette=paletteOf(faces,H);
+    const area=o.w*o.d;
+    const [a,b,c]=toughness[info.kind] ?? [80,6,6];
+    // Slender posts (lamps, signposts, clocks on a column) snap easily.
+    const post=info.kind==="topple" && area<=2;
+    info.stats={x0,y0,x1,y1,H,bodyH,base:{x0:bx0,y0:by0,x1:bx1,y1:by1},palette,
+      hp:info.kind==="none" ? Infinity : post ? 26+7*H : a+b*area+c*H,
+      u0:x0*AX-y1*AY,u1:x1*AX-y0*AY};
+    if (info.kind==="sectional" || (info.kind==="pancake" && Math.max(o.w,o.d)>=8 && Math.max(o.w,o.d)/Math.min(o.w,o.d)>=1.8)) {
+      const axis=o.w>=o.d?0:1, start=axis?o.y:o.x, length=axis?o.d:o.w;
+      if (length>=4) {
+        const count=Math.max(2,Math.round(length/(H>4?3:2.5)));
+        const edges=[];
+        for (let k=0;k<=count;k++) edges.push(start+Math.round(k*length/count));
+        const bays=[];
+        for (let k=0;k<count;k++) {
+          const bayArea=(edges[k+1]-edges[k])*(axis?o.w:o.d);
+          bays.push({k,from:edges[k],to:edges[k+1],damage:0,fallen:false,hp:a*.55+b*bayArea+c*H});
+        }
+        info.bays={axis,edges,list:bays};
+        info.kind="sectional";
+      }
+    }
+    if (info.kind==="sectional" && !info.bays) info.kind=H>3.5?"pancake":"prop";
+    return info.stats;
+  }
+  function paletteOf(faces,H) {
+    const weights=new Map();
+    const add=(m,w,role)=>{
+      let e=weights.get(m);
+      if (!e) weights.set(m,e={m,wall:0,roof:0,all:0});
+      e[role]+=w; e.all+=w;
+    };
+    for (const f of faces) {
+      const [a,b,c]=f.vertices;
+      const ux=b[0]-a[0],uy=b[1]-a[1],uz=b[2]-a[2],vx=c[0]-a[0],vy=c[1]-a[1],vz=c[2]-a[2];
+      const w=Math.hypot(uy*vz-uz*vy,uz*vx-ux*vz,ux*vy-uy*vx)+.002;
+      const top=Math.max(a[2],b[2],c[2]);
+      add(f.material,w,f.material.texture==="pantile" || (f.upward && top>H*.55) ? "roof" : "wall");
+    }
+    const list=[...weights.values()].filter(e=>e.m.color && e.m.texture);
+    // Window glass and dark window holes make teal and black specks in a
+    // heap, so rubble uses the solid materials; glass only flies as shards.
+    // (A car or a glasshouse that is mostly glass keeps it.)
+    const glassy=new Set(list.filter(e=>glassLike(e.m)).map(e=>e.m));
+    const total=list.reduce((n,e)=>n+e.all,0), solid=list.reduce((n,e)=>n+(glassy.has(e.m)?0:e.all),0);
+    const drop=solid>=total*.3;
+    const by=role=>list.filter(e=>e[role]>0 && !(drop && glassy.has(e.m))).sort((p,q)=>q[role]-p[role]).map(e=>e.m);
+    const wall=by("wall"), roof=by("roof");
+    const glass=[...glassy];
+    const fallback={color:[176,164,140],texture:"stone",coastal:true};
+    return {wall:wall.length?wall:[fallback],roof:roof.length?roof:(wall.length?wall:[fallback]),glass,all:list.map(e=>e.m)};
+  }
+  function glassLike(m) {
+    const [r,,b]=m.color, lum=luminance(m.color);
+    return m.texture==="fine" && ((b>=r+20 && lum<140) || lum<75);
+  }
+  const chars=new Map();
+  function char(m,k=.45,texture) {
+    const key=m.color.join()+m.texture+k+texture+!!m.coastal;
+    let c=chars.get(key);
+    if (!c) chars.set(key,c={color:m.color.map(v=>Math.round(v*k+8*(1-k))),texture:texture||m.texture,coastal:m.coastal ?? true});
+    return c;
+  }
+  const dust={color:[176,168,150],texture:"earth",coastal:true};
+  const ash={color:[64,58,54],texture:"earth",coastal:true};
+  const concrete={color:[150,148,140],texture:"stone",coastal:true};
+  const rebar={color:[86,70,60],texture:"fine",coastal:true};
+
+  // ------------------------------------------------------------ geometry kit
+  function polygon(face) {
+    const out=[];
+    for (const v of face.vertices) {
+      const last=out[out.length-1];
+      if (last && last[0]===v[0] && last[1]===v[1] && last[2]===v[2]) continue;
+      out.push(v);
+    }
+    const first=out[0], last=out[out.length-1];
+    if (out.length>1 && first[0]===last[0] && first[1]===last[1] && first[2]===last[2]) out.pop();
+    return out;
+  }
+  // Keep the part of a convex polygon where f(p)<=0.
+  function clip(poly,f) {
+    const out=[];
+    for (let i=0;i<poly.length;i++) {
+      const a=poly[i], b=poly[(i+1)%poly.length], fa=f(a), fb=f(b);
+      if (fa<=0) out.push(a);
+      if ((fa<0 && fb>0) || (fa>0 && fb<0)) {
+        const t=fa/(fa-fb);
+        out.push([a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t]);
+      }
+    }
+    return out;
+  }
+  // Fan a polygon into quads that game.js splits exactly as before.
+  function pieces(poly,face,owner=face.owner) {
+    const out=[];
+    if (poly.length<3) return out;
+    const make=vertices=>({vertices,material:face.material,light:face.light,upward:face.upward,edge:face.edge,owner});
+    for (let i=1;i+1<poly.length;i+=2) {
+      const c=poly[i+2] ?? poly[i+1];
+      out.push(make([poly[0],poly[i],poly[i+1],c]));
+    }
+    return out;
+  }
+  // An oriented block with all six sides; World.surface culls and lights them.
+  function block(mesh,cx,cy,cz,w,d,h,mat,yaw=0,pitch=0,roll=0,light=1) {
+    const cyw=Math.cos(yaw),syw=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch),cr=Math.cos(roll),sr=Math.sin(roll);
+    const P=(lx,ly,lz)=>{
+      const y1=ly*cr-lz*sr, z1=ly*sr+lz*cr;
+      const x2=lx*cp+z1*sp, z2=-lx*sp+z1*cp;
+      return [cx+x2*cyw-y1*syw,cy+x2*syw+y1*cyw,cz+z2];
+    };
+    const W=w/2,D=d/2,Z=h/2;
+    const a=P(-W,-D,-Z),b=P(W,-D,-Z),c=P(W,D,-Z),dd=P(-W,D,-Z),e=P(-W,-D,Z),f=P(W,-D,Z),g=P(W,D,Z),hh=P(-W,D,Z);
+    surface(mesh,[e,f,g,hh],mat,light); surface(mesh,[b,c,g,f],mat,light); surface(mesh,[c,dd,hh,g],mat,light);
+    surface(mesh,[dd,a,e,hh],mat,light); surface(mesh,[a,b,f,e],mat,light); surface(mesh,[a,dd,c,b],mat,light);
+  }
+  const pick=(list,r)=>list[Math.min(list.length-1,Math.floor(r*list.length))];
+
+  // Jagged wall stumps around a rectangle: `low` to `top+jag`. Sides that face
+  // the camera (south, east) start near the cut, because the clipped original
+  // facade already stands below it.
+  // Each stump breaks in steps: two or three courses, each shorter along the
+  // wall than the one below, the top one dirty with dust.
+  function stumps(mesh,R,low,top,jag,pal,rnd,{gaps=.18,corner=.5,thick=.26,sides=[1,1,1,1],capOnly=[0,0,0,0]}={}) {
+    const edges=[[R.x0,R.y0,R.x1,R.y0],[R.x1,R.y0,R.x1,R.y1],[R.x0,R.y1,R.x1,R.y1],[R.x0,R.y0,R.x0,R.y1]];
+    edges.forEach(([ax,ay,bx,by],side)=>{
+      if (!sides[side]) return;
+      const length=Math.hypot(bx-ax,by-ay);
+      const n=Math.max(1,Math.round(length/.5));
+      const nx=side===1?-1:side===3?1:0, ny=side===0?1:side===2?-1:0;
+      // A broken wall top rises and falls along the wall (a slow field),
+      // with a little stone-to-stone jitter, rather than a picket fence.
+      const seed=Math.floor(rnd()*65536);
+      for (let i=0;i<n;i++) {
+        if (rnd()<gaps && i>0 && i<n-1) continue;
+        const t=(i+.5)/n, x=ax+(bx-ax)*t+nx*thick/2, y=ay+(by-ay)*t+ny*thick/2;
+        const atCorner=i===0 || i===n-1;
+        const height=top+(field(i*.45,side,seed)-.4)*jag*1.4+(rnd()-.5)*jag*.3+(atCorner?corner*(.5+rnd()*.5):0);
+        const from=capOnly[side]?Math.max(low,top-.35):low;
+        if (height-from<.06) continue;
+        const along=length/n*(.92+rnd()*.12);
+        const m=pick(pal.wall.slice(0,2),rnd()), light=.96+rnd()*.08;
+        const tiers=height-from<.45?1:height-from<1.1?2:3;
+        const shares=tiers===1?[1]:tiers===2?[.68,.32]:[.52,.28,.2];
+        let z=from, len=along, shift=0;
+        shares.forEach((share,k)=>{
+          const h=(height-from)*share;
+          const w=side%2?thick:len, d=side%2?len:thick;
+          const ox=side%2?0:shift, oy=side%2?shift:0;
+          block(mesh,x+ox,y+oy,z+h/2,w,d,h,k===tiers-1 && tiers>1?char(m,.85):m,0,0,0,light);
+          z+=h;
+          const next=len*.7;
+          shift+=(rnd()-.5)*(len-next);
+          len=next;
+        });
+      }
+    });
+  }
+  // A heap of rubble over a rectangle, highest in the middle.
+  function heap(mesh,R,peak,pal,rnd,{inset=.12,roofShare=.2,char:burnt=0}={}) {
+    const w=R.x1-R.x0-inset*2, d=R.y1-R.y0-inset*2;
+    if (w<=.05 || d<=.05) return;
+    const cell=Math.max(.42,Math.sqrt(w*d/150));
+    const nx=Math.max(1,Math.round(w/cell)), ny=Math.max(1,Math.round(d/cell));
+    for (let j=0;j<ny;j++) for (let i=0;i<nx;i++) {
+      const u=(i+.5)/nx*2-1, v=(j+.5)/ny*2-1;
+      const fall=1-Math.min(1,(u*u+v*v)*.62);
+      const h=peak*fall*(.55+.7*rnd());
+      if (h<.07) continue;
+      const roof=rnd()<roofShare;
+      let m=dusty(roof?pick(pal.roof.slice(0,2),rnd()):pick(pal.wall.slice(0,3),rnd()),.15);
+      if (burnt && rnd()<burnt) m=char(m,.5);
+      const s=cell*(.85+.45*rnd());
+      box(mesh,R.x0+inset+(i+.5)*w/nx+(rnd()-.5)*cell*.4,R.y0+inset+(j+.5)*d/ny+(rnd()-.5)*cell*.4,.04,s,s*(.8+.4*rnd()),h,m,.92+rnd()*.14,rnd()*Math.PI);
+    }
+    const chunks=Math.min(16,3+Math.round(w*d/5));
+    for (let k=0;k<chunks;k++) {
+      const x=R.x0+inset+rnd()*w, y=R.y0+inset+rnd()*d;
+      const u=(x-R.x0)/(R.x1-R.x0)*2-1, v=(y-R.y0)/(R.y1-R.y0)*2-1;
+      const z=peak*(1-Math.min(1,(u*u+v*v)*.62))*.8+.05;
+      const m=dusty(pick(pal.wall.slice(0,3),rnd()),.15);
+      block(mesh,x,y,z,.25+rnd()*.5,.2+rnd()*.35,.14+rnd()*.22,burnt && rnd()<burnt?char(m,.5):m,rnd()*Math.PI,(rnd()-.5)*.8,(rnd()-.5)*.8);
+    }
+  }
+  // Fallen material spilling just outside the footprint.
+  function spill(mesh,R,reach,pal,rnd,count) {
+    for (let k=0;k<count;k++) {
+      const side=Math.floor(rnd()*4), t=rnd(), out=.08+rnd()*reach;
+      const x=side===1?R.x1+out:side===3?R.x0-out:R.x0+(R.x1-R.x0)*t;
+      const y=side===0?R.y0-out:side===2?R.y1+out:R.y0+(R.y1-R.y0)*t;
+      if (side===0 || side===3) continue; // hidden behind the heap anyway
+      const m=dusty(rnd()<.25?pick(pal.roof.slice(0,2),rnd()):pick(pal.wall.slice(0,3),rnd()),.2);
+      box(mesh,x,y,.04,.12+rnd()*.26,.1+rnd()*.22,.05+rnd()*.14*(1-out/(reach+.1)),m,.95,rnd()*Math.PI);
+    }
+  }
+  // Tilted roof or floor plates resting on a heap.
+  function plates(mesh,R,z,n,mat,rnd,thick=.1) {
+    const w=R.x1-R.x0, d=R.y1-R.y0;
+    for (let k=0;k<n;k++) {
+      const x=R.x0+w*(.25+.5*rnd()), y=R.y0+d*(.25+.5*rnd());
+      block(mesh,x,y,z+.05+rnd()*.15,w*(.28+.22*rnd()),d*(.26+.2*rnd()),thick,mat,(rnd()-.5)*.9,(rnd()-.5)*.75,(rnd()-.5)*.75);
+    }
+  }
+  // A line of debris from (x,y) along dir: what a fallen tower leaves.
+  // With `sides` the fallen facade itself lies on the line (finish bakes it),
+  // so only a third of the cubes are kept, scattered along its flanks.
+  function debrisLine(mesh,x,y,dir,length,width,height,pal,rnd,{plate=null,cap=null,burnt=0,sides=false}={}) {
+    const steps=Math.max(2,Math.round(length/.42)), across=Math.max(1,Math.round(width/.45));
+    const px=-dir.y, py=dir.x;
+    for (let i=0;i<steps;i++) {
+      const s=(i+.5)/steps*length, taper=.55+.45*Math.sin(Math.PI*Math.min(1,(i+1)/steps));
+      for (let j=0;j<across;j++) {
+        if (rnd()<(sides?.7:.18)) continue;
+        const n=sides?(rnd()<.5?-1:1)*(width/2+.05+rnd()*.35):((j+.5)/across-.5)*width+(rnd()-.5)*.25;
+        let m=dusty(pick(pal.wall.slice(0,3),rnd()),.15);
+        if (burnt && rnd()<burnt) m=char(m,.5);
+        const h=height*taper*(.35+.75*rnd())*(sides?.6:1);
+        box(mesh,x+dir.x*s+px*n,y+dir.y*s+py*n,.04,.22+rnd()*.3,.2+rnd()*.28,Math.max(.06,h),m,.94+rnd()*.12,rnd()*Math.PI);
+      }
+      if (plate && i%3===1) block(mesh,x+dir.x*s,y+dir.y*s,height*.5+.08,width*.9,.5,.07,plate,Math.atan2(dir.y,dir.x)+Math.PI/2,(rnd()-.5)*.5,(rnd()-.5)*.5);
+    }
+    if (cap) block(mesh,x+dir.x*length*.97,y+dir.y*length*.97,.2,Math.min(1.6,width*.8),Math.min(1.4,width*.7),.32,cap,rnd()*Math.PI,(rnd()-.5)*.7,(rnd()-.5)*.7);
+  }
+
+  // ---------------------------------------------------------- collapse plan
+  // Split an object's faces into what stays (below a cut), what falls (above
+  // it) and what replaces them (the ruin), then describe how the falling part
+  // moves. `bays` are the indices of sectional bays falling now.
+  //
+  // Some falling faces end up in the ruin themselves (`bake`): the roof of a
+  // house breaks into a few plates that come to rest on the heap, and a
+  // toppled tower or tree lies where it fell, broken into segments. finish()
+  // bakes those at pose(collapse,1), so the end of the animation is the ruin.
+  function plan(area,index,{from=null,bays=null}={}) {
+    const s=stateOf(area), info=infoOf(s,index), st=statsOf(s,info), o=info.o;
+    const rnd=rng(info.seed+(bays?bays.join("").length*97+bays[0]*13:0)+s.version*3);
+    const faces=s.facesOf ? s.facesOf(index) : [];
+    const {base,H}=st, cx=(base.x0+base.x1)/2, cy=(base.y0+base.y1)/2;
+    let dir={x:cx-(from?.x ?? cx-.3), y:cy-(from?.y ?? cy-.6)};
+    const dl=Math.hypot(dir.x,dir.y);
+    dir=dl>.05?{x:dir.x/dl,y:dir.y/dl}:{x:.6,y:.8};
+    const kind=info.kind;
+    // A tree or post falling towards or away from the camera reads as one
+    // still standing (or leaning): turn its fall across the screen. (AX,-AY)
+    // runs along the screen, (AY,AX) up and down it.
+    if (kind==="tree" || (kind==="topple" && H<4)) {
+      const along=dir.x*AX-dir.y*AY, down=dir.x*AY+dir.y*AX;
+      if (Math.abs(down)>.6) {
+        const h=(Math.abs(along)>.05?Math.sign(along):info.seed&1?1:-1)*.8, v=Math.sign(down)*.6;
+        dir={x:h*AX+v*AY,y:-h*AY+v*AX};
+      }
+    }
+    const collapse={area,index,kind,type:o.type,from,dir,H,groups:[],moving:[],hide:new Set(),keep:new Map(),
+      ruin:[],tiles:[],age:0,delay:0,duration:1.4,bricks:0,palette:st.palette,base,centre:{x:cx,y:cy},owner:index,contacts:[]};
+    const pal=st.palette;
+    const addGroup=g=>(collapse.groups.push(g),collapse.groups.length-1);
+    if (kind==="sectional") return planSections(collapse,s,info,st,faces,bays,rnd);
+    // How high the stump stands and how the rest falls.
+    let cut, motion;
+    if (kind==="pancake") { cut=H<3.5?H*.3:clamp(H*.2,.7,1.5); motion="pancake"; }
+    else if (kind==="shell") { cut=Math.min(4.6,H*(.4+.16*rnd())); motion="pancake"; }
+    else if (kind==="topple") { cut=clamp(H*.08,.3,1.3); motion="topple"; }
+    else if (kind==="tree") { cut=H<1.8?.12:.32; motion=H<1.8?"scatter":"topple"; }
+    else if (kind==="light") { cut=.16; motion="scatter"; }
+    else { cut=o.type==="parkedCar" || o.type==="scooter" ? .38 : o.type==="parkedJet" ? .9 : .1; motion="scatter"; }
+    collapse.cut=cut;
+    // Towers pivot on the base edge that faces away from the blast.
+    const edgeOf=(x0,y0,x1,y1,d=dir)=>{
+      const reach=(x1-x0)/2*Math.abs(d.x)+(y1-y0)/2*Math.abs(d.y);
+      return {x:(x0+x1)/2+d.x*reach,y:(y0+y1)/2+d.y*reach};
+    };
+    // A tower with a building close in its way falls a little to one side
+    // of it if it can; hemmed in, it comes straight down instead.
+    if (kind==="topple" && H>=4) {
+      const width=clamp(Math.min(base.x1-base.x0,base.y1-base.y0),.25,4), span=Math.max(.5,H-cut);
+      let best=null;
+      for (const turn of [0,.35,-.35,.6,-.6,.75,-.75]) {
+        const c=Math.cos(turn), sn=Math.sin(turn), d={x:dir.x*c-dir.y*sn,y:dir.x*sn+dir.y*c};
+        const across=Math.abs(d.y)*(base.x1-base.x0)+Math.abs(d.x)*(base.y1-base.y0);
+        const hit=stopOf(s,collapse,{pivot:edgeOf(base.x0,base.y0,base.x1,base.y1,d),dir:d,width,across,span,H});
+        const reach=hit?hit.d:Infinity;
+        if (!best || reach>best.reach+.5) best={d,reach};
+        if (reach>=span*.7) break;
+      }
+      if (best.reach<span*.45) { motion="pancake"; cut=clamp(H*.2,.7,1.5); collapse.cut=cut; collapse.hemmed=true; }
+      else dir=collapse.dir=best.d;
+    }
+    const body=addGroup({type:motion,cut,H,cx,cy,dir,span:Math.max(.5,H-cut),squash:kind==="shell"?.05:.08,
+      across:Math.abs(dir.y)*(base.x1-base.x0)+Math.abs(dir.x)*(base.y1-base.y0),
+      pivot:edgeOf(base.x0,base.y0,base.x1,base.y1),push:from?3.2:1.6,tree:kind==="tree",
+      width:clamp(Math.min(base.x1-base.x0,base.y1-base.y0),.25,4)});
+    // A belfry, spire or stair core that stands well above the body topples
+    // on its own.
+    let tower=null;
+    if ((kind==="pancake" || kind==="shell") && H>st.bodyH*1.45+1.2 && H>4.5) {
+      let tx0=Infinity,ty0=Infinity,tx1=-Infinity,ty1=-Infinity;
+      for (const f of faces) for (const [x,y,z] of f.vertices) if (z>st.bodyH+.35) {
+        tx0=Math.min(tx0,x); ty0=Math.min(ty0,y); tx1=Math.max(tx1,x); ty1=Math.max(ty1,y);
+      }
+      const baseArea=(base.x1-base.x0)*(base.y1-base.y0);
+      if (tx1>tx0 && (tx1-tx0)*(ty1-ty0)<baseArea*.5) {
+        const shear=Math.max(cut+.3,st.bodyH*.6), tcx=(tx0+tx1)/2, tcy=(ty0+ty1)/2;
+        tower={x0:tx0-.15,y0:ty0-.15,x1:tx1+.15,y1:ty1+.15,shear,group:addGroup({type:"topple",cut:shear,H,cx:tcx,cy:tcy,dir,
+          span:H-shear,pivot:edgeOf(tx0,ty0,tx1,ty1),width:clamp(Math.min(tx1-tx0,ty1-ty0),.4,3)})};
+      }
+    }
+    for (const f of faces) {
+      let level=cut, group=body;
+      if (tower) {
+        let sx=0,sy=0;
+        for (const v of f.vertices) { sx+=v[0]; sy+=v[1]; }
+        sx/=4; sy/=4;
+        if (sx>=tower.x0 && sx<=tower.x1 && sy>=tower.y0 && sy<=tower.y1 && Math.max(...f.vertices.map(v=>v[2]))>tower.shear) {
+          level=tower.shear; group=tower.group;
+        }
+      }
+      split(collapse,f,level,group);
+    }
+    // The ruin, built from the building's own materials.
+    const mesh=collapse.ruin;
+    const R=base, area2=(R.x1-R.x0)*(R.y1-R.y0);
+    const G=collapse.groups[body];
+    if (motion==="topple") prepareTopple(collapse,s,G,kind==="tree"?1:0);
+    if (tower) prepareTopple(collapse,s,collapse.groups[tower.group],0);
+    if (kind==="pancake" || collapse.hemmed) {
+      const peak=clamp(.3+H*.1,.35,1.5);
+      stumps(mesh,R,.05,cut,.5+H*.05,pal,rnd,{capOnly:[0,1,1,0]});
+      heap(mesh,R,peak,pal,rnd,{roofShare:.22});
+      // The roof breaks into a few plates that come to rest on the heap.
+      if (!prepareRoof(collapse,G,R,peak,.94,st) && pal.roof[0]!==pal.wall[0]) plates(mesh,R,peak*.8,2+Math.floor(rnd()*3),pal.roof[0],rnd,.11);
+      spill(mesh,R,.75,pal,rnd,Math.round((R.x1-R.x0+R.y1-R.y0)*3));
+      collapse.duration=1.35+Math.min(.8,H*.08);
+      collapse.bricks=clamp(Math.round(30+area2*5+H*12),60,160);
+      if (collapse.hemmed) spill(mesh,R,1.4,pal,rnd,Math.round((R.x1-R.x0+R.y1-R.y0)*3));
+    } else if (kind==="shell") {
+      // The roof caves in between walls that stand at broken height.
+      const inner={x0:R.x0+.3,y0:R.y0+.3,x1:R.x1-.3,y1:R.y1-.3};
+      const peak=clamp(cut*.45,.6,1.8);
+      stumps(mesh,R,.05,cut,.7+H*.08,pal,rnd,{capOnly:[0,1,1,0],gaps:.2,corner:.9,thick:.32});
+      heap(mesh,inner,peak,pal,rnd,{roofShare:.45});
+      if (!prepareRoof(collapse,G,inner,peak,.82,st)) plates(mesh,inner,peak*.85,3,pal.roof[0],rnd,.12);
+      spill(mesh,R,.6,pal,rnd,Math.round((R.x1-R.x0+R.y1-R.y0)*2));
+      collapse.duration=1.5+Math.min(.8,H*.06);
+      collapse.bricks=clamp(Math.round(30+area2*4+H*10),60,160);
+    } else if (kind==="topple") {
+      const width=clamp(Math.min(R.x1-R.x0,R.y1-R.y0),.25,4);
+      stumps(mesh,R,.05,cut,.25+Math.min(.5,width*.1),pal,rnd,{capOnly:[0,1,1,0],gaps:.05,thick:Math.min(.26,width/3)});
+      // A real tower leaves a heap where it stood, not a fence of stumps.
+      if (area2>=4) {
+        const peak=clamp(.5+H*.05,.6,1.4);
+        heap(mesh,R,peak,pal,rnd,{roofShare:0});
+        plates(mesh,R,peak*.8,3,concrete,rnd,.1);
+      }
+      const tall=H>6;
+      debrisLine(mesh,G.pivot.x,G.pivot.y,dir,Math.min((H-cut)*.95,G.reach),width,tall?clamp(width*.22,.3,1.1):clamp(width*.5,.12,.5),pal,rnd,
+        {sides:true});
+      crumple(mesh,G,pal,rnd);
+      collapse.duration=.9+Math.sqrt(H)*.32;
+      collapse.bricks=clamp(Math.round(20+H*12+area2*3),30,160);
+    } else if (kind==="tree") {
+      const trunk=pal.all.find(m=>m.color[0]>m.color[1] && luminance(m.color)<140) || {color:[96,74,54],texture:"fine",coastal:true};
+      const leaves=pal.all.filter(m=>m.color[1]>m.color[0]).slice(0,3);
+      const foliage=leaves.length?leaves:pal.wall;
+      if (H>=1.8) {
+        // A charred stump, and the root plate torn up behind it.
+        block(mesh,cx,cy,cut+.04,.16,.16,.1,char(trunk,.35),rnd()*Math.PI);
+        block(mesh,cx-dir.x*.18,cy-dir.y*.18,.16,.22,.5,.45,char(earth,.8),Math.atan2(dir.y,dir.x),1.05,0);
+        crumple(mesh,G,pal,rnd);
+      } else for (let k=0;k<4;k++) block(mesh,cx+(rnd()-.5)*.7,cy+(rnd()-.5)*.7,.05,.25+rnd()*.3,.2+rnd()*.3,.06+rnd()*.1,char(pick(foliage,rnd()),.55),rnd()*Math.PI);
+      collapse.duration=H>=1.8?1.15+H*.05:.8;
+      collapse.bricks=clamp(Math.round(14+H*5),14,40);
+    } else {
+      collapse.duration=kind==="light"?1.05:.95;
+      collapse.bricks=kind==="light"?clamp(Math.round(24+area2*4),24,120):clamp(Math.round(10+area2*3),10,40);
+      if (o.type==="parkedCar" || o.type==="scooter" || o.type==="parkedJet") burntOut(collapse,R,cut,o.type,rnd);
+    }
+    collapse.tiles=[{x:o.x,y:o.y,w:o.w,d:o.d}];
+    if (kind==="shell" && o.w>=3 && o.d>=3) collapse.tiles=[{x:o.x+1,y:o.y+1,w:o.w-2,d:o.d-2}];
+    if (motion==="scatter") settleScatter(collapse,rnd);
+    if (tower) {
+      const g=collapse.groups[tower.group], w=clamp(Math.min(tower.x1-tower.x0,tower.y1-tower.y0),.4,3);
+      debrisLine(mesh,g.pivot.x,g.pivot.y,dir,Math.min((H-tower.shear)*.95,g.reach),w,clamp(w*.3,.25,.8),pal,rnd,{sides:true});
+      crumple(mesh,g,pal,rnd);
+    }
+    for (const f of mesh) f.owner=-2;
+    chunkNoise(collapse);
+    return collapse;
+  }
+  const earth={color:[92,72,52],texture:"earth",coastal:true};
+  const centroid=vs=>{
+    let x=0,y=0,z=0;
+    for (const v of vs) { x+=v[0]; y+=v[1]; z+=v[2]; }
+    return [x/vs.length,y/vs.length,z/vs.length];
+  };
+  // Clip one face at height `level`; the part above falls with `group`.
+  function split(collapse,f,level,group) {
+    let top=-Infinity, bottom=Infinity;
+    for (const v of f.vertices) { top=Math.max(top,v[2]); bottom=Math.min(bottom,v[2]); }
+    const roofed=collapse.kind==="pancake" || collapse.kind==="shell" || collapse.hemmed;
+    if (top<=level+1e-6) {
+      // A floor slab just under the cut would cap the heap like a lid, and a
+      // roof just under it would hang as a ring at the broken wall top: both go.
+      const lid=top-bottom<1e-4 && bottom>.25 && bottom>level-.4;
+      const eave=(f.material.texture==="pantile" || f.upward) && top>level-.3 && bottom>.25;
+      if (roofed && (lid || eave)) { collapse.hide.add(f.index); collapse.moving.push({face:f,group}); }
+      return;
+    }
+    collapse.hide.add(f.index);
+    // Roof tiles fall whole rather than leave a sliver at the broken wall top.
+    const roof=roofed && (f.material.texture==="pantile" || (f.upward && top>level-.3));
+    if (bottom<level-1e-6 && !roof) {
+      const poly=polygon(f);
+      collapse.keep.set(f.index,pieces(clip(poly,p=>p[2]-level),f));
+      for (const piece of pieces(clip(poly,p=>level-p[2]),f)) collapse.moving.push({face:piece,group});
+    } else collapse.moving.push({face:f,group});
+  }
+  // The roof of a pancake or shell: break it into a few rigid plates that
+  // settle on the heap, tilted, and stay in the ruin. Returns false when the
+  // building has no roof to speak of.
+  function prepareRoof(collapse,G,R,peak,shrink,st) {
+    const group=collapse.groups.indexOf(G), list=[];
+    let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity,low=Infinity;
+    for (const m of collapse.moving) {
+      if (m.group!==group) continue;
+      const f=m.face;
+      let top=-Infinity;
+      for (const v of f.vertices) top=Math.max(top,v[2]);
+      if (!(f.material.texture==="pantile" || (f.upward && top>Math.max(G.cut+.4,st.bodyH*.8)))) continue;
+      list.push(m);
+      for (const [x,y,z] of f.vertices) { x0=Math.min(x0,x); y0=Math.min(y0,y); x1=Math.max(x1,x); y1=Math.max(y1,y); low=Math.min(low,z); }
+    }
+    if (list.length<2 || (x1-x0)*(y1-y0)<1) return false;
+    const size=clamp(Math.sqrt((x1-x0)*(y1-y0))/2.2,1,3);
+    const across=Math.max(1,Math.round((x1-x0)/size)), down=Math.max(1,Math.round((y1-y0)/size));
+    const heapAt=(x,y)=>{
+      const u=((x-R.x0)/(R.x1-R.x0||1))*2-1, v=((y-R.y0)/(R.y1-R.y0||1))*2-1;
+      return peak*(1-Math.min(1,(u*u+v*v)*.62));
+    };
+    const chunks=new Map(), seed=collapse.index*31;
+    G.roofBase=low;
+    for (const m of list) {
+      const [fx,fy]=centroid(m.face.vertices);
+      const i=clamp(Math.floor((fx-x0)/(x1-x0)*across),0,across-1), j=clamp(Math.floor((fy-y0)/(y1-y0)*down),0,down-1);
+      let ch=chunks.get(j*64+i);
+      if (!ch) {
+        const ccx=x0+(i+.5)*(x1-x0)/across, ccy=y0+(j+.5)*(y1-y0)/down;
+        const tx=(noise(i,j,seed+1)-.5)*.6, ty=(noise(i,j,seed+2)-.5)*.6;
+        // Rest on the heap a little above its mean height at the chunk.
+        const z=Math.max(.12,heapAt(G.cx+(ccx-G.cx)*shrink,G.cy+(ccy-G.cy)*shrink)*.85+.06+(noise(i,j,seed+3)-.5)*.2);
+        chunks.set(j*64+i,ch={cx:ccx,cy:ccy,tx,ty,z,sx:(G.cx-ccx)*(1-shrink),sy:(G.cy-ccy)*(1-shrink)});
+      }
+      m.chunk=ch; m.bake=true;
+    }
+    return true;
+  }
+  // A toppling group: where it is stopped by a building still standing,
+  // and the segments it breaks into when it lands.
+  function prepareTopple(collapse,s,G,whole) {
+    const group=collapse.groups.indexOf(G);
+    G.reach=Infinity;
+    const hit=stopOf(s,collapse,G);
+    G.crushes=hit?.crushed ?? [];
+    if (hit && hit.d<Infinity) {
+      G.stop=hit.d-.1; G.stopH=hit.H; G.reach=Math.max(.3,hit.d-.3); G.struck=hit.index;
+      // When the top first meets the wall it is standing in the way of.
+      let theta=Math.PI/2;
+      for (let a=.02;a<Math.PI/2;a+=.02) {
+        const sn=Math.sin(a), cs=Math.cos(a);
+        if (G.stop/sn<Math.min(G.span,cs>1e-3?G.stopH/cs:Infinity)) { theta=a; break; }
+      }
+      const t=Math.sqrt(theta/(Math.PI/2))*.8;
+      collapse.contacts.push({t,x:G.pivot.x+G.dir.x*G.stop,y:G.pivot.y+G.dir.y*G.stop,
+        z:clamp(Math.min(G.stopH,G.span*Math.cos(theta)+G.cut*(1-Math.sin(theta)))*.6,.4,6),width:G.width,index:hit.index});
+    }
+    const count=whole?1:G.span>6?4:G.span>3.5?3:G.span>2.2?2:1, length=G.span/count;
+    G.segments=[];
+    for (let k=0;k<count;k++)
+      G.segments.push({mid:(k+.5)*length,yaw:(noise(k,collapse.index,21)-.5)*.21,slide:k*.1+(noise(k,collapse.index,22)-.3)*.12});
+    for (const m of collapse.moving) {
+      if (m.group!==group) continue;
+      const h=centroid(m.face.vertices)[2]-G.cut;
+      const k=clamp(Math.floor(h/length),0,count-1);
+      m.seg=k;
+      // Faces right at a break shatter on landing.
+      if (count>1 && Math.abs(h-Math.round(h/length)*length)<.15 && h>.2 && h<G.span-.2) m.gap=true;
+      m.bake=!m.gap;
+    }
+  }
+  // The first building standing in the way of a toppling group that is too
+  // tall or strong for it to fall through, and the lower ones it flattens on
+  // the way (`crushed`).
+  function stopOf(s,collapse,G) {
+    const occupancy=occupancyOf(s), px=-G.dir.y, py=G.dir.x, w=G.across ?? G.width, crushed=new Set();
+    for (let d=.25;d<=G.span;d+=.25) for (const n of [-w*.46,-w*.23,0,w*.23,w*.46]) {
+      const x=G.pivot.x+G.dir.x*d+px*n, y=G.pivot.y+G.dir.y*d+py*n;
+      for (const j of occupancy.get(Math.floor(y)*100003+Math.floor(x)) ?? []) {
+        if (j===collapse.index) continue;
+        const other=infoOf(s,j);
+        if (other.status!=="standing" || !["pancake","shell","sectional","landmark","topple"].includes(other.kind)) continue;
+        const ost=statsOf(s,other), b=ost.base;
+        if (ost.H<=1.5 || x<b.x0-.05 || x>b.x1+.05 || y<b.y0-.05 || y>b.y1+.05) continue;
+        if (other.bays) {
+          const p=other.bays.axis?y:x;
+          if (!other.bays.list.some(bay=>!bay.fallen && p>=bay.from && p<bay.to)) continue;
+        }
+        if (other.kind!=="landmark" && !other.bays && ost.H<G.H*.55) { crushed.add(j); continue; }
+        return {d,index:j,H:ost.H,crushed:[...crushed]};
+      }
+    }
+    return crushed.size?{d:Infinity,crushed:[...crushed]}:null;
+  }
+  // Where a toppled tower meets a standing wall it crumples into a pile.
+  function crumple(mesh,G,pal,rnd) {
+    if (!(G.stop<Infinity)) return;
+    const at=Math.max(.4,G.stop-.75), x=G.pivot.x+G.dir.x*at, y=G.pivot.y+G.dir.y*at;
+    const hx=Math.abs(G.dir.x)*.7+Math.abs(G.dir.y)*G.width/2, hy=Math.abs(G.dir.y)*.7+Math.abs(G.dir.x)*G.width/2;
+    heap(mesh,{x0:x-hx,y0:y-hy,x1:x+hx,y1:y+hy},clamp(G.width*.3,.6,1.6),pal,rnd,{roofShare:.3,inset:.02});
+  }
+  // A car or scooter burns out: a charred shell, a bare cabin frame and a
+  // dented roof.
+  function burntOut(collapse,R,cut,type,rnd) {
+    const mesh=collapse.ruin, cx=(R.x0+R.x1)/2, cy=(R.y0+R.y1)/2, w=R.x1-R.x0, d=R.y1-R.y0;
+    for (const [index,list] of collapse.keep) collapse.keep.set(index,list.map(f=>({...f,material:char(f.material,.35)})));
+    block(mesh,cx,cy,cut+.06,w*.9,d*.9,.12,charcoal,(rnd()-.5)*.08,(rnd()-.5)*.08,(rnd()-.5)*.08);
+    if (type==="parkedJet") return;
+    const along=w>=d, hw=(along?w*.24:w*.3), hd=(along?d*.3:d*.24), z0=cut+.12;
+    const rail=type==="scooter"?.2:.3;
+    // Bare pillars and a sagging roof, a shade paler than the burnt body so
+    // the frame reads against it.
+    for (const [sx,sy] of [[-1,-1],[1,-1],[1,1],[-1,1]])
+      block(mesh,cx+sx*hw,cy+sy*hd,z0+rail/2,.07,.07,rail,rnd()<.3?rust:frame);
+    block(mesh,cx,cy,z0+rail+.02,hw*2+.08,hd*2+.08,.05,frame,0,along?.08:0,along?0:.08);
+    block(mesh,cx+(rnd()-.5)*hw,cy+(rnd()-.5)*hd,z0+rail+.05,hw*.8,hd*.7,.02,rust,0,.05,-.04);
+    collapse.wisp=true;
+  }
+  const charcoal={color:[46,40,38],texture:"fine",coastal:true};
+  const frame={color:[84,76,70],texture:"fine",coastal:true};
+  const rust={color:[120,70,44],texture:"fine",coastal:true};
+  function planSections(collapse,s,info,st,faces,falling,rnd) {
+    const {axis,list}=info.bays, H=st.H, pal=st.palette, o=info.o;
+    for (const k of falling) list[k].fallen=true;
+    const wallish=H<4;
+    const cutOf=bay=>wallish?Math.max(.12,H*(.18+.12*noise(bay.k,info.index,5))):clamp(H*.12,.6,1.4)*(.8+.4*noise(bay.k,info.index,6));
+    const groups=new Map();
+    for (const k of falling) {
+      const bay=list[k], lo=bay.from, hi=bay.to;
+      const cx=axis?(st.base.x0+st.base.x1)/2:(lo+hi)/2, cy=axis?(lo+hi)/2:(st.base.y0+st.base.y1)/2;
+      groups.set(k,collapse.groups.push({type:"pancake",cut:cutOf(bay),H,cx,cy,dir:collapse.dir,span:Math.max(.5,H-cutOf(bay)),squash:.07})-1);
+    }
+    const coord=p=>p[axis?1:0];
+    // Every face is rebuilt from the original so earlier fallen bays keep their stumps.
+    for (const f of faces) {
+      let lo=Infinity, hi=-Infinity;
+      for (const v of f.vertices) { lo=Math.min(lo,coord(v)); hi=Math.max(hi,coord(v)); }
+      const from=k=>k===0?-Infinity:list[k].from, to=k=>k===list.length-1?Infinity:list[k].to;
+      // A face lying exactly on a bay edge (the end of a wall section) belongs
+      // to both bays: it stands while either does.
+      if (hi-lo<1e-6) {
+        const touched=list.filter((bay,k)=>from(k)<=hi+1e-6 && to(k)>=lo-1e-6);
+        if (touched.some(bay=>!bay.fallen) || !touched.length) continue;
+        collapse.hide.add(f.index);
+        const k=touched.find(bay=>groups.has(bay.k))?.k;
+        if (k!==undefined) {
+          const cut=cutOf(list[k]), poly=polygon(f);
+          collapse.keep.set(f.index,pieces(clip(poly,p=>p[2]-cut),f));
+          for (const piece of pieces(clip(poly,p=>cut-p[2]),f)) collapse.moving.push({face:piece,group:groups.get(k)});
+        } else {
+          const cut=Math.min(...touched.map(cutOf));
+          collapse.keep.set(f.index,pieces(clip(polygon(f),p=>p[2]-cut),f));
+        }
+        continue;
+      }
+      const touched=list.filter((bay,k)=>from(k)<hi && to(k)>lo);
+      if (touched.every(bay=>!bay.fallen)) continue;
+      collapse.hide.add(f.index);
+      const kept=[];
+      const poly=polygon(f);
+      const flat=f.vertices.every(v=>Math.abs(v[2]-f.vertices[0][2])<1e-4), z0=f.vertices[0][2];
+      for (const bay of touched) {
+        const k=bay.k;
+        let part=poly;
+        if (k>0) part=clip(part,p=>bay.from-coord(p));
+        if (k<list.length-1) part=clip(part,p=>coord(p)-bay.to);
+        if (part.length<3) continue;
+        if (!bay.fallen) { kept.push(...pieces(part,f)); continue; }
+        const cut=cutOf(bay);
+        // A floor slab just under the cut would lie over the heap like a lid.
+        if (flat && z0>.25 && z0>cut-.4) {
+          if (groups.has(k)) for (const piece of pieces(part,f)) collapse.moving.push({face:piece,group:groups.get(k)});
+          continue;
+        }
+        kept.push(...pieces(clip(part,p=>p[2]-cut),f));
+        if (groups.has(k)) for (const piece of pieces(clip(part,p=>cut-p[2]),f)) collapse.moving.push({face:piece,group:groups.get(k)});
+      }
+      collapse.keep.set(f.index,kept);
+    }
+    // Ruin for the bays falling now: stumps, heap and broken edges on the
+    // standing neighbours.
+    const mesh=collapse.ruin;
+    for (const k of falling) {
+      const bay=list[k], cut=cutOf(bay);
+      const R=axis?{x0:st.base.x0,x1:st.base.x1,y0:Math.max(st.base.y0,bay.from),y1:Math.min(st.base.y1,bay.to)}:
+        {x0:Math.max(st.base.x0,bay.from),x1:Math.min(st.base.x1,bay.to),y0:st.base.y0,y1:st.base.y1};
+      if (R.x1-R.x0<.1 || R.y1-R.y0<.1) continue;
+      const sides=axis?[k===0,1,k===list.length-1,1]:[1,k===list.length-1,1,k===0];
+      stumps(mesh,R,.05,cut,wallish?H*.25:.5+H*.04,pal,rnd,{sides:sides.map(Number),capOnly:[0,1,1,0],gaps:wallish?.3:.15});
+      const peak=wallish?Math.max(clamp(H*.28,.15,.7),cut*.8):Math.max(clamp(.35+H*.07,.4,1.3),cut*.95);
+      heap(mesh,R,peak,pal,rnd,{roofShare:.15});
+      if (!wallish) plates(mesh,R,peak*.75,2,concrete,rnd,.09);
+      spill(mesh,R,wallish?.5:.8,pal,rnd,Math.round((R.x1-R.x0+R.y1-R.y0)*2));
+      // A standing neighbour to the west/north shows its torn end to the camera.
+      const neighbour=list[k-1];
+      if (neighbour && !neighbour.fallen && !wallish) brokenEdge(mesh,axis,bay.from,st,pal,rnd);
+      collapse.tiles.push(axis?{x:o.x,y:bay.from,w:o.w,d:bay.to-bay.from}:{x:bay.from,y:o.y,w:bay.to-bay.from,d:o.d});
+      collapse.bricks+=clamp(Math.round(20+(R.x1-R.x0)*(R.y1-R.y0)*4+H*8),40,200);
+    }
+    // (A fallen bay west or north of a standing one exposes a face the camera
+    // never sees, so that side needs no broken edge.)
+    collapse.bricks=Math.min(160,collapse.bricks);
+    collapse.duration=1.3+Math.min(.7,H*.05);
+    collapse.cut=cutOf(list[falling[0]]);
+    collapse.bays=falling.slice();
+    const R=st.base, b=list[falling[0]];
+    collapse.centre=axis?{x:(R.x0+R.x1)/2,y:(b.from+b.to)/2}:{x:(b.from+b.to)/2,y:(R.y0+R.y1)/2};
+    collapse.base=axis?{x0:R.x0,x1:R.x1,y0:b.from,y1:b.to}:{x0:b.from,x1:b.to,y0:R.y0,y1:R.y1};
+    for (const f of mesh) f.owner=-2;
+    chunkNoise(collapse);
+    return collapse;
+  }
+  // The sheared end of a standing slab: dark rooms between floor slabs that
+  // stick out of the torn wall, partition stubs, bent rebar and one slab
+  // drooping into the gap.
+  function brokenEdge(mesh,axis,at,st,pal,rnd) {
+    const {base,bodyH}=st, top=bodyH*.98;
+    const span=axis?[base.x0,base.x1]:[base.y0,base.y1], len=span[1]-span[0];
+    const n=Math.max(2,Math.round(len/.45));
+    // The torn wall itself is the building's own render, dusty; the rooms
+    // behind it show as dark openings between the floors.
+    const torn=char(dusty(pal.wall[0],.2),.8);
+    const heights=[];
+    // Along the edge `t`, out of the wall `o`, at height z.
+    const P=(t,o,z)=>axis?[t,at+o,z]:[at+o,t,z];
+    const quad=(a,b,o,z0,z1)=>axis?[P(b,o,z0),P(a,o,z0),P(a,o,z1),P(b,o,z1)]:[P(a,o,z0),P(b,o,z0),P(b,o,z1),P(a,o,z1)];
+    const put=(t,o,z,w,d,h,m,pitch=0)=>axis?block(mesh,t,at+o,z,w,d,h,m,0,0,-pitch):block(mesh,at+o,t,z,d,w,h,m,0,pitch,0);
+    // The broken top rises and falls slowly along the edge, not as pickets.
+    const seed=Math.floor(rnd()*65536);
+    for (let i=0;i<n;i++) {
+      const a=span[0]+len*i/n, b=span[0]+len*(i+1)/n;
+      const h=Math.min(top,top*(.6+.42*field(i*.38,7,seed))+(rnd()-.5)*.1*top);
+      heights.push(h);
+      // (An east or south end face is lit about half as much as a roof and
+      // usually stands in its own block's shadow: lift it so it reads.)
+      // A hair proud of the bay edge: the standing bay may have faces of its
+      // own lying exactly there.
+      surface(mesh,quad(a,b,.025,.05,h),torn,1.75+rnd()*.1);
+    }
+    const heightAt=t=>heights[clamp(Math.floor((t-span[0])/len*n),0,n-1)];
+    // Rooms about a tile wide between partition walls: one dark opening per
+    // room and floor, framed by the torn wall and the slab edges.
+    const walls=[span[0]];
+    for (let t=span[0]+.8+rnd()*.4;t<span[1]-.3;t+=.9+rnd()*.3) walls.push(t);
+    walls.push(span[1]);
+    for (let k=0;k+1<walls.length;k++) {
+      const a=walls[k]+.09, b=walls[k+1]-.09;
+      if (b-a<.2) continue;
+      let h=Infinity;
+      for (let t=a;t<=b+1e-6;t+=.1) h=Math.min(h,heightAt(Math.min(t,b)));
+      for (let z=0;z<h-.35;z+=1.35) {
+        const z0=z+(z?.17:.1), z1=Math.min(z+1.24,h-.14);
+        if (z1-z0>.2) surface(mesh,quad(a,b,.04,z0,z1),room,1.3+rnd()*.1);
+      }
+    }
+    let highest=0;
+    for (let z=1.35;z<top;z+=1.35) {
+      // Floor slab edges, broken where the wall above has gone.
+      for (let i=0;i<n;i++) {
+        if (heights[i]<z+.05) continue;
+        const t=span[0]+len*(i+.5)/n;
+        put(t,.12+rnd()*.06,z,len/n*1.02,.25+rnd()*.08,.12,slab,(rnd()-.5)*.06);
+        highest=Math.max(highest,z);
+      }
+      for (let k=0;k<5;k++) {
+        const t=span[0]+len*(.08+.84*rnd());
+        if (heightAt(t)<z+.05) continue;
+        const tilt=(rnd()-.5)*.8;
+        put(t,.32+rnd()*.06,z+.03,.03,.45,.03,steel,tilt);
+      }
+    }
+    // Partition stubs between the rooms.
+    for (const t of walls.slice(1,-1)) {
+      const h=heightAt(t)*.92;
+      if (h>.3) put(t,.05,h/2+.03,.07,.1,h-.06,partition);
+    }
+    // The top slab hangs down into the fallen bay where the wall still
+    // stands to that floor.
+    const holds=heights.map((h,i)=>h>=highest+.05?i:-1).filter(i=>i>=0);
+    if (highest>0 && holds.length) {
+      const i=holds[Math.floor(rnd()*holds.length)];
+      put(span[0]+len*(i+.5)/n,.42,highest-.17,Math.min(len*.4,len/n*2.2),.75,.1,slab,.44);
+    }
+  }
+  const room={color:[92,84,76],texture:"fine",coastal:true};
+  const slab={color:[170,168,160],texture:"stone",coastal:true};
+  const steel={color:[120,80,60],texture:"fine",coastal:true};
+  const partition={color:[128,124,118],texture:"stone",coastal:true};
+  // Light things and props fly apart: give each falling piece a velocity and
+  // spin, and leave splinters where they land.
+  function settleScatter(collapse,rnd) {
+    const g=9.8;
+    const counted=collapse.moving.slice(0,Math.min(collapse.moving.length,700));
+    for (const m of collapse.moving) {
+      const vs=m.face.vertices;
+      let cx=0,cy=0,cz=0;
+      for (const v of vs) { cx+=v[0]; cy+=v[1]; cz+=v[2]; }
+      m.c=[cx/4,cy/4,cz/4];
+      const away=collapse.from?{x:m.c[0]-collapse.from.x,y:m.c[1]-collapse.from.y}:{x:m.c[0]-collapse.centre.x,y:m.c[1]-collapse.centre.y};
+      const l=Math.hypot(away.x,away.y)||1;
+      const push=(collapse.groups[m.group]?.push ?? 2)*(.5+rnd());
+      m.v=[away.x/l*push+(rnd()-.5)*1.4,away.y/l*push+(rnd()-.5)*1.4,1.5+rnd()*3.2];
+      const ax=rnd()-.5, ay=rnd()-.5, az=rnd()-.5, al=Math.hypot(ax,ay,az)||1;
+      m.axis=[ax/al,ay/al,az/al]; m.spin=(rnd()-.5)*14;
+      const tl=(m.v[2]+Math.sqrt(m.v[2]*m.v[2]+2*g*Math.max(0,m.c[2])))/g;
+      m.land=[m.c[0]+m.v[0]*tl,m.c[1]+m.v[1]*tl];
+    }
+    // A canopy, parasol or kiosk roof comes down in a few big pieces: the
+    // largest faces land at their true size, tilted against the debris.
+    const whole=new Set();
+    if (collapse.kind==="light") {
+      const sized=collapse.moving.map(m=>{
+        const [a,b,,d]=m.face.vertices;
+        const e1=Math.hypot(b[0]-a[0],b[1]-a[1],b[2]-a[2]), e2=Math.hypot(d[0]-a[0],d[1]-a[1],d[2]-a[2]);
+        return {m,e1,e2,area:e1*e2};
+      }).filter(e=>e.area>.04 && !glassLike(e.m.face.material)).sort((p,q)=>q.area-p.area);
+      const count=Math.min(sized.length,2+Math.floor(rnd()*3));
+      for (let k=0;k<count;k++) {
+        const {m,e1,e2}=sized[k];
+        whole.add(m);
+        const tilt=(.17+rnd()*.35)*(rnd()<.5?-1:1);
+        // A canopy is too broad to fly far: it comes down beside the stall,
+        // in the open, not under the next building.
+        const B=collapse.base, c=collapse.centre;
+        const lx=clamp(c.x+(m.land[0]-c.x)*.35,B.x0-.9,B.x1+.9), ly=clamp(c.y+(m.land[1]-c.y)*.35,B.y0-.9,B.y1+.9);
+        m.land=[lx,ly];
+        const tl=(m.v[2]+Math.sqrt(m.v[2]*m.v[2]+2*g*Math.max(0,m.c[2])))/g;
+        m.v[0]=(lx-m.c[0])/tl; m.v[1]=(ly-m.c[1])/tl;
+        block(collapse.ruin,m.land[0],m.land[1],.08+Math.min(e1,e2)*Math.abs(Math.sin(tilt))*.35,Math.min(1.8,Math.max(e1,e2)),Math.min(1.8,Math.max(.12,Math.min(e1,e2))),.04,
+          m.face.material,rnd()*Math.PI,tilt,(rnd()-.5)*.2,1.02);
+      }
+      // A pole or two lying in the wreck.
+      const pole=collapse.palette.all.filter(m=>luminance(m.color)<150 && !glassLike(m)).sort((p,q)=>luminance(p.color)-luminance(q.color))[0] ?? timberDark;
+      const {x,y}=collapse.centre;
+      for (let k=0;k<1+Math.floor(rnd()*2);k++)
+        block(collapse.ruin,x+(rnd()-.5)*.8,y+(rnd()-.5)*.8,.06,.9,.06,.06,pole,rnd()*Math.PI,(rnd()-.5)*.1);
+    }
+    for (const m of counted) {
+      if (rnd()>.45 || whole.has(m)) continue;
+      let size=0;
+      const vs=m.face.vertices;
+      for (const v of vs) size=Math.max(size,Math.hypot(v[0]-m.c[0],v[1]-m.c[1],v[2]-m.c[2]));
+      const k=collapse.kind==="tree"?.7:1;
+      block(collapse.ruin,m.land[0],m.land[1],.07,clamp(size*1.3,.08,.55),clamp(size*.5,.05,.16),.04+rnd()*.05,
+        k<1?char(m.face.material,.6):m.face.material,rnd()*Math.PI,(rnd()-.5)*.3,(rnd()-.5)*.3);
+    }
+  }
+
+  // ------------------------------------------------------------- animation
+  // Vertex positions of the falling pieces at progress t (0..1). A piece is
+  // null while it is not drawn: shattered at a break in a toppled tower, or
+  // gone into a building that stopped the fall.
+  function pose(collapse,t) {
+    const out=new Array(collapse.moving.length);
+    const time=t*collapse.duration;
+    for (let k=0;k<collapse.moving.length;k++) {
+      const m=collapse.moving[k], G=collapse.groups[m.group];
+      const [r0,r1,r2]=m.r ?? [0,0,.5];
+      const vs=m.face.vertices, moved=new Array(4);
+      if (G.type==="pancake") {
+        const prog=Math.min(1,t*t*1.15), fall=G.span*prog;
+        const late=Math.max(0,(t-.55)/.45);
+        const lean=Math.sin(Math.PI*Math.min(1,t*1.3))*.07;
+        const ch=m.chunk;
+        for (let i=0;i<4;i++) {
+          const [x,y,z]=vs[i], h=z-G.cut;
+          if (ch) {
+            // A roof plate: rigid, it comes down until it lies on the heap.
+            const rest=Math.max(.05-G.cut,ch.z+(z-G.roofBase)*.15+(x-ch.cx)*ch.tx+(y-ch.cy)*ch.ty-G.cut);
+            const hz=Math.max(rest,h-(G.span+G.cut)*prog);
+            // Plates draw apart a little so the breaks between them show.
+            moved[i]=[x+(ch.sx+(ch.cx-x)*.1)*prog+G.dir.x*hz*lean+r0*late*.12,y+(ch.sy+(ch.cy-y)*.1)*prog+G.dir.y*hz*lean+r1*late*.12,Math.max(.03,G.cut+hz)];
+            continue;
+          }
+          const rest=h*G.squash+(h>0?.04:0);
+          const free=h-fall, hz=Math.max(rest,free);
+          const crushed=free<rest?Math.min(1,(rest-free)/1.1+.25):0;
+          moved[i]=[x+(x-G.cx)*crushed*.14+G.dir.x*hz*lean+r0*late*.45+r0*crushed*.12,
+            y+(y-G.cy)*crushed*.14+G.dir.y*hz*lean+r1*late*.45+r1*crushed*.12,
+            Math.max(.03,G.cut+hz-late*r2*.25)];
+        }
+      } else if (G.type==="topple") {
+        const fallT=Math.min(1,t/.8), theta=Math.PI/2*fallT*fallT;
+        const cs=Math.cos(theta), sn=Math.sin(theta), b=Math.max(0,(t-.8)/.2);
+        if (m.gap && b>.35) { out[k]=null; continue; }
+        // On landing the tower breaks into segments that skew apart a little.
+        const seg=G.segments?.[m.seg ?? 0], yaw=seg?seg.yaw*b:0, cy=Math.cos(yaw), sy=Math.sin(yaw);
+        let gone=false;
+        for (let i=0;i<4;i++) {
+          const [x,y,z]=vs[i], dx=x-G.pivot.x, dy=y-G.pivot.y;
+          const s=dx*G.dir.x+dy*G.dir.y, n=-dx*G.dir.y+dy*G.dir.x, h=z-G.cut;
+          let s2=s*cs+h*sn, n2=n;
+          const h2=(-s*sn+h*cs)*(1-.6*b);
+          if (seg) { const ds=s2-seg.mid; s2=seg.mid+ds*cy-n2*sy+seg.slide*b; n2=ds*sy+n2*cy; }
+          const zz=Math.max(.03,G.cut*(1-sn)+h2);
+          if (s2>G.stop && zz<G.stopH+.2) gone=true;
+          moved[i]=[G.pivot.x+s2*G.dir.x-n2*G.dir.y,G.pivot.y+s2*G.dir.y+n2*G.dir.x,zz];
+        }
+        if (gone) { out[k]=null; continue; }
+      } else {
+        const g=9.8, c=m.c, v=m.v;
+        const tl=(v[2]+Math.sqrt(v[2]*v[2]+2*g*Math.max(0,c[2])))/g;
+        const tc=Math.min(time,tl), slide=Math.max(0,time-tl);
+        const px=c[0]+v[0]*(tc+slide*.15), py=c[1]+v[1]*(tc+slide*.15), pz=Math.max(.03,c[2]+v[2]*tc-g/2*tc*tc);
+        const angle=m.spin*tc, cs=Math.cos(angle), sn=Math.sin(angle), [kx,ky,kz]=m.axis;
+        const shrink=1-.45*Math.min(1,t);
+        for (let i=0;i<4;i++) {
+          const ux=vs[i][0]-c[0], uy=vs[i][1]-c[1], uz=vs[i][2]-c[2];
+          const dot=kx*ux+ky*uy+kz*uz;
+          const rx=ux*cs+(ky*uz-kz*uy)*sn+kx*dot*(1-cs);
+          const ry=uy*cs+(kz*ux-kx*uz)*sn+ky*dot*(1-cs);
+          const rz=uz*cs+(kx*uy-ky*ux)*sn+kz*dot*(1-cs);
+          moved[i]=[px+rx*shrink,py+ry*shrink,Math.max(.02,pz+rz*shrink)];
+        }
+      }
+      out[k]=moved;
+    }
+    return out;
+  }
+  // Pieces move in chunks of about .75 tiles (and roofs in their plates), so
+  // a falling wall breaks into lumps rather than confetti.
+  function chunkNoise(collapse) {
+    for (const m of collapse.moving) {
+      const c=m.chunk ? [m.chunk.cx,m.chunk.cy,9] : centroid(m.face.vertices);
+      const kx=Math.floor(c[0]/.75), ky=Math.floor(c[1]/.75), kz=Math.floor(c[2]/.75)*3+collapse.index*7;
+      m.r=[noise(kx,ky,kz+11)-.5,noise(kx,ky,kz+12)-.5,noise(kx,ky,kz+13)];
+    }
+  }
+  // The rubble rises as the building comes down into it.
+  const ruinRise=t=>smooth(.25,1,t);
+
+  // ------------------------------------------------------------- damage
+  function rectDistance(x,y,x0,y0,x1,y1) {
+    const dx=Math.max(x0-x,0,x-x1), dy=Math.max(y0-y,0,y-y1);
+    return Math.hypot(dx,dy);
+  }
+  const power=d=>d>=radius?0:100*(1-Math.pow(d/radius,1.5));
+  function levelFor(info,hp) {
+    const r=info.damage/hp;
+    return r>=.65?4:r>=.42?3:r>=.2?2:r>=.04?1:0;
+  }
+  // A hit at x,y,z. Hits close to an earlier one deepen it instead of
+  // stacking another fan of cracks. Returns the impact, or null when the
+  // object already shows all the hits it can (eight).
+  function addImpact(s,info,x,y,z,strength,{room=true}={}) {
+    const st=statsOf(s,info), b=st.base;
+    const px=clamp(x,b.x0,b.x1), py=clamp(y,b.y0,b.y1), u=px*AX-py*AY, h=clamp(z,.15,st.H*.8);
+    s.cracked.set(info.index,null);
+    for (const impact of info.impacts) if (Math.abs(impact.u-u)<.4 && Math.abs(impact.z-h)<.3) {
+      impact.power+=strength;
+      return {impact,full:false};
+    }
+    if (!room && info.impacts.length>=8) return null;
+    const impact={u,z:h,power:strength,seed:info.hits=(info.hits ?? 0)+1};
+    info.impacts.push(impact);
+    // Dropping the oldest hit changes cracks anywhere on the object.
+    let full=false;
+    if (info.impacts.length>8) { info.impacts.shift(); full=true; }
+    return {impact,full};
+  }
+  function setLevel(s,info) {
+    const st=statsOf(s,info);
+    const level=Math.min(4,levelFor(info,info.kind==="landmark"?300:st.hp));
+    if (level===info.level) return false;
+    info.level=level;
+    s.cracked.set(info.index,null);
+    s.version++;
+    return true;
+  }
+  // What a redraw must cover after a hit: the whole object when its crack
+  // level changed (every crack and the chipped corners change), otherwise
+  // only the band of the facade the new cracks reach.
+  function crackChange(s,info,hit,levelChanged,out) {
+    if (!hit && !levelChanged) return;
+    if (hit?.full) { out.full.add(info.index); return; }
+    if (levelChanged) {
+      const st=statsOf(s,info);
+      if (!(info.kind==="landmark" || st.u1-st.u0>9)) { out.full.add(info.index); return; }
+      // A long facade or a landmark: every hit's band, old cracks and new.
+      const before=info.impacts.map(i=>i.span);
+      cracksOf(s,info);
+      info.impacts.forEach((impact,k)=>{
+        const a=before[k] ?? impact.span, b=impact.span;
+        out.windows.push({index:info.index,u0:Math.min(a[0],b[0],impact.u-nearHit-.1),u1:Math.max(a[1],b[1],impact.u+nearHit+.1)});
+      });
+      return;
+    }
+    // A deeper hit can add a crack and turn the others: cover where they were.
+    const was=hit.impact.span;
+    cracksOf(s,info);
+    const [u0,u1]=hit.impact.span ?? [hit.impact.u-1.5,hit.impact.u+1.5];
+    out.windows.push({index:info.index,u0:Math.min(u0,was?.[0] ?? u0),u1:Math.max(u1,was?.[1] ?? u1)});
+  }
+  const changes=()=>({full:new Set(),windows:[]});
+  const report=(out,extra)=>({cracked:[...out.full],windows:out.windows.filter(w=>!out.full.has(w.index)),...extra});
+  // TNT at x,y. Returns the objects whose cracks changed (`cracked`: redraw
+  // the whole object, `windows`: a band of it), the scorch mark and the
+  // collapses (whole objects, or bays of a long block) that should start now.
+  function blast(area,x,y) {
+    const s=stateOf(area), out=changes(), collapses=[];
+    const scorch=addScorch(s,x,y);
+    s.objects.forEach((o,index)=>{
+      if (rectDistance(x,y,o.x,o.y,o.x+o.w,o.y+o.d)>=radius) return;
+      const info=infoOf(s,index);
+      if (info.kind==="none" || info.status!=="standing") return;
+      const st=statsOf(s,info), b=st.base;
+      const d=rectDistance(x,y,b.x0,b.y0,b.x1,b.y1), amount=power(d);
+      if (amount<=0) return;
+      const hit=addImpact(s,info,x,y,.25+Math.random()*.3,amount);
+      if (info.kind==="sectional") {
+        const falling=[];
+        for (const bay of info.bays.list) {
+          if (bay.fallen) continue;
+          const r=info.bays.axis?[b.x0,bay.from,b.x1,bay.to]:[bay.from,b.y0,bay.to,b.y1];
+          bay.damage+=power(rectDistance(x,y,...r));
+          if (bay.damage>=bay.hp) falling.push(bay.k);
+        }
+        info.damage=Math.min(info.damage+amount*.6,st.hp*.8);
+        crackChange(s,info,hit,setLevel(s,info),out);
+        if (falling.length) collapses.push({index,bays:falling,from:{x,y}});
+        return;
+      }
+      info.damage+=amount;
+      if (info.kind!=="landmark" && info.damage>=st.hp) {
+        info.status="falling";
+        collapses.push({index,from:{x,y}});
+      } else {
+        if (info.kind==="landmark") info.damage=Math.min(info.damage,280);
+        crackChange(s,info,hit,setLevel(s,info),out);
+      }
+    });
+    s.version++;
+    return report(out,{collapses,scorch});
+  }
+  // The 4×4 hit solid tiles at `speed` tiles/s. Crashes crack, never
+  // collapse. Returns the same {cracked,windows} as `blast`.
+  function crash(area,tiles,speed,at) {
+    const s=stateOf(area), out=changes();
+    if (speed<2.5) return report(out);
+    const occupancy=occupancyOf(s), seen=new Set();
+    for (const [x,y] of tiles) for (const index of occupancy.get(y*100003+x) ?? []) {
+      if (seen.has(index)) continue;
+      seen.add(index);
+      const info=infoOf(s,index);
+      if (info.kind==="none" || info.status!=="standing") continue;
+      const st=statsOf(s,info);
+      // A full-speed hit (9.5 tiles/s) is about a quarter of a house's strength.
+      const amount=6+(speed-2.5)*6;
+      const cap=(info.kind==="landmark"?280:st.hp*.8);
+      const capped=info.damage>=cap;
+      if (!capped) info.damage=Math.min(cap,info.damage+amount*(info.kind==="tree" || info.kind==="prop" || info.kind==="light"?1.6:1));
+      // At the cap a new spot still cracks while there is room for it.
+      const hit=addImpact(s,info,at.x,at.y,.35+Math.random()*.4,amount,{room:!capped});
+      crackChange(s,info,hit,!capped && setLevel(s,info),out);
+      s.version++;
+    }
+    return report(out);
+  }
+  function occupancyOf(s) {
+    if (s.occupancy) return s.occupancy;
+    const map=new Map();
+    s.objects.forEach((o,index)=>{
+      if (decals.has(o.type)) return;
+      for (let y=o.y;y<o.y+o.d;y++) for (let x=o.x;x<o.x+o.w;x++) {
+        const key=y*100003+x;
+        let list=map.get(key);
+        if (!list) map.set(key,list=[]);
+        list.push(index);
+      }
+    });
+    return s.occupancy=map;
+  }
+  // A toppled tower or tree lands on whatever stands in its way: those take
+  // damage too and may fall in turn. Returns the same shape as `blast`, plus
+  // the ground it covered (for hurting whoever stood there).
+  function crush(collapse) {
+    const s=stateOf(collapse.area), out=changes(), collapses=[], hit=new Map(), zones=[];
+    const occupancy=occupancyOf(s);
+    for (const g of collapse.groups) {
+      if (g.type!=="topple" || g.span<1.2) continue;
+      // A building that stopped the fall takes the blow; nothing beyond it does.
+      const length=Math.min(g.span*.95,g.stop ?? Infinity), width=g.width ?? 1, px=-g.dir.y, py=g.dir.x;
+      zones.push({x:g.pivot.x,y:g.pivot.y,dir:g.dir,length,width});
+      const weight=collapse.kind==="tree"?12+g.span*4:30+g.span*9;
+      for (let d=.4;d<=Math.min(g.span*.95,(g.stop ?? Infinity)+.6);d+=.45) for (let n=-width/2;n<=width/2+1e-6;n+=.45) {
+        const x=g.pivot.x+g.dir.x*d+px*n, y=g.pivot.y+g.dir.y*d+py*n;
+        for (const index of occupancy.get(Math.floor(y)*100003+Math.floor(x)) ?? []) {
+          if (index===collapse.index) continue;
+          hit.set(index,Math.max(hit.get(index) ?? 0,weight*(1-.35*d/length)));
+        }
+      }
+    }
+    const contactOf=index=>collapse.contacts.find(c=>c.index===index);
+    // Lower buildings a tower falls across are flattened.
+    const flattened=new Set(collapse.groups.flatMap(g=>g.crushes ?? []));
+    for (const [index,amount] of hit) {
+      const info=infoOf(s,index);
+      if (info.kind==="none" || info.status!=="standing") continue;
+      const st=statsOf(s,info), contact=contactOf(index);
+      const at=contact ?? {x:clamp(collapse.centre.x,st.base.x0,st.base.x1),y:clamp(collapse.centre.y,st.base.y0,st.base.y1),z:.6+Math.random()*.6};
+      const blow=addImpact(s,info,at.x,at.y,at.z,amount);
+      if (info.kind==="sectional") {
+        const falling=[];
+        for (const bay of info.bays.list) {
+          if (bay.fallen) continue;
+          bay.damage+=amount;
+          if (bay.damage>=bay.hp) falling.push(bay.k);
+        }
+        if (contact) info.damage=Math.max(info.damage,Math.min(st.hp*.8,st.hp*.45));
+        if (falling.length) collapses.push({index,bays:falling,from:collapse.centre});
+        crackChange(s,info,blow,setLevel(s,info),out);
+        continue;
+      }
+      info.damage+=amount;
+      if (flattened.has(index)) info.damage=Math.max(info.damage,st.hp);
+      // The building that stopped a tower shows the blow plainly.
+      if (contact && info.kind!=="landmark") info.damage=Math.max(info.damage,st.hp*.45);
+      if (info.kind!=="landmark" && info.damage>=st.hp) { info.status="falling"; collapses.push({index,from:collapse.centre}); }
+      else {
+        if (info.kind==="landmark") info.damage=Math.min(info.damage,280);
+        crackChange(s,info,blow,setLevel(s,info),out);
+      }
+    }
+    s.version++;
+    return report(out,{collapses,zones});
+  }
+  const inZone=(p,z)=>{
+    const dx=p.x-z.x, dy=p.y-z.y, along=dx*z.dir.x+dy*z.dir.y, across=-dx*z.dir.y+dy*z.dir.x;
+    return along>=0 && along<=z.length && Math.abs(across)<=z.width/2+.3;
+  };
+  // Tiles that become walkable rubble when a collapse finishes. A tile stays
+  // as it is if it is open already, is water or road, or another standing
+  // object still covers it.
+  function rubbleTiles(collapse) {
+    const s=stateOf(collapse.area), area=collapse.area, out=[];
+    const occupancy=occupancyOf(s);
+    for (const r of collapse.tiles) for (let y=r.y;y<r.y+r.d;y++) for (let x=r.x;x<r.x+r.w;x++) {
+      const code=area.tile(x,y);
+      if (area.walkable(x,y) || "~rvuif ".includes(code)) continue;
+      const blocked=(occupancy.get(y*100003+x) ?? []).some(j=>{
+        if (j===collapse.index) return false;
+        const other=infoOf(s,j);
+        if (other.status==="ruined") return false;
+        if (other.bays) {
+          const p=other.bays.axis?y:x;
+          return other.bays.list.some(b=>!b.fallen && p>=b.from && p<b.to);
+        }
+        return true;
+      });
+      if (!blocked) out.push([x,y]);
+    }
+    return out;
+  }
+
+  // -------------------------------------------------------------- scorch
+  // A mark's ragged rim, with the blast's radial streaks, is sampled once
+  // into a table by angle so shading a cell needs no noise field.
+  const rimSteps=72;
+  function rim(mark) {
+    const table=mark.rim ??= new Float32Array(rimSteps);
+    let most=0;
+    for (let i=0;i<rimSteps;i++) {
+      const angle=i/rimSteps*Math.PI*2-Math.PI;
+      const edge=mark.r*(.74+.36*field(angle*1.3+3.2,mark.seed%97,mark.seed));
+      const streak=Math.max(0,field(angle*6.5+11,mark.seed%89+5,mark.seed+1)-.45)*2;
+      table[i]=Math.min(mark.r*1.25,edge*(1+.5*streak*streak));
+      most=Math.max(most,table[i]);
+    }
+    mark.reach=most*1.2+.12;
+  }
+  function register(s,mark) {
+    const R=mark.reach;
+    for (let gy=Math.floor((mark.y-R)/4);gy<=Math.floor((mark.y+R)/4);gy++)
+      for (let gx=Math.floor((mark.x-R)/4);gx<=Math.floor((mark.x+R)/4);gx++) {
+        const key=gy*65536+gx;
+        let list=s.scorchGrid.get(key);
+        if (!list) s.scorchGrid.set(key,list=[]);
+        if (!list.includes(mark)) list.push(mark);
+      }
+  }
+  // A charge where one already went off deepens and widens that mark instead
+  // of stacking another: each mark costs shading time on every redraw.
+  function addScorch(s,x,y) {
+    let best=null, distance=Infinity, crowd=0;
+    for (const m of s.scorchGrid.get(Math.floor(y/4)*65536+Math.floor(x/4)) ?? []) {
+      const d=Math.hypot(m.x-x,m.y-y);
+      if (d<4) crowd++;
+      if (d<distance) { distance=d; best=m; }
+    }
+    if (best && (distance<1 || (crowd>=4 && distance<2.6))) {
+      best.strength=Math.min(1.3,best.strength+.2);
+      best.r=Math.min(3,Math.max(best.r+.12,distance+1.7));
+      rim(best); register(s,best); s.version++;
+      return best;
+    }
+    const seed=(s.scorches.length*977+Math.floor(x*13)*31+Math.floor(y*7))>>>0;
+    const mark={x,y,r:2.1+noise(seed,1,2)*.7,seed,strength:.85};
+    rim(mark); s.scorches.push(mark); register(s,mark); s.version++;
+    return mark;
+  }
+  // World box a scorch can change: the ground and the foot of nearby walls.
+  const scorchBox=mark=>({x0:mark.x-mark.reach,y0:mark.y-mark.reach,x1:mark.x+mark.reach,y1:mark.y+mark.reach,z0:0,z1:1.75});
+
+  // -------------------------------------------------------------- cracks
+  const cellU=4.5/48, cellZ=6/(48*World.rise);
+  function cracksOf(s,info) {
+    let c=s.cracked.get(info.index);
+    if (c) return c;
+    const st=statsOf(s,info), level=info.level;
+    const segs=[];
+    const u0=st.u0-.05, u1=st.u1+.05, z1=st.H;
+    const branch=Math.min(.16,.06+level*.025);
+    let rnd, lo=0, hi=0;
+    function walk(u,z,angle,steps,width,depth) {
+      for (let i=0;i<steps;i++) {
+        const len=.09+rnd()*.13;
+        angle+=(rnd()-.5)*.95;
+        const nu=u+Math.cos(angle)*len, nz=z+Math.sin(angle)*len*1.4;
+        if (nu<u0 || nu>u1 || nz<.03 || nz>z1) break;
+        segs.push(u/cellU,z/cellZ,nu/cellU,nz/cellZ,width);
+        lo=Math.min(lo,nu); hi=Math.max(hi,nu);
+        if (depth<1 && rnd()<branch) walk(nu,nz,angle+(rnd()<.5?-1:1)*(.55+rnd()*.6),Math.ceil(steps*.45),width*.85,depth+1);
+        u=nu; z=nz;
+        width*=.97;
+      }
+    }
+    // Each hit has cracks of its own random stream, so a new hit leaves the
+    // others exactly as they were and only its band of the facade is redrawn.
+    // Hairlines first; from level 3 one main crack per hit.
+    const hairline=.3, main=level>=3?.42:hairline;
+    // On a long facade or a landmark, everything a crack level adds (stress
+    // cracks, chipped corners, broken panes) stays near the hits, so a new
+    // level redraws bands of the facade rather than the whole of a fortress.
+    const local=info.kind==="landmark" || st.u1-st.u0>9;
+    for (const impact of info.impacts) {
+      rnd=rng(info.seed*3+impact.seed*101+level*7);
+      lo=hi=impact.u;
+      // They radiate from the hit, spread round it rather than bunched.
+      const count=level===0?1:level<=2?2:Math.min(5,level+(impact.power>120?1:0));
+      const turn=rnd()*Math.PI*2;
+      for (let k=0;k<count;k++) {
+        const angle=turn+k*Math.PI*2/count+(rnd()-.5)*.8;
+        const steps=level<=1?8+Math.floor(rnd()*3):6+level*2;
+        walk(impact.u+(rnd()-.5)*.2,impact.z+(rnd()-.5)*.15,angle,steps,k===0?main:hairline,0);
+      }
+      if (local && level>=2) for (let k=0;k<(level>=4?2:1);k++)
+        walk(impact.u+(rnd()-.5)*2,.6+rnd()*Math.max(.5,st.H-1),Math.PI/2+(rnd()-.5)*1.8,3+level*2,level>=3?.34:hairline,1);
+      // Broken render shows within about a tile of the hit (and on a local
+      // facade, chips and broken panes within nearHit).
+      const reach=local?nearHit:1.15;
+      impact.span=[Math.min(lo,impact.u-reach)-.15,Math.max(hi,impact.u+reach)+.15];
+    }
+    // Stress cracks from window heads once the walls are weak.
+    if (level>=2 && !local) {
+      rnd=rng(info.seed*5+level*13);
+      for (let k=0;k<level-1;k++) {
+        const u=st.u0+rnd()*(st.u1-st.u0), z=.6+rnd()*Math.max(.5,st.H-1);
+        walk(u,z,Math.PI/2+(rnd()-.5)*1.8,3+level*2,level>=3?.34:hairline,1);
+      }
+    }
+    const b=st.base;
+    // Bucket the segments by 8×8 cells so a pixel only tests its neighbours
+    // (with a margin for the lit lip one cell above a crack).
+    const buckets=new Map();
+    for (let i=0;i<segs.length;i+=5) {
+      const pad=segs[i+4]+1.5;
+      for (let bx=Math.floor((Math.min(segs[i],segs[i+2])-pad)/8);bx<=Math.floor((Math.max(segs[i],segs[i+2])+pad)/8);bx++)
+        for (let bz=Math.floor((Math.min(segs[i+1],segs[i+3])-pad)/8);bz<=Math.floor((Math.max(segs[i+1],segs[i+3])+pad)/8);bz++) {
+          const key=bx*1024+bz;
+          let list=buckets.get(key);
+          if (!list) buckets.set(key,list=[]);
+          list.push(i);
+        }
+    }
+    c={level,segs:new Float32Array(segs),buckets,corners:[b.x0*AX-b.y1*AY,b.x1*AX-b.y1*AY,b.x1*AX-b.y0*AY],
+      u0:st.u0,u1:st.u1,H:st.H,seed:info.seed&65535,impacts:info.impacts.map(i=>[i.u,i.z]),local};
+    s.cracked.set(info.index,c);
+    return c;
+  }
+  const glassy=new WeakMap();
+  function isGlass(m) {
+    let v=glassy.get(m);
+    if (v===undefined) glassy.set(m,v=luminance(m.color)<96 && m.color[2]>=m.color[0]-10);
+    return v;
+  }
+  // How far from a hit a local crack level reaches (see cracksOf).
+  const nearHit=2.4;
+  const crackGlyph=(dx,dz)=>Math.abs(dz)>2*Math.abs(dx)?124:Math.abs(dx)>2*Math.abs(dz)?45:dx*dz>0?47:92;
+
+  // The shade() modifier for this area: cracks on damaged objects, soot and
+  // the crater for every scorch. `packed` is (ink<<8)|glyph, as shade returns.
+  function shader(area) {
+    const s=areas.get(area);
+    if (!s || (!s.scorches.length && ![...s.info.values()].some(i=>i.level>0 || i.impacts.length))) return null;
+    const grid=s.scorchGrid;
+    return (packed,x,y,z,face)=>{
+      let ink=packed>>>8, glyph=packed&255;
+      let r=ink>>16&255, g=ink>>8&255, b=ink&255;
+      let changed=false;
+      const owner=face.owner;
+      if (owner>=0 && !face.upward && z>.03) {
+        const info=s.info.get(owner);
+        if (info && (info.level>0 || info.impacts.length)) {
+          const c=cracksOf(s,info);
+          const u=x*AX-y*AY, pu=u/cellU, pz=z/cellZ, segs=c.segs;
+          if (u>c.u0-.3 && u<c.u1+.3) {
+            const level=c.level;
+            let lip=false;
+            for (const i of c.buckets.get(Math.floor(pu/8)*1024+Math.floor(pz/8)) ?? []) {
+              const ax=segs[i], az=segs[i+1], bx=segs[i+2], bz=segs[i+3], w=segs[i+4];
+              const sx=bx-ax, sz=bz-az, l2=sx*sx+sz*sz||1;
+              let t=clamp(((pu-ax)*sx+(pz-az)*sz)/l2,0,1);
+              const dx=pu-ax-t*sx, dz=pz-az-t*sz;
+              if (dx*dx+dz*dz<w*w) {
+                glyph=crackGlyph(sx,sz);
+                const k=w>.38?.3:level<=1?.36:.42;
+                r*=k; g*=k; b*=k; changed=true;
+                break;
+              }
+              // The lip just above a main crack catches the light.
+              if (!lip && w>.38) {
+                t=clamp(((pu-ax)*sx+(pz-1-az)*sz)/l2,0,1);
+                const ex=pu-ax-t*sx, ez=pz-1-az-t*sz;
+                if (ex*ex+ez*ez<w*w) lip=true;
+              }
+            }
+            const near=!c.local || c.impacts.some(([iu])=>Math.abs(u-iu)<nearHit);
+            if (!changed && level>=2 && near) {
+              for (const cu of c.corners) if (Math.abs(u-cu)<.06+level*.02 && field(z*3.1,cu,c.seed)>.66-level*.05) {
+                glyph=noise(Math.floor(z*19),Math.floor(u*17),c.seed)>.5?46:58; r*=.6; g*=.58; b*=.56; changed=true; break;
+              }
+              if (!changed && z>c.H-.2-level*.04 && field(u*4,z,c.seed+3)>.7-level*.05) { glyph=46; r*=.62; g*=.6; b*=.58; changed=true; }
+            }
+            // Broken panes: bright shards of glass, a few dark holes.
+            if (!changed && level>=2 && near && isGlass(face.material) && noise(Math.floor(u*21),Math.floor(z*15),c.seed)>(level>=4?.62:level>=3?.74:.88)) {
+              const n=noise(Math.floor(u*23),Math.floor(z*13),7);
+              if (n<.3) { glyph=37; r*=.5; g*=.5; b*=.55; }
+              else { glyph=n<.65?47:92; r=r*1.3+8; g=g*1.3+16; b=b*1.3+30; }
+              changed=true;
+            }
+            // Render knocked off round a hit: brick courses under stucco,
+            // fresh pale breaks in stone.
+            const tex=face.material.texture;
+            if (!changed && level>=3 && (tex==="stucco" || tex==="ashlar")) {
+              for (const [iu,iz] of c.impacts) {
+                const du=u-iu, dz=(z-iz)*1.2, d2=du*du+dz*dz;
+                if (d2>.6 || field(u*1.7,z*2.3,c.seed+9)<(level===3?.55:.46)+d2*.55) continue;
+                if (tex==="stucco") {
+                  const m=face.material.color, lit=(r+g+b)/Math.max(1,m[0]+m[1]+m[2]);
+                  const mortar=Math.floor(pz)%3===0;
+                  glyph=mortar?45:61;
+                  r=(mortar?190:150)*lit; g=(mortar?176:84)*lit; b=(mortar?156:62)*lit;
+                } else { glyph=35; r*=1.12; g*=1.12; b*=1.12; }
+                changed=true;
+                break;
+              }
+            }
+            if (!changed && lip) { r*=1.18; g*=1.18; b*=1.18; changed=true; }
+          }
+        }
+      }
+      if (z<1.75) {
+        const list=grid.get(Math.floor(y/4)*65536+Math.floor(x/4));
+        if (list) {
+          let keep=1, crater=0, eject=false;
+          for (const m of list) {
+            const dx=x-m.x, dy=y-m.y, d2=dx*dx+dy*dy;
+            if (d2>m.reach*m.reach) continue;
+            const d=Math.sqrt(d2), a=(Math.atan2(dy,dx)+Math.PI)/(Math.PI*2)*rimSteps;
+            const i0=Math.floor(a)%rimSteps, f=a-Math.floor(a), edge=m.rim[i0]+(m.rim[(i0+1)%rimSteps]-m.rim[i0])*f;
+            const speck=noise(Math.floor(x*9),Math.floor(y*9),m.seed)*.35;
+            const outer=edge*1.04+speck*.3;
+            if (d<outer) {
+              const k=1-smooth(edge*.45,outer,d);
+              const lift=z<.22?1:Math.max(0,1-(z-.22)/1.45)*(face.upward?1:.9);
+              keep*=Math.max(0,1-k*lift*m.strength);
+            } else if (face.upward && z<.3 && d<edge*1.24 && noise(Math.floor(x*11),Math.floor(y*11),m.seed+5)<.15) eject=true;
+            if (z<.3 && face.upward && d<m.r*.34) crater=Math.max(crater,1-d/(m.r*.34));
+            if (keep<.2) break;
+          }
+          // Soot in three bands with dithered borders: a scorch, not a soft
+          // shadow. Stacked charges stop at the darkest band.
+          // Rubble came down after the blast: only its foot is sooty.
+          const dark=Math.min(.8,1-keep)*(owner===-2?(z<.15?.45:0):1);
+          const v=dark+(noise(Math.floor(x*9),Math.floor(y*9),41)-.5)*.14;
+          const band=dark<.02?0:v>.62?3:v>.4?2:v>.16?1:0;
+          if (band) {
+            const m=face.material.color, lit=clamp((r+g+b)/Math.max(1,m[0]+m[1]+m[2]),.5,1.25);
+            const mix=band===3?.86:band===2?.58:.32, f=1-.3*crater;
+            r=(r*(1-mix)+58*lit*mix)*f; g=(g*(1-mix)+48*lit*mix)*f; b=(b*(1-mix)+42*lit*mix)*f;
+            if (crater>.05) {
+              glyph="o%*#"[Math.floor(noise(Math.floor(x*11),Math.floor(y*11),5)*4)].charCodeAt(0);
+            } else if (band>=2 && noise(Math.floor(x*13),Math.floor(y*13),Math.floor(z*7)+3)>(band===3?.48:.7)) {
+              glyph=",;:'`."[Math.floor(noise(Math.floor(x*15),Math.floor(y*15),9)*6)].charCodeAt(0);
+            }
+            changed=true;
+          } else if (eject && dark<.16) {
+            // Light grit thrown out past the rim.
+            r*=1.25; g*=1.25; b*=1.25;
+            glyph=noise(Math.floor(x*7),Math.floor(y*7),13)<.5?44:46;
+            changed=true;
+          }
+        }
+      }
+      if (!changed) return packed;
+      const q=v=>Math.min(255,Math.max(0,Math.round(v/6)*6));
+      ink=q(r)<<16|q(g)<<8|q(b);
+      return (ink<<8)|glyph;
+    };
+  }
+
+  // ------------------------------------------------------------ TNT charges
+  const charges=[];
+  let nextCharge=1;
+  function place(area,x,y) {
+    if (charges.filter(c=>c.area===area).length>=maxCharges) return null;
+    const charge={id:nextCharge++,type:"tnt",prop:true,area,x,y,fuse:fuseTime,placed:0};
+    charges.push(charge);
+    return charge;
+  }
+  // Advance fuses. Returns the charges that go off this step; a charge inside
+  // another one's blast follows it a moment later.
+  function stepCharges(dt,area) {
+    const out=[];
+    for (const c of charges) {
+      if (c.area!==area) continue;
+      c.fuse-=dt; c.placed+=dt;
+      if (c.fuse<=0) out.push(c);
+    }
+    for (const c of out) {
+      charges.splice(charges.indexOf(c),1);
+      for (const other of charges) {
+        if (other.area!==area) continue;
+        const d=Math.hypot(other.x-c.x,other.y-c.y);
+        if (d<radius) other.fuse=Math.min(other.fuse,.12+d*.07);
+      }
+    }
+    return out;
+  }
+
+  // -------------------------------------------------------------- particles
+  // Particles never touch the baked scene; game.js draws them each frame as
+  // glyphs over it. Settled bricks become part of the ruin.
+  const particles=[];
+  const emitters=[];
+  // Billowing dust clouds, drawn by game.js as round puffs of glyphs.
+  const clouds=[];
+  const collapses=[];
+  let calm=false;
+  function spawn(p) {
+    if (particles.length>=maxParticles) {
+      const i=particles.findIndex(q=>q.kind==="smoke" || q.kind==="dust");
+      if (i<0) return;
+      particles.splice(i,1);
+    }
+    particles.push(p);
+  }
+  // A blast at x,y. `ground` is the colour of the surface it went off on,
+  // for the grit it throws.
+  function explode(area,x,y,ground=[120,112,100]) {
+    if (calm) {
+      for (let i=0;i<24;i++) {
+        const a=i/24*Math.PI*2;
+        spawn({kind:"smoke",area,x:x+Math.cos(a)*1.1,y:y+Math.sin(a)*1.1,z:.3,vx:0,vy:0,vz:0,age:0,life:1.6,drag:0,grav:0,seed:i});
+      }
+      return;
+    }
+    for (let i=0;i<110;i++) {
+      const a=Math.random()*Math.PI*2, e=Math.random()*Math.PI*.45, sp=2.2+Math.random()*4.5;
+      spawn({kind:"fire",area,x,y,z:.25+Math.random()*.3,vx:Math.cos(a)*Math.cos(e)*sp,vy:Math.sin(a)*Math.cos(e)*sp,
+        vz:Math.sin(e)*sp*.8+1.2,age:0,life:.45+Math.random()*.45,drag:3.2,grav:-1.4,seed:i});
+    }
+    for (let i=0;i<55;i++) {
+      const a=Math.random()*Math.PI*2, sp=4+Math.random()*6;
+      spawn({kind:"ember",area,x,y,z:.4,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp,vz:2+Math.random()*5,age:0,life:.9+Math.random()*1.1,
+        drag:.6,grav:9.8,bounce:.3,seed:i});
+    }
+    for (let i=0;i<36;i++) {
+      const a=Math.random()*Math.PI*2, sp=1.2+Math.random()*2;
+      spawn({kind:"dust",area,x,y,z:.12,vx:Math.cos(a)*sp*1.6,vy:Math.sin(a)*sp*1.6,vz:.25+Math.random()*.5,age:0,
+        life:1.6+Math.random()*1.4,drag:1.7,grav:0,seed:i,tint:[150,140,126]});
+    }
+    // Grit from the ground it went off on, thrown a couple of tiles.
+    const grit=ground.map(v=>Math.round(v*.85));
+    for (let i=0,n=18+Math.floor(Math.random()*7);i<n;i++) {
+      const a=Math.random()*Math.PI*2, sp=3.6+Math.random()*2;
+      spawn({kind:"chip",area,x,y,z:.15,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp,vz:2+Math.random()*1.4,age:0,life:2.2,
+        drag:.4,grav:9.8,bounce:.25,seed:i,tint:grit});
+    }
+    // A column of smoke billows up out of the fireball and drifts away.
+    // Puffs leave one after another, so at any moment the column holds
+    // puffs at several heights: dark and dense low down, pale and thin above.
+    for (let i=0,n=5+Math.floor(Math.random()*3);i<n;i++) {
+      const a=Math.random()*Math.PI*2, r=Math.random()*.3;
+      clouds.push({kind:"smoke",area,x:x+Math.cos(a)*r,y:y+Math.sin(a)*r,z:.6,vx:(Math.random()-.5)*.2,vy:(Math.random()-.5)*.2,
+        r0:.45,r1:.95+Math.random()*.3,rise:2.4+Math.random()*.6,age:0,delay:.3+i*.3+Math.random()*.1,life:2.8+Math.random()*.6,
+        seed:Math.floor(Math.random()*65536),tint:[70,66,62]});
+    }
+  }
+  function puff(area,x,y,z,count=26,tint=[168,158,140]) {
+    if (calm) return;
+    for (let i=0;i<count;i++) {
+      const a=Math.random()*Math.PI*2, sp=.6+Math.random()*1.8;
+      spawn({kind:"dust",area,x,y,z,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp,vz:.3+Math.random()*.9,age:0,life:.9+Math.random()*.9,
+        drag:2,grav:0,seed:i,tint});
+    }
+    for (let i=0;i<Math.ceil(count/3);i++) {
+      const a=Math.random()*Math.PI*2, sp=1.5+Math.random()*2.5;
+      spawn({kind:"chip",area,x,y,z:z+.2,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp,vz:1.5+Math.random()*2.5,age:0,life:1.4,
+        drag:.4,grav:9.8,bounce:.3,seed:i,tint});
+    }
+  }
+  // Rubble colours lean towards the dust they come down in.
+  const dusted=new Map();
+  function dusty(m,k) {
+    const key=m.color.join()+m.texture+k;
+    let d=dusted.get(key);
+    if (!d) dusted.set(key,d={color:m.color.map((v,i)=>Math.round(v*(1-k)+[150,144,132][i]*k)),texture:m.texture,coastal:m.coastal ?? true});
+    return d;
+  }
+  const brickGlyph=m=>m.texture==="pantile"?"=":m.texture==="brick"?"#":"*";
+  // Start a planned collapse: the dust and flying bricks belong to it. It
+  // starts moving a moment after the blast, as the flash fades.
+  function begin(collapse) {
+    collapse.age=0;
+    collapse.done=false;
+    collapse.delay=calm?0:.3;
+    collapses.push(collapse);
+    const s=stateOf(collapse.area), info=infoOf(s,collapse.index);
+    if (!collapse.bays) info.status="falling";
+    if (calm) return collapse;
+    const {base,H,palette,delay,duration}=collapse;
+    const tintOf=m=>m.color.map(v=>Math.round(v*.55+190*.45));
+    const wallTint=tintOf(palette.wall[0]);
+    const area=(base.x1-base.x0)*(base.y1-base.y0);
+    const dustCount=clamp(Math.round(50+area*3+H*12),50,260);
+    const cx=(base.x0+base.x1)/2, cy=(base.y0+base.y1)/2;
+    for (let i=0;i<dustCount;i++) {
+      const side=Math.random();
+      const x=base.x0+Math.random()*(base.x1-base.x0), y=base.y0+Math.random()*(base.y1-base.y0);
+      const dx=x-cx+(Math.random()-.5)*.4, dy=y-cy+(Math.random()-.5)*.4, l=Math.hypot(dx,dy)||1, sp=1+Math.random()*2.6+H*.08;
+      spawn({kind:"dust",area:collapse.area,x,y,z:.1+Math.random()*Math.min(1.5,H*.25),vx:dx/l*sp,vy:dy/l*sp,
+        vz:.15+Math.random()*.6,age:0,delay:delay+side*duration*.55,life:2.4+Math.random()*2.2,drag:1.25,grav:-.05,seed:i,tint:wallTint});
+    }
+    // The base gives way first: a quick ring of dust round the foot.
+    const perimeter=2*((base.x1-base.x0)+(base.y1-base.y0));
+    for (let i=0,n=clamp(Math.round(perimeter*3),12,90);i<n;i++) {
+      const [x,y,nx,ny]=onPerimeter(base,Math.random());
+      const sp=1.2+Math.random()*1.6;
+      spawn({kind:"dust",area:collapse.area,x,y,z:.1,vx:nx*sp+(Math.random()-.5)*.4,vy:ny*sp+(Math.random()-.5)*.4,vz:.2+Math.random()*.3,
+        age:0,delay:delay+Math.random()*.2,life:1.2+Math.random()*.8,drag:1.8,grav:-.05,seed:i+977,tint:wallTint});
+    }
+    // A ring of big dust puffs rolls out from the foot of the building.
+    const puffs=clamp(Math.round(4+Math.sqrt(area)*1.6+H*.5),5,18);
+    for (let i=0;i<puffs;i++) {
+      const a=i/puffs*Math.PI*2+Math.random()*.4;
+      const rx=(base.x1-base.x0)/2+.3, ry=(base.y1-base.y0)/2+.3;
+      const big=collapse.kind==="light" || collapse.kind==="prop" || collapse.kind==="tree" ? .45 : 1;
+      clouds.push({area:collapse.area,x:cx+Math.cos(a)*rx*.8,y:cy+Math.sin(a)*ry*.8,z:.3+Math.random()*.4,
+        vx:Math.cos(a)*(.5+Math.random()*.6),vy:Math.sin(a)*(.5+Math.random()*.6),
+        r0:.3*big,r1:(.9+Math.random()*.6+Math.min(1.2,H*.08))*big,rise:.4+Math.random()*.6+H*.05,
+        age:0,delay:delay+Math.random()*duration*.5,life:3.4+Math.random()*1.8,seed:Math.floor(Math.random()*65536),tint:wallTint});
+    }
+    // Bricks break off where the storeys crush, round the edge of the
+    // building; roof tiles only once the roof has come down that far.
+    const solid=[...palette.wall.slice(0,4),...palette.roof.slice(0,2)];
+    const cut=collapse.cut ?? .3, crush=Math.max(.3,Math.min(1.6,H-cut));
+    for (let i=0;i<collapse.bricks;i++) {
+      let m=palette.glass.length && Math.random()<.08 ? palette.glass[0] : solid[Math.floor(Math.random()*solid.length)];
+      const glass=palette.glass.includes(m);
+      let wait=Math.random()*duration*.6;
+      if (m.texture==="pantile") wait=duration*(.4+Math.random()*.3);
+      const [px,py]=onPerimeter(base,Math.random());
+      const x=px+(Math.random()-.5)*.2, y=py+(Math.random()-.5)*.2, z=cut+Math.random()*crush;
+      const dx=x-cx, dy=y-cy, l=Math.hypot(dx,dy)||1, out=1+Math.random()*2.6;
+      const push=collapse.from?2.2*Math.random():0;
+      if (!glass) m=dusty(m,.25);
+      spawn({kind:"brick",area:collapse.area,owner:collapse,x,y,z,vx:dx/l*out+collapse.dir.x*push,vy:dy/l*out+collapse.dir.y*push,
+        vz:1+Math.random()*3.5,age:0,delay:delay+wait,life:99,drag:.25,grav:9.8,bounce:.32,
+        material:m,glass,glyph:glass?"'":brickGlyph(m),seed:i});
+    }
+    // A toppling tower that meets a standing wall shatters against it.
+    for (const contact of collapse.contacts) {
+      const when=delay+contact.t*duration;
+      for (let i=0;i<40;i++) {
+        const m=dusty(solid[Math.floor(Math.random()*solid.length)],.25);
+        const a=Math.random()*Math.PI*2, sp=1+Math.random()*2.4;
+        spawn({kind:"brick",area:collapse.area,owner:collapse,x:contact.x+(Math.random()-.5)*contact.width,y:contact.y+(Math.random()-.5)*contact.width,
+          z:contact.z+(Math.random()-.5)*.6,vx:Math.cos(a)*sp-collapse.dir.x*1.5,vy:Math.sin(a)*sp-collapse.dir.y*1.5,vz:.5+Math.random()*2.5,
+          age:0,delay:when+Math.random()*.15,life:99,drag:.25,grav:9.8,bounce:.3,material:m,glyph:brickGlyph(m),seed:i+500});
+      }
+      for (let i=0;i<3;i++) clouds.push({area:collapse.area,x:contact.x-collapse.dir.x*.4+(Math.random()-.5)*.6,y:contact.y-collapse.dir.y*.4+(Math.random()-.5)*.6,
+        z:Math.max(.4,contact.z*.7),vx:-collapse.dir.x*.4+(Math.random()-.5)*.4,vy:-collapse.dir.y*.4+(Math.random()-.5)*.4,r0:.3,r1:.9+Math.random()*.5,
+        rise:.6+Math.random()*.4,age:0,delay:when+i*.08,life:2.6+Math.random(),seed:Math.floor(Math.random()*65536),tint:wallTint});
+    }
+    // A burnt-out car keeps smouldering for a while.
+    if (collapse.wisp) emitters.push({kind:"wisp",area:collapse.area,x:cx,y:cy,age:-(delay+duration*.7),until:8,rate:3,carry:0});
+    return collapse;
+  }
+  // A point on the edge of a rectangle, with its outward normal.
+  function onPerimeter(R,t) {
+    const w=R.x1-R.x0, d=R.y1-R.y0, p=t*2*(w+d);
+    if (p<w) return [R.x0+p,R.y0,0,-1];
+    if (p<w+d) return [R.x1,R.y0+p-w,1,0];
+    if (p<2*w+d) return [R.x1-(p-w-d),R.y1,0,1];
+    return [R.x0,R.y1-(p-2*w-d),-1,0];
+  }
+  function stepParticles(dt,area) {
+    for (const e of emitters) {
+      if (e.area!==area) continue;
+      e.age+=dt;
+      if (e.age<0) continue;
+      e.carry+=dt*e.rate*(1-e.age/e.until*.6);
+      while (e.carry>=1 && e.age<e.until) {
+        e.carry--;
+        const a=Math.random()*Math.PI*2, r=Math.random()*.25;
+        clouds.push({kind:"smoke",area,x:e.x+Math.cos(a)*r,y:e.y+Math.sin(a)*r,z:.35,vx:(Math.random()-.5)*.15,vy:(Math.random()-.5)*.15,
+          r0:.12,r1:.35+Math.random()*.15,rise:1.4+Math.random()*.5,age:0,delay:0,life:2.2+Math.random(),
+          seed:Math.floor(Math.random()*65536),tint:[70,66,62],thin:true});
+      }
+    }
+    for (let i=emitters.length-1;i>=0;i--) if (emitters[i].age>=emitters[i].until) emitters.splice(i,1);
+    for (const c of clouds) {
+      if (c.area!==area) continue;
+      if (c.delay>0) { c.delay-=dt; continue; }
+      c.age+=dt;
+      const drag=Math.exp(-dt*.9);
+      c.vx*=drag; c.vy*=drag; c.x+=c.vx*dt+.06*dt; c.y+=c.vy*dt-.04*dt;
+    }
+    for (let i=clouds.length-1;i>=0;i--) if (clouds[i].age>=clouds[i].life) clouds.splice(i,1);
+    for (const p of particles) {
+      if (p.area!==area) continue;
+      if (p.delay>0) { p.delay-=dt; continue; }
+      p.age+=dt;
+      if (p.settled) continue;
+      const drag=Math.exp(-p.drag*dt);
+      p.vx*=drag; p.vy*=drag;
+      if (p.kind==="smoke") { p.vx+=.32*dt; p.vy-=.2*dt; p.vz*=Math.exp(-.12*dt); }
+      p.vz-=p.grav*dt;
+      p.x+=p.vx*dt; p.y+=p.vy*dt; p.z+=p.vz*dt;
+      if (p.z<=.04 && p.vz<0) {
+        if (p.bounce && !p.bounced) {
+          p.bounced=true; p.z=.04; p.vz=-p.vz*p.bounce; p.vx*=.5; p.vy*=.5;
+        } else if (p.bounce) {
+          p.z=.04; p.vx=p.vy=p.vz=0; p.settled=true;
+          if (p.kind==="brick") land(area,p);
+        } else { p.z=.04; p.vz=0; }
+      }
+    }
+    for (let i=particles.length-1;i>=0;i--) {
+      const p=particles[i];
+      if (p.gone || (p.kind!=="brick" && p.age>=p.life)) particles.splice(i,1);
+    }
+  }
+  // A brick that lands in the sea or on a roof is gone.
+  function land(area,p) {
+    const x=Math.floor(p.x), y=Math.floor(p.y);
+    if (area.tile(x,y)==="~" || (!area.walkable(x,y) && !insideRuin(p))) p.gone=true;
+  }
+  function insideRuin(p) {
+    const c=p.owner;
+    if (!c) return false;
+    const b=c.base;
+    return p.x>=b.x0-.2 && p.x<=b.x1+.2 && p.y>=b.y0-.2 && p.y<=b.y1+.2;
+  }
+  // Advance charges, collapses and particles in the loaded area. Returns
+  // {detonated:[charge], finished:[collapse]}; game.js does the rest.
+  function step(dt,area) {
+    const detonated=stepCharges(dt,area);
+    const finished=[];
+    for (const c of collapses) {
+      if (c.area!==area || c.done) continue;
+      if (c.delay>0) { c.delay-=dt; continue; }
+      c.age+=dt;
+      const bricksDown=!particles.some(p=>p.owner===c && !p.settled && !p.gone);
+      // Under reduced motion the ruin replaces the building at once.
+      const due=calm?Math.min(c.duration,.05):c.duration;
+      if (c.age>=due && (bricksDown || calm || c.age>due+1.6)) { c.done=true; finished.push(c); }
+    }
+    for (let i=collapses.length-1;i>=0;i--) if (collapses[i].done) collapses.splice(i,1);
+    stepParticles(dt,area);
+    return {detonated,finished};
+  }
+  // A falling face baked into the ruin where it came to rest, lit for the
+  // way it now lies.
+  function rested(face,vertices) {
+    const [a,b,,d]=vertices;
+    const ux=b[0]-a[0],uy=b[1]-a[1],uz=b[2]-a[2],vx=d[0]-a[0],vy=d[1]-a[1],vz=d[2]-a[2];
+    let nx=uy*vz-uz*vy, ny=uz*vx-ux*vz, nz=ux*vy-uy*vx;
+    const l=Math.hypot(nx,ny,nz)||1;
+    if (nx*AY+ny*AX+nz*World.slope/World.rise<0) { nx=-nx; ny=-ny; nz=-nz; }
+    const light=clamp(.56+(nx*-.035+ny*.2+nz*.51)/l,.4,1.1);
+    return {vertices,material:face.material,light,upward:nz/l>.7,edge:Math.abs(nx)>Math.abs(ny)?"\\":"/",owner:-2};
+  }
+  // The ruin of a finished collapse, with the falling faces that stay in it
+  // and its settled bricks, ready to bake.
+  function finish(collapse) {
+    const s=stateOf(collapse.area), info=infoOf(s,collapse.index);
+    if (!collapse.bays || info.bays.list.every(b=>b.fallen)) { info.status="ruined"; s.ruined.add(collapse.index); }
+    const mesh=collapse.ruin.slice();
+    const final=pose(collapse,1);
+    collapse.moving.forEach((m,k)=>{ if (m.bake && final[k]) mesh.push(rested(m.face,final[k])); });
+    // Bricks that came to rest near the ruin stay, in dusty colours; the
+    // ones thrown far or made of glass are swept away.
+    const b=collapse.base;
+    let kept=0;
+    for (let i=particles.length-1;i>=0;i--) {
+      const p=particles[i];
+      if (p.owner!==collapse) continue;
+      particles.splice(i,1);
+      if (!p.settled || p.gone || p.glass || kept>=80) continue;
+      if (rectDistance(p.x,p.y,b.x0,b.y0,b.x1,b.y1)>1.5) continue;
+      box(mesh,p.x,p.y,.04,.13,.09,.07,dusty(p.material,.4),.95,p.seed);
+      kept++;
+    }
+    for (const f of mesh) f.owner=-2;
+    s.version++;
+    return mesh;
+  }
+  // Leaving an area: finish its collapses at once and take back unlit charges.
+  function flush(area) {
+    const finished=collapses.filter(c=>c.area===area && !c.done);
+    for (const c of finished) { c.done=true; c.age=c.duration; c.delay=0; }
+    for (let i=collapses.length-1;i>=0;i--) if (collapses[i].done) collapses.splice(i,1);
+    // Bricks still in the air drop where they are, unless that is the sea
+    // or another building.
+    for (const p of particles) if (p.area===area && p.kind==="brick" && !p.settled) {
+      p.settled=true; p.z=.04;
+      if (p.delay>0) p.gone=true;
+      else land(area,p);
+    }
+    const refunded=charges.filter(c=>c.area===area).length;
+    for (let i=charges.length-1;i>=0;i--) if (charges[i].area===area) charges.splice(i,1);
+    const results=finished.map(c=>({collapse:c,ruin:finish(c)}));
+    for (let i=particles.length-1;i>=0;i--) if (particles[i].area===area) particles.splice(i,1);
+    for (let i=emitters.length-1;i>=0;i--) if (emitters[i].area===area) emitters.splice(i,1);
+    for (let i=clouds.length-1;i>=0;i--) if (clouds[i].area===area) clouds.splice(i,1);
+    return {finished:results,refunded};
+  }
+  function reset() {
+    areas.clear(); charges.length=0; particles.length=0; emitters.length=0; collapses.length=0; clouds.length=0;
+  }
+  function damaged(area) {
+    const s=areas.get(area);
+    return !!s && (s.scorches.length>0 || s.ruined.size>0 || [...s.info.values()].some(i=>i.damage>0 || i.status!=="standing"));
+  }
+
+  // Glyph colour ramps for the explosion, smoke, dust and debris.
+  const fireRamp=[[255,250,226,"@"],[255,224,120,"@"],[255,190,72,"#"],[250,140,48,"%"],[214,84,40,"*"],[120,72,58,"+"],[78,70,66,":"]];
+  const smokeRamp=[[58,54,52,"@"],[74,70,67,"&"],[96,92,88,"%"],[122,118,112,"o"],[150,146,140,":"],[172,168,162,"."]];
+  const rgb=(r,g,b)=>Math.min(255,Math.max(0,Math.round(r)))<<16|Math.min(255,Math.max(0,Math.round(g)))<<8|Math.min(255,Math.max(0,Math.round(b)));
+  // Emit every particle of the loaded area as emit(x,y,z,glyph,rgb), back to front.
+  function glyphs(area,now,emit) {
+    for (const kind of ["smoke","dust","brick","chip","fire","ember"]) for (const p of particles) {
+      if (p.area!==area || p.kind!==kind || p.delay>0) continue;
+      const t=Math.min(.999,p.age/p.life);
+      if (kind==="fire") {
+        const step=Math.floor(t*fireRamp.length);
+        const [r,g,b,glyph]=fireRamp[step];
+        emit(p.x,p.y,p.z,glyph,rgb(r,g,b));
+        // Young flames are fat: a few cooler glyphs round each one.
+        if (t<.55) for (let i=0;i<3;i++) {
+          const a=p.seed+i*2.1, k=.09+.08*(1-t);
+          const [rr,gg,bb,gl]=fireRamp[Math.min(fireRamp.length-1,step+1)];
+          emit(p.x+Math.cos(a)*k,p.y+Math.sin(a)*k,p.z+(i-1)*k*.8,gl,rgb(rr,gg,bb));
+        }
+      } else if (kind==="smoke") {
+        // Reduced motion only: a still ring of smoke (the column is clouds).
+        const [r,g,b,glyph]=smokeRamp[calm?4:Math.min(smokeRamp.length-1,Math.floor(t*smokeRamp.length))];
+        emit(p.x,p.y,p.z,glyph,rgb(r,g,b));
+        emit(p.x+.12,p.y,p.z+.08,":",rgb(r*1.08,g*1.08,b*1.08));
+      } else if (kind==="dust") {
+        // Billowing dust: a thick core with a soft rim that spreads out.
+        const [r,g,b]=p.tint ?? [168,158,140];
+        const fade=1-t*.3;
+        emit(p.x,p.y,p.z,t<.3?"@":t<.55?"%":":",rgb(r*fade*.94,g*fade*.94,b*fade*.94));
+        const radius=.14+t*.5, ring=t<.4?7:t<.75?5:3;
+        for (let i=0;i<ring;i++) {
+          const a=p.seed*1.3+i*Math.PI*2/ring, k=.5+.5*((p.seed*5+i*7)%6)/5;
+          const glyph=t<.35?(i%2?"%":"&"):t<.7?(i%2?":":"%"):(i%2?".":":");
+          const shade=fade*(.9+.1*((i+p.seed)%3)/2);
+          emit(p.x+Math.cos(a)*radius*k,p.y+Math.sin(a)*radius*k,p.z+(Math.sin(a*2.3)*.5+.3)*radius*.8,glyph,rgb(r*shade,g*shade,b*shade));
+        }
+      } else if (kind==="ember") {
+        const hot=1-t;
+        emit(p.x,p.y,p.z,t<.5?"'":".",rgb(255,120+110*hot,40+60*hot));
+      } else if (kind==="chip") {
+        const [r,g,b]=p.tint;
+        emit(p.x,p.y,p.z,p.settled?".":"`",rgb(r*.7,g*.7,b*.7));
+      } else {
+        const [r,g,b]=p.material.color;
+        const k=p.settled?.7:.92;
+        emit(p.x,p.y,p.z,p.settled?(p.glyph==="'"?",":"."):p.glyph,rgb(r*k,g*k,b*k));
+      }
+    }
+  }
+
+  // ------------------------------------------------------------- models
+  const fine=color=>({color,texture:"fine"});
+  const red=fine([196,46,38]), tape=fine([38,36,34]), fuseCord=fine([214,196,150]), timber=fine([150,108,66]);
+  const timberDark=fine([104,74,46]), stencil=fine([214,52,40]);
+  // A lit bundle: three red sticks, black tape, a short fuse that burns down.
+  function chargeModel(charge,now) {
+    const mesh=[], {x,y}=charge;
+    for (const [dx,dy] of [[-.09,0],[.09,0],[0,.1]]) box(mesh,x+dx,y+dy,.02,.14,.14,.42,red,1);
+    box(mesh,x,y+.03,.2,.36,.3,.07,tape,1);
+    const left=Math.max(0,charge.fuse/fuseTime);
+    box(mesh,x+.05,y+.02,.44,.04,.04,.06+.16*left,fuseCord,1);
+    return mesh;
+  }
+  // A supply crate that refills the bag.
+  function crateModel(depot,now) {
+    const mesh=[], {x,y}=depot;
+    box(mesh,x,y,.02,.82,.62,.5,timber,1);
+    for (const dz of [.05,.42]) box(mesh,x,y,dz,.86,.66,.05,timberDark,1);
+    box(mesh,x,y,.24,.84,.64,.1,stencil,1);
+    for (const [dx,dy] of [[-.12,-.05],[0,-.05],[.12,-.05]]) box(mesh,x+dx,y+dy,.52,.1,.1,.34,red,1);
+    box(mesh,x,y-.05,.62,.38,.14,.05,tape,1);
+    return mesh;
+  }
+  function model(actor,now) { return actor.type==="crate" ? crateModel(actor,now) : chargeModel(actor,now); }
+  // Supply crates: Brodosplit and the Sv. Kajo cement works.
+  const depotList=new Map();
+  function depots(area) {
+    if (!depotList.has(area)) {
+      const list=[];
+      if (typeof Split!=="undefined" && area===Split) {
+        list.push({type:"crate",prop:true,area,x:38.5,y:-99.5,name:"Brodosplit"},
+          {type:"crate",prop:true,area,x:123.5,y:-130.5,name:"Cementara Sv. Kajo"});
+      }
+      depotList.set(area,list);
+    }
+    return depotList.get(area);
+  }
+
+  const known=type=>kindOfType.has(type);
+  return {kinds,kindOf,known,fuseTime,radius,bagSize,attach,stateOf,infoOf,statsOf,plan,pose,ruinRise,blast,crash,rubbleTiles,
+    crush,inZone,scorchBox,shader,place,charges,particles,clouds,collapses,begin,step,finish,flush,reset,damaged,explode,puff,glyphs,
+    model,depots,get calm(){return calm;},set calm(v){calm=v;}};
+})();
