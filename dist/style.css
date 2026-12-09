@@ -5,7 +5,9 @@
   --mono:"IBM Plex Mono","DejaVu Sans Mono",Consolas,monospace;
   --serif:"Spectral",Georgia,serif;
 }
-* {box-sizing:border-box}
+/* manipulation: no double-tap zoom on phones (panning and pinch still work). Surfaces that
+   handle their own gestures set touch-action:none below. */
+* {box-sizing:border-box;touch-action:manipulation}
 body {margin:0;background:var(--deep);color:var(--ivory);font-family:var(--mono)}
 button,select {font:inherit}
 button {cursor:pointer}
