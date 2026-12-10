@@ -30,9 +30,9 @@ def exercise(page):
     page.wait_for_function("Math.abs(rover.x-20.5)<.08 && !rover.route.length")
     chart_point(page,33,-24)
     page.wait_for_function("Math.abs(rover.y+23.5)<.15 && !rover.route.length")
-    chart_point(page,27,-9)
-    page.wait_for_function("Math.hypot(rover.x-27.5,rover.y+8.5)<.15 && !rover.route.length")
-    assert page.evaluate("Split.tile(27,-9)==='p'")
+    chart_point(page,30,-9)
+    page.wait_for_function("Math.hypot(rover.x-30.5,rover.y+8.5)<.15 && !rover.route.length")
+    assert page.evaluate("Split.tile(30,-9)==='p'")
     # Take over from an active click route with the keyboard.
     chart_point(page,34,-16)
     page.wait_for_function("rover.route.length>0")

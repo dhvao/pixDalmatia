@@ -68,11 +68,19 @@ Catchphrases live on each boss's `kind`: `Grgur.kinds.grgur`, `Sphinx.kind`, `Ke
 
 To add a vehicle: add a route object to `routes`, give it a `vehicle` that `Traffic.model` can draw (or add a model branch), check every corner fits, and update the fleet assertion.
 
+## How traffic gets round things
+
+Vehicles on loops (`traffic.js`) keep a `distance` along the loop and may leave their lane by `shift`. A wreck, a parked car, an engine at work, a bus at its stop or anything stuck for five seconds is passed on the left when the way is clear. A siren within twelve tiles sends them to the kerb. A vehicle that has closed up on the one ahead eases off, so queues string out again. One stuck for good, out of the hero's sight, is moved to a clear stretch of its loop.
+
+## Running the liner aground
+
+`sailing.js` marks water within two tiles of any shore as shallow. Steered by hand into it, the cruise liner grounds: she stops, heels and sand clouds the water. Orders towards the shoal are ignored. An order leading away starts her working free; after 2.4 seconds she backs out along the way she came (`wake`). While you are at her helm the shallows show pale along the coast. Click routes already keep her well off. The smaller boats are unaffected.
+
 ## Demolition: TNT and crashes
 
 `demolition.js` (global `Demolition`) holds the state and geometry; `game.js` owns the pixels and input.
 
-- **TNT.** `Items.catalog.tnt` is the bag item; `Combat.abilities.tnt` gives it the **T** key and the footer button (game.js `placeCharge` handles it, `Combat.cast` does not). The hero starts with 12 (`Demolition.bagSize`), and the bag never holds more. A charge (`Demolition.place`) burns for `fuseTime` (5 s) with sparks and a countdown; a charge inside another blast's `radius` (3.5 tiles) follows it a moment later. In the 4×4 the skill bar is hidden, so the drive controls carry their own TNT button (`#drive-tnt`), which drops the charge behind the car like **T**. The crates from `Demolition.depots(area)` (Brodosplit and the Sv. Kajo cement works) refill the bag to 12.
+- **TNT.** `Items.catalog.tnt` is the bag item; `Combat.abilities.tnt` gives it the **T** key and the footer button. A stick is thrown (`throwCharge` in game.js, `Demolition.toss`): **T** throws at the mouse pointer, or the way the hero faces. The button arms a throw: a circle shows the 11-tile reach, and a click or tap inside it picks the spot. A tap outside throws nothing and stays armed; the button again cancels. On phones and other touch screens the view steps back while armed so the circle fits (`viewZoomNow`). It flies in an arc and goes off on whatever it strikes (`chargeStrikes`: walls, trees, vehicles, enemies) or where it lands. In the 4×4 a touch on the TNT button arms the same way; a mouse click lobs a stick out behind. The hero starts with 12 (`Demolition.bagSize`). `Demolition.place` still sets down a charge with a five-second fuse; the tests and chaining use it.
 - **A blast** (`detonate` in game.js) flashes, shakes the camera by distance, draws a fireball (`blob`; charges going off together grow one fireball instead of stacking), a shock ring, embers, grit in the colour of the ground it went off on and a column of smoke puffs (`Demolition.clouds` with `kind:"smoke"`), hurts the hero (about 50 at the charge, so one charge never kills from full health) and awake bosses, and calls `Demolition.blast`, which adds a permanent scorch mark and damages every object within reach, falling off with the distance to its footprint. A charge where a mark already is deepens and widens that mark instead of adding another, so shading cost stays bounded.
 - **Crashes.** `Traffic.driving` reports a bump into solid tiles in `car.bump`. Above 2.5 tiles/s `Demolition.crash` adds damage to the objects on those tiles. Crash damage stops at 80% of an object's hit points, so a crash cracks but never collapses. Hits close together merge into one deeper hit.
 - **Cracks and scorch** are drawn by `Demolition.shader(area)`, a modifier on `shade()` applied while game.js re-rasterises a damaged rectangle. Crack levels 1–4 add cracks radiating from each hit (`/ \ | -` glyphs, a lit lip above the main ones from level 3), stress cracks, chipped corners, glass shards in broken windows and, within a tile of a hit, brick courses under knocked-off render or fresh breaks in stone. Each hit has its own random stream, so a new hit that does not change the crack level redraws only the band of the facade its cracks reach (`blast`/`crash` return `windows` as well as `cracked`). On a landmark or a facade more than 9 tiles across, everything a new crack level adds stays within `nearHit` (2.4 tiles) of a hit, so even a level change redraws bands, not a whole fortress; game.js queues each band as its own repaint. Scorch marks are soot in three dithered bands with radial streaks, a ring of light grit past the rim and a crater on the ground; they also darken the foot of walls.
@@ -80,7 +88,27 @@ To add a vehicle: add a route object to `routes`, give it a `vehicle` that `Traf
 - **How a collapse is drawn.** `Demolition.plan` clips the object's faces at a cut height: the stump stays baked in, the rest falls, a moment after the blast, and is drawn each frame from `pose` into a small buffer on the world grid (`buildLayers`), depth-tested against the scene. Dust clouds and bricks breaking off round the edge of the building go on top. When it lands, the ruin is baked in: new geometry from the building's main materials (glass and window colours never go into rubble), the falling faces marked `bake` at `pose(collapse,1)` (roof plates, a toppled tower or tree) and the bricks that settled near it, its sun shadow is recomputed (`sample.redo` in `Dalmatia.sunShadows`), and the footprint's solid tiles become rubble `x`, which is walkable, drivable and drawn on the map (`area.setTiles`). Debris outside the footprint is visual only; roads, water and tiles still covered by another standing object never change.
 - **Persistence.** Damage lives in the cached bake and in `area.rows`, so it survives flying to Zagreb and back (collapses in progress finish at once and unexploded charges return to the bag when you leave). **Restart** calls `area.restoreTiles()`, `Demolition.reset()` and redraws every damaged rectangle from the original mesh, so the scene matches the first bake exactly.
 - **Reduced motion:** no camera shake or flying debris, a short static puff instead of the fireball's motion, and the ruin replaces a building at once. The fuse still runs.
-- **Tests.** `tests/demolition.py` (desktop and phone) uses `window.demolition` hooks: `find`, `info`, `place`, `detonateAll`, `blast`, `crash` (optionally at a point), `redraw` (repaint an object's whole rectangle, to compare with a band redraw), `collapse`, `charges`, `collapsing`, `particles`, `rubble`, `cell`, `hash` and `stats` (repaint timings). The checker tests the fuse, chaining, crash caps, a house collapse into rubble and that landmarks never fall.
+- **Tests.** `tests/demolition.py` (desktop and phone) uses `window.demolition` hooks: `find`, `info`, `place`, `detonateAll`, `blast`, `crash` (optionally at a point), `redraw` (repaint an object's whole rectangle, to compare with a band redraw), `collapse`, `charges`, `collapsing`, `particles`, `rubble`, `cell`, `hash` and `stats` (repaint timings). The checker tests the fuse, chaining, crash caps, a house collapse into rubble, that landmarks never fall and that Poljud falls from the blast round both sides.
+
+## Poljud falls like dominoes
+
+Poljud is the one `domino` kind. A charge counts by its distance from the stand, not from the middle of the footprint; two or three close to it bring the whole ring down. `planDomino` cuts the bowl into forty slabs by angle. The slab nearest the blast tips about the radial line at its leading edge, strikes the next, and the wave runs both ways until the two chains meet. `Poljud.section` gives each slab a broken concrete face. The pitch, track, goals and dugouts stay, and the stands become walkable rubble.
+
+## Police, fire and ambulance
+
+`emergency.js` (global `Emergency`) holds the state; `game.js` reports events to it and draws it. Only Split has stations.
+
+| What happened | Level | Who comes |
+| --- | --- | --- |
+| A hard crash, or a charge that brings nothing down | 1 | a patrol car; sometimes a small fire and an engine |
+| A wrecked vehicle, a cracked roof, a house coming down | 2 | patrol, usually a fire and an engine, sometimes an ambulance |
+| A tower, a great block or Poljud | 3 | fires for certain, several engines, three patrols and the ambulances |
+
+Only vehicles come out. Events close together join one incident. Units drive an A* route that prefers the roads and keeps to the right. They are solid: a unit steers round whatever is in its way, backs off for room, looks for another route, or waits. An engine parks within reach of a fire and plays its roof cannon on it. When it is quiet they drive home. **Restart** parks everyone and puts out every fire. The black hole sends nobody.
+
+### Fires
+
+What burns depends on what was hit. A wreck spills fuel along its body (low flames, black smoke, soon spent). A cracked building catches at the roof. A collapse starts at the side the charge was on and breaks out unevenly in the wreckage; Poljud burns hardest at the seat of the blast with ragged pockets round the ring. A charge on grass can start a grass fire. Each fire is an irregular bed of tongues that lean with `WIND`. Left alone, rubble and grass fires creep downwind into more of the same, a limited number of times, and never over a road or water. A doused fire leaves glowing, steaming embers for a while. Fire smoke goes into `Demolition.clouds`; flames and jets are glyphs from `Emergency.glyphs`.
 
 ## The Telegrin flag, the saucer and the black hole
 

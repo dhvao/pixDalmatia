@@ -7,7 +7,7 @@ const Combat = (() => {
     teleport: { key: "W", name: "Rift Step", cooldown: 5, role: "Teleport", description: "Teleport instantly to the pointer, anywhere on the map. Foes lose you for a moment." },
     dash: { key: "E", name: "Veilstep", cooldown: 3.5, role: "Evade", description: "Dash toward the pointer or along your path. Evade incoming damage." },
     // game.js places the charge (demolition.js runs the fuse); the bag holds the count.
-    tnt: { key: "T", name: "TNT", cooldown: .4, role: "Demolish", description: "Drop a charge at your feet. It explodes after five seconds: walk away." }
+    tnt: { key: "T", name: "TNT", cooldown: .45, role: "Throw", description: "Throw a stick at the pointer. It explodes on whatever it hits." }
   };
   const dist = (a,b) => Math.hypot(a.x-b.x,a.y-b.y);
   const point = a => ({x:a.x,y:a.y});

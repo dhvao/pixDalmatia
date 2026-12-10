@@ -60,6 +60,10 @@ At Hvar harbour, look for the Arsenal and theatre beside the stone square. St Ni
 
 ![Hotel Marjan’s crane, the cruise ship off Split, and the Hvar waterfront in the game](docs/west-coast-and-hvar.jpg)
 
+Poljud can be blown up: set charges against the stands and the bowl falls like a ring of dominoes, from the blast round to the far side. Trouble brings help. A patrol car looks into a crash; wrecks and burning houses bring fire engines that put the flames out with their water cannons; a fallen tower or the stadium brings a column of engines, police and ambulances. Fires start where the damage is and can spread through rubble and dry grass until the water reaches them. The police station stands beside Bačvice, with fire stations in Split, Kaštela and Solin. In Poljud Bay, **Marina Spinut** has four boats to take out.
+
+Below Solin, **Priko vode** keeps its rubble-stone houses and chapel on the shore of the bay. Willows line a branch of the Jadro past the mills and trout channels, and the white parish church stands in a park among the houses, vegetable plots and vine rows.
+
 ## Play
 
 Open `dist/index.html` directly in Firefox or Chromium. From a Linux terminal:
@@ -89,7 +93,7 @@ Open [the local game](http://127.0.0.1:8000).
 | Scout | Move the mouse to a window edge, middle-drag or touch-drag. Right-click the minimap to scout. Press **Space** to follow the hero again. |
 | Step and zoom | Arrow keys step in screen-relative directions. The wheel zooms from 40% to 110% on desktop. On a phone, use **−** and **+** below the minimap to zoom from 20% to 110%. |
 | Cast | **Q** Starbolt, **W** Rift Step, **E** Veilstep. The footer buttons also cast. |
-| TNT | **T** or the **TNT** button drops a charge at your feet; it explodes after five seconds. You start with 12, and the crates at Brodosplit and the Sv. Kajo cement works refill the bag. Two or three charges beside a house bring it down; towers topple, long blocks lose a bay, churches become ruins. Westgate and Dalmatia Tower implode after three or four charges. From the 4×4, **T** or the TNT button beside the driving controls drops a charge behind it. The bag holds at most 12. |
+| TNT | **T** throws a stick at the pointer; the **TNT** button shows how far you can throw, then you click or tap inside the circle. It explodes on whatever it hits. You start with 12, and the crates at Brodosplit and the Sv. Kajo cement works refill the bag. |
 | Crash | Drive the 4×4 into a building at speed to crack it. Crashes never bring anything down; Restart repairs everything. |
 
 Open the current map to see the name of the place in view. At the helm, the spell buttons give way to a compass and the distance to your mark. [HUD and postcard preview](docs/hud-postcard.jpg)

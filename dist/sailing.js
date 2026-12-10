@@ -135,7 +135,36 @@ const Sailing=(()=>{
       }
       return true;
     };
-    const condition=()=>({hull:100,sink:0,speed:0,impact:0,impactSide:1,splash:null,direct:false});
+    const condition=()=>({hull:100,sink:0,speed:0,impact:0,impactSide:1,splash:null,direct:false,aground:null,wake:[],shoalAhead:false});
+    // Water within two tiles of any shore is too shallow for the liner's keel.
+    // The marina boats and the tender draw little enough to ignore it.
+    const shallow=new Uint8Array(width*height);
+    for(let y=north;y<north+height;y++) for(let x=west;x<west+width;x++) {
+      if(area.tile(x,y)==="~") continue;
+      for(let j=Math.max(north,y-2);j<=Math.min(north+height-1,y+2);j++)
+        for(let i=Math.max(west,x-2);i<=Math.min(west+width-1,x+2);i++) if(area.tile(i,j)==="~") shallow[index(i,j)]=1;
+    }
+    const isShallow=(x,y)=>{
+      const i=Math.floor(x),j=Math.floor(y);
+      return i>=west && j>=north && i<west+width && j<north+height && !!shallow[index(i,j)];
+    };
+    // Where the keel and bilges of the liner would touch, heading along (ux,uy).
+    function grounding(point,ux,uy,margin=0) {
+      for(const along of [-5.2,-2.6,0,2.6,5.2]) for(const side of Math.abs(along)>5?[0]:[-1.2,0,1.2]) {
+        const a=along+Math.sign(along)*margin, b=side+Math.sign(side)*margin;
+        const x=point.x+ux*a-uy*b, y=point.y+uy*a+ux*b;
+        if(isShallow(x,y)) return {x,y};
+      }
+      return null;
+    }
+    // Aground, she answers only an order that leads away from the shoal.
+    function workFree(goal) {
+      const {aground}=boat;
+      const away=(goal.x-boat.x)*(boat.x-aground.x)+(goal.y-boat.y)*(boat.y-aground.y);
+      if(away<=0) return aground.pulling;
+      aground.pulling=true;
+      return true;
+    }
     function moorCruise(berth) {
       Object.assign(cruise,berth.dock || berth.water,{angle:berth.angle ?? Math.PI/2,berth,port:berth.land?berth:null,afloat:false,course:[],attack:0,moving:false});
     }
@@ -174,11 +203,13 @@ const Sailing=(()=>{
       transferBerth=cruise.berth;
       Object.assign(cruise,cruise.berth.water,{berth:null,port:null,afloat:true});
       boat=cruise;
+      Object.assign(cruise,{aground:null,wake:[]});
       Object.assign(player,{x:boat.x,y:boat.y,angle:boat.angle});
       return true;
     }
     reset();
     function setCourse(goal) {
+      if(boat.aground) return !boat.sink && workFree(goal);
       if(!boat.afloat || boat.attack || boat.sink || !open(Math.floor(goal.x),Math.floor(goal.y))) return false;
       if(pass(boat,goal)) boat.course=[goal];
       else {
@@ -248,7 +279,7 @@ const Sailing=(()=>{
       return true;
     }
     function nearbyPort(preferred=null) {
-      if(!boat.afloat || boat.attack || boat.sink) return null;
+      if(!boat.afloat || boat.attack || boat.sink || boat.aground) return null;
       if(boat===cruise) {
         if(transferBerth && !transferBerth.land && distance(boat,transferBerth.water)<=1.5) return transferBerth;
         return nearestQuay(boat,"water",q=>(!preferred || portForLand(preferred)===q.port) && pass(boat,q.water),2.1);
@@ -315,6 +346,7 @@ const Sailing=(()=>{
     }
     function helmTo(point) {
       if (!boat.afloat || boat.attack || boat.sink || distance(boat,point)<.08) return false;
+      if (boat.aground) return workFree(point);
       boat.direct=true;
       boat.course=[point];
       return true;
@@ -335,6 +367,28 @@ const Sailing=(()=>{
       boat.impact=Math.max(0,boat.impact-dt);
       if (boat.sink) { boat.sink+=dt; return boat.sink>=3.6; }
       if(boat.attack) {boat.attack+=dt;return boat.attack>=5.4;}
+      if(boat.aground) {
+        // Engines full astern: she rocks for a while, then slides back along
+        // the water she came in by.
+        const stuck=boat.aground;
+        boat.speed=0; boat.course=[]; boat.moving=stuck.pulling;
+        if(stuck.pulling) stuck.work+=dt;
+        if(stuck.work>=2.4) {
+          let remaining=dt*1.6;
+          while(remaining>0 && boat.wake.length) {
+            const next=boat.wake[boat.wake.length-1], d=distance(boat,next), t=Math.min(1,remaining/Math.max(.001,d));
+            boat.x+=(next.x-boat.x)*t; boat.y+=(next.y-boat.y)*t;
+            boat.angle+=Math.atan2(Math.sin(next.angle-boat.angle),Math.cos(next.angle-boat.angle))*t;
+            remaining-=d*t;
+            if(t===1) boat.wake.pop();
+          }
+          if(!boat.wake.length || distance(boat,stuck.at)>2.4) {
+            boat.aground=null; boat.moving=false;
+          }
+        }
+        Object.assign(player,{x:boat.x,y:boat.y,angle:boat.angle});
+        return false;
+      }
       const top=boat.top ?? (boat===cruise?6.8:boat.workboat?9.2:8.4);
       boat.speed=boat.course.length?Math.min(top,boat.speed+dt*11):0;
       let remaining=dt*(boat.direct?boat.speed:top);
@@ -347,6 +401,13 @@ const Sailing=(()=>{
         boat.angle+=Math.atan2(Math.sin(diff),Math.cos(diff))*Math.min(1,dt*6);
         const travel=Math.min(d,remaining);
         const candidate={x:boat.x+ux*travel,y:boat.y+uy*travel};
+        const shoal=boat===cruise && boat.direct && grounding(candidate,ux,uy);
+        if (shoal) {
+          boat.aground={x:shoal.x,y:shoal.y,at:{x:boat.x,y:boat.y},work:0,pulling:false};
+          boat.impact=.65; boat.impactSide=ux-uy>0?1:-1; boat.splash={x:shoal.x,y:shoal.y};
+          boat.course=[]; boat.moving=false; boat.speed=0;
+          break;
+        }
         const contact=boat.direct && obstruction(candidate,ux,uy);
         if (contact) {
           if (boat.impact===0) {
@@ -359,15 +420,23 @@ const Sailing=(()=>{
           boat.course=[]; boat.moving=false; boat.speed=0;
           break;
         }
+        // Remember the way in, to back out by.
+        const last=boat.wake[boat.wake.length-1];
+        if(boat===cruise && (!last || distance(boat,last)>.4)) {
+          boat.wake.push({x:boat.x,y:boat.y,angle:boat.angle});
+          if(boat.wake.length>24) boat.wake.shift();
+        }
         Object.assign(boat,candidate);
         remaining-=travel;if(travel===d) boat.course.shift();
       }
+      if(boat===cruise) boat.shoalAhead=!!grounding(boat,-Math.sin(boat.angle),Math.cos(boat.angle),2.5);
       Object.assign(player,{x:boat.x,y:boat.y,angle:boat.angle});
       if(boat===tender && distance(boat,wreck)<6) {boat.attack=.001;boat.course=[];boat.moving=false;}
       return false;
     }
     return {boat:tender,cruise,workboat,marina:fleet,reefs,yard,yardStep,workAt,boardable,get active(){return boat;},
-      canTransfer,boardCruise,reset,board,canBoard,land,nearbyPort,setCourse,sailToLand,helmTo,step};
+      canTransfer,boardCruise,reset,board,canBoard,land,nearbyPort,setCourse,sailToLand,helmTo,step,
+      shallow:isShallow};
   }
   const mat=color=>({color,texture:"fine",sculpture:true});
   const hull=mat([39,105,106]), stripe=mat([239,192,108]), wood=mat([139,86,53]), deck=mat([204,151,89]);
@@ -640,9 +709,11 @@ const Sailing=(()=>{
   }
   function boatModel(b,t,calm) {
     let mesh=b.marina?marinaBoat(b,calm?0:t):b.cruise?Sailing.liner(b,t):b.workboat?pilotBoat(b,t):Sailing.vessel(b,t);
-    if (!b.sink && !b.impact) return mesh;
+    if (!b.sink && !b.impact && !b.aground) return mesh;
     const progress=clamp(b.sink/3.45);
-    const list=b.impactSide*(progress*.7+(calm?0:Math.sin(b.impact*23)*b.impact*.16));
+    // Aground she heels over, and rolls while the engines work her.
+    const heel=b.aground ? .07+(calm || !b.aground.pulling ? 0 : Math.sin(b.aground.work*5)*.035) : 0;
+    const list=b.impactSide*(progress*.7+heel+(calm?0:Math.sin(b.impact*23)*b.impact*.16));
     const sink=(b.cruise?6:4)*progress*progress, angle=b.angle;
     const c=Math.cos(angle),s=Math.sin(angle),roll=Math.sin(list),cos=Math.cos(list);
     const out=[];
@@ -715,5 +786,5 @@ const Sailing=(()=>{
       bulb(side*.66,1.12,1.12,.197,.105,ink);
     }
   }
-  return {ports,berths,wreck,stations,stamp,create,vessel,liner,boatModel,yardModel,shoalModel,distance,portForLand};
+  return {ports,berths,wreck,shoals,stations,stamp,create,vessel,liner,boatModel,yardModel,shoalModel,distance,portForLand};
 })();

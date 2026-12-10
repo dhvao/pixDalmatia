@@ -34,7 +34,7 @@ const Neighbourhoods=(()=>{
     {name:"Spinut bus stop",title:"Spinut bus stop · Promet Split",approach:[-8,-42],bounds:[-11,-44,-5,-41]},
     {name:"Kineski zid",title:"Kineski zid · Chinese Wall apartments",approach:[4,-42],bounds:[-13,-53,13,-36]},
     {name:"Karamanova",title:"Karamanova · Spinut apartment towers",approach:[37,-42],bounds:[23,-54,45,-35]},
-    {name:"Stadion Poljud",title:"Stadion Poljud · Hajduk Split",approach:[9,-58],bounds:[-5,-84,23,-54]},
+    {name:"Stadion Poljud",title:"Stadion Poljud · Hajduk Split",approach:[2,-61],bounds:[-16,-106,20,-60]},
     {name:"Marina Spinut",title:"Marina Spinut · Poljud Bay",approach:[-23,-45],bounds:[-34,-63,-14,-40]},
     {name:"Sv. Ante",title:"Sv. Ante · Poljud monastery",approach:[-13,-56],bounds:[-20,-65,-6,-53]},
     {name:"Arheološki muzej",title:"Arheološki muzej · Lapidarium garden",approach:[7,-4],bounds:[-3,-10,18,0]},
@@ -45,8 +45,8 @@ const Neighbourhoods=(()=>{
   ];
   const reservedSites=[...sites,...CityPlan.sites,...EastSplit.sites,...Solin.sites,...Kastela.sites,Kastela.brodosplit];
   // Piecewise linear shore profiles in world tiles, west to east.
-  const upper=[[-90,11],[-86,3],[-80,0],[-76,-6],[-69,-8],[-62,-13],[-56,-11],[-49,-14],[-42,-7],[-36,-7],[-34,-19],[-31,-26],[-27,-22],[-24,-19],[-21,-24],[-19,-37],[-17,-52],[-12,-64],
-    [-7,-76],[-4,-84],[3,-88],[11,-90],[16,-92],[21,-94],[32,-102],[44,-99],
+  const upper=[[-90,11],[-86,3],[-80,0],[-76,-6],[-69,-8],[-62,-13],[-56,-11],[-49,-14],[-42,-7],[-36,-7],[-34,-19],[-31,-26],[-27,-22],[-24,-19],[-21,-24],[-19,-37],[-18,-62],[-17,-101],[-12,-108],
+    [-6,-111],[8,-111],[15,-108],[19,-102],[21,-94],[32,-102],[44,-99],
     [53,-93],[61,-98],[72,-108],[92,-107],[104,-113],[127,-114],[143,-108],[161,-112],[176,-106],[192,-103],
     [210,-104],[226,-98],[244,-98],[264,-89]];
   const lower=[[-90,12],[-87,18],[-81,22],[-76,21],[-68,29],[-61,27],[-55,32],[-53,37],[-48,43],[-44,49],
@@ -322,19 +322,19 @@ const Neighbourhoods=(()=>{
     place("mallHoarding",66,0,15,1,"w");
     place("mallMaterials",66,-3,2,1,"m");
     place("mallMaterials",79,-5,2,1,"m",1);
-    // Poljud's running track rings a playable pitch. Its south tunnel opens onto the plaza.
-    fill(-3,-81,25,26,"q");
-    const sx=9.5, sy=-69.5;
-    for(let y=-81;y<=-58;y++) for(let x=-3;x<22;x++) {
-      const dx=x+.5-sx,dy=y+.5-sy, radius=Math.hypot(dx/10,dy/11);
-      const raceLane=Math.hypot(dx,Math.max(0,Math.abs(dy)-3.10));
-      if(radius<.80) fill(x,y,1,1,raceLane>=4.57 && raceLane<=5.83?"o":"g");
-      else if(radius<=1) fill(x,y,1,1,"c");
-      else if(radius<=1.075) fill(x,y,1,1,"v");
-      if(dy>7.7 && Math.abs(dx)<1.6) fill(x,y,1,1,"s");
+    // Poljud lies across the head of the bay (art in poljud.js): a walkable
+    // pitch and track, a solid bowl and a paved apron round it.
+    {
+      const x0=-16,y0=-106,{w,d}=Poljud.size,sx=x0+w/2,sy=y0+d/2;
+      for(let y=y0;y<y0+d;y++) for(let x=x0;x<x0+w;x++) fill(x,y,1,1,Poljud.zone(x+.5-sx,y+.5-sy));
+      place("poljud",x0,y0,w,d,null);
+      // A stone edge along the water on the west side.
+      for(let y=-100;y<=-63;y++) if("gv".includes(tile(-18,y))) fill(-18,y,1,1,"k");
+      for(const x of [-16,18]) {
+        place("bench",x,-63,2,1,"m");
+        for(const y of [-104,-69]) place("pine",x,y,1,1,"t",1);
+      }
     }
-    place("poljud",-1,-81,21,23,null);
-    for(const x of [-3,18]) { place("bench",x,-58,2,1,"m"); place("pine",x,-80,1,1,"t",1); }
     fill(-18,-61,10,9,"q"); place("islandChapel",-18,-61,4,5,"c");
     place("arnirTower",-14,-61,2,2,"c"); place("house",-11,-61,3,5,"h",236);
     place("olive",-11,-54,2,2,"t");
@@ -456,7 +456,7 @@ const Neighbourhoods=(()=>{
     // Vary the setbacks and heights by block. Each house fronts a pavement
     // and has a planted rear court with space between the balconies.
     for(const [x,y,w,d,v] of [
-      [13,-87,7,5,1],[27,-69,8,4,2],[51,-68,7,5,0],
+      [27,-69,8,4,2],[51,-68,7,5,0],
       [48,-85,8,5,2],[55,-79,6,4,0],[36,-69,5,5,3],[57,-85,5,5,1],
       [74,-100,7,5,1],[84,-98,8,4,3],
       // (The flats that stood at 77,-65 / 92,-67 / 107,-65 / 119,-68 made way for Koteks and the Hajduk block.)

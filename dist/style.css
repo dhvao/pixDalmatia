@@ -250,6 +250,7 @@ noscript {position:absolute;top:45%;background:var(--paper);color:var(--ink);pad
 #vehicle-condition[data-low="true"] {color:#ffc080}
 #drive-controls #drive-tnt:active {background:#6b322b}
 #drive-controls #drive-tnt:disabled {opacity:.45}
+#drive-controls #drive-tnt.armed {border-color:var(--gold);box-shadow:0 0 0 2px #ffd27aaa,0 0 12px #ffb04888}
 #drive-controls button small {display:none}
 #drive-controls .drive-pedals button {line-height:1}
 #drive-tnt .skill-mark {display:block;width:24px;height:24px;margin:auto;background-size:22px 22px;background-position:center}
@@ -403,3 +404,8 @@ noscript {position:absolute;top:45%;background:var(--paper);color:var(--ink);pad
 
 /* Rift Step armed on touch: the next tap on the map is the landing spot. */
 .skill.armed {border-color:var(--gold);background-color:#3b4466;box-shadow:0 0 0 2px #9a7bffaa,0 0 12px #7fe7ff88}
+/* TNT armed on a phone: nothing sits on top of the reach circle. */
+@media (max-width:680px),(pointer:coarse) {
+  .throwing .map-panel:not(.expanded) {visibility:hidden}
+  .throwing .helm-note {top:8px;bottom:auto}
+}

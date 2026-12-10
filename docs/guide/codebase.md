@@ -21,6 +21,12 @@ Everything that runs is in `dist/`. Each file defines one global object. The lis
 | 10f | `marmontova.js` | `Marmontova` | The fronts, paving and lamps of Marmontova, and the villas north of Đardin; placed in `split.js` and `neighbourhoods.js` | `draw`, `types` |
 | 10g | `runover.js` | `RunOver` | Boats running swimmers over and the red water they leave; swimmers come from `bacvice.js`, drawing is wired in `game.js` | `create` |
 | 10h | `port.js` | `PortSplit` | The Dalmacijavino ruin, port authority building and coach station; placed in `split.js` and `neighbourhoods.js` | `draw`, `types` |
+| 1b | `stretch.js` | `Stretch` | Widens Kaštela Bay: moves everything north of the cut, in grid, objects and traffic loops | `cut`, `by`, `y`, `back`, `line`, `world` |
+| 10i | `poljud.js` | `Poljud` | Stadion Poljud's art, ground zones and broken cross-section | `draw`, `zone`, `section`, `oval`, `rim`, `track` |
+| 14a | `priko.js` | `Priko` | The Solin neighbourhood on the rows the wider bay opened: streets, lanes, mill stream, houses, church, chapel, mills, gardens and the link road | `build`, `draw`, `types` |
+| 14c | `graffiti.js` | `Graffiti` | Spray-can names and doodles on some ordinary buildings, only where a wall is clear and in view | `paint`, `walls` |
+| 14b | `stations.js` | `Stations` | The police station and three fire stations: art, lots and parking bays | `stations`, `stamp`, `draw` |
+| 14c | `emergency.js` | `Emergency` | Call-outs: incidents, fires, routes over the roads, crews, water jets and flames | `report`, `step`, `glyphs`, `model`, `units`, `fires`, `reset` |
 | 10b | `koteks.js` | `Koteks` | Koteks (the Gripe sports hall with its folded roof, the stepped commercial terraces with the KOTEKS sign, the round pavilion, the football pitch) and the Hajduk-crest apartment slab north of Tvrđava Gripe; placed in `neighbourhoods.js` after Gripe | `draw`, `types` |
 | 11b | `trenerka.js` | `Trenerka` | Jure, the friendly man in a tracksuit by the Gospin otok church who asks for a cigarette (not a boss) | `kind`, `lines`, `create`, `model` |
 | 11 | `solin.js` | `Solin` | Solin: land north-east of Split, the Jadro river and Gospin otok, Salona ruins, Vranjic, cement works, stadium, Jadro spring, aqueduct, Klis | `terrain`, `streets`, `build`, `draw`, `district`, `sites`, `types`, `jadro` |

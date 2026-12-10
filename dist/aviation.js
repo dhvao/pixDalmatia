@@ -11,8 +11,8 @@ const Aviation=(()=>{
   }
   const taxiStops=[
     {...departureJet,time:.45},
-    {x:-60,y:-171.75,angle:-.82,time:1.10},
-    {x:-52,y:-172.15,angle:-.08,time:1.58},
+    {x:-60,y:Stretch.y(-171.75),angle:-.82,time:1.10},
+    {x:-52,y:Stretch.y(-172.15),angle:-.08,time:1.58},
     {...runwayPoint(18),angle:runway.angle-Math.PI,time:taxiEnd}
   ];
 

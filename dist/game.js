@@ -72,7 +72,7 @@
   const driveStick={id:null,throttle:0,steer:0};
   const driveTnt=document.querySelector("#drive-tnt"), driveTntCount=document.querySelector("#drive-tnt-count");
   const vehicleCondition=document.querySelector("#vehicle-condition");
-  const roadObstacles=()=>[...traffic.vehicles,...drive.vehicles];
+  const roadObstacles=()=>[...traffic.vehicles,...drive.vehicles,...(area===Split?Emergency.units:[])];
   const parkedObstacles=()=>drive.vehicles.filter(v=>v!==car);
   function markCars() {
     for (const site of carSites) {
@@ -766,6 +766,7 @@
     // Under reduced motion the building is replaced by its ruin next frame.
     if (motionPreference.matches) collapse.duration=.05;
     Demolition.begin(collapse);
+    reportCollapse(collapse,order.index,order.from);
     const size=Math.min(1,(collapse.H+Math.sqrt((collapse.base.x1-collapse.base.x0)*(collapse.base.y1-collapse.base.y0)))/14);
     shakeAt(collapse.centre.x,collapse.centre.y,2+size*8);
     return dirty;
@@ -835,22 +836,79 @@
     const d=Math.hypot(player.x-x,player.y-y);
     shake.amp=Math.max(shake.amp,strength*Math.max(0,1-d/22));
   }
-  function placeCharge() {
-    if (hole.dead || finished || expandedMap || flight || ship.afloat || battle.hp<=0 || battle.dash) return false;
-    if (!(battle.items.tnt>0) || battle.cooldown.tnt>0) return false;
-    let spot={x:player.x,y:player.y};
-    if (car.occupied) {
-      // From the 4×4 the charge rolls out behind it.
-      spot={x:car.x-Math.cos(car.angle)*(car.length/2+.4),y:car.y-Math.sin(car.angle)*(car.length/2+.4)};
-      if (!area.walkable(Math.floor(spot.x),Math.floor(spot.y))) return false;
-    }
-    if (!Demolition.place(area,spot.x,spot.y)) return false;
+  // TNT is thrown: at the pointer, or the way the hero faces when there is
+  // nothing to aim with. From the 4×4 it is lobbed back over the tailboard.
+  const throwRange=11;
+  let throwAim=null;
+  const canThrow=()=>!(hole.dead || finished || expandedMap || flight || ship.afloat || battle.hp<=0 || battle.dash) &&
+    battle.items.tnt>0 && !(battle.cooldown.tnt>0);
+  function spendCharge(charge) {
+    if (!charge) return false;
     battle.items.tnt--;
     battle.cooldown.tnt=Combat.abilities.tnt.cooldown;
     battle.castTime=.3;
     updateHud();
     return true;
   }
+  function throwCharge(target=throwAim) {
+    if (!canThrow()) return false;
+    const from=car.occupied ? {x:car.x,y:car.y} : {x:player.x,y:player.y};
+    let to=target;
+    if (!to) {
+      const dir=car.occupied ? {x:-Math.cos(car.angle),y:-Math.sin(car.angle)} : {x:-Math.sin(player.angle),y:Math.cos(player.angle)};
+      to={x:from.x+dir.x*6,y:from.y+dir.y*6};
+    }
+    const run=Math.hypot(to.x-from.x,to.y-from.y);
+    if (run>throwRange) to={x:from.x+(to.x-from.x)*throwRange/run,y:from.y+(to.y-from.y)*throwRange/run};
+    const charge=Demolition.toss(area,from,to);
+    if (charge && car.occupied) charge.own=car;
+    if (charge && !car.occupied && run>.1) player.angle=Math.atan2(-(to.x-from.x),to.y-from.y);
+    return spendCharge(charge);
+  }
+  const thrower=()=>car.occupied ? car : player;
+  // On a phone the whole reach is wider than the screen, so an armed throw
+  // steps the view back until the circle fits. The player's zoom is untouched.
+  function viewZoomNow() {
+    if (!tntArmed || !phoneZoom.matches) return zoom;
+    const reach=throwRange*viewport.base;
+    return Math.max(minimumZoom(),Math.min(zoom,(viewport.width*.5-10)/reach,viewport.height*.36/(reach*slope)));
+  }
+  // The reach of an armed throw, drawn on the ground round the thrower.
+  function throwCircle() {
+    const from=thrower(), px=1/viewport.scale;
+    const calm=motionPreference.matches;
+    ctx.save();
+    ctx.beginPath();
+    for (let i=0;i<=72;i++) {
+      const a=i*Math.PI/36;
+      const [u,v]=project(from.x+Math.cos(a)*throwRange,from.y+Math.sin(a)*throwRange,.1);
+      if (i) ctx.lineTo(u,v); else ctx.moveTo(u,v);
+    }
+    ctx.closePath();
+    ctx.fillStyle="rgba(255,176,72,.13)";
+    ctx.fill();
+    ctx.lineWidth=5*px;
+    ctx.strokeStyle="rgba(40,16,8,.75)";
+    ctx.stroke();
+    ctx.setLineDash([12*px,8*px]);
+    ctx.lineDashOffset=calm ? 0 : -time*26*px;
+    ctx.lineWidth=2.5*px;
+    ctx.strokeStyle="#ffd27a";
+    ctx.stroke();
+    ctx.restore();
+  }
+  // A charge set down with its fuse lit (the test hooks use this).
+  const dropCharge=()=>canThrow() && spendCharge(Demolition.place(area,player.x,player.y));
+  // What a stick in flight goes off against: walls, trees, cars, enemies.
+  function chargeStrikes(x,y,z,charge) {
+    const from=charge.flight.from, gone=Math.hypot(x-from.x,y-from.y);
+    if (gone<.8) return false;
+    if (z<1.8 && area===Split && roadObstacles().some(v=>!(v===charge.own && gone<2.6) && Traffic.bodyDistanceSquared(v,{x,y})<.03)) return true;
+    if (z<2.4 && battle.enemies.some(e=>e.hp>0 && !e.friendly && !e.npc && !e.dormant && Math.hypot(e.x-x,e.y-y)<(e.hitRadius ?? .46))) return true;
+    const tx=Math.floor(x), ty=Math.floor(y);
+    return z<4 && !area.walkable(tx,ty) && !"~iuwf".includes(area.tile(tx,ty));
+  }
+
   function blastEffect(x,y,size=1) {
     // Charges going off together make one bigger fireball, not a stack.
     const near=blasts.find(b=>b.area===area && b.age<.35 && Math.hypot(b.x-x,b.y-y)<3);
@@ -889,6 +947,7 @@
       }
     }
     const result=Demolition.blast(area,x,y);
+    if (!result.collapses.length) reportBlast(x,y,result);
     const dirty=growCracks(worldRect(Demolition.scorchBox(result.scorch)),result);
     for (const order of result.collapses) {
       const r=beginCollapse(order);
@@ -899,6 +958,10 @@
   let vehicleHitUntil=0;
   function wreckVehicle(vehicle) {
     blastEffect(vehicle.x,vehicle.y,1.18);
+    // Spilled fuel burns under the engine, along the body.
+    const nose=vehicle.length*.3;
+    callOut({x:vehicle.x+Math.cos(vehicle.angle)*nose,y:vehicle.y+Math.sin(vehicle.angle)*nose,level:2,
+      fire:Math.random()<.8,kind:"fuel",axis:vehicle.angle,z:.5});
     const distance=Math.hypot(player.x-vehicle.x,player.y-vehicle.y);
     if (vehicle===car && car.occupied) {
       fight.hurtPlayer(battle.hp,"vehicleWreck");
@@ -931,7 +994,84 @@
       flushRepaints();
     }
     for (const wreck of wrecks) wreckVehicle(wreck);
+    if (speed>=4.5 && !wrecks.length) callOut({x,y,level:1,fire:false});
     mapStamp=-Infinity;
+  }
+  // --- Police, fire brigade and ambulances (dist/emergency.js) -----------------
+  // The black hole leaves nothing to attend to.
+  const callOut=event=>{ if (area===Split && !hole.started) Emergency.report(area,event); };
+  // A charge that brought nothing down: a patrol looks in. A building it
+  // cracked badly may catch, and burns from the roof.
+  function reportBlast(x,y,result) {
+    if (area!==Split || hole.started) return;
+    const s=Demolition.stateOf(area);
+    for (const index of result.cracked) {
+      const info=Demolition.infoOf(s,index), st=info.stats;
+      if (info.status!=="standing" || info.level<2 || !st || st.H<2 || !["pancake","shell","sectional","domino","landmark"].includes(info.kind)) continue;
+      if (Math.random()>.5) continue;
+      const o=area.objects[index], b=st.base, inside=(v,lo,hi)=>Math.max(lo+.4,Math.min(hi-.4,v));
+      callOut({x:inside(x,b.x0,b.x1),y:inside(y,b.y0,b.y1),z:Math.min(st.H,st.bodyH)+.1,level:2,fire:true,wide:Math.min(o.w,o.d)/2,
+        kind:"roof",axis:o.w>=o.d?0:Math.PI/2});
+      return;
+    }
+    callOut({x,y,level:1});
+  }
+  // Where a collapse burns depends on what came down and where it was hit
+  // from: a seat of fire by the charge, then wherever the wreckage fell.
+  function reportCollapse(collapse,index,hit=null) {
+    if (area!==Split || hole.started) return;
+    const o=area.objects[index], {kind,H}=collapse, {x,y}={x:o.x+o.w/2,y:o.y+o.d/2};
+    const between=(a,b)=>a+Math.random()*(b-a);
+    if (kind==="domino") {
+      const groups=[...collapse.groups].sort((a,b)=>a.t0-b.t0), after=g=>collapse.delay+g.t0+between(1,2.6);
+      const spots=[], radial=g=>Math.atan2(g.y-y,g.x-x);
+      const put=(g,out,round,heat,delay=after(g))=>{
+        const a=radial(g);
+        spots.push({x:g.x+Math.cos(a)*out-Math.sin(a)*round,y:g.y+Math.sin(a)*out+Math.cos(a)*round,z:.8,
+          heat,delay,axis:a+Math.PI/2+between(-.3,.3)});
+      };
+      // The seat of the blast burns hardest.
+      put(groups[0],between(-.6,.4),0,2.3,collapse.delay+.6);
+      put(groups[1] ?? groups[0],between(.2,1.4),between(-.8,.8),1.5);
+      put(groups[2] ?? groups[0],between(-1.4,-.4),between(-.8,.8),1);
+      // Then a few pockets where something caught on the way round, unevenly
+      // spaced, each its own size.
+      let at=3+Math.floor(between(2,8));
+      while (at<groups.length && spots.length<12) {
+        const heat=between(.7,1.9);
+        put(groups[at],between(-1,1.2),between(-.6,.6),heat);
+        if (heat>1.2 && Math.random()<.6) put(groups[at],between(-1.6,1.6),between(1.2,2.4),heat*between(.45,.7));
+        at+=Math.floor(between(4,13));
+      }
+      callOut({x,y,level:3,wide:Math.max(o.w,o.d)/2,spots,engines:8,
+        fuel:(a,b)=>groups.some(g=>Math.hypot(g.x-a,g.y-b)<3.2)});
+      return;
+    }
+    if (["tree","prop","light"].includes(kind) || (kind==="topple" && H<4)) { callOut({x,y,level:1,fire:false}); return; }
+    const b=collapse.base, fuel=(a,c)=>a>b.x0-2 && a<b.x1+2 && c>b.y0-2 && c<b.y1+2;
+    // Towards the side the charge was on.
+    const toward=hit ?? {x,y};
+    const seat={x:Math.max(b.x0,Math.min(b.x1,toward.x+between(-.8,.8))),y:Math.max(b.y0,Math.min(b.y1,toward.y+between(-.8,.8)))};
+    const loose=()=>({x:between(b.x0,b.x1),y:between(b.y0,b.y1)});
+    const great=kind==="tower" || (H>=5 && o.w*o.d>=70) || H>=9;
+    if (great) {
+      const reach=Math.max(o.w,o.d)/2+4, fall=collapse.delay+collapse.duration;
+      const spots=[{...seat,z:.8,heat:2.1,delay:fall*.7,reach}];
+      const more=Math.floor(between(2,5));
+      for (let i=0;i<more;i++) spots.push({...loose(),z:.8,heat:between(.7,1.6),delay:fall*between(.8,1.6),reach});
+      callOut({x,y,level:3,wide:Math.max(o.w,o.d)/2,spots,engines:Math.min(5,spots.length+1),fuel});
+      return;
+    }
+    // A house: the fire starts by the charge and may catch the far end later.
+    const incident=Emergency.report(area,{...seat,level:2,wide:Math.max(o.w,o.d)/2,z:.5,fuel,axis:Math.random()*Math.PI});
+    if (incident?.fires.length && o.w*o.d>=12 && Math.random()<.5)
+      callOut({...loose(),level:2,fire:true,z:.5,wide:Math.max(o.w,o.d)/2,fuel});
+  }
+  function stepEmergency(dt) {
+    const onFoot=!car.occupied && !ship.afloat && !flight;
+    const burn=Emergency.step(dt,area,onFoot?player:null,motionPreference.matches,
+      {vehicles:area===Split?[...traffic.vehicles,...drive.vehicles]:[],eye:player});
+    if (burn && battle.hp>0) fight.hurtPlayer(burn,"tnt");
   }
   // Traffic lights stand on the kerb, off the tile grid. The 4×4 snaps one
   // off its base if it hits it at pace; it falls away from the car and the
@@ -949,6 +1089,7 @@
   }
   function stepVehicleEffects(dt) {
     for (const vehicle of roadObstacles()) {
+      if (vehicle.unit) continue;
       vehicle.impactTime=Math.max(0,vehicle.impactTime-dt);
       if (vehicle.wrecked) vehicle.wreckAge+=dt;
       if (vehicle.condition>45 || (!vehicle.drivable && vehicle.wreckAge>8) || !onScreen(vehicle)) continue;
@@ -960,7 +1101,7 @@
   }
   function stepDemolition(dt) {
     Demolition.calm=motionPreference.matches;
-    const {detonated,finished:landed}=Demolition.step(dt,area);
+    const {detonated,finished:landed}=Demolition.step(dt,area,chargeStrikes);
     for (const charge of detonated) detonate(charge);
     for (const c of Demolition.collapses)
       if (c.rumble && c.area===area && !c.done && c.delay<=0) shakeAt(c.centre.x,c.centre.y,Demolition.rumble(c));
@@ -1023,9 +1164,11 @@
       if (c.layer && time-c.layer.time<1/30 && c.layer.view===view) { layers.push(c.layer); continue; }
       const started=performance.now();
       const positions=Demolition.pose(c,t), faces=c.moving.map(m=>m.face);
-      const rise=Demolition.ruinRise(t);
       const ruin=c.ruin.filter(f=>!f.torn?.fallen);
-      const ruinPositions=rise>.02 ? ruin.map(f=>f.vertices.map(([x,y,z])=>[x,y,.04+(z-.04)*rise])) : [];
+      const ruinPositions=ruin.map(f=>{
+        const rise=Demolition.riseOf(c,f,t);
+        return rise>.02 ? f.vertices.map(([x,y,z])=>[x,y,.04+(z-.04)*rise]) : null;
+      });
       let u0=Infinity,u1=-Infinity,v0=Infinity,v1=-Infinity;
       for (const set of [positions,ruinPositions]) for (const quad of set) if (quad) for (const [x,y,z] of quad) {
         const [u,v]=project(x,y,z);
@@ -1040,7 +1183,7 @@
       const ox=c0*world.cellX, oy=r0*world.cellY;
       const local=(x,y,z)=>{const [u,v,d]=project(x,y,z);return [u-ox,v-oy,d];};
       rasterMoved(buf,faces,positions,grid,local);
-      if (ruinPositions.length) rasterMoved(buf,ruin,ruinPositions,grid,local);
+      rasterMoved(buf,ruin,ruinPositions,grid,local);
       for (let r=0;r<rows;r++) for (let k=0;k<cols;k++) {
         const i=r*cols+k;
         if (buf.glyphs[i] && buf.depth[i]<=still.depth[(r0+r)*world.columns+c0+k]) buf.glyphs[i]=0;
@@ -1095,7 +1238,8 @@
     const calm=motionPreference.matches;
     for (const c of Demolition.charges) {
       if (c.area!==area || !onScreen(c)) continue;
-      const tip=.5+.16*Math.max(0,c.fuse/Demolition.fuseTime);
+      if (c.flight) arc(c.flight.to.x,c.flight.to.y,.55,.06,0xffb06a,"+",20,now*4);
+      const tip=.5+.16*Math.max(0,c.fuse/Demolition.fuseTime)+(c.flight?c.z:0);
       if (calm) sign(c.x+.05,c.y+.02,tip+.06,"*",0xffd27a);
       else {
         const flick=Math.floor(now*28+c.id*3)%3;
@@ -1147,6 +1291,7 @@
       },cloud.seed);
     }
     Demolition.glyphs(area,now,sign);
+    if (area===Split) Emergency.glyphs(area,now,{sign,blob,onScreen,calm});
     for (const b of blasts) {
       if (b.area!==area) continue;
       // Shock ring on the ground; under reduced motion a still ring, briefly.
@@ -1563,7 +1708,7 @@
     }
     const model = plane || (actor.cementPart ? Cementara.partModel(actor) :
       actor.cementMachine ? Cementara.machineModel(cement.installed,cementElapsed) :
-      actor.tram ? area.tramModel(actor) : crane ? Dalmatia.craneJib(actor,now) : actor.signal ? Traffic.signalModel(actor) : actor.vehicle ? Traffic.model(actor,now,motionPreference.matches) : actor.yard ? Sailing.yardModel(actor,now,motionPreference.matches) : actor.shoal ? Sailing.shoalModel(actor) : actor.maritime ? Sailing.boatModel(actor,now,motionPreference.matches) : isPlayer ? World.avatar(player,now,path.length>0,pose) :
+      actor.tram ? area.tramModel(actor) : crane ? Dalmatia.craneJib(actor,now) : actor.signal ? Traffic.signalModel(actor) : actor.unit ? Emergency.model(actor,now) : actor.vehicle ? Traffic.model(actor,now,motionPreference.matches) : actor.yard ? Sailing.yardModel(actor,now,motionPreference.matches) : actor.shoal ? Sailing.shoalModel(actor) : actor.maritime ? Sailing.boatModel(actor,now,motionPreference.matches) : isPlayer ? World.avatar(player,now,path.length>0,pose) :
       isProjectile ? (actor.prop ? Demolition.model(actor,now) : area.projectileModel(actor)) : area.enemyModel(actor,now));
     const ox = footX-anchorX, oy = footY-anchorY;
     const vehicleSurface=actor.tram ? tramSurfaces[actor.id] : actor.vehicle ? actor : null;
@@ -2081,7 +2226,7 @@
     textStyle(ctx,13*em);
     ctx.font=`700 ${13*em}px "DejaVu Sans Mono", Consolas, monospace`;
     for (const c of Demolition.charges) {
-      if (c.area!==area || !onScreen(c)) continue;
+      if (c.area!==area || c.flight || !onScreen(c)) continue;
       let [x,y]=project(c.x,c.y,1.35);
       const urgent=c.fuse<1.5 && !motionPreference.matches && Math.floor(time*8)%2===0;
       const text=String(Math.max(1,Math.ceil(c.fuse))), w=ctx.measureText(text).width+8*em, h=15*em;
@@ -2200,6 +2345,7 @@
     if(area.drawSea) {
       area.drawSea(ctx,-dx/scale,-dy/scale,width/scale,height/scale,animationTime);
       seaSurface(animationTime);
+      if(area===Split) shoalWater(animationTime);
     } else {
       ctx.fillStyle=area.background;
       ctx.fillRect(-dx/scale,-dy/scale,width/scale,height/scale);
@@ -2235,6 +2381,7 @@
     actors.sort((a,b)=>(a.x-b.x)*axisY+(a.y-b.y)*axisX);
     for (const actor of actors) drawActor(actor,animationTime,cementElapsed);
     drawFlashes();
+    if (tntArmed) throwCircle();
     MapClouds.draw(ctx,area,viewport,screenPoint,unproject,animationTime);
     combatLabels();
     if (marker?.blocked && time-marker.time<.45) {
@@ -2280,6 +2427,38 @@
       }
     }
   }
+  // At the liner's helm the shallows show pale along the coast, and sand
+  // clouds the water where her keel has stuck.
+  function shoalWater(t) {
+    if(!ship.cruise || !ship.afloat) return;
+    ctx.save();
+    ctx.beginPath();
+    const cx=Math.floor(ship.x), cy=Math.floor(ship.y);
+    for(let y=cy-24;y<=cy+24;y++) for(let x=cx-24;x<=cx+24;x++) {
+      if(!voyage.shallow(x,y)) continue;
+      [[x,y],[x+1,y],[x+1,y+1],[x,y+1]].forEach(([i,j],n)=>{
+        const [u,v]=project(i,j,0);
+        if(n) ctx.lineTo(u,v); else ctx.moveTo(u,v);
+      });
+      ctx.closePath();
+    }
+    ctx.fillStyle="rgba(138,222,196,.3)";
+    ctx.fill();
+    if(ship.aground) {
+      const {x,y,pulling}=ship.aground;
+      for(let i=0;i<22;i++) {
+        const turn=pulling && !motionPreference.matches ? t*1.6 : 0;
+        const a=i*2.4+turn, d=World.noise(i,7)*(pulling?3.2:2.2);
+        const [u,v]=project(x+Math.cos(a)*d,y+Math.sin(a)*d,0);
+        ctx.beginPath();
+        ctx.ellipse(u,v,unit*(.3+World.noise(i,11)*.45),unit*(.18+World.noise(i,13)*.25),0,0,Math.PI*2);
+        ctx.fillStyle=i%4 ? "rgba(194,164,106,.38)" : "rgba(226,240,232,.45)";
+        ctx.fill();
+      }
+    }
+    ctx.restore();
+  }
+
   function seaSurface(t) {
     const [sx,sy]=screenPoint(Sailing.wreck.x,Sailing.wreck.y), r=17*unit*viewport.scale;
     if(sx>-r && sx<viewport.width+r && sy>-r && sy<viewport.height+r) {
@@ -2491,6 +2670,11 @@
       return onMap(point.x,point.y,layout)?[{site,point,selected:expandedMap && index===destinations.selectedIndex}]:[];
     });
     const pinColor=site=>activityType(site)==="danger"?"#ff9a86":activityType(site)?"#ffd187":"#725748";
+    if (area===Split) {
+      // Where something is burning, and who is on the way.
+      for (const unit of Emergency.units) if (unit.state!=="parked") diamond(unit,unit.vehicle==="fire"?"#ff8d6a":"#7fb8ff",2.6);
+      for (const incident of Emergency.incidents) if (incident.fires.length) diamond(incident,Math.floor(time*3)%2?"#ff5a2a":"#ffd08a",5);
+    }
     for(const {site,point,selected} of visible) {
       if(!activityType(site)) diamond(point,selected?"#ffe7aa":pinColor(site),selected?4.5:overview?1.5:2.6);
     }
@@ -2585,7 +2769,7 @@
       const left=battle.items.tnt>0?battle.items.tnt:0, off=!left || battle.cooldown.tnt>0 || finished || expandedMap;
       if(driveTnt.disabled!==off) driveTnt.disabled=off;
       if(driveTntCount.textContent!==String(left)) driveTntCount.textContent=String(left);
-      const chargeLabel=`Drop TNT behind the ${car.name}, ${left} left`;
+      const chargeLabel=`Throw TNT from the ${car.name}, ${left} left`;
       if(driveTnt.getAttribute("aria-label")!==chargeLabel) driveTnt.setAttribute("aria-label",chargeLabel);
     }
     if(skillbar.hidden!==riding) {
@@ -2600,9 +2784,11 @@
       // The boat model faces south at zero rotation. The compass face has north at the top.
       const degrees=Math.round(ship.angle*180/Math.PI+180);
       const heading=compassPoints[((Math.round(degrees/45)%8)+8)%8];
-      const title=ship.attack || ship.sink?"Taking on water":"Heading "+heading;
+      const title=ship.attack || ship.sink?"Taking on water":ship.aground?"Aground!":"Heading "+heading;
       const goal=ship.course[ship.course.length-1];
-      const hint=ship.sink?"Flooding":ship.attack?"Rudder unresponsive":goal?Math.ceil(Sailing.distance(ship,goal))+" tiles to your mark":
+      const hint=ship.sink?"Flooding":ship.attack?"Rudder unresponsive":
+        ship.aground?(ship.aground.pulling?"Working her off the shoal…":"Stuck fast · steer away from the shore"):
+        ship.cruise && ship.shoalAhead?"Shallow water · keep off":goal?Math.ceil(Sailing.distance(ship,goal))+" tiles to your mark":
         ship.cruise?(nearby?"Berth within reach":"Select a shore to find a berth"):
         transfer?"Cruise ship alongside":nearby?"Shore within reach":"Tap or click to steer";
       if(helmHeading.textContent!==title) helmHeading.textContent=title;
@@ -2662,6 +2848,7 @@
       if (button.disabled!==disabled) button.disabled=disabled;
     }
     if (teleportArmed && (riding || finished || flight)) armTeleport(false);
+    if (tntArmed && (ship.afloat || finished || flight || expandedMap || !(battle.items.tnt>0))) armThrow(false);
     const room=area.roomAt(camera.x,camera.y)?.name ?? area.regionName;
     const chartPosition=Math.floor(camera.x)+", "+Math.floor(camera.y);
     const defeated=battle.enemies.find(enemy=>enemy.challenge && !enemy.hp &&
@@ -2671,7 +2858,7 @@
       area.encounter.kinds[asker.kind].name.split(" ")[0]+" wants a "+Items.name(asker.wants).toLowerCase()+". Kerum on Zapadna obala has a pack.");
     const holeNote=inSplit && !riding && !flight && battle.hp>0 ? BlackHole.note(hole,player.x,player.y) : "";
     const note = flight ? Aviation.title(flight) : ship.attack ? "Something’s got hold of the keel." :
-      storm ? "Broken mast ahead. Give the wreck a wide berth." : teleportArmed ? "Rift Step: tap where to land. Zoom out or open the map for farther." : defeated ? area.encounter.kinds[defeated.kind].name+" defeated." : holeNote || wish || "";
+      storm ? "Broken mast ahead. Give the wreck a wide berth." : ship.afloat && ship.aground ? (ship.aground.pulling ? "Full astern… hold on while she slides off." : "Aground in the shallows! Tap or steer back towards open water.") : teleportArmed ? "Rift Step: tap where to land. Zoom out or open the map for farther." : tntArmed ? "TNT: tap inside the circle to throw. Tap the TNT button again to cancel." : defeated ? area.encounter.kinds[defeated.kind].name+" defeated." : holeNote || wish || "";
     if (note!==objective.textContent) objective.textContent=note;
     objective.hidden=!note || finished;
     const key = `${x},${y},${character},${room},${chartPosition},${nearby?.name},${boardable}`;
@@ -2701,9 +2888,10 @@
       } else if (saved.scene) saved.scene.restorePending=true;
     }
     Demolition.reset();
+    Emergency.reset();
     blasts.length=0; shake.amp=0; layers.length=0;
     runOver.reset();
-    clearDriveInput(); armTeleport(false); drive.reset(); car=drive.car; vehicleDeathAt=Infinity; markCars();
+    clearDriveInput(); armTeleport(false); armThrow(false); throwAim=null; drive.reset(); car=drive.car; vehicleDeathAt=Infinity; markCars();
     traffic.reset();
     voyage.reset();ship=voyage.active;boarding=false;sailAfterBoard=null;walkAfterLanding=null;
     fight.reset();
@@ -2779,7 +2967,7 @@
 
   function labelWalkingCanvas() {
     canvas.setAttribute("aria-label",area.mapName.replace(/ map$/,"")+
-      ". Select the ground to walk. Q casts Starbolt, W casts Rift Step, E casts Veilstep, and T drops TNT.");
+      ". Select the ground to walk. Q casts Starbolt, W casts Rift Step, E casts Veilstep, and T throws TNT.");
   }
 
   function canFly() {
@@ -2868,7 +3056,7 @@
 
   function useAbility(id) {
     if (hole.dead) return;
-    if (id==="tnt") { placeCharge(); return; }
+    if (id==="tnt") { throwCharge(); return; }
     if (finished || expandedMap || ship.afloat || car.occupied) return;
     const destination=id==="dash" ? aim || path[0] : aim;
     if (id==="teleport" && area===Split && destination && localPort(player)!==localPort(destination)) return;
@@ -2935,6 +3123,7 @@
       if (area===Split) breakSignals(dt);
       fight.step(dt);
       stepDemolition(dt);
+      stepEmergency(dt);
       stepBlackHole(dt);
       if (area===Split && viewport) stepVehicleEffects(dt);
       if (battle.intro && !introEnemy && battle.hp>0) showBossIntro(battle.intro);
@@ -2947,7 +3136,7 @@
           moveTo(destination);
         }
         if(!ship.afloat && !car.occupied) move(dt);
-        const hit=area===Split && traffic.step(dt,walkingFrom,player,drive.vehicles);
+        const hit=area===Split && traffic.step(dt,walkingFrom,player,[...drive.vehicles,...Emergency.units]);
         if (area===Split) for (const impact of traffic.impacts) handleCrash(impact);
         if(hit && battle.hp>0) {
           // Being clipped by a vehicle hurts but is not fatal on its own; a short
@@ -2977,7 +3166,7 @@
     const redraw=lastDraw===-Infinity;
     const intervals=Math.floor((stamp-lastDraw+.5)/frameInterval);
     if (viewport && (redraw || (!expandedMap && !finished && intervals>=1))) {
-      const viewZoom=flight?.animate && !flight.swapped?Math.min(.63,zoom):zoom;
+      const viewZoom=flight?.animate && !flight.swapped?Math.min(.63,zoom):viewZoomNow();
       viewport.scale=viewport.base*viewZoom/unit;
       follow();
       paint();
@@ -3189,8 +3378,29 @@
   // Touch has no hover, so Rift Step is two taps: the button arms it, then a tap
   // on the street view or the map picks where to land, zoomed out or panned as
   // you like. The button again (or any other ability) cancels.
-  let teleportArmed=false, lastButtonPointer="mouse";
+  let teleportArmed=false, tntArmed=false, lastButtonPointer="mouse";
+  function armThrow(on) {
+    if(on && teleportArmed) armTeleport(false);
+    const changed=on!==tntArmed;
+    tntArmed=on;
+    for(const button of [skillButtons.tnt.button,driveTnt]) {
+      button.classList.toggle("armed",on);
+      button.setAttribute("aria-pressed",String(on));
+    }
+    canvas.style.cursor=on?"crosshair":"default";
+    // Small screens clear the mini map and hint away from the circle.
+    canvas.parentElement.classList.toggle("throwing",on);
+    lastHud="";
+    if(!changed || !viewport) return;
+    // Centre on the thrower and show the new view at once, so the next tap
+    // lands where it looks.
+    if(on && !camera.locked) setCameraLocked(true);
+    viewport.scale=viewport.base*viewZoomNow()/unit;
+    follow();
+    lastDraw=-Infinity;
+  }
   function armTeleport(on) {
+    if(on && tntArmed) armThrow(false);
     teleportArmed=on;
     skillButtons.teleport.button.classList.toggle("armed",on);
     skillButtons.teleport.button.setAttribute("aria-pressed",String(on));
@@ -3210,6 +3420,20 @@
   }
   function issuePointerOrder(event) {
     canvas.focus({ preventScroll: true });
+    if (tntArmed) {
+      const bounds=canvas.getBoundingClientRect();
+      const point=unproject(event.clientX-bounds.left,event.clientY-bounds.top);
+      const from=thrower();
+      // Outside the circle nothing is thrown and it stays armed.
+      if (Math.hypot(point.x-from.x,point.y-from.y)>throwRange+.25) {
+        marker={...point,time,blocked:true};
+        lastDraw=-Infinity;
+        return;
+      }
+      armThrow(false);
+      throwCharge(point);
+      return;
+    }
     if (teleportArmed) {
       const bounds=canvas.getBoundingClientRect();
       riftTo(unproject(event.clientX-bounds.left,event.clientY-bounds.top));
@@ -3306,9 +3530,13 @@
     if (event.pointerType === "touch") return;
     aim=pointerTarget(event);
     hovered=aim;
+    {
+      const bounds=canvas.getBoundingClientRect();
+      throwAim=unproject(event.clientX-bounds.left,event.clientY-bounds.top);
+    }
     canvas.style.cursor = enemyAt(event) ? "pointer" : aim ? "crosshair" : "default";
   });
-  canvas.addEventListener("pointerleave", () => { hovered = null; aim=null; });
+  canvas.addEventListener("pointerleave", () => { hovered = null; aim=null; throwAim=null; });
   document.addEventListener("pointermove",event=>{
     if (!viewport || finished || expandedMap || wardrobe.open || drag || event.pointerType!=="mouse") return;
     const edgeWidth=20;
@@ -3434,6 +3662,12 @@
         return;
       }
       if (teleportArmed) armTeleport(false);
+      if (id==="tnt") {
+        // The button arms a throw; the next tap or click picks where.
+        armThrow(!tntArmed && canThrow() && !car.occupied);
+        return;
+      }
+      if (tntArmed) armThrow(false);
       useAbility(id);
       if (!finished) canvas.focus({preventScroll:true});
     });
@@ -3619,8 +3853,16 @@
       if(driveStick.id===event.pointerId) releaseDriveStick();
     });
   }
-  // From the 4×4 a charge rolls out behind it (the skill bar is hidden there).
-  driveTnt.addEventListener("click",()=>{ if(car.occupied) placeCharge(); });
+  // The skill bar is hidden in the 4×4. A touch on its TNT button arms a throw
+  // like the one on foot; a mouse click lobs a stick out behind.
+  let driveTntPointer="mouse";
+  driveTnt.addEventListener("pointerdown",event=>{ driveTntPointer=event.pointerType; });
+  driveTnt.addEventListener("click",()=>{
+    if(!car.occupied) return;
+    if(tntArmed) armThrow(false);
+    else if(driveTntPointer==="mouse") throwCharge(null);
+    else armThrow(canThrow());
+  });
   const pointerDriveKey=event=>event.pointerType+":"+event.pointerId;
   for (const pad of driveControls.querySelectorAll(".drive-pad")) {
     function readPointer(event) {
@@ -3770,6 +4012,7 @@
         bays:i.bays?.list.map(b=>b.fallen) ?? null};
     },
     place:(x,y)=>Boolean(Demolition.place(area,x,y)),
+      drop:()=>dropCharge(),
     detonateAll() { for (const c of Demolition.charges) if (c.area===area) c.fuse=Math.min(c.fuse,.01); },
     blast(x,y) { detonate({x,y,id:0}); flushRepaints(); },
     crash(index,speed=8,at=null) {

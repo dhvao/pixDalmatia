@@ -76,8 +76,24 @@ const Traffic=(()=>{
     }
     return {length,pose};
   }
-  const streetTracks=new Map(lines.map(line=>[line,track(line)]));
+  // The loops are planned on the original map and driven on the widened one,
+  // so distances along them are carried over to the same spot on the ground.
+  const planned=routes.map(({line})=>track(line));
+  const streetTracks=new Map(lines.map(line=>[line,track(Stretch.line(line))]));
   const tracks=routes.map(({line})=>streetTracks.get(line));
+  function carry(route,distance) {
+    const from=planned[route].pose(distance), y=Stretch.y(from.y), to=tracks[route];
+    let best=0, gap=Infinity;
+    for(let d=0;d<to.length;d+=.05) {
+      const p=to.pose(d), off=Math.hypot(p.x-from.x,p.y-y)+(Math.cos(p.angle-from.angle)<0?50:0);
+      if(off<gap) { gap=off; best=d; }
+    }
+    return best;
+  }
+  for(const [i,route] of routes.entries()) {
+    route.start=carry(i,route.start);
+    if(route.stops) route.stops=route.stops.map(d=>carry(i,d));
+  }
   // Route index, distance along the loop, and phase offset in seconds.
   const signalStops=[
     [0,81,13], // Spinut
@@ -88,6 +104,7 @@ const Traffic=(()=>{
     [5,59,13], // Kastela
     [6,39,2]   // Solin
   ];
+  for(const signal of signalStops) signal[1]=carry(signal[0],signal[1]);
   function bodyDistanceSquared(actor,point) {
     const dx=point.x-actor.x,dy=point.y-actor.y,cs=Math.cos(actor.angle),sn=Math.sin(actor.angle);
     const u=Math.max(0,Math.abs(dx*cs+dy*sn)-actor.length/2);
@@ -367,7 +384,7 @@ const Traffic=(()=>{
     const impacts=[];
     function restart(v,i) {
       Object.assign(v,healthy(),tracks[i].pose(routes[i].start),{
-        wait:0,distance:routes[i].start,roadSpeed:v.speed
+        wait:0,distance:routes[i].start,roadSpeed:v.speed,shift:0,passing:false,stuck:0,held:null
       });
     }
     function reset() {
@@ -383,6 +400,67 @@ const Traffic=(()=>{
         signal.color=phase<10?"green":phase<11?"amber":"red";
       }
     }
+    // --- Getting round things ---------------------------------------------------
+    // A vehicle keeps to its loop, `distance` along it, and may leave its lane
+    // by `shift` (positive to the right): out to pass something that is not
+    // going to move, in to the kerb to let a siren through.
+    const PASS=-1.5, KERB=.75;
+    const placed=(course,distance,shift)=>{
+      const p=course.pose((distance%course.length+course.length)%course.length);
+      return {x:p.x-Math.sin(p.angle)*shift,y:p.y+Math.cos(p.angle)*shift,angle:p.angle};
+    };
+    // Every corner on the road or the pavement beside it.
+    function onStreet(body) {
+      if(!area) return true;
+      const c=Math.cos(body.angle), n=Math.sin(body.angle);
+      for(const u of [-.5,.5]) for(const v of [-.5,.5]) {
+        const x=Math.floor(body.x+c*u*body.length-n*v*body.width), y=Math.floor(body.y+n*u*body.length+c*v*body.width);
+        if(!"rvpqsg".includes(area.tile(x,y))) return false;
+      }
+      return true;
+    }
+    const pace=o=>Math.abs((o.drivable?o.speed:o.roadSpeed ?? o.speed) ?? 0);
+    // Standing where it will stay for a while: a wreck, a parked car, an
+    // engine at work, a bus at its stop, or something that has been stuck.
+    const standing=o=>Boolean(o.wrecked || (o.drivable && pace(o)<.3) ||
+      (o.unit && (o.state==="scene" || o.state==="packing" || o.stuck>3)) ||
+      (!o.unit && !o.drivable && (o.wait>0 || (o.stuck>5 && o.held==="blocked"))));
+    // Is there room to swing out round what is `ahead` tiles in front?
+    function roomToPass(v,course,ahead,other,others) {
+      const reach=ahead+other.length+v.length+1;
+      for(let a=.5;a<=reach;a+=.8) {
+        const shift=v.shift+(PASS-v.shift)*Math.min(1,a/2.6);
+        const body={...v,...placed(course,v.distance+a,shift)};
+        if(!onStreet(body)) return false;
+        if(others.some(o=>overlap(body,o))) return false;
+      }
+      const far=placed(course,v.distance+reach,PASS);
+      return !others.some(o=>o!==other && pace(o)>.3 && Math.cos(o.angle-v.angle)<-.4 &&
+        Math.min(Math.hypot(o.x-far.x,o.y-far.y),Math.hypot(o.x-v.x,o.y-v.y))<9);
+    }
+    // Spacing round a loop: whoever has closed up on the one in front eases
+    // off, so a queue left by a red light or a stop strings out again.
+    function spacing(v,i) {
+      const course=tracks[i];
+      let count=1, gap=Infinity;
+      vehicles.forEach((o,j)=>{
+        if(j===i || o.wrecked || tracks[j]!==course) return;
+        count++;
+        gap=Math.min(gap,(o.distance-v.distance+course.length)%course.length-(o.length+v.length)/2);
+      });
+      return count<2?1:Math.max(.55,Math.min(1,gap/(course.length/count*.75)));
+    }
+    // Stuck for good and out of sight: carry on from a clear stretch of the loop.
+    function moveOn(v,i,others,eye) {
+      const course=tracks[i];
+      for(let d=course.length*.5;d<course.length*.95;d+=3) {
+        const body={...v,...placed(course,v.distance+d,0),length:v.length+3};
+        if(eye && Math.hypot(body.x-eye.x,body.y-eye.y)<30) continue;
+        if(others.some(o=>overlap(body,o))) continue;
+        Object.assign(v,placed(course,v.distance+d,0),{distance:(v.distance+d)%course.length,shift:0,passing:false,stuck:0,roadSpeed:0,held:null});
+        return;
+      }
+    }
     function step(dt,from,to,obstacle=null) {
       let hit=null;
       clock+=dt;
@@ -390,6 +468,7 @@ const Traffic=(()=>{
       impacts.length=0;
       const external=(Array.isArray(obstacle)?obstacle:obstacle?[obstacle]:[]);
       const obstacles=[...vehicles,...external];
+      const sirens=external.filter(u=>u.unit && u.lights && u.state==="drive" && !(u.stuck>2.5));
       vehicles.forEach((v,i)=>{
         if (v.wrecked) return;
         const course=tracks[i], start=v.distance;
@@ -397,45 +476,105 @@ const Traffic=(()=>{
         const paused=Math.min(dt,v.wait);
         v.wait-=paused;
         const brake=8;
+        let want=0, limit=v.speed*spacing(v,i);
+        // A siren close by, running with or against us: in to the kerb. One
+        // crossing our path is better cleared by driving on.
+        const siren=sirens.find(u=>Math.hypot(u.x-v.x,u.y-v.y)<12 && Math.abs(Math.cos(u.angle-v.angle))>.7);
+        if(siren) {
+          if(onStreet({...v,...placed(course,start+1.5,KERB)})) want=KERB;
+          limit=Math.min(limit,Math.hypot(siren.x-v.x,siren.y-v.y)<7?1.1:v.speed*.4);
+        }
+        // Something standing in the lane ahead.
+        let halt=Infinity;
+        if(v.passing) {
+          want=PASS;
+          const clear=[-.6,.4,1.4,2.4].every(a=>{
+            const body={...v,...placed(course,start+a,0)};
+            return !others.some(o=>overlap(body,o));
+          });
+          if(clear) { v.passing=false; want=0; }
+        } else {
+          for(let a=.6;a<=7;a+=.8) {
+            const body={...v,...placed(course,start+a,0)};
+            const other=others.find(o=>overlap(body,o));
+            if(!other) continue;
+            if(standing(other) && Math.hypot(body.x-other.x,body.y-other.y)<Math.hypot(v.x-other.x,v.y-other.y)) {
+              if(roomToPass(v,course,a,other,others)) { v.passing=true; want=PASS; }
+              else halt=Math.max(0,a-2.4);
+            }
+            break;
+          }
+        }
         const look=Math.max(.22,v.roadSpeed*v.roadSpeed/(2*brake)+.42);
-        const blocked=others.some(o=>Math.hypot(v.x-o.x,v.y-o.y)<look+5 && [.5,1].some(f=>{
-          const pose=course.pose(start+look*f);
-          return overlap({...v,...pose},o) && Math.hypot(pose.x-o.x,pose.y-o.y)<=Math.hypot(v.x-o.x,v.y-o.y);
+        const shiftAt=a=>v.shift+Math.max(-a*.7,Math.min(a*.7,want-v.shift));
+        let blocker=null;
+        others.some(o=>Math.hypot(v.x-o.x,v.y-o.y)<look+7 && [.5,1,2].some(f=>{
+          // The last probe keeps a car's length of air behind moving traffic.
+          const follow=f===2;
+          if(follow && (Math.cos(o.angle-v.angle)<.7 || v.passing)) return false;
+          const a=follow?look+.9:look*f, pose=placed(course,start+a,shiftAt(a));
+          if(!overlap({...v,...pose},o) || Math.hypot(pose.x-o.x,pose.y-o.y)>Math.hypot(v.x-o.x,v.y-o.y)) return false;
+          blocker=o;
+          return true;
         }));
         let stopAt=Infinity;
         for (const signal of routeSignals[i]) {
-          if (signal.broken || signal.color==="green") continue;
+          if (signal.broken || signal.color==="green" || siren) continue;
           const position=(signal.distance-v.length/2-.5+course.length)%course.length;
           const nextStop=position<start-1e-6 ? position+course.length : position;
           stopAt=Math.min(stopAt,nextStop);
         }
-        const safeSpeed=Math.sqrt(2*brake*Math.max(0,stopAt-start));
-        const target=blocked ? 0 : Math.min(v.speed,safeSpeed);
+        const red=stopAt-start<1.5;
+        const held=halt<Infinity?start+halt:Infinity;
+        const safeSpeed=Math.sqrt(2*brake*Math.max(0,Math.min(stopAt,held)-start));
+        const target=blocker ? 0 : Math.min(limit,safeSpeed);
         v.roadSpeed+=Math.sign(target-v.roadSpeed)*Math.min(Math.abs(target-v.roadSpeed),brake*dt);
         let travel=(dt-paused)*v.roadSpeed;
-        if (start+travel>=stopAt-1e-6) {
-          travel=Math.max(0,stopAt-start);
+        if (start+travel>=Math.min(stopAt,held)-1e-6) {
+          travel=Math.max(0,Math.min(stopAt,held)-start);
           v.roadSpeed=0;
         }
         for(const stop of routes[i].stops ?? []) for(const at of [stop,stop+course.length]) {
           if(start<at && start+travel>=at) { travel=at-start; v.wait=2.5; }
         }
-        if(travel<=0) return;
+        // Why it is standing still, if it is.
+        v.held=v.roadSpeed>.1?null:red?"signal":
+          blocker && (blocker.held==="signal" || blocker.held==="queue")?"queue":blocker?"blocked":halt<Infinity?"queue":null;
+        v.stuck=v.roadSpeed<.1 && v.held && v.held!=="signal"?(v.stuck ?? 0)+dt:0;
+        if(v.stuck>14 && (!to || Math.hypot(v.x-to.x,v.y-to.y)>30)) { moveOn(v,i,others,to); return; }
+        const sideways=Math.max(-travel*.7,Math.min(travel*.7,want-v.shift));
         const steps=Math.max(1,Math.ceil((travel+(from?Math.hypot(to.x-from.x,to.y-from.y):0))/.12));
+        const shift=v.shift;
         let advanced=0;
-        for(let n=1;n<=steps;n++) {
-          const t=n/steps, pose=course.pose(start+t*travel);
-          const other=others.find(o=>overlap({...v,...pose},o));
+        for(let n=1;n<=steps && travel>0;n++) {
+          const t=n/steps;
+          let side=shift+sideways*t, pose=placed(course,start+t*travel,side);
+          let other=others.find(o=>overlap({...v,...pose},o));
+          if (other && sideways) {
+            // Hold the line already taken before giving up.
+            side=v.shift; pose=placed(course,start+t*travel,side);
+            other=others.find(o=>overlap({...v,...pose},o));
+          }
           if (other) {
-            const speed=Math.max(0,v.roadSpeed-(other.drivable?other.speed:other.roadSpeed ?? other.speed ?? 0)*Math.cos(v.angle-other.angle));
-            if (speed>=1.3) impacts.push({vehicle:v,other,speed,tiles:[],x:(pose.x+other.x)/2,y:(pose.y+other.y)/2});
+            const speed=Math.max(0,v.roadSpeed-pace(other)*Math.cos(v.angle-other.angle));
+            if (speed>=1.3 && !other.unit) impacts.push({vehicle:v,other,speed,tiles:[],x:(pose.x+other.x)/2,y:(pose.y+other.y)/2});
             v.roadSpeed=0;
             break;
           }
-          advanced=t*travel; Object.assign(v,pose);
+          advanced=t*travel; v.shift=side;
+          if(sideways) pose.angle+=Math.atan2(sideways,travel);
+          Object.assign(v,pose);
           if(from && touches(v,{x:from.x+(to.x-from.x)*t,y:from.y+(to.y-from.y)*t})) hit=v.vehicle;
         }
         v.distance=(start+advanced)%course.length;
+        // Too close behind to steer out: back up, turning the nose out.
+        if(v.passing && advanced<.001 && !red && v.stuck>.6) {
+          const back=v.distance-1.1*dt;
+          const pose=placed(course,back,v.shift-.7*dt);
+          if(!others.some(o=>overlap({...v,...pose},o)) && v.shift>PASS) {
+            Object.assign(v,pose,{distance:(back+course.length)%course.length,shift:v.shift-.7*dt});
+          }
+        }
       });
       return hit;
     }
@@ -727,6 +866,6 @@ const Traffic=(()=>{
   }
   const signalColors={green:mat([97,244,143]),amber:mat([255,201,58]),red:mat([250,74,66])};
   // Where the buses of each line stop: [{x,y,angle}] on the kerb lane.
-  const busStops=()=>Object.entries(busLines).flatMap(([route,list])=>list.map(d=>tracks[route].pose(d)));
-  return {lines,busStops,create,model,driving,damage,repair,paints,wheels,bodyDistanceSquared,signalModel};
+  const busStops=()=>Object.entries(busLines).flatMap(([route,list])=>list.map(d=>planned[route].pose(d)));
+  return {lines,busStops,create,model,driving,damage,repair,paints,wheels,bodyDistanceSquared,overlap,signalModel};
 })();

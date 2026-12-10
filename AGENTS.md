@@ -16,6 +16,14 @@ The hand-edited game lives in `dist/`. Split is the starting world and Kaptol is
 | Marmontova (house fronts, paving, lamps) and the villas and plane trees north of Đardin | `dist/marmontova.js` for the art; placed in `dist/split.js` and `dist/neighbourhoods.js` |
 | Running swimmers over by boat, and the red water | `dist/runover.js` for the rules and painting, wired in `dist/game.js`; the swimmers are listed in `dist/bacvice.js` |
 | The port: Dalmacijavino works and car park, port authority building, coach station | `dist/port.js` for the art; placed in `dist/split.js` and `dist/neighbourhoods.js` |
+| Stadion Poljud (bowl, shells, pitch) and how it falls | `dist/poljud.js` for the art; the domino collapse is `planDomino` in `dist/demolition.js` |
+| Police, fire brigade and ambulances: stations, call-outs, fires, water cannon | `dist/stations.js` (station art and lots), `dist/emergency.js` (dispatch, driving, fire, crews). [Mechanics](docs/guide/mechanics.md#police-fire-and-ambulance) |
+| Priko vode, the Solin neighbourhood below the town: houses, chapel, church, mills, gardens, its streets | `dist/priko.js` |
+| How loop traffic passes obstacles, yields to sirens and keeps its spacing | `step` in `dist/traffic.js` |
+| Spray-can tags on buildings: which buildings, words, doodles, colours | `dist/graffiti.js` |
+| Where the cruise liner runs aground and how she gets off | `grounding` and `workFree` in `dist/sailing.js` |
+| The width of Kaštela Bay | `dist/stretch.js`. Rows north of y = −119 are moved 60 further when the map is built |
+| Marina Spinut and its four boats | `dist/sailing.js` |
 | Cats, gulls, bins, courts, car parks, playgrounds, Mediterranean planting | `dist/details.js` |
 | More Zagreb | [Kaptol exercise](templates/split-block-brief.md#first-kaptol-exercise) and [Zagreb terrain guide](templates/split-authoring.md#extending-zagreb), then `dist/zagreb.js` |
 | Architecture or harbour art | `dist/dalmatia.js` contains the geometry kit. [Map and terrain notes](docs/maps.md) list the landmarks. |

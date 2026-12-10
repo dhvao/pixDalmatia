@@ -48,9 +48,9 @@ def exercise(page, reduced=False):
         window.ban=actor;
         return rider(actor);
       };
-      Object.assign(hero,{x:-57.5,y:-149.5});
+      Object.assign(hero,{x:-57.5,y:-209.5});
     }""")
-    reached(page, -57.5, -149.5)
+    reached(page, -57.5, -209.5)
     sign = page.get_by_role("button", name="Zagreb departures")
     sign.wait_for()
     if reduced:
@@ -88,7 +88,7 @@ def exercise(page, reduced=False):
     chart(page, "Kaptol · Return to Split", "Walk here")
     page.get_by_role("button", name="Return to Split").click()
     board.wait_for(timeout=15000)
-    reached(page, -53.5, -149.5)
+    reached(page, -53.5, -209.5)
     assert page.locator("#map-title").inner_text() == "Split map"
     assert camera_view(page) == split_view
     assert page.locator("#city-destination option").count() > 30

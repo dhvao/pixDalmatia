@@ -35,8 +35,31 @@ def scorches(page):
     return page.evaluate("Demolition.stateOf(demolition.area==='Split'?Split:Zagreb).scorches.length")
 
 
-def drop_and_time_fuse(page, use_button):
-    """Drop a charge with T or the TNT button and time its fuse on the page clock."""
+def thrown_charges(page, phone):
+    """T throws at the pointer; the button arms a throw; both go off on impact."""
+    stand(page, 33.5, 49.5)
+    flying = "demolition.charges().length===1"
+    gone = "demolition.charges().length===0"
+    if not phone:
+        page.mouse.move(*page.evaluate("()=>floorPixel(39.5,49.5)"))
+        page.keyboard.press("t")
+        page.wait_for_function(flying)
+        # It is in the air, away from the hero, and needs no five-second fuse.
+        page.wait_for_function("demolition.charges().length===0 || demolition.charges()[0].x>34.5", timeout=3000)
+        page.wait_for_function(gone, timeout=2500)
+        assert hp(page) == 100 and scorches(page) == 1
+    page.locator("#skill-tnt").click()
+    assert page.locator("#timer-tnt").inner_text() == ("12 left" if phone else "11 left"), "the button only arms"
+    page.mouse.click(*page.evaluate("()=>floorPixel(36.5,50.5)"))
+    page.wait_for_function(flying, timeout=3000)
+    page.wait_for_function(gone, timeout=2500)
+    page.locator("#reset").click()
+    page.wait_for_function("document.querySelector('#timer-tnt').textContent==='12 left'")
+    page.wait_for_timeout(300)
+
+
+def drop_and_time_fuse(page):
+    """Set down a lit charge and time its fuse on the page clock."""
     page.evaluate("""()=>{
       window.fuse={placed:null,gone:null,first:null};
       const watch=()=>{
@@ -47,10 +70,7 @@ def drop_and_time_fuse(page, use_button):
       };
       requestAnimationFrame(watch);
     }""")
-    if use_button:
-        page.locator("#skill-tnt").click()
-    else:
-        page.keyboard.press("t")
+    page.evaluate("demolition.drop()")
     page.wait_for_function("demolition.charges().length===1")
 
 
@@ -60,10 +80,10 @@ def tnt_drop_fuse_and_scorch(page, phone):
     assert page.locator("#skill-tnt").is_visible()
     assert hp(page) == 100
 
-    # T drops a lit charge at the hero's feet; its fuse runs five seconds.
+    # A charge set down at the hero's feet: its fuse runs five seconds.
     stand(page, 33.5, 49.5)
     ground = page.evaluate("demolition.cell(33.5,49.5,.05)")
-    drop_and_time_fuse(page, use_button=False)
+    drop_and_time_fuse(page)
     assert page.locator("#timer-tnt").inner_text() == "11 left"
     charge = page.evaluate("demolition.charges()[0]")
     assert abs(charge["x"] - 33.5) < .01 and abs(charge["y"] - 49.5) < .01, charge
@@ -88,9 +108,9 @@ def tnt_drop_fuse_and_scorch(page, phone):
     page.wait_for_function("demolition.particles()===0", timeout=12000)
     assert page.evaluate("demolition.cell(33.5,49.5,.05)")["color"] == scorched["color"]
 
-    # The TNT button does the same; standing a tile from the charge hurts.
+    # A second one: standing a tile from the charge hurts.
     stand(page, 30.5, 49.5)
-    drop_and_time_fuse(page, use_button=True)
+    drop_and_time_fuse(page)
     assert page.locator("#timer-tnt").inner_text() == "10 left"
     charge = page.evaluate("demolition.charges()[0]")
     assert abs(charge["x"] - 30.5) < .01 and abs(charge["y"] - 49.5) < .01, charge
@@ -268,7 +288,7 @@ def cafe_splinters(page):
 def fly_and_back(page):
     """A real flight to Zagreb and back keeps the damage in both cities."""
     after_split = page.evaluate("demolition.hash()")
-    stand(page, -57.5, -149.5)
+    stand(page, -57.5, -209.5)
     page.get_by_role("button", name="Zagreb departures").click()
     page.get_by_role("button", name="Board flight to Zagreb").click()
     page.get_by_role("button", name="Return to Split").wait_for(timeout=30000)
@@ -282,7 +302,7 @@ def fly_and_back(page):
     zagreb_damaged = page.evaluate("demolition.hash()")
     assert zagreb_damaged != zagreb_pristine
     # An unlit charge is refunded when you leave.
-    page.keyboard.press("t")
+    page.evaluate("demolition.drop()")
     page.wait_for_function("demolition.charges().length===1")
     bag = page.locator("#timer-tnt").inner_text()
     page.get_by_role("button", name="Return to Split").click()
@@ -319,7 +339,7 @@ def restart_restores(page, pristine, zagreb_pristine):
     # The bag never holds more than twelve: a charge still burning when you
     # leave goes back in, but not past a refill from the crate.
     stand(page, 38.5, -99.5)
-    page.keyboard.press("t")
+    page.evaluate("demolition.drop()")
     page.wait_for_function("demolition.charges().length===1")
     page.wait_for_function("document.querySelector('#timer-tnt').textContent==='12 left'")
     page.locator("#teleport-zagreb").click()
@@ -348,7 +368,7 @@ def tnt_wrecks_parked_car(page):
     assert page.evaluate("rover.condition") == 100
 
     stand(page, 27.5, -18.25)
-    page.keyboard.press("t")
+    page.evaluate("demolition.drop()")
     page.wait_for_function("demolition.charges().length===1")
     stand(page, 27.5, -13.5)
     page.wait_for_function("rover.wrecked && rover.condition===0")
@@ -366,6 +386,7 @@ def exercise(page, phone=False):
       const model=Traffic.model;
       Traffic.model=v=>{ if(v.drivable && v.vehicle==='rover') window.rover=v; return model(v); };
     }""")
+    thrown_charges(page, phone)
     pristine = page.evaluate("demolition.hash()")
     tnt_drop_fuse_and_scorch(page, phone)
     crash_cracks(page)

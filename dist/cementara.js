@@ -14,7 +14,7 @@ const Cementara=(()=>{
   const vent={x:cx+2.45,y:cy+2.10,z:4.23};
   const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
   const reach=1.35;
-  const inYard=({x,y})=>x>=108 && x<127 && y>=-136 && y<-123;
+  const inYard=({x,y})=>x>=108 && x<127 && y>=works.y-3 && y<works.y+10;
 
   function create() {
     const collected=new Set();
@@ -147,5 +147,5 @@ const Cementara=(()=>{
     }
     return clouds;
   }
-  return {works,bench,controls,inYard,parts,machine,stack,create,partModel,fixtures,benchModel,machineModel,plumes};
+  return {works,bench,controls,inYard,parts,machine,stack,vent,create,partModel,fixtures,benchModel,machineModel,plumes};
 })();

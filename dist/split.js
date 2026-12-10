@@ -2,7 +2,9 @@
 
 // Street plan in local tiles. The same footprints drive drawing, collision and the map.
 const Split = (() => {
-  const width=361, height=389, west=-96, north=-224;
+  // `height` and `north` grow when the bay is widened at the end of the build.
+  const width=361, west=-96;
+  let height=389, north=-224;
   const start={x:18.5,y:24.5};
   const grid=Array.from({length:height},()=>Array(width).fill("~"));
   const groundCodes="pskqjgaborveuif~";
@@ -298,6 +300,31 @@ const Split = (() => {
     approach:[Math.floor(berth.water.x),Math.floor(berth.water.y)]});
   sites.push({name:Sailing.wreck.name,sea:true,activity:"danger",approach:[Math.floor(Sailing.wreck.x),Math.floor(Sailing.wreck.y)]});
   fill(Math.floor(kerum.x),Math.floor(kerum.y),1,1,"m");
+  // Move the far shore of Kaštela Bay away, then everything that holds a place on it.
+  Stretch.world({grids:[grid,surfaces],objects,west,north});
+  north-=Stretch.by; height+=Stretch.by;
+  // Where a bus or lorry loop crosses the cut, pave the whole of the longer leg.
+  for(const loop of Traffic.lines.map(line=>Stretch.line(line))) loop.forEach(([ax,ay,radius],i)=>{
+    const [bx,by]=loop[(i+1)%loop.length];
+    if(ay-by!==Stretch.by && by-ay!==Stretch.by || radius!==.4) return;
+    for(let y=Math.min(ay,by)-2;y<Math.max(ay,by)+2;y++)
+      for(let x=Math.floor(Math.min(ax,bx))-2;x<=Math.max(ax,bx)+2;x++)
+        if("vgpq".includes(grid[y-north]?.[x-west]) && Math.abs(x+.5-(ax+bx)/2)<=2.3)
+          fill(x,y,1,1,"r");
+  });
+  for(const site of sites) {
+    const [x,y]=site.approach;
+    if(y>=Stretch.cut) continue;
+    site.approach=[x,y-Stretch.by];
+    if(site.bounds) site.bounds=[site.bounds[0],site.bounds[1]-Stretch.by,site.bounds[2],site.bounds[3]-Stretch.by];
+  }
+  // The new coast round the head of the bay, then the police and fire stations.
+  Priko.build({fill,place,objects,sites,tile:(x,y)=>grid[y-north]?.[x-west]});
+  // Police and fire stations take their lots on the finished map.
+  Stations.stamp({fill,place,objects,sites,tile:(x,y)=>grid[y-north]?.[x-west]});
+  for(const spot of [Solin.jure,Solin.jure.approach,Cementara.works,Cementara.bench,Cementara.controls,
+    ...Cementara.parts,Cementara.machine,Cementara.stack,Cementara.vent,Kastela.departures,
+    Kastela.departureJet,Kastela.runway,...Sailing.shoals]) spot.y=Stretch.y(spot.y);
   const mooredHulls=new Set();
   for(const o of objects) if(["boat","ferry","seaRock","portLiner","portCatamaran"].includes(o.type)) {
     for(let y=o.y;y<o.y+o.d;y++) for(let x=o.x;x<o.x+o.w;x++) mooredHulls.add(y*width+x);
@@ -333,7 +360,8 @@ const Split = (() => {
       if (x>=west && x<east && y>=north && y<south) return {name:site.name};
     }
     if (tile(Math.floor(x),Math.floor(y))==="~" && (x<0 || x>=156 || y<0)) return {name:"Adriatic Sea"};
-    const district=Solin.district(x,y) || Kastela.district(x,y) || Neighbourhoods.district(x,y);
+    const authored=Stretch.back(y);
+    const district=Solin.district(x,authored) || Kastela.district(x,authored) || Neighbourhoods.district(x,authored);
     if (district) return {name:district};
     let name;
     if (x>=120 && y>=70) name="Outer Mole";
@@ -369,9 +397,10 @@ const Split = (() => {
       const from=mesh.length;
       if(!RegionalArt.draw(mesh,item) && !EastSplit.draw(mesh,item) && !Koteks.draw(mesh,item) && !Bacvice.draw(mesh,item) &&
         !Brodarica.draw(mesh,item) && !GajeBulata.draw(mesh,item) && !Marmontova.draw(mesh,item) && !PortSplit.draw(mesh,item) &&
-        !Solin.draw(mesh,item) && !Details.draw(mesh,item)) Dalmatia.draw(mesh,item);
+        !Solin.draw(mesh,item) && !Priko.draw(mesh,item) && !Stations.draw(mesh,item) && !Details.draw(mesh,item)) Dalmatia.draw(mesh,item);
       item.faces=[from,mesh.length];
     }
+    Graffiti.paint(mesh,objects);
     Kerum.chair(mesh,kerum);
     return mesh;
   }
