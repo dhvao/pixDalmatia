@@ -4,10 +4,10 @@
 // Hajduk crest on its end wall, both north of Tvrđava Gripe. Built from
 // photographs: a white hall under a folded concrete roof with a dark glazed
 // gable, flagpoles and wide stone steps; a stepped commercial building with
-// planter terraces, a KOTEKS sign and a stair down one end; a round white
-// pavilion with its café; a football pitch with floodlights; and a tall pale
+// planter terraces, a KOTEKS sign and a stair down one end; a football pitch with floodlights; a tall pale
 // slab whose south end wall carries the blue-ringed red and white crest with
-// HAJDUK SPLIT, painted nearly as wide as the wall.
+// HAJDUK SPLIT, painted nearly as wide as the wall; and a balconied block
+// across the north road from them.
 //
 // draw(mesh,o) returns true when it drew one of the types below. Each uses the
 // usual place() rectangle (x,y = north-west tile, w×d tiles, "h" footprint).
@@ -264,39 +264,6 @@ const Koteks=(()=>{
     tree(mesh,x+w-1.2,south+stepsDepth-.8,1.3,0);
   }
 
-  // The round pavilion: a white drum with a smooth curved wall grooved in
-  // vertical panels, a tall glazed slot, a flat roof with a raised rim and
-  // plant, and a low café wing under orange and red awnings with tables.
-  function koteksPavilion(mesh,o) {
-    const {x,y,w,d,variant:v=0}=o, cx=x+w/2, cy=y+d/2, B=blocks(mesh,cx,cy);
-    const rx=Math.min(2.5,w/2-.6), ox=-w/2+rx+.3, oy=-d/2+rx*1.05+.3, H=2.9;
-    B(0,0,.02,w-.2,d-.2,.06,paving);
-    lathe(mesh,cx+ox,cy+oy,.06,[[0,rx*.97],[H,rx*.97],[H+.14,rx*1.04],[H+.32,rx*.92]],20,slab,0,1.05);
-    lathe(mesh,cx+ox,cy+oy,H+.32,[[0,rx*.62],[.01,rx*.62]],14,roofB,0,1.05);
-    // Vertical grooves round the curved wall, a band of glass and the roof plant.
-    for(let k=0;k<14;k++) {
-      const a=k*Math.PI*2/14, gx=ox+Math.cos(a)*rx*.99, gy=oy+Math.sin(a)*rx*1.04;
-      if(Math.cos(a)>-.35 || Math.sin(a)>-.1) B(gx,gy,.3,.07,.07,H-.4,concrete);
-    }
-    B(ox+rx*.6,oy+rx*.66,.35,.1,1.0,2.0,glass);
-    B(ox+rx*.6,oy+rx*.66,1.2,.12,1.1,.08,glassBand);
-    B(ox-.4,oy-.2,H+.32,1.6,1.2,.7,slab,1.3);
-    B(ox+.6,oy-.7,H+.32,.7,.7,1.0,concrete);
-    // The café wing to the east: windows, awnings, tables and parasols.
-    const wx=ox+rx+1.4, wy=oy+rx*.35;
-    B(wx,wy,.06,2.8,2.6,1.6,wallLow);
-    B(wx,wy+1.3+.02,.5,2.4,.06,.8,glass);
-    B(wx,wy+1.7,1.05,3.2,1.1,.1,awningRed,1.3);
-    B(wx+1.5,wy,1.05,1.0,2.4,.1,awning,1.3);
-    B(wx,wy,1.66,3.0,2.8,.12,fascia,1.3);
-    for(let k=0;k<3;k++) {
-      const px=wx-1.0+k*1.0, py=wy+2.15;
-      B(px,py,.06,.06,.06,.95,rail);
-      lathe(mesh,cx+px,cy+py,1.0,[[0,.42],[.1,.4],[.17,.05]],8,parasol[(v+k)%4]);
-    }
-    tree(mesh,cx-w/2+.5,cy+d/2-.6,1,1);
-  }
-
   // The football pitch with its floodlights: two tones of mown stripes, white
   // lines, centre circle, penalty boxes and goals, a bank and a bench.
   function koteksPitch(mesh,o) {
@@ -387,7 +354,63 @@ const Koteks=(()=>{
     for(let k=0;k<3;k++) box(mesh,cx+bw*.1+k*.5,cy-bd*.3,h+.25,.04,.04,1.6+k*.3,pole);
   }
 
-  const types={koteksTerraces,koteksHall,koteksPavilion,koteksPitch,hajdukBlock,greySlab:hajdukBlock};
+  // The block on the corner where the crest used to be: a tall cream wing with
+  // staggered terracotta balconies, a lower set-back wing with long teal ones
+  // and a roof garden, and a dark glazed stair tower standing between them.
+  function balconyBlock(mesh,o) {
+    const {x,y,w,d}=o, cx=x+w/2, cy=y+d/2, B=blocks(mesh,cx,cy);
+    const cream=mat([226,212,184],"stucco"), clay=mat([188,100,68],"stucco"), teal=mat([70,130,128],"stucco");
+    const stone=mat([150,142,130],"stucco"), shade=mat([196,182,156],"stucco");
+    const fh=1.05, base=1.35, west=-w/2+.5, split=.5, east=w/2-.9, north=-d/2+.4, south=d/2-.9;
+    const tall=9, low=6, topA=base+tall*fh, topB=base+low*fh, backB=south-1.3;
+    const part=(x0,x1,y0,y1,z,h,m,light)=>B((x0+x1)/2,(y0+y1)/2,z,x1-x0,y1-y0,h,m,light);
+    // Shops under both wings.
+    part(west,split,north,south,.05,base,stone); part(split,east,north,backB,.05,base,stone);
+    part(west+.3,split-.3,south,south+.05,.2,.85,glass); part(east,east+.05,north+.3,backB-.3,.2,.85,glass);
+    part(west,split+.1,south,south+.55,base-.12,.12,fascia,1.3);
+    // The tall wing: balconies change side from floor to floor.
+    part(west,split,north,south,base,tall*fh,cream);
+    part(west-.08,split+.08,north-.08,south+.08,topA,.2,fascia,1.3);
+    for(let f=0;f<tall;f++) {
+      const z=base+f*fh, wide=split-west, left=west+.15, right=west+wide/2+.05;
+      const at=f%2?right:left, other=f%2?left:right, bw=wide/2-.2;
+      part(at,at+bw,south,south+.03,z+.12,.7,window);
+      part(at,at+bw,south,south+.62,z,.1,fascia,1.2);
+      part(at,at+bw,south+.54,south+.62,z+.1,.36,clay,1.15);
+      for(const u of [at,at+bw-.08]) part(u,u+.08,south,south+.62,z+.1,.36,clay);
+      for(const u of [.2,bw-.75]) part(other+u,other+u+.55,south,south+.04,z+.32,.5,window);
+      if(noise(f,3,517)>.55) part(at+.2,at+.55,south+.2,south+.55,z+.1,.4,shrub[f%3]);
+      if(f>=low) for(let k=0;k<4;k++) part(split,split+.03,north+.7+k*1.75,north+1.5+k*1.75,z+.28,.52,window);
+    }
+    // The lower wing: long balconies along its two sunny sides.
+    part(split,east,north,backB,base,low*fh,shade);
+    part(split,east+.08,north-.08,backB+.08,topB,.18,fascia,1.3);
+    for(let f=0;f<low;f++) {
+      const z=base+f*fh;
+      part(east,east+.03,north+.4,backB-.4,z+.14,.68,window);
+      part(east,east+.68,north+.2,backB,z,.1,fascia,1.2);
+      part(east+.6,east+.68,north+.2,backB,z+.1,.34,teal,1.2);
+      for(let k=0;k<3;k++) part(east,east+.68,north+.2+k*(backB-north-.28)/2,north+.28+k*(backB-north-.28)/2,z+.1,.34,teal);
+      part(split+.2,east-.2,backB,backB+.03,z+.14,.68,window);
+      part(split,east,backB,backB+.62,z,.1,fascia,1.2);
+      part(split,east,backB+.54,backB+.62,z+.1,.34,teal,1.2);
+    }
+    // Its roof garden, with a pergola and shrubs.
+    part(split+.2,east-.15,north+.15,backB-.15,topB+.18,.05,turfA);
+    for(let k=0;k<5;k++) part(split+.35+(k%2)*1.3,split+.9+(k%2)*1.3,north+.4+k*1.1,north+.95+k*1.1,topB+.23,.3+noise(k,7,517)*.3,shrub[k%3]);
+    for(const u of [split+.35,east-.45]) for(const v of [backB-1.9,backB-.45]) part(u,u+.1,v,v+.1,topB+.23,.95,pole);
+    for(let k=0;k<5;k++) part(split+.3,east-.3,backB-1.9+k*.36,backB-1.78+k*.36,topB+1.18,.08,steps);
+    // The stair tower, glazed to the south, and the plant on the tall roof.
+    part(split-.5,split+.6,south-1.35,south+.25,.05,topA+.9,stone);
+    part(split-.3,split+.4,south+.25,south+.3,base,topA+.3-base,glass);
+    for(let f=1;f<=tall;f++) part(split-.3,split+.4,south+.3,south+.34,base+f*fh-.05,.08,fascia,1.2);
+    part(split-.62,split+.72,south-1.47,south+.37,topA+.95,.16,fascia,1.3);
+    part(west+.6,west+2.4,north+.8,north+2.2,topA+.2,.8,concrete);
+    part(west+.9,west+1.9,north+3.2,north+4.3,topA+.2,.45,stone);
+    for(let k=0;k<3;k++) box(mesh,cx+west+1.2+k*.45,cy+north+1.2,topA+1.0,.04,.04,.9+k*.25,pole);
+  }
+
+  const types={koteksTerraces,koteksHall,balconyBlock,koteksPitch,hajdukBlock,greySlab:hajdukBlock};
   function draw(mesh,o) {
     const art=types[o.type];
     if(!art) return false;

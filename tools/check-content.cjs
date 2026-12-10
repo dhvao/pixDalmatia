@@ -9,7 +9,7 @@ const root = path.resolve(process.argv[2] || path.join(__dirname, ".."));
 const read = name => fs.readFileSync(path.join(root, "dist", name), "utf8");
 const context = vm.createContext({ Math });
 for (const name of ["world.js","items.js","combat.js","dalmatia.js","grgur.js","sphinx.js","kerum.js","sailing.js","kastela.js",
-  "regional-art.js","details.js","east-split.js","koteks.js","cementara.js","solin.js","trenerka.js","traffic.js","city-plan.js","neighbourhoods.js","split.js","jelacic.js","zagreb.js","aviation.js","demolition.js","blackhole.js"])
+  "regional-art.js","details.js","east-split.js","koteks.js","bacvice.js","brodarica.js","gaje-bulata.js","marmontova.js","port.js","cementara.js","solin.js","trenerka.js","traffic.js","city-plan.js","neighbourhoods.js","split.js","jelacic.js","zagreb.js","aviation.js","demolition.js","blackhole.js"])
   vm.runInContext(read(name), context, {filename:name});
 const [c,world,city,sailing] = vm.runInContext("[Combat, World, Split, Sailing]",context);
 // A legal diagonal requires two open side cells, so cardinal flood fill suffices.
@@ -38,13 +38,13 @@ function checkMesh(mesh,label) {
 }
 const cityTiles=reachableFromStart(city);
 if (!process.argv[2]) assert(city.width===361 && city.height===389,"The east coast and Kaštela must fit the default map");
-for (const [x,y,code] of [[0,-31,"h"],[3,-19,"h"],[5,-25,"r"],[9,-49,"g"],
+for (const [x,y,code] of [[0,-51,"h"],[3,-39,"h"],[5,-45,"r"],[9,-69,"g"],
   [-30,-22,"e"],[163,59,"a"]]) {
   assert.equal(city.tile(x,y),code,"Unexpected Split landmark surface at "+x+","+y);
 }
-assert(city.canTravel({x:9.5,y:-38.5},{x:9.5,y:-48.5}),"Poljud south tunnel must lead onto the pitch");
-assert.equal(city.tile(14,-49),"o","Poljud track should be marked on the map");
-assert(city.walkable(14,-49),"Poljud's running lanes should be walkable");
+assert(city.canTravel({x:9.5,y:-58.5},{x:9.5,y:-68.5}),"Poljud south tunnel must lead onto the pitch");
+assert.equal(city.tile(14,-69),"o","Poljud track should be marked on the map");
+assert(city.walkable(14,-69),"Poljud's running lanes should be walkable");
 for(let y=76;y<=82;y++) {
   assert.match(city.rows[y-city.north].slice(153-city.west,191-city.west),/^~+$/,
     "The water in front of Bačvice must stay open");
@@ -69,8 +69,8 @@ for(const street of districts.streets) for(let i=1;i<street.length;i++) {
 // actual geometry while performing the normal scene build.
 const art=vm.runInContext("Dalmatia",context), draw=art.draw;
 const regional=vm.runInContext("RegionalArt",context), drawRegional=regional.draw;
-const streetBuildings=new Set(["house","poljud","spinutTower","kineskiZid","northArena","retailHall",
-  "terraceFlats","brickCourt","cornerFlats","stairTowerFlats","konzum","schoolBlock","cubeBlock","washingtonBlock","osManus","drzicevaTower","drzicevaShops",
+const streetBuildings=new Set(["house","poljud","spinutTower","kineskiZid","northArena",
+  "terraceFlats","brickCourt","cornerFlats","stairTowerFlats","konzum","schoolBlock","cubeBlock","bacviceRedHouse","bacviceResidence","bacviceOffices","bacviceVilla","bacvicePavilion","washingtonBlock","osManus","drzicevaTower","drzicevaShops",
   "platformHall","lido","bastion","rampart","produceHall","islandChapel","loggia","fermai","lavcevic","lavcevicAnnex","smallMallFrame",
   "banovina","pomorskaPrivreda","branimirFrontage","ambasador","mejeVilla","zvoncacIsland"]);
 const newLandmarks=new Set(["nakicPalace","sulphurBaths","bajamontiPalace","franeChurch","dominicChurch",
@@ -110,12 +110,13 @@ art.draw=(mesh,o)=>{
 // East Split, Solin and the street details live in their own art modules.
 // Every type they define must be placed at least once and draw valid faces,
 // and buildings must not hang over a carriageway.
-const artModules=["EastSplit","Solin","Details"].map(name=>[name,vm.runInContext(name,context)]);
+const artModules=["EastSplit","Solin","Details","Brodarica"].map(name=>[name,vm.runInContext(name,context)]);
 const unplaced=new Set(artModules.flatMap(([,module])=>module.types));
 const onRoad=new Set(["bridgeRail","footbridge","cat","gull","parkingLot"]);
 const solidTypes=new Set(["pointTower","galleryBlock","steppedSlab","bolBlock","familyHouse","newBuild",
   "modernChurch","hospital","faculty","gospaOtok","vranjicChurch","stoneMill","salonaTower","tusculum",
-  "cementWorks","springHouse","klisFortress","gripeFortress","bins","playground"]);
+  "cementWorks","springHouse","klisFortress","gripeFortress","bins","playground",
+  "brodaricaGreen","brodaricaStriped","brodaricaRose","brodaricaSlate","brodaricaEnd","westgateTower","dalmatiaTower","jokerMall"]);
 const originalDraws=artModules.map(([name,module])=>{
   const original=module.draw;
   module.draw=(mesh,o)=>{
@@ -201,7 +202,7 @@ assert.notDeepEqual(jib[0].vertices,turned[0].vertices);
 
 // The entrance and main pier connect to Poljud. Gantry feet and ship hulls
 // share the ordinary scenery collision grid, and the basin stays open water.
-assert(city.route({x:9.5,y:-38.5},34,-98));
+assert(city.route({x:9.5,y:-58.5},34,-98));
 assert(city.route({x:34.5,y:-97.5},39,-109));
 for(const [x,y,code] of [[20,-108,"c"],[49,-112,"c"],[42,-110,"c"],[34,-113,"~"],[39,-109,"j"]])
   assert.equal(city.tile(x,y),code,"Unexpected Škver footprint at "+x+","+y);
@@ -280,7 +281,7 @@ for (const [j,row] of city.rows.entries()) {
     "police","ambulance","fire","pickup","coupe","rover",...Array(4).fill("bus")]);
   for(const v of fleet.vehicles) checkMesh(traffic.model(v),v.vehicle);
   for(let frame=0;frame<2500;frame++) {
-    assert.equal(fleet.step(.04,{x:-7.5,y:-21.5},{x:-7.5,y:-21.5}),null,"Bus stop must be safe");
+    assert.equal(fleet.step(.04,{x:-7.5,y:-41.5},{x:-7.5,y:-41.5}),null,"Bus stop must be safe");
     for(const v of fleet.vehicles) {
       const cs=Math.cos(v.angle),sn=Math.sin(v.angle);
       for(const u of [-.5,0,.5]) for(const side of [-.5,.5]) {
@@ -369,7 +370,7 @@ for (const [j,row] of city.rows.entries()) {
     assert.equal(city.tile(x,y),"u");
     assert(!city.walkable(x,y));
   }
-  assert(city.route({x:9.5,y:-38.5},Math.floor(departures.x),Math.floor(departures.y)));
+  assert(city.route({x:9.5,y:-58.5},Math.floor(departures.x),Math.floor(departures.y)));
   const drive=traffic.driving(city), fleet=traffic.create(), driver={...drive.car};
   assert(drive.enter(driver) && drive.driveTo(departures,true));
   const destination={...drive.car.route.at(-1)};
@@ -509,17 +510,17 @@ for (const [j,row] of city.rows.entries()) {
   assert(drive.enter(driver));
   for(let i=0;i<160;i++) drive.step(1/60,driver,-1,0,[]);
   assert(car.x<parkedAt.x-1 && drive.fits(car,[]));
-  assert(!drive.fits({...car,x:21,y:-23},[]),"A supermarket wall must stop the car");
+  assert(!drive.fits({...car,x:21,y:-43},[]),"A supermarket wall must stop the car");
   assert(!drive.fits({...car,x:41.5,y:27.5,angle:0},[]),"Palace columns must stop the car");
   assert(!drive.fits({...car,x:39,y:78},[]),"Water must stop the car");
-  for(const [x,y,code] of [[19.5,23.5,"q"],[9.5,-48.5,"g"],[163.5,59.5,"a"],[202.5,58.5,"p"]]) {
+  for(const [x,y,code] of [[19.5,23.5,"q"],[9.5,-68.5,"g"],[163.5,59.5,"a"],[202.5,58.5,"p"]]) {
     assert.equal(city.tile(Math.floor(x),Math.floor(y)),code);
     assert(drive.fits({...car,x,y,angle:0},[]),"Flat ground must carry the car at "+x+","+y);
   }
   drive.reset();assert(!car.occupied && car.x===start.x);
   Object.assign(driver,drive.doors()[0]);assert(drive.enter(driver));
   const fleet=traffic.create();
-  for(const [x,y] of [[33,-24],[27,-9],[-7,-25],[120,-41],[76,-70]]) {
+  for(const [x,y] of [[33,-24],[27,-9],[-7,-45],[120,-41],[76,-70]]) {
     assert(drive.driveTo({x:x+.5,y:y+.5}));
     const target={...car.route.at(-1)};
     for(let frame=0;frame<3000 && car.route.length;frame++) {
@@ -794,9 +795,9 @@ for (const [j,row] of city.rows.entries()) {
   assert(trip.land(player) && trip.active===trip.cruise && !trip.active.afloat);
   assert.equal(sailing.distance(player,hvar.port.land),0);
   assert(trip.board(player));
-  assert(trip.sailToLand({x:141.5,y:76.5}));
+  assert(trip.sailToLand({x:130.5,y:81.5}));
   for(let i=0;i<5000 && trip.active.course.length;i++) assert(!trip.step(.04,player));
-  assert.equal(trip.nearbyPort().name,"Outer Mole");
+  assert.equal(trip.nearbyPort().name,"Vanjski gat");
   assert(trip.land(player) && city.canTravel(player,player) && trip.board(player));
   assert.deepEqual({x:trip.boat.x,y:trip.boat.y,angle:trip.boat.angle},moored);
 

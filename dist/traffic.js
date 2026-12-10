@@ -16,8 +16,12 @@ const Traffic=(()=>{
     coupe:{name:"Coupé",length:2.30,width:1.02,cruise:4.8,paint:"oxblood"}
   };
   const routes=[
-    {line:[[-13,-25],[10,-25],[20,-29],[34,-29],[34,-14],[18,-13],[-8,-13],[-13,-18]],
-      vehicle:"bus",length:4.35,width:1.23,speed:3.55,start:2,stops:[6.5,42,90]},
+    // The Spinut bus leaves the road for the station between the corner house
+    // and Prima: down the west side, round, and back out. A third number on a
+    // point is the radius of that corner.
+    {line:[[-13,-45],[10,-45],[20,-49],[34,-49],[34,-14],[22,-12.2],[22,4.4,1.6],[25.6,4.4,1.6],
+      [25.6,-12.2],[-8,-13],[-13,-18]],
+      vehicle:"bus",length:4.35,width:1.23,speed:3.55,start:2,stops:[6.5,42,109,149]},
     {line:[[42,-31],[72,-39],[105,-41],[104,-55],[76,-52],[49,-52],[47,-46],[45,-36]],
       vehicle:"hatch",...civilian.hatch,speed:civilian.hatch.cruise,start:36},
     {line:[[108,-41],[148,-41],[151,-24],[148,-8],[114,-11],[107,-16]],
@@ -38,8 +42,8 @@ const Traffic=(()=>{
   // The yellow Promet buses: more of them, round the same loops, each
   // pausing at the stops of its line. `busLines` is route index → stop
   // distances; neighbourhoods.js puts a shelter at each one.
-  const busLines={0:[6.5,42,90],2:[20,90],3:[20,68]};
-  for (const [route,start] of [[0,62],[2,6],[2,108],[3,52]]) {
+  const busLines={0:[6.5,42,109,149],2:[20,90],3:[20,68]};
+  for (const [route,start] of [[0,82],[2,6],[2,108],[3,52]]) {
     routes.push({...routes[0],line:routes[route].line,start,stops:busLines[route]});
   }
   function track(points) {
@@ -54,8 +58,9 @@ const Traffic=(()=>{
       return [a[0]+d*(b[0]-a[0])/len,a[1]+d*(b[1]-a[1])/len];
     }
     for(const [i,p] of points.entries()) {
-      const a=toward(p,points[(i+points.length-1)%points.length],2.6);
-      const b=toward(p,points[(i+1)%points.length],2.6);
+      const radius=p[2] ?? 2.6;
+      const a=toward(p,points[(i+points.length-1)%points.length],radius);
+      const b=toward(p,points[(i+1)%points.length],radius);
       for(let j=0;j<=8;j++) {
         const t=j/8,s=1-t;
         append(s*s*a[0]+2*s*t*p[0]+t*t*b[0],s*s*a[1]+2*s*t*p[1]+t*t*b[1]);
@@ -75,7 +80,7 @@ const Traffic=(()=>{
   const tracks=routes.map(({line})=>streetTracks.get(line));
   // Route index, distance along the loop, and phase offset in seconds.
   const signalStops=[
-    [0,61,4],  // Spinut
+    [0,81,13], // Spinut
     [1,27,0],
     [2,29,5],
     [3,40,10],

@@ -32,10 +32,33 @@ const Sailing=(()=>{
     {x:32.5,y:-102.5,name:"the fitting crane",action:"Fit the cabin",hint:"Lower the cabin onto the deck and fit the wheelhouse.",duration:2.65},
     {...yardPort.land,name:"the launch winch",action:"Launch the pilot boat",hint:"Release the cradle and guide the boat down the slip.",duration:3.2}
   ];
+  // Marina Spinut, in the curve of Poljud Bay: two timber jetties with four
+  // boats the hero can take out. Rows are jetty tiles; `side` is the berth.
+  const jetties=[-55,-45];
+  const marina=[
+    {kind:"catamaran",title:"Catamaran Bura",top:8.8,jetty:0,side:-1},
+    {kind:"speedboat",title:"Speedboat Jugo",top:11,jetty:0,side:1},
+    {kind:"yacht",title:"Yacht Maestral",top:8.4,jetty:1,side:-1},
+    {kind:"gajeta",title:"Gajeta Tramuntana",top:6.8,jetty:1,side:1}
+  ].map(spec=>{
+    const row=jetties[spec.jetty], x=-22.5;
+    const home={name:spec.title+" berth",land:{x,y:row+(spec.side<0?.5:1.5)},
+      water:{x,y:row+(spec.side<0?-1.5:3.5)}};
+    return {...spec,home};
+  });
   const wreck={x:79.5,y:127.5,name:"Wreck of the Sirena"};
   const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
   const clamp=t=>Math.max(0,Math.min(1,t));
-  function stamp(fill,place) {
+  function stamp(fill,place,tile) {
+    // Jetties run out from the shore; a stone breakwater keeps the swell off.
+    const onSea=(x,y,w,d,code)=>{
+      for(let j=y;j<y+d;j++) for(let i=x;i<x+w;i++) if(tile(i,j)==="~") fill(i,j,1,1,code);
+    };
+    for(const row of jetties) {
+      onSea(-27,row,18,2,"j");
+      place("bollard",-27,row,1,1,"m");
+    }
+    onSea(-34,-63,2,23,"k"); onSea(-32,-63,24,2,"k");
     for (const {x:cx,y:cy,rx,ry} of islands) {
       for(let y=cy-ry-1;y<=cy+ry+1;y++) for(let x=cx-rx-1;x<=cx+rx+1;x++) {
         const a=Math.atan2((y-cy)/ry,(x-cx)/rx);
@@ -83,6 +106,7 @@ const Sailing=(()=>{
     const tender={maritime:true,hp:1}, cruise={maritime:true,cruise:true,hp:1};
     const workboat={maritime:true,workboat:true,hp:1};
     const yard={stage:0,age:null,x:yardPort.land.x,y:yardPort.land.y,yard:true};
+    const fleet=marina.map(spec=>({...spec,maritime:true,marina:true,hp:1}));
     let boat;
     let transferBerth;
     function clearance(x,y,r) {
@@ -99,7 +123,8 @@ const Sailing=(()=>{
       const point={x:x+.5,y:y+.5};
       return clearance(x,y,boat===cruise?6:1) && (boat===cruise || hullGap(point)>1.65) &&
         (boat===workboat || !workboat.launched || workboat.sink || distance(point,workboat)>2) &&
-        (boat!==workboat || distance(point,tender)>2);
+        (boat!==workboat || distance(point,tender)>2) &&
+        fleet.every(v=>v===boat || v.sink || distance(point,v)>2);
     }
     const pass=(a,b)=>{
       const n=Math.max(1,Math.ceil(distance(a,b)*5)); let px=Math.floor(a.x),py=Math.floor(a.y);
@@ -122,6 +147,8 @@ const Sailing=(()=>{
       Object.assign(tender,condition());
       Object.assign(tender,ports[0].water,{angle:.74,afloat:false,port:ports[0],course:[],attack:0,moving:false});
       moorCruise(berths[0]);
+      // Marina boats lie along their jetty, bows to the open water.
+      for(const v of fleet) Object.assign(v,condition(),v.home.water,{angle:Math.PI/2,port:v.home,afloat:false,course:[],attack:0,moving:false});
     }
     function yardStep(dt) {
       if (yard.age===null) return;
@@ -226,7 +253,7 @@ const Sailing=(()=>{
         if(transferBerth && !transferBerth.land && distance(boat,transferBerth.water)<=1.5) return transferBerth;
         return nearestQuay(boat,"water",q=>(!preferred || portForLand(preferred)===q.port) && pass(boat,q.water),2.1);
       }
-      const named=[yardPort,...ports].find(p=>distance(boat,p.water)<2.2 && (!preferred || portForLand(preferred)===p));
+      const named=[yardPort,...ports,...(boat.marina?[boat.home]:[])].find(p=>distance(boat,p.water)<2.2 && (!preferred || portForLand(preferred)===p));
       if(named) return named;
       let best=null,gap=reach;
       for(let y=Math.max(north,Math.floor(boat.y-reach));y<=Math.min(north+height-1,Math.floor(boat.y+reach));y++)
@@ -243,7 +270,7 @@ const Sailing=(()=>{
       return !boat.afloat && !vessel.sink && !!port && portForLand(player)===portForLand(port.land) &&
         (distance(player,port.land)<=1.5 || (vessel===tender && distance(player,tender)<=reach && clearTransfer(tender,player)));
     }
-    const boardable=player=>[boat,workboat,tender,cruise].find(vessel=>canBoard(player,vessel));
+    const boardable=player=>[boat,workboat,tender,cruise,...fleet].find(vessel=>canBoard(player,vessel));
     function board(player,vessel=boat) {
       if(!canBoard(player,vessel)) return false;
       boat=vessel;
@@ -295,7 +322,7 @@ const Sailing=(()=>{
     function obstruction(point,ux,uy) {
       const reach=boat===cruise?5.25:boat.workboat?1.8:1.65;
       const width=boat===cruise?1.25:.46;
-      const other=[tender,cruise,workboat].filter(v=>v!==boat && !v.sink && (!v.workboat || v.launched));
+      const other=[tender,cruise,workboat,...fleet].filter(v=>v!==boat && !v.sink && (!v.workboat || v.launched));
       for (const f of [.35,.72,1]) for (const side of f===1?[0]:[-1,0,1]) {
         const x=point.x+ux*reach*f-uy*width*side,y=point.y+uy*reach*f+ux*width*side;
         if (!sea(Math.floor(x),Math.floor(y)) || reefNear(x,y,.13) ||
@@ -308,7 +335,7 @@ const Sailing=(()=>{
       boat.impact=Math.max(0,boat.impact-dt);
       if (boat.sink) { boat.sink+=dt; return boat.sink>=3.6; }
       if(boat.attack) {boat.attack+=dt;return boat.attack>=5.4;}
-      const top=boat===cruise?6.8:boat.workboat?9.2:8.4;
+      const top=boat.top ?? (boat===cruise?6.8:boat.workboat?9.2:8.4);
       boat.speed=boat.course.length?Math.min(top,boat.speed+dt*11):0;
       let remaining=dt*(boat.direct?boat.speed:top);
       boat.moving=boat.course.length>0;
@@ -339,7 +366,7 @@ const Sailing=(()=>{
       if(boat===tender && distance(boat,wreck)<6) {boat.attack=.001;boat.course=[];boat.moving=false;}
       return false;
     }
-    return {boat:tender,cruise,workboat,reefs,yard,yardStep,workAt,boardable,get active(){return boat;},
+    return {boat:tender,cruise,workboat,marina:fleet,reefs,yard,yardStep,workAt,boardable,get active(){return boat;},
       canTransfer,boardCruise,reset,board,canBoard,land,nearbyPort,setCourse,sailToLand,helmTo,step};
   }
   const mat=color=>({color,texture:"fine",sculpture:true});
@@ -534,8 +561,85 @@ const Sailing=(()=>{
     return mesh;
   }
 
+  // The four marina boats. `u` runs across the hull and `v` towards the bow.
+  function marinaBoat(b,t) {
+    const mesh=[],c=Math.cos(b.angle),s=Math.sin(b.angle);
+    const rock=.03*Math.sin(t*1.9+b.home.land.y+b.home.water.y);
+    const pos=(u,v,z)=>[b.x+u*c-v*s,b.y+u*s+v*c,z+rock];
+    const block=(u,v,z,w,len,h,m)=>World.box(mesh,...pos(u,v,z),w,len,h,m,1,b.angle);
+    function poly(points,m) {
+      const [a,q,r,d=a]=points.map(p=>pos(...p));
+      World.surface(mesh,[a,q,r,d],m); World.surface(mesh,[a,d,r,q],m);
+    }
+    // A lofted hull: each ring is [width scale, height, material of the band below it].
+    function shell(outline,rings,deckMat,offset=0) {
+      for(let i=0;i<outline.length;i++) {
+        const [u,v]=outline[i],[x,y]=outline[(i+1)%outline.length];
+        let [last,z0]=rings[0];
+        for(const [scale,z,m] of rings.slice(1)) {
+          poly([[offset+u*last,v,z0],[offset+x*last,y,z0],[offset+x*scale,y,z],[offset+u*scale,v,z]],m);
+          last=scale; z0=z;
+        }
+        poly([[offset,0,z0],[offset+u*last,v,z0],[offset+x*last,y,z0]],deckMat);
+      }
+    }
+    const white=mat([240,238,230]), navy=mat([34,64,112]), glass=mat([70,118,138]), teak=mat([176,128,82]);
+    const black=mat([38,42,46]), grey=mat([150,160,166]), scarlet=mat([204,52,44]), azure=mat([44,122,170]);
+    const net=mat([92,120,100]), brown=mat([118,76,48]), cream=mat([232,214,176]), canvas={color:[250,246,232],texture:"fine",coastal:true};
+    function mast(u,v,z,h,r) { tube(mesh,pos(u,v,z),pos(u,v,z+h),r,r*.7,grey,6); }
+    if(b.kind==="catamaran") {
+      const side=[[0,2.05],[.22,1.35],[.24,-1.75],[-.24,-1.75],[-.22,1.35]];
+      for(const u of [-.66,.66]) shell(side,[[.7,-.05],[1,.3,white],[1,.42,azure],[1,.56,white]],white,u);
+      block(0,-.55,.46,1.5,2.0,.14,white);
+      poly([[-.45,.45,.52],[.45,.45,.52],[.45,1.55,.52],[-.45,1.55,.52]],black);
+      block(0,-.5,.6,1.34,1.45,.5,white);
+      block(0,-.5,.74,1.37,1.3,.24,glass);
+      block(0,.24,.74,1.1,.03,.24,glass);
+      block(0,-.62,1.1,1.44,1.5,.09,white);
+      block(0,-1.05,1.19,.8,.55,.2,cream);
+      mast(0,.2,1.19,2.7,.05);
+      poly([[0,.12,3.75],[0,.12,1.5],[0,-1.1,1.55]],canvas);
+      for(const u of [-.66,.66]) block(u,-1.62,.56,.3,.18,.12,teak);
+    } else if(b.kind==="speedboat") {
+      const hull=[[0,1.95],[.5,1.05],[.68,0],[.64,-1.55],[-.64,-1.55],[-.68,0],[-.5,1.05]];
+      shell(hull,[[.72,-.05],[.96,.26,scarlet],[1,.33,white],[1,.52,scarlet]],white);
+      block(0,-.75,.52,1.0,1.25,.03,teak);
+      poly([[-.5,.12,.54],[.5,.12,.54],[.4,-.12,.94],[-.4,-.12,.94]],glass);
+      for(const u of [-.5,.5]) poly([[u,.12,.54],[u*.8,-.12,.94],[u,-.5,.54]],glass);
+      for(const u of [-.28,.28]) { block(u,-.55,.55,.38,.34,.18,cream); block(u,-.74,.73,.38,.09,.24,cream); }
+      block(0,-1.3,.55,.92,.3,.2,cream);
+      block(0,-1.74,.3,.34,.3,.42,black);
+      block(0,-1.74,.72,.38,.36,.1,grey);
+      poly([[0,1.9,.55],[0,.45,.56],[.1,.45,.56],[.02,1.7,.55]],scarlet);
+    } else if(b.kind==="yacht") {
+      const hull=[[0,2.15],[.44,1.35],[.7,.15],[.66,-.95],[.44,-1.75],[-.44,-1.75],[-.66,-.95],[-.7,.15],[-.44,1.35]];
+      shell(hull,[[.62,-.1],[.92,.22,navy],[1,.5,white],[1,.62,white],[1.01,.68,navy]],teak);
+      block(0,-.05,.66,.82,1.45,.28,white);
+      block(0,-.05,.74,.85,1.05,.1,glass);
+      block(0,-1.18,.66,.7,.6,.07,brown);
+      block(0,-1.5,.72,.06,.06,.42,grey);
+      mast(0,.42,.9,3.9,.06);
+      tube(mesh,pos(0,.42,1.35),pos(0,-1.35,1.35),.04,.04,grey,6);
+      poly([[0,.36,4.72],[0,.36,1.42],[0,-1.28,1.42]],canvas);
+      poly([[0,.52,4.3],[0,2.02,.74],[0,.62,.98]],canvas);
+      poly([[0,.42,4.8],[0,.42,4.56],[0,-.05,4.68]],scarlet);
+    } else {
+      const hull=[[0,1.85],[.56,1.3],[.8,.3],[.78,-.7],[.5,-1.5],[0,-1.75],[-.5,-1.5],[-.78,-.7],[-.8,.3],[-.56,1.3]];
+      shell(hull,[[.7,-.08],[.9,.18,scarlet],[1,.55,azure],[1.04,.66,white],[1,.72,brown]],teak);
+      block(0,-.8,.68,.84,.76,.7,white);
+      block(0,-.8,.98,.87,.55,.22,glass);
+      block(0,-.42,.98,.6,.03,.22,glass);
+      block(0,-.8,1.38,.98,.92,.1,azure);
+      mast(0,.55,.7,2.1,.055);
+      block(0,.55,2.75,.18,.18,.16,cream);
+      for(const [u,v,w] of [[-.2,.95,.5],[.28,.15,.42],[.1,1.25,.34]]) block(u,v,.7,w,w,.18,net);
+      block(.34,.62,.72,.16,.16,.22,scarlet);
+      tube(mesh,pos(-.62,-.2,.8),pos(-.5,1.3,.8),.03,.03,cream,5);
+    }
+    return mesh;
+  }
   function boatModel(b,t,calm) {
-    let mesh=b.cruise?Sailing.liner(b,t):b.workboat?pilotBoat(b,t):Sailing.vessel(b,t);
+    let mesh=b.marina?marinaBoat(b,calm?0:t):b.cruise?Sailing.liner(b,t):b.workboat?pilotBoat(b,t):Sailing.vessel(b,t);
     if (!b.sink && !b.impact) return mesh;
     const progress=clamp(b.sink/3.45);
     const list=b.impactSide*(progress*.7+(calm?0:Math.sin(b.impact*23)*b.impact*.16));

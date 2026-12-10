@@ -12,6 +12,8 @@
 //   shell      churches, palaces, Roman stone: the roof caves in, the walls
 //              stay at broken height
 //   light      kiosks, canopies, stalls: splinter at once into planks
+//   tower      the Westgate towers: charges ripple up the facade, the top
+//              third tips, the shaft sinks floor by floor into its own dust
 //   tree       knocked flat away from the blast, a charred stump stays
 //   prop       benches, bins, cars: thrown and flattened
 //   landmark   stadiums, fortresses, the airport: crack and scorch only
@@ -28,38 +30,39 @@ const Demolition=(()=>{
   const BREAK_SPEED=3;  // tiles/s at which a car snaps a lamp post or a thin tree
   const fuseTime=5, radius=3.5, maxCharges=24, maxParticles=2600, bagSize=12;
   const kinds={
-    pancake:"hajdukBlock greySlab house wallHouse familyHouse bolBlock cornerFlats stairTowerFlats terraceFlats brickCourt newBuild faculty "+
-      "campusFaculties campusResidence splitPrima konzum schoolBlock cubeBlock washingtonBlock osManus drzicevaShops stoneMill drzicevaTower tusculum springHouse airportHangar wharfStore "+
+    pancake:"portAuthority marmontFront parkVilla balconyBlock bulataDormers bulataBrown bulataPrima bulataCorner hajdukBlock greySlab brodaricaGreen brodaricaStriped brodaricaRose brodaricaSlate brodaricaEnd house wallHouse familyHouse bolBlock cornerFlats stairTowerFlats terraceFlats brickCourt newBuild faculty "+
+      "campusFaculties campusResidence splitPrima konzum schoolBlock cubeBlock bacviceRedHouse bacviceResidence bacviceOffices bacviceVilla washingtonBlock osManus drzicevaShops stoneMill drzicevaTower tusculum springHouse airportHangar wharfStore "+
       "palace frontage nama savingsBank popovicHouse radoHouse hotelDubrovnik",
-    topple:"pointTower spinutTower campanile clock arnirTower harbourLight summitMast column cementWorks "+
+    topple:"marmontLamp pointTower spinutTower campanile clock arnirTower harbourLight summitMast column cementWorks "+
       "yardGantry skverJib airportTower stoneGate ilicaTower maryColumn streetLamp lanternPost waypost cityClock squareLamp",
-    sectional:"galleryBlock splitSlab kineskiZid splitCruiser splitLoggias steppedSlab campusFesb campusLibrary retailHall "+
+    sectional:"galleryBlock splitSlab kineskiZid splitCruiser splitLoggias steppedSlab campusFesb campusLibrary jokerMall "+
       "skverHall hospital arcadeWing wall salonaWall stoneWall dryStoneWall parapet courtWall rampart aqueduct "+
-      "airportFootbridge airportFence",
-    shell:"koteksHall koteksTerraces koteksPavilion cathedral temple vestibule protiron colonnade loggia gate tower guard venetianTower bastion nakicPalace "+
-      "bajamontiPalace papalic milesi sulphurBaths theatre fineArtsMuseum sculptureGallery synagogue franeChurch "+
+      "airportFootbridge airportFence bacviceWall",
+    tower:"dalmatiaTower westgateTower",
+    shell:"dalmacijavino koteksHall koteksTerraces cathedral temple vestibule protiron colonnade loggia gate tower guard venetianTower bastion nakicPalace "+
+      "bajamontiPalace papalic milesi sulphurBaths theatre fineArtsMuseum sculptureGallery synagogue franeChurch bulataBastion "+
       "dominicChurch islandChapel arnir cellarVault fishHall sustipanPavilion campusLectureTerrace modernChurch gospaOtok "+
-      "vranjicChurch salonaTower portaCaesarea stoneParish kastilac vitturi cambiTower hvarArsenal markoChurch",
-    light:"campusGlasshouse produceHall platformHall solarPavilion beachCanopy lido pergola cafe stall fishCounter "+
-      "flowerStand parasol busShelter washline loom ropeRack press sportCourt slipway footCage playground coachShelter "+
+      "bacvicePavilion vranjicChurch salonaTower portaCaesarea stoneParish kastilac vitturi cambiTower hvarArsenal markoChurch",
+    light:"busStation campusGlasshouse produceHall platformHall solarPavilion beachCanopy lido pergola cafe stall fishCounter "+
+      "flowerStand parasol bacviceUmbrellas busShelter washline loom ropeRack press sportCourt slipway footCage playground coachShelter "+
       "marketKiosk cafeTable tramShelter dolacStand resnikLookout kastelaVines kastelaYard portCanopy",
-    tree:"olive palm pine streetTree cypress oleander agave",
-    prop:"bench bikeRack bollard stonePlanter parkedCar fountain campusSundial netBasket gardenFigure marulic antiquity "+
-      "bins scooter basketCourt bridgeRail skverSteel parkedJet baggageTrain kaptolFountain pottedCitrus",
+    tree:"planeTree tamarisk olive palm pine streetTree cypress oleander agave",
+    prop:"bacviceBench bench bikeRack bollard stonePlanter parkedCar fountain campusSundial netBasket gardenFigure marulic antiquity "+
+      "palmTub bins scooter basketCourt bridgeRail skverSteel parkedJet baggageTrain kaptolFountain pottedCitrus",
     landmark:"poljud northArena gripeFortress klisFortress basilicaRuin smallStadium runway airportTerminal skverHull campusGarage "+
       "salonaArena banPlinth hotelMarjan plinth sphinxDais mandusevac footbridge portTerminal portBeacon cementBench",
-    none:"gardenBeds lavender beachTowels rosette crossing roadDash railBed karst ridgeFace seaRock boat ferry wreck cat "+
+    none:"portCarPark coachStation marmontPaving bacviceBathers bacvicePicigin bacviceSunbathers bacviceWalkers bacviceShore bacviceQuay gardenBeds lavender beachTowels rosette crossing roadDash railBed karst ridgeFace seaRock boat ferry wreck cat "+
       "gull parkingLot apronGuides boardingMark parkingBays skverSlipway resnikField portLiner portCatamaran portLane portQuayEdge portRamp"
   };
   const kindOfType=new Map();
   for (const [kind,list] of Object.entries(kinds)) for (const type of list.split(" ")) kindOfType.set(type,kind);
   // Ground paint and animals never hold a tile against rubble.
-  const decals=new Set(("gardenBeds lavender beachTowels rosette crossing roadDash railBed cat gull parkingLot apronGuides "+
+  const decals=new Set(("bacviceBathers bacvicePicigin bacviceSunbathers bacviceWalkers bacviceShore bacviceQuay gardenBeds lavender beachTowels rosette crossing roadDash railBed cat gull parkingLot apronGuides "+
     "boardingMark parkingBays skverSlipway resnikField portLane portQuayEdge portRamp").split(" "));
   // Hit points: a + b·footprint area + c·height. Two or three charges beside a
   // house bring it down; big blocks take more; landmarks never fall.
   const toughness={pancake:[70,7,6],topple:[60,6,10],sectional:[60,8,6],shell:[90,9,8],light:[26,3,0],
-    tree:[34,0,2],prop:[20,2,0],landmark:[300,2,0]};
+    tree:[34,0,2],prop:[20,2,0],landmark:[300,2,0],tower:[120,2,3]};
 
   function rng(seed) {
     let a=seed>>>0;
@@ -408,6 +411,7 @@ const Demolition=(()=>{
     const pal=st.palette;
     const addGroup=g=>(collapse.groups.push(g),collapse.groups.length-1);
     if (kind==="sectional") return planSections(collapse,s,info,st,faces,bays,rnd);
+    if (kind==="tower") return planTower(collapse,s,info,st,faces,rnd);
     // How high the stump stands and how the rest falls.
     const storey=o.type==="drzicevaTower" ? .8 : 0;
     let cut, motion;
@@ -668,7 +672,7 @@ const Demolition=(()=>{
       for (const j of occupancy.get(Math.floor(y)*100003+Math.floor(x)) ?? []) {
         if (j===collapse.index) continue;
         const other=infoOf(s,j);
-        if (other.status!=="standing" || !["pancake","shell","sectional","landmark","topple"].includes(other.kind)) continue;
+        if (other.status!=="standing" || !["pancake","shell","sectional","landmark","topple","tower"].includes(other.kind)) continue;
         const ost=statsOf(s,other), b=ost.base;
         if (ost.H<=1.5 || x<b.x0-.05 || x>b.x1+.05 || y<b.y0-.05 || y>b.y1+.05) continue;
         if (other.bays) {
@@ -782,7 +786,12 @@ const Demolition=(()=>{
       spill(mesh,R,wallish?.5:.8,pal,rnd,Math.round((R.x1-R.x0+R.y1-R.y0)*2));
       // A standing neighbour to the west/north shows its torn end to the camera.
       const neighbour=list[k-1];
-      if (neighbour && !neighbour.fallen && !wallish) brokenEdge(mesh,axis,bay.from,st,pal,rnd);
+      if (neighbour && !neighbour.fallen && !wallish) {
+        // Remember whose end this is: it goes when that bay falls too.
+        const first=mesh.length;
+        brokenEdge(mesh,axis,bay.from,st,pal,rnd);
+        for (let i=first;i<mesh.length;i++) mesh[i].torn=neighbour;
+      }
       collapse.tiles.push(axis?{x:o.x,y:bay.from,w:o.w,d:bay.to-bay.from}:{x:bay.from,y:o.y,w:bay.to-bay.from,d:o.d});
       collapse.bricks+=clamp(Math.round(20+(R.x1-R.x0)*(R.y1-R.y0)*4+H*8),40,200);
     }
@@ -935,6 +944,213 @@ const Demolition=(()=>{
     }
   }
 
+  // ------------------------------------------------------------ tall towers
+  // The shaft is sliced into storeys. After the charges (to towerStart) it
+  // falls with gathering speed; whatever reaches the rubble line bursts
+  // outwards and is gone. The upper third tips as it comes. The crown, the
+  // sign and a few panels of curtain wall end up lying on the heap.
+  const towerStart=.13, towerEnd=.82, towerPower=2.1, storeyHeight=1.15;
+  const towerConcrete={color:[158,156,150],texture:"stone",coastal:true};
+  const towerSteel={color:[178,188,202],texture:"fine",coastal:true};
+  const towerGlass={color:[48,66,92],texture:"fine",coastal:true};
+  const towerCore={color:[66,66,70],texture:"stone",coastal:true};
+  function planTower(collapse,s,info,st,faces,rnd) {
+    const {base,H}=st, {dir}=collapse, o=info.o;
+    const cx=(base.x0+base.x1)/2, cy=(base.y0+base.y1)/2;
+    const hw=(base.x1-base.x0)/2, hd=(base.y1-base.y0)/2, cut=.35;
+    collapse.cut=cut;
+    const hinge=H*.63, reach=hw*Math.abs(dir.x)+hd*Math.abs(dir.y);
+    collapse.groups.push({type:"implode",cut,H,cx,cy,hw,hd,dir,hinge,lean:H>25?.55:.4,
+      px:cx+dir.x*reach,py:cy+dir.y*reach});
+    for (const f of faces) split(collapse,f,cut,0);
+    // Floors and a dark core, hidden inside the walls until the shaft breaks.
+    const inner=[], w=hw*.82, d=hd*.82;
+    for (let z=cut+storeyHeight*2;z<H-3.5;z+=storeyHeight*2) {
+      surface(inner,[[cx-w,cy-d,z],[cx+w,cy-d,z],[cx+w,cy+d,z],[cx-w,cy+d,z]],towerCore,1.1);
+      const top=z+storeyHeight*2;
+      surface(inner,[[cx-w*.4,cy+d*.4,z],[cx+w*.4,cy+d*.4,z],[cx+w*.4,cy+d*.4,top],[cx-w*.4,cy+d*.4,top]],towerCore,.9);
+      surface(inner,[[cx+w*.4,cy+d*.4,z],[cx+w*.4,cy-d*.4,z],[cx+w*.4,cy-d*.4,top],[cx+w*.4,cy+d*.4,top]],towerCore,.9);
+    }
+    for (const f of inner) { f.owner=collapse.index; collapse.moving.push({face:f,group:0}); }
+    collapse.moving=collapse.moving.flatMap(m=>{
+      const poly=polygon(m.face);
+      const low=Math.min(...poly.map(v=>v[2])), high=Math.max(...poly.map(v=>v[2]));
+      if (high-low<=storeyHeight) return [m];
+      const out=[];
+      for (let z=low;z<high-1e-6;z+=storeyHeight) {
+        const band=clip(clip(poly,q=>z-q[2]),q=>q[2]-(z+storeyHeight));
+        for (const face of pieces(band,m.face)) out.push({...m,face});
+      }
+      return out;
+    });
+    // What survives to lie on the heap: big rigid plates.
+    const chunks=new Map();
+    const peak=clamp(.7+H*.032,1.1,1.8);
+    for (const m of collapse.moving) {
+      const [fx,fy,fz]=centroid(m.face.vertices);
+      const crown=fz>H-3.2;
+      const ix=Math.floor((fx-cx)/1.6), iy=Math.floor((fy-cy)/1.6), iz=Math.floor(fz/2.3);
+      if (!crown && !(fz>4 && noise(ix*7+iy,iz,collapse.index+31)<.09)) continue;
+      const key=crown?"c"+ix+","+iy:ix+","+iy+","+iz;
+      let ch=chunks.get(key);
+      if (!ch) {
+        const n=chunks.size, r=k=>noise(n,k,collapse.index+77);
+        const side=crown?1:(r(0)<.5?-1:1);
+        chunks.set(key,ch={cx:cx+(ix+.5)*1.6,cy:cy+(iy+.5)*1.6,cz:(iz+.5)*2.3,
+          x:cx+(r(1)-.5)*hw*1.5+dir.x*(crown?1.4:0)*side,y:cy+(r(2)-.5)*hd*1.5+dir.y*(crown?1.4:0)*side,
+          z:peak*(crown?.9:.55)+r(3)*.35,tx:(r(4)-.5)*.7,ty:(r(5)-.5)*.7,yaw:(r(6)-.5)*2.4,
+          flat:!crown});
+        if (crown) ch.cz=H-1.6;
+      }
+      m.chunk=ch; m.bake=true;
+    }
+    towerRuin(collapse,base,H,peak,rnd);
+    for (const f of collapse.ruin) f.owner=-2;
+    collapse.duration=3.7+H*.09;
+    collapse.bricks=clamp(Math.round(H*8),130,260);
+    collapse.tiles=[{x:o.x,y:o.y,w:o.w,d:o.d}];
+    collapse.rumble=true;
+    chunkNoise(collapse);
+    return collapse;
+  }
+  // A mound of concrete and glass, the stub of the lift core with its rebar,
+  // slabs, and the bent steel fins thrown across it.
+  function towerRuin(collapse,R,H,peak,rnd) {
+    const mesh=collapse.ruin, {x:cx,y:cy}=collapse.centre;
+    const pal={wall:[towerConcrete,towerGlass,towerSteel],roof:[towerConcrete]};
+    const w=R.x1-R.x0, d=R.y1-R.y0;
+    stumps(mesh,R,.05,.8,1.0,{wall:[towerConcrete,towerCore],roof:[towerConcrete]},rnd,{capOnly:[0,1,1,0],gaps:.35,corner:.7});
+    heap(mesh,R,peak,pal,rnd,{roofShare:.1});
+    const core={x:cx-w*.12,y:cy-d*.14}, tall=clamp(H*.085,1.6,2.7);
+    block(mesh,core.x,core.y,tall/2,w*.2,.3,tall,towerCore);
+    block(mesh,core.x-w*.1,core.y+d*.1,tall*.36,.3,d*.2,tall*.72,towerCore);
+    for (let i=0;i<9;i++)
+      block(mesh,core.x+(rnd()-.5)*w*.25,core.y+(rnd()-.5)*d*.2,tall*(.55+rnd()*.4),.04,.04,.5+rnd()*.7,rebar,0,(rnd()-.5)*.8,(rnd()-.5)*.8);
+    plates(mesh,R,peak*.75,6,towerConcrete,rnd,.13);
+    for (let i=0,n=Math.round(H*1.1);i<n;i++) {
+      const x=R.x0-.4+rnd()*(w+.8), y=R.y0-.4+rnd()*(d+.8);
+      const u=(x-cx)/w*2, v=(y-cy)/d*2, z=peak*Math.max(0,1-(u*u+v*v)*.55)+.1+rnd()*.3;
+      block(mesh,x,y,z,.9+rnd()*2.1,.1,.1,rnd()<.75?towerSteel:towerConcrete,rnd()*Math.PI,(rnd()-.5)*.7,0,1.15);
+    }
+    spill(mesh,R,2.1,pal,rnd,Math.round((w+d)*7));
+  }
+  // When the falling shaft brings height z down to the rubble line.
+  function towerFront(collapse,z) {
+    const G=collapse.groups[0], p=Math.pow(clamp((z-1.4)/((G.H-G.cut)*1.12),0,1),1/towerPower);
+    return collapse.delay+collapse.duration*(towerStart+(towerEnd-towerStart)*p);
+  }
+  function poseImplode(collapse,G,m,t) {
+    const p=clamp((t-towerStart)/(towerEnd-towerStart),0,1);
+    const drop=(G.H-G.cut)*1.12*Math.pow(p,towerPower);
+    const angle=G.lean*smooth(towerStart+.03,.62,t), cs=Math.cos(angle), sn=Math.sin(angle);
+    // The charges make the whole shaft jump before it goes.
+    const jolt=t<towerStart+.06?Math.sin(t*410)*.07*smooth(0,towerStart,t):0;
+    const [r0,r1,r2]=m.r, moved=new Array(4);
+    let deepest=0;
+    for (let i=0;i<4;i++) {
+      let [x,y,z]=m.face.vertices[i];
+      if (z>G.hinge) {
+        const s=(x-G.px)*G.dir.x+(y-G.py)*G.dir.y, h=z-G.hinge;
+        const s2=s*cs+h*sn, h2=-s*sn+h*cs;
+        x+=G.dir.x*(s2-s); y+=G.dir.y*(s2-s); z=G.hinge+h2;
+      } else {
+        // Below the break the shaft bows the other way.
+        const bow=Math.sin(Math.PI*z/G.hinge)*angle*1.5;
+        x-=G.dir.x*bow; y-=G.dir.y*bow;
+      }
+      let zz=z-drop;
+      const dx=x-G.cx, dy=y-G.cy, l=Math.hypot(dx,dy)||1;
+      const line=1.05+.9*Math.max(0,1-l/(G.hw+G.hd));
+      const over=line-zz;
+      if (over>0) {
+        deepest=Math.max(deepest,over);
+        const push=Math.min(2.8,over*.55)*(.35+r2);
+        x+=dx/l*push+r0*Math.min(1.6,over*.4); y+=dy/l*push+r1*Math.min(1.6,over*.4);
+        // Lumps are flung up and out of the crush before they settle.
+        zz=Math.max(.05,line*(.3+r2*.6)+Math.sin(Math.PI*Math.min(1,over/3.2))*r2*2.6-over*.1);
+      } else if (p>0) {
+        // Storeys work loose from each other as the shaft comes down.
+        x+=r0*p*.35; y+=r1*p*.35; zz+=(r2-.5)*p*.3;
+      }
+      moved[i]=[x+jolt,y,Math.max(.04,zz)];
+    }
+    const ch=m.chunk;
+    if (ch) {
+      const settle=smooth(0,2.5,deepest)*smooth(.42,.8,t);
+      if (settle>0) {
+        const c=Math.cos(ch.yaw), s=Math.sin(ch.yaw);
+        for (let i=0;i<4;i++) {
+          const [x,y,z]=m.face.vertices[i], ux=x-ch.cx, uy=y-ch.cy, uz=z-ch.cz;
+          // A wall panel lands on its back; the crown stays the right way up.
+          const lx=ux*.9, ly=ch.flat?uy*.5+uz*.8:uy*.9, lz=ch.flat?uy*.25:uz*.45;
+          const rx=ch.x+lx*c-ly*s, ry=ch.y+lx*s+ly*c;
+          const rz=Math.max(.06,ch.z+lz+(rx-ch.x)*ch.tx*.5+(ry-ch.y)*ch.ty*.5);
+          const q=moved[i];
+          moved[i]=[q[0]+(rx-q[0])*settle,q[1]+(ry-q[1])*settle,q[2]+(rz-q[2])*settle];
+        }
+      }
+    } else if (deepest>2.6+r2*3 || (t>.9 && deepest>0) || t>.95+r2*.04) return null;
+    return moved;
+  }
+  // A camera rumble that lasts as long as the tower is coming down.
+  function rumble(collapse) {
+    const t=collapse.age/collapse.duration;
+    if (t<towerStart) return 4;
+    return 3+11*Math.sin(Math.PI*clamp((t-towerStart)/(1-towerStart),0,1));
+  }
+  function beginTower(collapse) {
+    const {base:R,H,delay,duration:T,palette,area}=collapse;
+    const w=R.x1-R.x0, d=R.y1-R.y0, cx=(R.x0+R.x1)/2, cy=(R.y0+R.y1)/2, size=clamp(H/32,.6,1);
+    const random=Math.random, seed=()=>Math.floor(random()*65536);
+    // A point on the south or east wall, the two the camera sees.
+    const wall=()=>random()<w/(w+d)?[R.x0+random()*w,R.y1,0,1]:[R.x1,R.y0+random()*d,1,0];
+    // Charges ripple up the shaft: a flash, a jet of dust and burst glazing.
+    for (let z=.9,k=0;z<H-3;z+=2.7,k++) for (let j=0;j<3;j++) {
+      const [x,y,nx,ny]=wall(), when=delay+k*.065+random()*.08;
+      for (let i=0;i<18;i++) spawn({kind:"fire",area,x:x+(random()-.5)*.7,y:y+(random()-.5)*.7,z:z+(random()-.5)*.5,
+        vx:nx*(1.5+random()*5)+(random()-.5)*3,vy:ny*(1.5+random()*5)+(random()-.5)*3,
+        vz:(random()-.3)*3,age:0,delay:when,life:.4+random()*.45,drag:3,grav:-1,seed:i+k*7});
+      for (let i=0;i<4;i++) spawn({kind:"dust",area,x,y,z,vx:nx*(2+random()*3.5),vy:ny*(2+random()*3.5),vz:(random()-.3)*.8,
+        age:0,delay:when+.08,life:1+random(),drag:2.2,grav:-.1,seed:seed(),tint:[190,184,174]});
+      for (let i=0;i<3;i++) spawn({kind:"chip",area,x,y,z,vx:nx*(2+random()*4),vy:ny*(2+random()*4),vz:random()*2,
+        age:0,delay:when,life:2.6,drag:.3,grav:9.8,bounce:.25,seed:seed(),tint:[210,236,255]});
+    }
+    // Glass rains off each storey as the fall reaches it.
+    for (let i=0;i<240;i++) {
+      const [x,y,nx,ny]=wall(), z=1+random()*(H-1);
+      spawn({kind:"chip",area,x,y,z:Math.max(1,z*.6),vx:nx*(.8+random()*3.4),vy:ny*(.8+random()*3.4),vz:random()*2.5,
+        age:0,delay:Math.max(delay,towerFront(collapse,z)-.7*random()),life:2.4,drag:.35,grav:9.8,bounce:.3,seed:i,
+        tint:i%3===0?[236,244,255]:i%3===1?[150,196,232]:[176,188,204]});
+    }
+    const solid=[towerConcrete,towerConcrete,towerSteel,towerGlass,...palette.wall.slice(0,2)];
+    for (let i=0;i<collapse.bricks;i++) {
+      const [x,y,nx,ny]=onPerimeter(R,random()), z=random()*H, m=solid[i%solid.length];
+      const sp=1.2+random()*3.4;
+      spawn({kind:"brick",area,owner:collapse,x,y,z:.6+random()*2.4,vx:nx*sp,vy:ny*sp,vz:1+random()*5,
+        age:0,delay:towerFront(collapse,z),life:99,drag:.2,grav:9.8,bounce:.3,material:m,glyph:brickGlyph(m),seed:i});
+    }
+    // The surge: dust driven out of the foot and rolling across the streets.
+    for (let i=0;i<300;i++) {
+      const a=random()*Math.PI*2, sp=2+random()*6*size;
+      spawn({kind:"dust",area,x:cx+Math.cos(a)*w*.45,y:cy+Math.sin(a)*d*.45,z:.1+random()*1.2,
+        vx:Math.cos(a)*sp,vy:Math.sin(a)*sp,vz:.1+random()*.9,age:0,delay:delay+T*(.18+random()*.65),
+        life:2+random()*2.4,drag:1.15,grav:-.08,seed:i,tint:[188,182,170]});
+    }
+    for (let i=0;i<48;i++) {
+      const a=i*2.4+random()*.5, sp=(2+random()*5)*size, late=i/48;
+      clouds.push({area,x:cx+Math.cos(a)*w*.4,y:cy+Math.sin(a)*d*.4,z:.4+random()*.6,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp,
+        r0:.7,r1:(2.1+random()*1.9)*size,rise:.4+random()*1.4,age:0,delay:delay+T*(.16+late*.66),
+        life:4.4+random()*2.8,seed:seed(),tint:i%3?[184,178,168]:[160,155,148]});
+    }
+    // And a column that boils up where the tower stood.
+    for (let i=0;i<10;i++)
+      clouds.push({area,x:cx+(random()-.5)*w*.5,y:cy+(random()-.5)*d*.5,z:.5+i*.3,vx:(random()-.5)*.5,vy:(random()-.5)*.5,
+        r0:.7,r1:(2+random())*size,rise:(2.2+i*.75)*size,age:0,delay:delay+T*(.5+i*.04),life:4.5+random()*2,
+        seed:seed(),tint:[172,166,157]});
+    emitters.push({kind:"wisp",area,x:cx,y:cy,age:-(delay+T),until:11,rate:3.5,carry:0});
+    return collapse;
+  }
+
   // ------------------------------------------------------------- animation
   // Vertex positions of the falling pieces at progress t (0..1). A piece is
   // null while it is not drawn: shattered at a break in a toppled tower, or
@@ -954,6 +1170,7 @@ const Demolition=(()=>{
     for (let k=0;k<collapse.moving.length;k++) {
       const m=collapse.moving[k], G=collapse.groups[m.group];
       const [r0,r1,r2]=m.r ?? [0,0,.5];
+      if (G.type==="implode") { out[k]=poseImplode(collapse,G,m,t); continue; }
       const vs=m.face.vertices, moved=new Array(4);
       if (G.storey) {
         const floor=m.floor, base=G.cut+floor*G.storey;
@@ -1216,6 +1433,8 @@ const Demolition=(()=>{
     const s=stateOf(collapse.area), out=changes(), collapses=[], hit=new Map(), zones=[];
     const occupancy=occupancyOf(s);
     for (const g of collapse.groups) {
+      if (g.type==="implode")
+        zones.push({x:g.cx-g.hw-2,y:g.cy,dir:{x:1,y:0},length:g.hw*2+4,width:g.hd*2+4});
       if (g.type!=="topple" || g.span<1.2) continue;
       // A building that stopped the fall takes the blow; nothing beyond it does.
       const length=Math.min(g.span*.95,g.stop ?? Infinity), width=g.width ?? 1, px=-g.dir.y, py=g.dir.x;
@@ -1676,6 +1895,7 @@ const Demolition=(()=>{
     const s=stateOf(collapse.area), info=infoOf(s,collapse.index);
     if (!collapse.bays) info.status="falling";
     if (calm) return collapse;
+    if (collapse.kind==="tower") return beginTower(collapse);
     const {base,H,palette,delay,duration}=collapse;
     const tintOf=m=>m.color.map(v=>Math.round(v*.55+190*.45));
     const wallTint=tintOf(palette.wall[0]);
@@ -2005,7 +2225,7 @@ const Demolition=(()=>{
   }
 
   const known=type=>kindOfType.has(type);
-  return {soft,kinds,kindOf,known,fuseTime,radius,bagSize,attach,stateOf,infoOf,statsOf,plan,pose,ruinRise,blast,crash,rubbleTiles,
+  return {soft,kinds,kindOf,known,fuseTime,radius,bagSize,attach,stateOf,infoOf,statsOf,plan,pose,rumble,ruinRise,blast,crash,rubbleTiles,
     crush,inZone,scorchBox,shader,place,charges,particles,clouds,collapses,begin,step,finish,flush,reset,damaged,explode,puff,vehicleSmoke,glyphs,
     model,depots,get calm(){return calm;},set calm(v){calm=v;}};
 })();

@@ -9,7 +9,13 @@ The hand-edited game lives in `dist/`. Split is the starting world and Kaptol is
 | More city | [First courtyard exercise and district brief](templates/split-block-brief.md), [terrain guide](templates/split-authoring.md), then `dist/split.js` |
 | East Split (Visoka, Kampus surroundings, Split 3, Mertojak, Žnjan, Bol, Lokve) | `dist/east-split.js`: building types and the district planner. [Buildings guide](docs/guide/buildings.md) |
 | Solin, Salona, Vranjic, Klis, the Jadro and the hills north-east of Split | `dist/solin.js`. [Terrain guide](docs/guide/terrain.md#water-inland-the-jadro) |
-| Koteks, the Gripe sports hall and its terraces, the block with the Hajduk crest (north of Tvrđava Gripe) | `dist/koteks.js` for the art; placed in `dist/neighbourhoods.js` after the Gripe fortress |
+| Bačvice and Ovčice (beach, pavilion, red house, people, shore detail) | `dist/bacvice.js` for the art; placed in `dist/neighbourhoods.js` (`bacvice`) and `dist/city-plan.js`; the headland is filled in `dist/split.js` |
+| Koteks, the Gripe sports hall and its terraces, the block with the Hajduk crest and the balconied block (north of Tvrđava Gripe) | `dist/koteks.js` for the art; placed in `dist/neighbourhoods.js` after the Gripe fortress |
+| Joker mall, the Brodarica coloured blocks, Westgate and Dalmatia Tower | `dist/brodarica.js` for the art; placed in `dist/neighbourhoods.js` |
+| HNK theatre and Trg Gaje Bulata (bastion, dormered house, corner house, Prima block, brown house, Marmontova 3) | `dist/gaje-bulata.js` for the art; placed in `dist/split.js` |
+| Marmontova (house fronts, paving, lamps) and the villas and plane trees north of Đardin | `dist/marmontova.js` for the art; placed in `dist/split.js` and `dist/neighbourhoods.js` |
+| Running swimmers over by boat, and the red water | `dist/runover.js` for the rules and painting, wired in `dist/game.js`; the swimmers are listed in `dist/bacvice.js` |
+| The port: Dalmacijavino works and car park, port authority building, coach station | `dist/port.js` for the art; placed in `dist/split.js` and `dist/neighbourhoods.js` |
 | Cats, gulls, bins, courts, car parks, playgrounds, Mediterranean planting | `dist/details.js` |
 | More Zagreb | [Kaptol exercise](templates/split-block-brief.md#first-kaptol-exercise) and [Zagreb terrain guide](templates/split-authoring.md#extending-zagreb), then `dist/zagreb.js` |
 | Architecture or harbour art | `dist/dalmatia.js` contains the geometry kit. [Map and terrain notes](docs/maps.md) list the landmarks. |

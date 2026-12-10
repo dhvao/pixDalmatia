@@ -6,7 +6,7 @@ const CityPlan=(()=>{
   const garage={name:"Kampus Garage",activity:"service",approach:[216,-48],entrance:{x:216.5,y:-45.2},bounds:[212,-51,221,-43],
     bay:[214,-50,219,-45.5],mapOverview:true};
   const sites=[
-    {name:"Trg Gaje Bulata",title:"Trg Gaje Bulata · Theatre square",approach:[8,7],bounds:[2,6,12,9]},
+    {name:"Trg Gaje Bulata",title:"Trg Gaje Bulata · Theatre square",approach:[11,4],bounds:[9,-1,15,9]},
     {name:"Sumporno kupalište",title:"Sumporno kupalište · Sulphur baths",approach:[14,11],bounds:[12,8,17,12]},
     {name:"Palača Nakić",title:"Palača Nakić · Art Nouveau palace",approach:[15,23],bounds:[12,20,17,24]},
     {name:"Sinagoga",title:"Sinagoga · Jewish quarter",approach:[28,21],bounds:[25,18,30,23]},
@@ -123,13 +123,13 @@ const CityPlan=(()=>{
     place("fineArtsMuseum",35,-3,7,4,"c");
     landscape(35,1,5,1,"q");
     place("dominicChurch",68,27,4,2,"c");
-    fixtures("flowerStand",[[4,6,0],[16,11,2],[20,27,1],[72,21,0],[74,31,2],[94,19,1]],1,1,"m");
+    fixtures("flowerStand",[[16,11,2],[20,27,1],[72,21,0],[74,31,2],[94,19,1]],1,1,"m");
     fixtures("cafe",[[3,30,2],[19,39,1],[37,47,2],[47,48,0],[64,48,2],
       [98,22,1],[130,43,0]],3,2,"m");
     fixtures("cafe",[[5,39,0]],2,2,"m");
-    fixtures("stonePlanter",[[3,8],[7,8],[14,29],[20,37],[52,0],[60,9],[51,49],[68,51],
+    fixtures("stonePlanter",[[14,29],[20,37],[52,0],[60,9],[51,49],[68,51],
       [35,-40],[75,-76],[118,-95],[110,27],[142,11]],1,1,"m");
-    fixtures("lanternPost",[[8,8],[12,18],[22,22],[21,34],[38,8],[55,21],[58,37],[67,26],
+    fixtures("lanternPost",[[12,18],[22,22],[21,34],[38,8],[55,21],[58,37],[67,26],
       [3,50],[12,51],[34,51],[48,51],[75,49],[-7,30],[-11,40],[-14,51]],1,1,"m");
     fixtures("shopCanopy",[[12,30,0],[22,16,2],[20,34,1],[28,22,2],[58,20,0],
       [74,36,1],[102,27,2],[138,31,0]].filter(([x,y])=>"hc".includes(tile(x,y-1))),1,1,null);
@@ -189,6 +189,14 @@ const CityPlan=(()=>{
     lane(coastWalk,2,"q");
     landscape(179,63,7,4,"e"); landscape(194,63,7,3,"a");
     landscape(235,74,28,4,"e");
+    // Ovčice: a pine grove behind the pebbles, salt cedars and bathers at the water.
+    place("bacviceShore",177,60,13,17,null);
+    for(const [x,y,n] of [[179,57,1],[181,58,4],[187,58,2],[182,57,0]]) place("pine",x,y,1,1,"t",n);
+    for(const [x,y,n] of [[179,62,2],[182,64,5],[187,64,1],[190,63,6]]) place("tamarisk",x,y,1,1,"t",n);
+    place("bacviceSunbathers",178,67,5,1,null); place("bacviceSunbathers",186,70,3,1,null);
+    place("bacviceUmbrellas",181,67,1,1,null,3);
+    place("bacviceBathers",177,68,13,8,null);
+    place("playground",184,63,3,3,"m");
     fixtures("cafe",[[176,59,1],[183,59,2],[203,60,0],[225,60,1],[242,68,2],[258,69,0]],3,2,"m");
     fixtures("parasol",[[178,65,0],[184,67,2],[188,67,1],[193,65,2],[199,65,0],[201,65,1],
       [223,67,2],[228,70,0],[238,76,0],[243,77,1],[249,77,2],[254,78,0],[261,76,1]],1,1,"m");

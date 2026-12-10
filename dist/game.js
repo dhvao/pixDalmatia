@@ -51,6 +51,8 @@
   const playerLabel = document.querySelector("#player-label");
   const player = { ...area.start, angle: -.25, appearance:Wardrobe.read() };
   const voyage=Sailing.create(Split);
+  // Swimmers a boat has gone over, and the red water it left (runover.js).
+  const runOver=RunOver.create((x,y)=>Split.tile(x,y)==="~");
   const cement=Cementara.create();
   // The Telegrin flag, the saucer and the black hole (blackhole.js).
   const hole=BlackHole.create(Split);
@@ -750,9 +752,16 @@
     }
     for (const list of scene.pieces.values()) for (const f of list) if (f.owner===order.index) changed.push(f);
     for (const f of collapse.ruin) measure(f);
+    // Torn ends left on bays that are falling now come down with them.
+    const torn=scene.extras.filter(f=>f.torn?.fallen);
+    if (torn.length) {
+      scene.extras=scene.extras.filter(f=>!f.torn?.fallen);
+      changed.push(...torn);
+    }
     const rect=objectRect(order.index);
     const receivers=updateShadows(changed);
     const dirty=grow(emptyRect(),rect.c0,rect.r0,rect.c1,rect.r1);
+    if (torn.length) { const r=facesRect(torn); grow(dirty,r.c0,r.r0,r.c1,r.r1); }
     if (receivers) grow(dirty,receivers.c0,receivers.r0,receivers.c1,receivers.r1);
     // Under reduced motion the building is replaced by its ruin next frame.
     if (motionPreference.matches) collapse.duration=.05;
@@ -763,6 +772,7 @@
   }
   // The collapse has landed: bake the ruin (and settled bricks) in for good.
   function commitRuin(collapse,ruin) {
+    ruin=ruin.filter(f=>!f.torn?.fallen);
     for (const f of ruin) measure(f);
     scene.extras.push(...ruin);
     const receivers=updateShadows(ruin);
@@ -789,6 +799,31 @@
     }
     for (const rect of dirty) repaintScene(rect,false);
     mapCache=null; mapStamp=-Infinity;
+  }
+
+  // Take everyone the hull has reached out of the baked scene and redraw there.
+  function stepRunOver(dt) {
+    if(area!==Split || !scene) return;
+    const people=Split.objects.flatMap(o=>o.people ?? []);
+    const hit=runOver.step(dt,ship,people);
+    if(!hit.length) return;
+    const gone=[];
+    for(const person of hit) {
+      for(let i=person.from;i<person.to;i++) {
+        gone.push(measure(packedFace(scene,i)));
+        scene.hidden[i]=1;
+      }
+      shakeAt(person.x,person.y,3);
+    }
+    queueRepaint(facesRect(gone));
+    queueRepaint(updateShadows(gone));
+    flushRepaints();
+  }
+  function paintRedSea() {
+    runOver.paint(ctx,project,(x,y)=>{
+      const [u,v,depth]=project(x,y,0);
+      return sceneDepth(Math.floor(u/world.cellX),Math.floor(v/world.cellY))>depth+.2;
+    });
   }
 
   // --- TNT, crashes and the effects drawn over the scene ----------------------
@@ -927,6 +962,8 @@
     Demolition.calm=motionPreference.matches;
     const {detonated,finished:landed}=Demolition.step(dt,area);
     for (const charge of detonated) detonate(charge);
+    for (const c of Demolition.collapses)
+      if (c.rumble && c.area===area && !c.done && c.delay<=0) shakeAt(c.centre.x,c.centre.y,Demolition.rumble(c));
     for (const collapse of landed) {
       commitRuin(collapse,Demolition.finish(collapse));
       landing(collapse);
@@ -987,7 +1024,8 @@
       const started=performance.now();
       const positions=Demolition.pose(c,t), faces=c.moving.map(m=>m.face);
       const rise=Demolition.ruinRise(t);
-      const ruinPositions=rise>.02 ? c.ruin.map(f=>f.vertices.map(([x,y,z])=>[x,y,.04+(z-.04)*rise])) : [];
+      const ruin=c.ruin.filter(f=>!f.torn?.fallen);
+      const ruinPositions=rise>.02 ? ruin.map(f=>f.vertices.map(([x,y,z])=>[x,y,.04+(z-.04)*rise])) : [];
       let u0=Infinity,u1=-Infinity,v0=Infinity,v1=-Infinity;
       for (const set of [positions,ruinPositions]) for (const quad of set) if (quad) for (const [x,y,z] of quad) {
         const [u,v]=project(x,y,z);
@@ -1002,7 +1040,7 @@
       const ox=c0*world.cellX, oy=r0*world.cellY;
       const local=(x,y,z)=>{const [u,v,d]=project(x,y,z);return [u-ox,v-oy,d];};
       rasterMoved(buf,faces,positions,grid,local);
-      if (ruinPositions.length) rasterMoved(buf,c.ruin,ruinPositions,grid,local);
+      if (ruinPositions.length) rasterMoved(buf,ruin,ruinPositions,grid,local);
       for (let r=0;r<rows;r++) for (let k=0;k<cols;k++) {
         const i=r*cols+k;
         if (buf.glyphs[i] && buf.depth[i]<=still.depth[(r0+r)*world.columns+c0+k]) buf.glyphs[i]=0;
@@ -2167,6 +2205,7 @@
       ctx.fillRect(-dx/scale,-dy/scale,width/scale,height/scale);
     }
     drawTerrain();
+    if (area===Split) paintRedSea();
     if (area===Split) BlackHole.drawGround(hole,ctx,holeFx,animationTime);
     drawLayers();
     textStyle(ctx,world.cellX*1.50);
@@ -2181,6 +2220,7 @@
       for(const signal of traffic.signals) if(onScreen(signal)) actors.push(signal);
       for(const object of [area.crane,voyage.cruise,voyage.boat,jet]) if(onScreen(object)) actors.push(object);
       if (voyage.workboat.launched && onScreen(voyage.workboat)) actors.push(voyage.workboat);
+      for(const vessel of voyage.marina) if(onScreen(vessel)) actors.push(vessel);
       if (voyage.yard.stage<Sailing.stations.length && onScreen(voyage.yard)) actors.push(voyage.yard);
       if(plantVisible) {
         if(cement.installed) actors.push(Cementara.machine);
@@ -2212,6 +2252,13 @@
 
   function waterEffects(t) {
     const calm=motionPreference.matches;
+    for(const {x,y,age} of runOver.state.splashes) {
+      arc(x,y,.3+age*1.8,.09,0xd83a40,"o",30,t);
+      if(!calm) for(let i=0;i<14;i++) {
+        const a=i*2.4, d=.15+age*(1+World.noise(i,9,5)*1.4);
+        sign(x+Math.cos(a)*d,y+Math.sin(a)*d,.1+Math.sin(age/.7*Math.PI)*(.3+World.noise(i,11,5)*.9),"*",i%4?0xc4161f:0xf2e9e4);
+      }
+    }
     if (ship.sink || (ship.impact && ship.contactSpot)) {
       const spot=ship.sink?ship:ship.contactSpot, age=ship.sink%1 || (.65-ship.impact);
       const r=ship.sink?(ship.cruise?2.2:1)+age*2:.38+age*2.3;
@@ -2296,7 +2343,7 @@
     }
     for(const depot of Demolition.depots(area)) live.push(activitySite(depot.name+" TNT refill",depot,"service"));
     for(const station of Sailing.stations) live.push(activitySite(station.action,station,"service"));
-    for(const [vessel,name] of [[voyage.boat,"Small boat"],[voyage.cruise,"Cruise ship"],[voyage.workboat,"Pilot boat"]]) {
+    for(const [vessel,name] of [[voyage.boat,"Small boat"],[voyage.cruise,"Cruise ship"],[voyage.workboat,"Pilot boat"],...voyage.marina.map(v=>[v,v.title])]) {
       if(vessel.sink || (vessel.workboat && !vessel.launched)) continue;
       const dock=vessel.port ?? vessel.berth;
       live.push({...activitySite(name,vessel,"travel",dock?.land ?? vessel),
@@ -2575,7 +2622,7 @@
     const hideBoatAction=finished || expandedMap || !!flight || !!(ship.attack || ship.sink) || !(ship.afloat?(nearby || transfer):boardable || enterable || car.occupied);
     if(boatAction.hidden!==hideBoatAction) boatAction.hidden=hideBoatAction;
     const action=car.occupied?"Park and get out":enterable?"Drive "+enterable.name:
-      ship.afloat && ship.cruise?(nearby && !nearby.land?"Return to small boat":"Dock cruise ship"):(transfer || cruiseBoardable)?"Board cruise ship":ship.afloat?"Go ashore":boardable?.workboat?"Board pilot boat":"Board ship";
+      ship.afloat && ship.cruise?(nearby && !nearby.land?"Return to small boat":"Dock cruise ship"):(transfer || cruiseBoardable)?"Board cruise ship":ship.afloat?"Go ashore":boardable?.workboat?"Board pilot boat":boardable?.marina?"Board "+boardable.title:"Board ship";
     if(boatAction.textContent!==action)boatAction.textContent=action;
     boatAction.title=action+" (F)";
     updateYard(inSplit && !riding && !flight && !finished && !expandedMap);
@@ -2655,6 +2702,7 @@
     }
     Demolition.reset();
     blasts.length=0; shake.amp=0; layers.length=0;
+    runOver.reset();
     clearDriveInput(); armTeleport(false); drive.reset(); car=drive.car; vehicleDeathAt=Infinity; markCars();
     traffic.reset();
     voyage.reset();ship=voyage.active;boarding=false;sailAfterBoard=null;walkAfterLanding=null;
@@ -2865,6 +2913,7 @@
           if (ship.sink) battle.fatalHit="sunk";
           battle.hp=0;
         }
+        stepRunOver(dt);
         if (ship.splash) {
           ship.contactSpot=ship.splash;
           shakeAt(ship.splash.x,ship.splash.y,5);
@@ -3754,6 +3803,19 @@
       const [u,v]=project(x,y,z), i=Math.floor(v/world.cellY)*world.columns+Math.floor(u/world.cellX);
       return {glyph:String.fromCharCode(still.glyphs[i]),color:still.colors[i],depth:still.depth[i]};
     }
+  };
+  // Test hooks for the boat run-overs: put the boat to sea and steer it.
+  window.runover={
+    state:runOver.state,
+    get boat() { return {x:ship.x,y:ship.y,afloat:ship.afloat,hull:ship.hull}; },
+    people:()=>Split.objects.flatMap(o=>o.people ?? []).map(p=>({x:p.x,y:p.y})),
+    launch(x,y) {
+      Object.assign(ship,{x,y,afloat:true,port:null,course:[]});
+      Object.assign(player,{x,y,path:[]});
+      path=[];
+    },
+    course:(x,y)=>voyage.setCourse({x,y}),
+    helm:(x,y)=>voyage.helmTo({x,y})
   };
   // Test hooks for tests/blackhole.py: start the event, jump ahead in it and
   // read what it did.

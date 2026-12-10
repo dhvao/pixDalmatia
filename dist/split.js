@@ -38,7 +38,7 @@ const Split = (() => {
     {name:"Prokurative",title:"Prokurative · Republic Square",approach:[4,36],bounds:[0,27,9,45],labelOffset:[36,4]},
     {name:"Marmontova",approach:[10,31],bounds:[9,7,12,47],labelOffset:[33,6]},
     {name:"Peškarija",title:"Peškarija · Fish Market",approach:[13,17],bounds:[12,12,18,18],labelOffset:[0,16]},
-    {name:"HNK Split",title:"HNK Split · Croatian National Theatre",approach:[8,6],bounds:[2,0,14,7],labelOffset:[0,16]},
+    {name:"HNK Split",title:"HNK Split · Croatian National Theatre",approach:[8,5],bounds:[-2,-1,9,11],labelOffset:[0,16]},
     {name:"Dioklecijanova palača",title:"Dioklecijanova palača · Diocletian’s Palace",approach:[45,24],labelOffset:[0,16]},
     {name:"Zlatna vrata",title:"Zlatna vrata · Golden Gate",approach:[45,10],labelOffset:[0,16]},
     {name:"Grgur Ninski",title:"Grgur Ninski · Gregory of Nin",approach:[43,8],labelOffset:[0,-2]},
@@ -108,12 +108,24 @@ const Split = (() => {
   fill(99,0,3,47,"s"); fill(126,4,3,43,"s"); fill(88,37,65,4,"s");
   fill(96,8,16,8,"q"); fill(100,26,14,9,"q"); fill(131,7,16,12,"q");
   fill(89,53,38,13,"k"); fill(105,66,13,4,"j");
-  fill(135,53,4,25,"j"); fill(135,75,18,4,"j");
+  // The headland that carries the port south and closes Bačvice bay on the west:
+  // quays on the harbour side, a park and promenade above the beach.
+  fill(136,53,16,17,"k"); fill(137,70,15,15,"k"); fill(139,85,11,8,"k"); fill(142,93,6,4,"k");
+  // The park keeps an uneven outline: each side wanders on its own smooth noise.
+  const wander=(y,seed)=>{
+    const i=Math.floor(y/4), t=y/4-i, k=t*t*(3-2*t);
+    return World.noise(seed,i,91)*(1-k)+World.noise(seed,i+1,91)*k-.5;
+  };
+  const parkWest=y=>Math.round(142.8+wander(y,2)*4+(y<60 || y>88?1.2:0));
+  const parkEast=y=>Math.min(y<85?150:148,Math.round(149.4+wander(y,23)*4.6-(y<60?1:0)));
+  for(let y=53;y<=93;y++) fill(parkWest(y)-2,y,2,1,"q");
+  for(let y=58;y<=91;y++) fill(parkWest(y),y,parkEast(y)-parkWest(y),1,"g");
+  for(let y=55;y<=91;y++) fill(parkEast(y),y,1,1,"q");
 
   // A roofscape of attached dwellings broken by stepped lanes and small courts.
   for (const [x,y,l,d,seed] of [
-    [15,1,7,5,10],[1,10,7,5,12],[18,9,5,6,15],[1,18,7,6,18],
-    [24,2,11,4,21],[68,3,18,5,30],[70,11,15,4,36],
+    [18,9,5,6,15],
+    [68,3,18,5,30],[70,11,15,4,36],
     [12,26,3,5,40],[12,42,3,3,47],
     [26,14,8,6,53],[35,14,7,5,54],[29,21,12,2,55],[60,14,5,8,56],[27,26,11,4,62],
     [28,37,10,5,67],[59,36,6,6,69],
@@ -125,12 +137,41 @@ const Split = (() => {
     [88,41,10,5,128],[104,42,18,4,132],[131,43,20,3,135]
   ]) terrace(x,y,l,d,seed);
 
-  place("theatre",2,1,11,4,"c");
+  // Trg Gaje Bulata (art in gaje-bulata.js), by the real compass: the theatre
+  // faces east over the square, between the dormered house and the Venetian
+  // bastion. The ochre corner house stands across the square, the Prima block
+  // and the brown house beyond it, and Marmontova 3 on the way to Prokurative.
+  // West of x=0 the land is only laid later, so pave under those tiles first.
+  fill(-2,0,2,14,"p"); fill(6,-1,9,9,"q"); // The bus station: a platform on the west and a bay the buses turn in.
+  fill(19,0,1,7,"q"); fill(20,0,8,7,"r");
+  place("theatre",-1,1,7,8,"c");
+  place("bulataBastion",-1,10,4,3,"w");
+  place("bulataDormers",4,-4,10,3,"h");
+  place("bulataCorner",15,0,4,6,"h");
+  place("bulataPrima",28,0,7,6,"h");
+  place("busStation",19,0,1,7,"m");
+  place("bulataBrown",28,7,6,4,"h");
+  place("bulataMarmont",2,20,7,5,"h");
+  // Marmontova (art in marmontova.js): the sulphur baths front and the houses
+  // that face the street, its polished paving and lamps.
+  place("marmontFront",2,14,7,6,"h",0);
+  place("marmontPaving",9,9,3,38,null);
+  for (const [x,ys] of [[9,[12,16,20,24,28,32,38,42]],[11,[14,18,22,26,30,36,40,44]]])
+    for (const y of ys) place("marmontLamp",x,y,1,1,"m");
+  for (const y of [2,4,5,7]) place("squareLamp",7,y,1,1,"m");
+  for (const [i,[x,y]] of [[8,-1],[10,-1],[12,-1],[14,2],[14,4],[13,7],[8,8]].entries())
+    place("palmTub",x,y,1,1,"m",i);
+  // Gajin gaj: the Dobri fountain among its lawns, the monument and benches.
+  fill(9,0,2,2,"g"); fill(13,0,1,2,"g"); fill(12,5,2,2,"g");
+  place("fountain",11,0,2,2,"c"); place("gardenFigure",11,5,1,1,"m");
+  place("bench",9,3,2,1,"m"); place("bench",12,3,2,1,"m");
   place("fishHall",12,12,6,3,"c");
   for (const x of [12,16]) place("fishCounter",x,16,2,1,"m");
   place("arcadeWing",0,26,9,2,"h");  // north range
   place("arcadeWing",0,28,2,16,"h",1);
-  for (const [y,d] of [[28,6],[36,8]]) place("arcadeWing",7,y,2,d,"h",2);
+  // The east range of Prokurative turns its back, a row of house fronts, to Marmontova.
+  place("marmontFront",7,28,2,6,"h",1);
+  place("marmontFront",7,36,2,4,"h",2); place("marmontFront",7,40,2,4,"h",3);
   for (const [x,y] of [[51,2],[61,2],[64,3],[51,8],[62,8]]) place("olive",x,y,2,2,"t");
   place("fountain",58,4,2,2,"c"); place("bench",53,5,2,1,"m");
   place("house",36,30,4,3,"h",13);
@@ -209,13 +250,36 @@ const Split = (() => {
   for (const x of [130,140,148]) place("ropeRack",x,35,4,2,"m");
   for (const x of [89,98,107,118,129,141,152]) place("palm",x,49,1,1,"t");
   for (const x of [94,115,133,145]) place("cafe",x,47,3,2,"m",x);
-  for (const x of [91,97,117]) place("house",x,54,5,4,"h",x);
-  for (const x of [93,104,117]) place("slipway",x,60,6,3,"m");
+  // The city port: the coach station, then the derelict Dalmacijavino works
+  // over its car park (art in port.js).
+  place("coachStation",91,54,7,10,"m");
+  place("dalmacijavino",100,54,24,5,"h");
+  place("portCarPark",100,60,22,4,null);
   for (const x of [92,101,117,124]) place("bollard",x,65,1,1,"m");
-  for (const [x,y,w,d,v] of [[88,67,6,2,2],[99,69,5,2,1],[120,69,7,2,3],[142,66,5,2,0],[142,71,5,2,1]])
+  for (const [x,y,w,d,v] of [[88,67,6,2,2],[99,69,5,2,1],[120,69,7,2,3]])
     place("boat",x,y,w,d,null,v);
-  place("harbourLight",149,75,3,3,"c");
-  place("bollard",143,77,1,1,"m");
+  place("harbourLight",143,93,3,3,"c");
+  // Pines, salt cedars and two old villas on the headland.
+  place("bacviceVilla",137,56,4,4,"h",1); place("bacviceVilla",145,53,4,4,"h",3);
+  for(const [x,y,n] of [[145,60,0],[148,62,3],[146,66,1],[149,69,5],[144,71,2],[147,73,6],[145,77,4],
+    [148,80,7],[146,83,8],[144,87,1],[146,89,2]]) place("pine",x,y,1,1,"t",n);
+  for(const [x,y,n] of [[149,58,2],[149,64,5],[148,74,1],[149,77,4],[147,86,3]]) place("tamarisk",x,y,1,1,"t",n);
+  for(const [x,y] of [[145,64],[147,70],[145,81]]) place("palm",x,y,1,1,"t");
+  for(const [x,y,n] of [[143,63,1],[149,67,4],[143,74,2],[148,70,6],[144,84,3],[147,77,5],[143,79,7]])
+    place("oleander",x,y,1,1,"t",n);
+  // Benches along the promenade look east, over the beach.
+  for(const y of [60,68,75,81]) place("bacviceBench",Math.min(parkEast(y),parkEast(y+1))-1,y,1,2,"m");
+  place("bacviceSunbathers",147,92,3,1,null);
+  // Life on the harbour side: lamps and bollards along the edge, café tables,
+  // nets, crates of flowers and walkers on the way to the point.
+  for(const y of [57,65,74,83]) place("bollard",136+(y>=70)+(y>=85)*2,y,1,1,"m");
+  for(const y of [61,71,80]) place("lanternPost",138,y,1,1,"m");
+  place("cafe",138,66,3,2,"m",1); place("marketKiosk",139,55,2,2,"h",1);
+  place("netBasket",138,59,2,1,"m"); place("netBasket",138,76,2,1,"m");
+  for(const [x,y] of [[141,60],[141,72],[141,84]]) place("stonePlanter",x,y,1,1,"m");
+  place("bacviceWalkers",138,63,3,1,null); place("bacviceWalkers",142,88,1,1,null);
+  place("bacviceQuay",136,53,16,44,null);
+  place("bollard",138,84,1,1,"m"); place("bollard",140,92,1,1,"m");
 
   Neighbourhoods.build({fill,place,terrace,tile:(x,y)=>grid[y-north]?.[x-west]});
   RegionalArt.cityPort({fill,place,tile:(x,y)=>grid[y-north]?.[x-west]});
@@ -227,7 +291,7 @@ const Split = (() => {
   sites.push(...CityPlan.sites,...EastSplit.sites,...Neighbourhoods.sites);
   sites.push(...RegionalArt.portSites);
   sites.push(...Solin.sites,...Kastela.sites);
-  Sailing.stamp(fill,place);
+  Sailing.stamp(fill,place,(x,y)=>grid[y-north]?.[x-west]);
   RegionalArt.touchups({place,tile:(x,y)=>grid[y-north]?.[x-west]});
   for (const port of Sailing.ports) sites.push({name:port.name,port,approach:[Math.floor(port.land.x),Math.floor(port.land.y)],labelOffset:[0,-3]});
   for(const berth of Sailing.berths) sites.push({name:berth.name,sea:true,berth,
@@ -303,7 +367,8 @@ const Split = (() => {
     // building can later be cracked, scorched or demolished on its own.
     for (const item of objects) {
       const from=mesh.length;
-      if(!RegionalArt.draw(mesh,item) && !EastSplit.draw(mesh,item) && !Koteks.draw(mesh,item) &&
+      if(!RegionalArt.draw(mesh,item) && !EastSplit.draw(mesh,item) && !Koteks.draw(mesh,item) && !Bacvice.draw(mesh,item) &&
+        !Brodarica.draw(mesh,item) && !GajeBulata.draw(mesh,item) && !Marmontova.draw(mesh,item) && !PortSplit.draw(mesh,item) &&
         !Solin.draw(mesh,item) && !Details.draw(mesh,item)) Dalmatia.draw(mesh,item);
       item.faces=[from,mesh.length];
     }

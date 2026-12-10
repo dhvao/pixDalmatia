@@ -436,24 +436,6 @@ const Dalmatia = (() => {
     }
   }
 
-  function theatre(mesh,o) {
-    const {x,y,w,d}=o, cx=x+w/2, cy=y+d/2, front=y+d;
-    box(mesh,cx,cy,.05,w,d,4.55,plaster[4]);
-    roof(mesh,cx,cy,4.60,w+.2,d+.2,1.00,roofs[1]);
-    for (const z of [.12,1.86,4.48]) box(mesh,cx,cy,z,w+.16,d+.18,.15,marble);
-    for (let i=-3;i<=3;i++) {
-      const px=cx+i*1.42;
-      box(mesh,px,front,.08,.88,.12,1.14,voidInk);
-      arch(mesh,px,front+.08,1.22,.44,.15,.20);
-      box(mesh,px,front+.03,2.28,.67,.10,1.16,voidInk);
-      arch(mesh,px,front+.05,3.44,.34,.12,.20);
-    }
-    for (const dx of [-2.2,-.76,.76,2.2]) column(mesh,cx+dx,front+.16,1.98,2.38,.17);
-    box(mesh,cx,front+.13,4.36,5.12,.48,.22,chalk);
-    twoSidedTriangle(mesh,[cx-2.61,front+.35,4.58],[cx+2.61,front+.35,4.58],
-      [cx,front+.35,5.46],marble);
-  }
-
   function papalic(mesh,o) {
     const {x,y,w,d}=o, cx=x+w/2, cy=y+d/2, front=y+d;
     box(mesh,cx,cy,.05,w,d,3.76,limestone);
@@ -1683,26 +1665,6 @@ const Dalmatia = (() => {
       block(w*.425,-d*.09,h+1.28,w*.16,d*.84,.10,tile);
       return;
     }
-    if(type==="retailHall") {
-      const glass=mat([75,124,140]), silver=mat([193,197,189]), blue=mat([68,105,129]);
-      const front=d/2;
-      block(0,0,.05,w,d,2.32,silver);
-      block(0,front+.03,.18,w-.30,.07,1.75,glass);
-      for(let k=0;k<w;k++) block(k-w/2+.5,front+.09,.18,.07,.08,1.81,iron);
-      block(0,0,2.37,w+.16,d+.16,.21,silver);
-      block(-w*.13,-.38,2.58,w*.40,d*.35,.42,glass);
-      for(let j=0;j<5;j++) block(-w*.31+j*w*.09,-.38,3.00,.10,d*.37,.06,silver);
-      block(w*.29,front+.13,.09,3.4,.32,3.00,blue);
-      block(w*.29,front+.32,.12,2.30,.08,1.16,glass);
-      block(w*.29,front+.63,1.39,3.8,1.11,.16,silver);
-      const letters=["001 111 101 111 110","001 101 110 100 101","001 101 100 110 110","101 101 110 100 101","111 111 101 111 101"];
-      letters.forEach((row,j)=>[...row].forEach((bit,k)=>{
-        if(bit==="1") block(w*.29+(k-9)*.15,front+.31,2.70-j*.136,.142,.055,.128,chalk);
-      }));
-      for(const [k,material] of [blue,silver,iron].entries())
-        block(w/2+.04,-d*.23+k*.79,.38,.10,.68,1.54,material);
-      return;
-    }
     if(type==="northArena") {
       const steel=mat([152,169,174]), glass=mat([74,117,132]);
       block(0,0,.05,w,d,1.55,glass);
@@ -2118,7 +2080,6 @@ const Dalmatia = (() => {
       return;
     }
     if (type==="arcadeWing") { arcadeWing(mesh,o); return; }
-    if (type==="theatre") { theatre(mesh,o); return; }
     if (type==="papalic") { papalic(mesh,o); return; }
     if (type==="fishHall") {
       block(0,0,.05,w,d,2.52,plaster[2]);

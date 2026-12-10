@@ -27,7 +27,7 @@ const RegionalArt=(()=>{
   ];
   const portLiners=[
     {name:"Dalmatian Horizon",x:94,y:74,w:24,d:6},
-    {name:"Adriatic Star",x:147,y:55,w:7,d:20,heading:-Math.PI/2}
+    {name:"Adriatic Star",x:88,y:83,w:7,d:20,heading:-Math.PI/2}
   ];
   function cityPort({fill,place,tile}) {
     fill(104,69,14,4,"k");
@@ -64,7 +64,7 @@ const RegionalArt=(()=>{
     const props=[
       ["marketKiosk",7,-6,2,2,"h",1],["marketKiosk",72,-75,2,2,"h",0],
       ["coachShelter",119,-95,5,2,null,0],["wharfStore",88,65,4,2,"h",0],
-      ["wharfStore",109,62,4,2,"h",0],["netBasket",116,64,2,1,"m",0],
+      ["wharfStore",123,62,4,2,"h",0],["netBasket",116,64,2,1,"m",0],
       ["stonePlanter",48,52,1,1,"m",0],["netBasket",-8,50,2,1,"m",0],
       ["cafe",183,61,3,2,"m",2],["marketKiosk",256,66,2,2,"h",1],
       ["gardenBeds",33,93,3,2,"m",0],["netBasket",39,90,2,1,"m",0],
@@ -376,8 +376,9 @@ const RegionalArt=(()=>{
             block(u,front+.027,z+.25,.84,.06,.49,windows);
             block(u,front+.065,z+.25,.041,.025,.49,plaster);
           }
+          const bay=(d-.34)/4.66;
           for(const n of [-1.65,-.55,.55,1.65])
-            block(side+.036,n,z+.25,.051,.78,.49,windows);
+            block(side+.036,n*bay,z+.25,.051,.78*bay,.49,windows);
         }
         block(0,0,5.26,w-.15,d-.16,.16,zinc);
         block(-1.72,-.69,5.42,1.68,1.27,.41,plaster);

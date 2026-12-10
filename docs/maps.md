@@ -1,6 +1,6 @@
 # Split street plan
 
-New games and restarts begin at the Pjaca (18,24). The 361 × 389 Split grid includes 67,184 connected mainland tiles and 1,439 island tiles. Zagreb has a separate 47 × 52 grid. +X runs east and +Y runs south on both maps. The expanded map opens near the player and lists activities and places for the current area.
+New games and restarts begin at the Pjaca (18,24). The 361 × 389 Split grid includes 67,088 connected mainland tiles and 1,439 island tiles. Zagreb has a separate 47 × 52 grid. +X runs east and +Y runs south on both maps. The expanded map opens near the player and lists activities and places for the current area.
 
 The design takes the palace’s four gates and crossing streets, the Peristil and the octagonal cathedral from the historic centre. The play map shortens the routes between the Pjaca, Pazar and Riva. Building footprints, housing blocks, piers and boats are composed for the game’s scale. [Visit Split’s palace guide](https://visitsplit.com/en/448/diocletian-palace) · [Cathedral of Saint Domnius](https://visitsplit.com/en/527/cathedral-of-saint-domnius)
 
@@ -12,8 +12,8 @@ The design takes the palace’s four gates and crossing streets, the Peristil an
 | Grgur Ninski | (43,8) | The book-bearing statue stands beside the Chapel of St. Arnir and its detached bell tower. Its pedestal blocks footsteps and allows a clear line of fire. |
 | Pjaca | (18,24) | Loggia, clock and fountain beside the west gate |
 | Voćni trg | (18,38) | An octagonal Venetian tower faces the shuttered Milesi façade across the square. A small bronze Marko Marulić stands near the palace. Follow the passage beside the tower to the Riva. |
-| Prokurative | (4,36) | Three red arcaded wings enclose the square. Its south end opens toward the sea and its east passage leads to Marmontova. |
-| Marmontova, Peškarija and HNK Split | (10,31), (13,17), (8,6) | Follow the pedestrian street north from the Riva past the fish counters to the theatre forecourt. |
+| Prokurative | (4,36) | Red arcaded wings enclose the square. Its south end opens toward the sea and its east passage leads to Marmontova, where the east range shows a row of house fronts. |
+| Marmontova, Peškarija and HNK Split | (10,31), (13,17), (8,5) | Follow the pedestrian street north from the Riva past the fish counters to the theatre forecourt. |
 | Papalićeva palača | (54,21) | The City Museum’s Gothic courtyard window stands northeast of the central palace crossing. |
 | Peristil | (44,30) | The sphinx rests on a pale plinth north of the compass paving. Walk here to wake it. |
 | Sv. Duje | (51,34) | Freestanding bell tower beside the octagonal former mausoleum |
@@ -28,7 +28,7 @@ The design takes the palace’s four gates and crossing streets, the Peristil an
 | Cloister Garden | (136,13) | Four stone piers support a shaded walk beside a fountain. |
 | Ropewalk | (137,39) | Parallel ropes stretched on timber racks. |
 | Shipwrights’ Quay | (111,64) | Boat sheds, slipways and hull ribs on the working quay. |
-| Outer Mole | (141,76) | A long walk over water to the masonry harbour light, with Adriatic Star moored on the basin side. |
+| Outer Mole | (141,76) | The headland that carries the port south and closes Bačvice bay, with a park, a promenade and the masonry harbour light at its tip. Adriatic Star lies off to the west. |
 | Gat sv. Duje | (110,71) | Ferry ramps, a passenger canopy and the moored Dalmatian Horizon share the inner quay. |
 | Vanjski gat | (128,80) | The international passenger terminal occupies the west arm of the Outer Mole. Walk west to the green navigation beacon at Lukobran lighthouse (120,78). [City Port Basin](https://portsplit.hr/en/city-port-basin) · [Outer berth construction photos](https://www.pomgrad.com/databases/internet/_public/content30.nsf/web30?Openagent=&id=4B2BF0479623CBD8C12581C4004533CF) |
 | Hotel Marjan | (−11,48) | A yellow tower crane works above the open hotel frame on Zapadna obala. Kerum sits by the hoarding just west of the approach. |
@@ -47,8 +47,8 @@ The design takes the palace’s four gates and crossing streets, the Peristil an
 | Kineski zid and Karamanova | (4,−22), (37,−42) | The ten-floor slab faces the stadium. A shorter five-floor block faces it across the residential street. The tower court meets the road east of the stadium. |
 | Bene, Kašjuni and Kaštelet | (−60,−10), (−59,28), (−55,30) | Bene lines the north coast. The Kaštelet chapel stands where the Meje street ends beside the pebble shore, with Kašjuni farther west. |
 | Arheološki muzej | (7,−4) | The garden displays stone fragments and carved sarcophagi between shady pergolas. |
-| Koteks | (77,−58) | North of Gripe, across the ring road: the Gripe sports hall under its folded white roof with the dark glazed gable, flags and wide stone steps; the stepped commercial terraces with planters and the KOTEKS sign; the round white pavilion with its café; and the floodlit football pitch across the road on the lawn. The row of filler flats that stood here made way for it. |
-| Hajdukova zgrada | (119,−62) | The tall pale apartment slab with the Hajduk crest painted almost as wide as its south end wall (blue ring lettered HAJDUK SPLIT round the red and white chequerboard), on the far side of the north road from Koteks. |
+| Koteks | (77,−58) | North of Gripe, across the ring road: the Gripe sports hall under its folded white roof with the dark glazed gable, flags and wide stone steps; the stepped commercial terraces with planters and the KOTEKS sign; the apartment slab with the Hajduk crest; and the floodlit football pitch across the road on the lawn. The row of filler flats that stood here made way for it. |
+| Hajdukova zgrada | (97,−59) | The tall pale apartment slab with the Hajduk crest painted almost as wide as its south end wall (blue ring lettered HAJDUK SPLIT round the red and white chequerboard), at the east end of the Koteks block. A balconied block with a roof garden stands across the north road, where the slab stood before. |
 | Tvrđava Gripe | (89,−12) | The Venetian fortress stands on its own hill. From the forecourt at the foot of the stair, look up at the pale limestone bastions, the cordon under the parapets, the cannon, and the Maritime Museum barracks around the parade ground. |
 | Telegrin, Šantine stine and Rt Marjan | (−48,9), (−66,24), (−84,11) | Follow the summit trail to the mast, south to St Jerome’s cliff chapel or west to St George’s headland. |
 | Manuš | (66,−26) | Ulica Marina Držića runs between the tree-lined edge of Đardin and Gripe. A cream tower with an open roof frame stands behind pink and lime shopfronts. |
@@ -59,10 +59,11 @@ The design takes the palace’s four gates and crossing streets, the Peristil an
 | Kotarska tržnica | (181,33) | A covered produce market opens onto the eastern neighbourhood’s forecourt. |
 | Konzum | (21,−19) | A red fascia faces the small forecourt and the driveable 4×4 on the block between Poljud and the housing slabs. |
 | Spaladium Arena, Brodarica and Kopilica | (33,−76), (76,−75), (121,−97) | The outer avenues pass the arena, Joker plaza, modern flats and the suburban rail platforms. |
+| Brodarica blocks and Dalmatia Tower | (92,−79), (117,−77) | Joined coloured apartment blocks round a court east of Joker; across the road, Westgate to the south-west and Dalmatia Tower to the north-east. |
 | Kolodvor Split and Gradska luka | (85,59), (83,73) | From Pazar, walk southeast to the station platform facing the ferry basin. |
-| Bačvice | (163,59) | A curved strip of sand, parasols and shuttered bathing cabins beyond the eastern quay. |
+| Bačvice | (163,59) | A half-moon of sand east of the port headland, with red parasols, bathers, picigin players and the stepped bathing pavilion. The red house and its neighbours stand above the coast road. |
 | Palača Nakić and Sinagoga | (15,23), (28,21) | An Art Nouveau façade opens onto the Pjaca. The synagogue sits inside the western palace wall. |
-| Sumporno kupalište and Trg Gaje Bulata | (14,11), (8,7) | The decorated sulphur baths lead up Marmontova to the theatre square. |
+| Sumporno kupalište and Trg Gaje Bulata | (14,11), (11,4) | The decorated sulphur baths lead up Marmontova to the theatre square. The theatre faces east over it, with the ochre corner house, the Prima block and a small brown house beyond. Marmontova 3 stands between the theatre and Prokurative. |
 | Šperun, Sv. Frane and Trg Franje Tuđmana | (−4,43), (−3,45), (4,46) | The small Varoš square leads past the church, Bajamonti Palace and the open mouth of Prokurative. |
 | Galerija umjetnina and Sv. Dominik | (38,1), (69,29) | The art museum sits west of Đardin, beside the northern approach to the palace. The Dominican church faces the market near the Silver Gate. |
 | Galerija Meštrović and Sustipan | (−48,28), (−21,58) | The gallery and sculpture gardens stand past the Meje villas. Sustipan's circular pavilion overlooks the piers of the ACI marina. |
