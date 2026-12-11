@@ -498,124 +498,215 @@ const EastSplit=(()=>{
   }
 
 
-  // Tvrđava Gripe: the 17th-century Venetian fortress on its hill east of the
-  // old town, now the Croatian Maritime Museum. A grassy hill with pines lifts a
-  // bastioned trace of pale grey limestone: sloping scarp walls, a rounded
-  // cordon, low parapets with turf behind them, arrowhead bastions with cannon,
-  // the long stone barracks of the museum, and a stair up the south slope to the
-  // gate. The walking grid has no height, so the whole hill is one solid
-  // footprint and the public viewpoint is at the foot of the stair.
+  // Tvrđava Gripe's trace, clockwise from the north-west, as [east,south] of the centre.
+  const gripeTrace=[[-7.2,-7.9],[-5.7,-9.6],[5.9,-8.1],[10.9,-11.1],[10,-3.3],[8.6,-2.8],[8.6,3.2],
+    [11.9,8],[12.1,9.6],[7,8.2],[-3.2,8.4],[-9.2,11.2],[-7.7,4.3],[-6.5,3.5],[-8.2,2],
+    [-11.9,-1.4],[-9,-3.9],[-7.4,-4.2]];
+
+  // Tvrđava Gripe, the Venetian star fort (1647–1682) that houses the Croatian
+  // Maritime Museum. It stands straight on the ground: dark battered limestone
+  // walls with a rounded cordon, dry grass and white railings on the ramparts,
+  // two long barracks ranges, the little stone church and the bow of the
+  // steamship Bakar inside, and two cannons beside the south gate. The trace
+  // follows the aerial plan. The walking grid has no height, so the fort is one
+  // solid footprint and the public viewpoint is in front of the gate.
   function gripeFortress(mesh,o) {
     const {x,y,w,d}=o, cx=x+w/2, cy=y+d/2, B=blocks(mesh,cx,cy);
     const at=(u,n,z)=>[cx+u,cy+n,z];
     const both=(pts,m)=>{ surface(mesh,pts,m); surface(mesh,[...pts].reverse(),m); };
-    const stone=mat([222,217,200],"ashlar"), weathered=mat([194,189,173],"ashlar");
-    const cordon=mat([236,233,220],"ashlar"), turf=mat([122,148,94],"grass");
-    const hill=mat([112,140,88],"grass"), dry=mat([164,156,118],"earth"), rock=mat([176,172,158],"stone");
-    const bronzeGun=mat([70,74,70]), court=mat([214,206,186],"pavers");
-    // The hill: four sloping faces from the street up to a plateau.
-    const H=2.4, bx=w/2-.2, by=d/2-.2, west=-w/2+2.8, east=w/2-2.8, north=-d/2+2.3, south=d/2-3.8;
-    both([at(-bx,by,.05),at(bx,by,.05),at(east,south,H),at(west,south,H)],hill);
-    both([at(bx,-by,.05),at(bx,by,.05),at(east,south,H),at(east,north,H)],hill);
-    both([at(-bx,-by,.05),at(bx,-by,.05),at(east,north,H),at(west,north,H)],hill);
-    both([at(-bx,-by,.05),at(-bx,by,.05),at(west,south,H),at(west,north,H)],hill);
-    both([at(west,north,H),at(east,north,H),at(east,south,H),at(west,south,H)],turf);
-    // Dry patches, limestone outcrops and pines on the slopes the camera sees.
-    const slope=(t,side)=>side==="south"?[west+(east-west)*t,south+(by-south)*.5]:[east+(bx-east)*.5,north+(south-north)*t];
-    for(let i=0;i<9;i++) {
-      const side=i%2?"east":"south", t=.08+noise(i,1,77)*.84, k=.25+noise(i,2,77)*.6;
-      const [u,n]=side==="south"?[west+(east-west)*t,south+(by-south)*k]:[east+(bx-east)*k,north+(south-north)*t];
-      const z=H*(1-k);
-      if(side==="south" && Math.abs(u)<3.2) continue; // keep the gate stair clear
-      if(i%3===0) B(u,n,z-.3,1.2+noise(i,3,77),.8,.7,rock);
-      else if(i%3===1) both([at(u-.7,n-.4,z+.04),at(u+.7,n-.4,z+.04),at(u+.7,n+.4,z+.02),at(u-.7,n+.4,z+.02)],dry);
-      else {
-        lathe(mesh,cx+u,cy+n,z,[[0,.14],[1.6,.1]],6,timber);
-        lathe(mesh,cx+u,cy+n,z+1.3,[[0,.3],[.3,.95],[.7,.75],[1.0,.2]],8,leaf[i%3],0,.8);
-      }
-    }
-    // The bastioned trace: a curtain round a rectangle with an arrowhead bastion
-    // at each corner (curtain, flank, salient, flank, curtain).
-    const [x0,x1,y0,y1]=[-7.6,7.6,-7.2,5.6], a=2.3, f=.8, s=1.5;
-    const corners=[[x0,y0,[0,-1],[1,0]],[x1,y0,[1,0],[0,1]],[x1,y1,[0,1],[-1,0]],[x0,y1,[-1,0],[0,-1]]];
-    const normal=([dx,dy])=>[dy,-dx];
-    const trace=[];
-    for(const [px,py,inDir,outDir] of corners) {
-      const nIn=normal(inDir), nOut=normal(outDir);
-      const p1=[px-inDir[0]*a,py-inDir[1]*a], p3=[px+outDir[0]*a,py+outDir[1]*a];
-      trace.push(p1,[p1[0]+nIn[0]*f,p1[1]+nIn[1]*f],[px+(nIn[0]+nOut[0])*s,py+(nIn[1]+nOut[1])*s],
-        [p3[0]+nOut[0]*f,p3[1]+nOut[1]*f],p3);
-    }
-    const scarp=1.6, lean=.035, top=p=>[p[0]*(1-lean),p[1]*(1-lean)];
-    for(let i=0;i<trace.length;i++) {
-      const p=trace[i], q=trace[(i+1)%trace.length], tp=top(p), tq=top(q);
-      both([at(p[0],p[1],H),at(q[0],q[1],H),at(tq[0],tq[1],H+scarp),at(tp[0],tp[1],H+scarp)],i%5===2||i%5===1?weathered:stone);
-      // Cordon and parapet follow each face.
-      const mx=(tp[0]+tq[0])/2, my=(tp[1]+tq[1])/2, len=Math.hypot(tq[0]-tp[0],tq[1]-tp[1]), ang=Math.atan2(tq[1]-tp[1],tq[0]-tp[0]);
-      box(mesh,cx+mx,cy+my,H+scarp-.02,len+.14,.26,.16,cordon,1,ang);
-      const [nx,ny]=normal([(tq[0]-tp[0])/len,(tq[1]-tp[1])/len]);
-      box(mesh,cx+mx-nx*.2,cy+my-ny*.2,H+scarp+.14,len,.34,.5,stone,1,ang);
-    }
-    // Turf on the ramparts, then the paved parade ground inside.
+    const stones=[mat([122,118,106],"ashlar"),mat([108,105,95],"ashlar"),mat([134,128,113],"ashlar")];
+    const block=[mat([96,94,86],"stone"),mat([146,141,126],"stone"),mat([112,106,92],"stone")];
+    const cordon=mat([156,151,135],"ashlar"), turf=mat([128,134,82],"grass"), dryGrass=mat([172,154,98],"grass");
+    const court=mat([196,190,174],"pavers"), pale=mat([188,181,162],"ashlar"), pink=mat([176,150,128],"ashlar");
+    const gun=mat([40,44,46]), hull=mat([236,236,228],"stucco"), boot=mat([66,132,96]);
+    const pineBark=mat([98,76,58]), pines=[mat([56,92,64]),mat([68,104,70]),mat([48,80,60])];
+
+    const trace=gripeTrace;
+    const H=2.6, top=([u,n])=>[u*.955,n*.955];
     const cap=trace.map(top);
-    for(let i=0;i<cap.length;i++) {
-      const p=cap[i], q=cap[(i+1)%cap.length];
-      both([at(0,0,H+scarp),at(p[0],p[1],H+scarp),at(q[0],q[1],H+scarp),at(0,0,H+scarp)],turf);
-    }
-    const z=H+scarp;
-    B(0,-.4,z,12.2,9.6,.06,court);
-    // The museum barracks along the north side and a shorter range on the east.
-    const range=(u,n,l,s2,floors,ridgeAlongX)=>{
-      const h=floors*1.15+.2;
-      B(u,n,z,l,s2,h,stone);
-      B(u,n,z,l+.04,s2+.04,.3,weathered);
-      for(let f2=0;f2<floors;f2++) {
-        const zz=z+.45+f2*1.15;
-        if(ridgeAlongX) for(let i=0;i<Math.floor(l/1.1);i++) {
-          const uu=u-l/2+.55+i*1.1;
-          B(uu,n+s2/2+.01,zz,.42,.05,.6,ink);
-          B(uu-.29,n+s2/2+.03,zz,.15,.05,.6,shutterColours[0]);
-          B(uu+.29,n+s2/2+.03,zz,.15,.05,.6,shutterColours[0]);
-        } else for(let i=0;i<Math.floor(s2/1.1);i++) {
-          const nn=n-s2/2+.55+i*1.1;
-          B(u+l/2+.01,nn,zz,.05,.42,.6,ink);
-          B(u+l/2+.03,nn-.29,zz,.05,.15,.6,shutterColours[0]);
-        }
+    for(let i=0;i<trace.length;i++) {
+      const p=trace[i], q=trace[(i+1)%trace.length], tp=cap[i], tq=cap[(i+1)%trace.length];
+      both([at(p[0],p[1],.05),at(q[0],q[1],.05),at(tq[0],tq[1],H),at(tp[0],tp[1],H)],stones[i%3]);
+      const dx=tq[0]-tp[0], dy=tq[1]-tp[1], len=Math.hypot(dx,dy), ang=Math.atan2(dy,dx);
+      const nx=dy/len, ny=-dx/len; // outward
+      // Single weathered blocks, then capers and creepers rooted in the joints.
+      for(let k=0;k<Math.floor(len*2.4);k++) {
+        const t=.04+noise(i,k,881)*.92, s=.08+noise(i,k,883)*.82, green=noise(i,k,887)>.9;
+        const u=(p[0]+(q[0]-p[0])*t)*(1-s)+(tp[0]+dx*t)*s, n=(p[1]+(q[1]-p[1])*t)*(1-s)+(tp[1]+dy*t)*s;
+        box(mesh,cx+u+nx*.02,cy+n+ny*.02,.05+(H-.05)*s,green?.22:.34,green?.12:.04,green?.18:.17,
+          green?leaf[k%3]:block[k%3],1,ang);
       }
-      if(ridgeAlongX) gableRoof(mesh,cx+u,cy+n,z+h,l+.3,s2+.4,.9,tile[0],stone);
-      else hipRoof(mesh,cx+u,cy+n,z+h,l+.4,s2+.3,.8,tile[1]);
-      return h;
+      // The round cordon, the parapet above it and the rough grass on top.
+      const mx=(tp[0]+tq[0])/2, my=(tp[1]+tq[1])/2;
+      box(mesh,cx+mx+nx*.07,cy+my+ny*.07,H-.04,len+.16,.24,.2,cordon,1,ang);
+      box(mesh,cx+mx-nx*.12,cy+my-ny*.12,H+.16,len,.28,.34,stones[(i+1)%3],1,ang);
+      box(mesh,cx+mx-nx*.45,cy+my-ny*.45,H+.16,len*.86,.46,.38,i%2?dryGrass:turf,1,ang);
+      for(let k=0;k<Math.floor(len*2);k++) {
+        const t=noise(i,k,891), u=tp[0]+dx*t-nx*.3, n=tp[1]+dy*t-ny*.3;
+        box(mesh,cx+u,cy+n,H+.5,.16,.16,.08+noise(i,k,893)*.2,dryGrass);
+      }
+      // White iron railing on the faces towards the town.
+      if(nx>.3 || ny>.3) {
+        for(let k=0;k<=Math.floor(len/.45);k++) {
+          const t=k/Math.max(1,Math.floor(len/.45));
+          box(mesh,cx+tp[0]+dx*t-nx*.62,cy+tp[1]+dy*t-ny*.62,H+.5,.05,.05,.55,white);
+        }
+        box(mesh,cx+mx-nx*.62,cy+my-ny*.62,H+1.02,len,.05,.05,white,1,ang);
+      }
+    }
+    // Pale dressed quoins on the salients.
+    for(const i of [3,8,11,15]) for(let k=0;k<7;k++) {
+      const s=(k+.5)/7, u=trace[i][0]*(1-s)+cap[i][0]*s, n=trace[i][1]*(1-s)+cap[i][1]*s;
+      B(u,n,.05+k*(H-.1)/7,k%2?.3:.42,k%2?.42:.3,(H-.1)/7-.03,cordon);
+    }
+    // The filled ground inside the walls (the outline cut into triangles).
+    const turn=(a,b,c)=>(b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]);
+    const left=[...cap];
+    while(left.length>2) {
+      const m=left.length;
+      let i=left.findIndex((b,j)=>{
+        const a=left[(j+m-1)%m], c=left[(j+1)%m];
+        return turn(a,b,c)>0 && !left.some(p=>p!==a && p!==b && p!==c &&
+          turn(a,b,p)>=0 && turn(b,c,p)>=0 && turn(c,a,p)>=0);
+      });
+      if(i<0) i=0;
+      const a=left[(i+m-1)%m], b=left[i], c=left[(i+1)%m];
+      both([at(a[0],a[1],H),at(b[0],b[1],H),at(c[0],c[1],H),at(a[0],a[1],H)],turf);
+      left.splice(i,1);
+    }
+    const z=H+.08;
+    B(.4,-.4,H,12.6,10.4,.08,court);
+
+    // Pantile roof with a stone gable at each end; the ridge runs east-west or
+    // north-south.
+    const roof=(u,n,zz,l,s,h,alongX,m,wall)=>{
+      const p=(a,b,c)=>alongX?at(u+a,n+b,zz+c):at(u+b,n+a,zz+c), a=l/2, b=s/2;
+      both([p(-a,-b,0),p(a,-b,0),p(a,0,h),p(-a,0,h)],m);
+      both([p(-a,b,0),p(a,b,0),p(a,0,h),p(-a,0,h)],m);
+      for(const e of [-a+.12,a-.12]) both([p(e,-b+.14,0),p(e,b-.14,0),p(e,0,h-.07),p(e,0,h-.07)],wall);
     };
-    range(-.6,-4.3,11,2.4,2,true);
-    B(-1.4,-4.3+1.21,z+.05,.7,.05,1.1,darkTimber);
-    B(-1.4,-4.3+1.24,z+1.2,1.1,.12,.18,stone);
-    range(5.0,.4,2.2,5.2,1,false);
-    // Courtyard display: an anchor and a ship's gun on a carriage.
-    B(-2.2,1.0,z,1.4,.9,.18,weathered);
-    B(-2.2,1.0,z+.18,.12,.12,1.1,bronzeGun); B(-2.2,1.0,z+1.2,.7,.1,.1,bronzeGun);
-    B(-2.55,1.0,z+.25,.1,.1,.35,bronzeGun); B(-1.85,1.0,z+.25,.1,.1,.35,bronzeGun);
-    B(1.4,1.2,z,1.3,.5,.3,timber); box(mesh,cx+1.6,cy+1.2,z+.35,1.5,.22,.22,bronzeGun,1,.12);
-    // Cannon on the south-east and north-east bastions, and a flag.
-    for(const [u,n,ang] of [[8.4,6.4,.78],[8.4,-8.0,-.78],[-8.4,6.4,2.36]]) {
-      B(u,n,z+.05,.8,.5,.22,timber);
-      box(mesh,cx+u+Math.cos(ang)*.35,cy+n+Math.sin(ang)*.35,z+.3,1.2,.2,.2,bronzeGun,1,ang);
+    // The two long barracks that hold the museum and the archive.
+    const range=(u,n,l,s,floors)=>{
+      const h=floors*1.05+.2;
+      B(u,n,z,l,s,h,pale);
+      for(let f=0;f<floors;f++) for(let i=0;i<Math.floor(l/.95);i++) {
+        const uu=u-l/2+(i+.5)*l/Math.floor(l/.95), zz=z+.4+f*1.05;
+        B(uu,n+s/2+.01,zz-.06,.52,.04,.72,cordon);
+        B(uu,n+s/2+.03,zz,.36,.04,.58,ink);
+      }
+      for(let f=0;f<floors;f++) for(let i=0;i<2;i++) B(u+l/2+.02,n-s/4+i*s/2,z+.4+f*1.05,.04,.36,.58,ink);
+      roof(u,n,z+h,l+.25,s+.35,.85,true,tile[1],pale);
+      for(let i=0;i<3;i++) B(u-l/3+i*l/3,n-.2,z+h+.55,.22,.22,.55,pale);
+    };
+    range(0,-6,11.6,2.9,2);
+    range(-1.6,3.7,8.8,2.5,1);
+
+    // The little church of rough stone: orange roof, door in the south gable,
+    // a bellcote with its bell and a cross.
+    const ch=[2.7,-.7], rough=mat([172,164,142],"stone"), orange=tile[2];
+    B(ch[0],ch[1],z,2,2.8,1.5,rough);
+    roof(ch[0],ch[1],z+1.5,3,2.3,.9,false,orange,rough);
+    B(ch[0],ch[1]+1.42,z,.66,.04,1.1,cordon); B(ch[0],ch[1]+1.45,z,.46,.04,.96,darkTimber);
+    B(ch[0],ch[1]+1.45,z+1.3,.24,.04,.24,ink);
+    for(const k of [-.7,.5]) B(ch[0]+1.02,ch[1]+k,z+.65,.04,.2,.46,ink);
+    for(const s of [-.27,.27]) B(ch[0]+s,ch[1]+1.28,z+2.15,.16,.24,.95,pale);
+    B(ch[0],ch[1]+1.28,z+2.5,.18,.16,.24,mat([128,104,60]));
+    B(ch[0],ch[1]+1.28,z+3.1,.74,.26,.16,pale); B(ch[0],ch[1]+1.28,z+3.26,.36,.22,.18,pale);
+    B(ch[0],ch[1]+1.28,z+3.44,.07,.07,.42,metal); B(ch[0],ch[1]+1.28,z+3.68,.28,.07,.07,metal);
+
+    // The bow of the Bakar on dry land, stem to the south: white hull, green
+    // boot topping, portholes, anchors, her name, a rail and the foremast.
+    const su=5.5, stern=-2.4, deck=2.3;
+    const lines=[[stern,1.15],[1.4,1.15],[2.7,.9],[3.8,.5],[4.5,.05]];
+    for(let i=0;i<lines.length-1;i++) {
+      const [n0,w0]=lines[i], [n1,w1]=lines[i+1];
+      for(const side of [-1,1]) for(const [z0,z1,f0,f1,m] of [[0,.35,.82,.86,boot],[.35,deck,.86,1,hull]]) {
+        const rise=n=>n>2.6?(n-2.6)*.2:0;
+        both([at(su+side*w0*f0,n0,z+z0),at(su+side*w1*f0,n1,z+z0),
+          at(su+side*w1*f1,n1+(z1>1?rise(n1):0),z+z1+(z1>1?rise(n1):0)),
+          at(su+side*w0*f1,n0+(z1>1?rise(n0):0),z+z1+(z1>1?rise(n0):0))],m);
+      }
+      both([at(su-w0,n0,z+deck),at(su+w0,n0,z+deck),at(su+w1,n1,z+deck),at(su-w1,n1,z+deck)],timber);
     }
-    B(-8.6,-7.9,z,.06,.06,2.2,metal);
-    for(const [k,m] of [[0,mat([196,62,50])],[1,white],[2,mat([60,96,160])]]) B(-8.2,-7.9,z+2.0-k*.18,.7,.04,.18,m);
-    // The gate in the middle of the south curtain and the stair up the slope.
-    const gy=y1+.05;
-    B(0,gy,H,2.4,.6,scarp+.9,stone);
-    B(0,gy+.31,H+.05,.9,.05,1.25,ink);
-    B(0,gy+.32,H+1.3,1.3,.08,.2,cordon);
-    B(0,gy+.32,H+1.55,.5,.06,.45,weathered);
-    B(0,gy+.35,H+scarp+.75,2.6,.12,.18,cordon);
-    B(0,(gy+south)/2+.15,H,1.6,south-gy,.08,court);
-    const steps=7;
-    for(let i=0;i<steps;i++) {
-      const n0=south+(by-south)*i/steps, n1=south+(by-south)*(i+1)/steps, zt=H*(1-(i+.5)/steps);
-      B(0,(n0+n1)/2,.05,1.6,n1-n0+.02,zt,court);
-      for(const side of [-1,1]) B(side*.95,(n0+n1)/2,.05,.3,n1-n0+.02,zt+.35,stone);
+    both([at(su-1.15,stern,z),at(su+1.15,stern,z),at(su+1.15,stern,z+deck),at(su-1.15,stern,z+deck)],hull);
+    for(let i=0;i<7;i++) B(su+1.15,-1.8+i*.5,z+1.15,.05,.17,.17,ink);
+    for(const side of [-1,1]) {
+      B(su+side*.62,3.35,z+1.15,.18,.14,.6,gun);
+      B(su+side*.64,3.37,z+1.08,.2,.44,.14,gun);
     }
+    // BAKAR along the starboard side, in a 3x5 pixel alphabet.
+    const glyphs={B:"110101110101110",A:"010101111101101",K:"101101110101101",R:"110101110101101"};
+    [..."BAKAR"].forEach((c,i)=>{
+      for(let k=0;k<15;k++) if(glyphs[c][k]==="1")
+        B(su+1.17,1.3-i*.46-(k%3)*.12,z+deck-.42-Math.floor(k/3)*.11,.04,.12,.11,ink);
+    });
+    for(const [n,half] of [[-2.2,1.1],[-1.4,1.1],[-.6,1.1],[.2,1.1],[1,1.1],[1.8,1.05],[2.7,.88],[3.7,.52],[4.55,.07]])
+      for(const side of [-1,1]) {
+        B(su+side*half,n,z+deck,.05,.05,.55,metal);
+      }
+    for(const side of [-1,1]) {
+      B(su+side*1.1,-.2,z+deck+.52,.05,4,.05,white);
+      for(let k=0;k<8;k++) B(su+side*(1.05-k*.14),1.9+k*.35,z+deck+.52,.07,.38,.05,white);
+    }
+    B(su,.6,z+deck,.1,.1,2.6,metal); B(su,.6,z+deck+1.9,1.3,.07,.07,metal);
+    for(let k=1;k<12;k++) B(su,.6+k*.32,z+deck+2.5-k*.19,.04,.04,.04,ink);
+    B(su,-1.5,z+deck,1.6,1.5,.85,hull); B(su,-1.5,z+deck+.85,1.8,1.7,.1,cordon);
+    for(let k=0;k<3;k++) B(su+.81,-2+k*.5,z+deck+.3,.04,.3,.3,ink);
+
+    // Courtyard exhibits: the old gajeta Perina on its cradle and an anchor.
+    for(const [k,wide] of [[-.9,.35],[-.45,.75],[0,.9],[.45,.75],[.9,.35]]) {
+      B(-3.4+k,-.6,z+.3,.46,wide,.36,timber); B(-3.4+k,-.6,z+.66,.46,wide+.08,.08,white);
+    }
+    B(-3.4,-.6,z,.2,.8,.3,darkTimber); B(-3.3,-.6,z+.7,.06,.06,1.5,darkTimber);
+    B(-.6,.8,z,.9,.5,.14,pale); B(-.6,.8,z+.14,.12,.12,1,gun);
+    B(-.6,.8,z+.24,.8,.12,.12,gun); B(-.6,.8,z+.95,.5,.1,.1,gun);
+
+    // Pines on the bastions and along the ramparts.
+    for(const [u,n,s] of [[-9.6,-1.4,1.15],[-8.6,.4,.9],[-7.8,-2.6,1],[-8,7.4,1.1],[-7,5.4,.85],
+      [8.8,-8.8,1.1],[7.8,-6.8,.95],[9.2,-5.2,.85],[-6.4,-8,.9],[9.6,7.4,.75],[8.2,6.4,.65],[-6.2,1.4,.8]]) {
+      lathe(mesh,cx+u,cy+n,H,[[0,.15*s],[1.7*s,.1*s]],6,pineBark);
+      lathe(mesh,cx+u,cy+n,H+1.4*s,[[0,.3*s],[.35*s,1.15*s],[.8*s,.95*s],[1.25*s,.3*s]],9,pines[Math.floor(s*20)%3],0,.8);
+    }
+    // A fig has rooted in the south-east face, and bushes grow at the foot.
+    for(const [u,n,zz,r] of [[10.7,7.2,1.3,.55],[10.4,7,1.8,.45],[11,7.5,.9,.4]])
+      lathe(mesh,cx+u,cy+n,zz,[[0,r*.4],[r*.5,r],[r,r*.3]],7,leaf[1]);
+    for(const [u,n,r] of [[-11,6,.7],[-10.6,-7,.8],[11.2,1,.65],[11.4,3,.5],[3,-11,.7],[-1,-11.2,.55],[-11.5,3.6,.6]])
+      lathe(mesh,cx+u,cy+n,.05,[[0,r*.5],[r*.6,r],[r*1.3,r*.2]],7,leaf[Math.floor(r*10)%3]);
+
+    // The gate in the south curtain: dressed stone around an arched doorway,
+    // with the lion's plaque over it, and the paved way out.
+    const gate=-.6, gs=8.15;
+    B(gate,gs,.05,2.5,.5,3.3,pale);
+    B(gate,gs+.27,.05,1.25,.05,1.55,ink);
+    for(const [wide,zz] of [[1.1,1.6],[.85,1.74],[.45,1.88]]) B(gate,gs+.27,zz,wide,.05,.15,ink);
+    for(const s of [-.78,.78]) B(gate+s,gs+.3,.05,.26,.12,2.1,cordon);
+    B(gate,gs+.3,2.12,1.9,.14,.18,cordon); B(gate,gs+.28,2.45,.8,.08,.55,cordon);
+    B(gate,gs+.33,2.55,.45,.04,.34,block[2]); B(gate,gs+.28,3.35,2.75,.62,.18,cordon);
+    B(gate,(gs+12)/2+.2,.05,1.7,12-gs-.4,.05,court);
+
+    // Two cannons on wooden carriages beside the gate, a curved drum of pinkish
+    // stone to the west, and the low white kerb with posts and chains.
+    const barrel=(u,n,zz)=>{
+      const rings=[[-.85,.14],[-.72,.36],[.1,.29],[1.35,.2],[1.48,.28],[1.65,.27]], sides=8;
+      const point=([l,r],k)=>{ const a=k*Math.PI*2/sides; return at(u+Math.cos(a)*r,n+l,zz+l*.07+Math.sin(a)*r); };
+      for(let i=0;i<rings.length-1;i++) for(let k=0;k<sides;k++)
+        both([point(rings[i],k),point(rings[i],k+1),point(rings[i+1],k+1),point(rings[i+1],k)],gun);
+      for(let k=0;k<sides;k++) both([at(u,n+1.65,zz+.116),point([1.65,.27],k),point([1.65,.27],k+1),at(u,n+1.65,zz+.116)],stones[1]);
+      B(u,n+1.67,zz+.01,.22,.02,.22,ink);
+    };
+    for(const u of [1.8,4]) {
+      for(const side of [-.36,.36]) {
+        B(u+side,9.25,.3,.12,1.3,.3,timber); B(u+side,8.95,.6,.12,.7,.22,timber);
+        for(const k of [-.45,.45]) B(u+side*1.3,9.25+k,.05,.12,.34,.34,darkTimber);
+      }
+      barrel(u,9.3,1.02);
+    }
+    lathe(mesh,cx-3.3,cy+8.7,.05,[[0,.95],[1.7,.9]],12,pink);
+    lathe(mesh,cx-3.3,cy+8.7,1.75,[[0,1],[.18,1],[.19,.1]],12,cordon);
+    B(-3.3,9.63,.8,.1,.06,.55,ink);
+    B(2.8,10.8,.05,3.8,.28,.26,white);
+    for(let k=0;k<5;k++) B(.95+k*.92,11.25,.05,.12,.12,.65,metal);
+    for(let k=0;k<4;k++) for(let j=1;j<6;j++) B(.95+k*.92+j*.153,11.25,.62-Math.sin(j*Math.PI/6)*.17,.1,.04,.04,gun);
   }
 
   function campusGarage(mesh,{x,y,w,d}) {
@@ -893,6 +984,8 @@ const EastSplit=(()=>{
   // Keep a strip open to the east edge of the map. templates/split-dyers-court.patch
   // (and any future eastward district) joins the street grid through it.
   const eastSeam=[256,18,264,38];
+  // The block west of the campus is laid out by hand in city-plan.js.
+  const westCourt=[155,-38,196,9];
 
   // The landmarks this district always has.
   const landmarks=[
@@ -966,13 +1059,13 @@ const EastSplit=(()=>{
     // Lokve and Blatine first: tall slabs packed close on every open lawn, as in
     // the real neighbourhood east of Koteks; the rest of the planner fills what is left.
     const lokve=(x,y)=>zone(x,y)==="lokve"?"lokveSlabs":null;
-    const placed=pack({place,clear},[[146,-40,204,34]],lokve,{avoid:[campusCore,eastSeam],passes:[0],anchor:.5});
-    placed.push(...pack({place,clear},regions,zone,{avoid:[campusCore,eastSeam],passes:[0],anchor:.16}));
+    const placed=pack({place,clear},[[146,-40,204,34]],lokve,{avoid:[campusCore,eastSeam,westCourt],passes:[0],anchor:.5});
+    placed.push(...pack({place,clear},regions,zone,{avoid:[campusCore,eastSeam,westCourt],passes:[0],anchor:.16}));
     for(const [west,north,east,south] of regions) for(let y=north;y<south-5;y+=2) for(let x=west;x<east;x+=2) {
       const n=noise(x,y,451);
       if(n>.07) continue;
       const k=noise(y,x,452);
-      if(x+10>eastSeam[0] && x<eastSeam[2] && y+7>eastSeam[1] && y<eastSeam[3]) continue;
+      if([eastSeam,westCourt].some(([l,t,r,b])=>x+10>l && x<r && y+7>t && y<b)) continue;
       if(k<.3 && clear(x,y,7,4)) {
         fill(x,y,7,4,"q"); place("basketCourt",x,y,7,4,null,Math.floor(k*30)); fill(x,y+1,1,2,"m"); fill(x+6,y+1,1,2,"m");
       } else if(k<.5 && clear(x,y,8,5)) {
@@ -982,8 +1075,8 @@ const EastSplit=(()=>{
         for(let i=0;i<8;i+=2) if(noise(x+i,y,453)>.3) place("parkedCar",x+i,y,1,2,"m",Math.floor(noise(x+i,y,454)*40));
       } else if(clear(x-1,y-1,6,5)) place("playground",x,y,4,3,"m",Math.floor(k*20));
     }
-    placed.push(...pack({place,clear},regions,zone,{avoid:[campusCore,eastSeam],passes:[1]}));
+    placed.push(...pack({place,clear},regions,zone,{avoid:[campusCore,eastSeam,westCourt],passes:[1]}));
     return placed;
   }
-  return {draw,plots,pack,sites,landmarks,zone,eastSeam,types:Object.keys(types)};
+  return {draw,plots,pack,sites,landmarks,zone,eastSeam,westCourt,gripeTrace,types:Object.keys(types)};
 })();

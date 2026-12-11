@@ -869,10 +869,20 @@
       (kind==="pancake" || kind==="sectional" || ["spinutTower","pointTower"].includes(o.type)) && height>=12;
   }
 
-  function recordRuin({index,kind,H,source}) {
-    if(!source || Demolition.infoOf(Demolition.stateOf(area),index).status!=="ruined") return;
+  function recordRuin({index,kind,H,source,centre}) {
+    if(!source) return;
+    // Gripe makes the front page at its first breach, and never brings the jets.
+    if(kind!=="bastion" && Demolition.infoOf(Demolition.stateOf(area),index).status!=="ruined") return;
     if(Demolition.collapses.some(c=>c.area===area && c.index===index && !c.done)) return;
     const o=area.objects[index], stadium=kind==="domino", tower=highRise(o,kind,H);
+    if(kind==="bastion") {
+      NewsDesk.record(area,{index,source,quiet:true,name:"Tvrđava Gripe",headline:"Gripe Falls at Last",x:centre.x,y:centre.y,z:1.2,span:20,
+        story:"The Venetians began it in 1647. The Ottomans stormed it in 1657 and were thrown out the same day. Austria gave it barracks, "+
+          "and the Croatian Maritime Museum filled them with the sea. After more than three and a half centuries, the walls of Tvrđava Gripe have "+
+          "finally fallen to some maniac with a bag of TNT. Earth is pouring out of the breach.",
+        caption:"The breach in the wall of Tvrđava Gripe."});
+      return;
+    }
     const building=["pancake","sectional","shell"].includes(kind) && H>=2.5 && o.w*o.d>=8;
     if(!stadium && !tower && !building) return;
     const name=stadium?"Stadion Poljud":o.type==="dalmatiaTower"?"Dalmatia Tower"
@@ -948,6 +958,46 @@
   // nothing to aim with. From the 4×4 it is lobbed back over the tailboard.
   const throwRange=11;
   let throwAim=null;
+  // Where the mouse is over the street, kept in screen pixels so that the aim
+  // stays under the pointer while the camera follows the hero.
+  let aimMouse=null;
+  const withinReach=point=>{
+    const from=thrower(), run=Math.hypot(point.x-from.x,point.y-from.y);
+    return run<=throwRange ? point : {x:from.x+(point.x-from.x)*throwRange/run,y:from.y+(point.y-from.y)*throwRange/run};
+  };
+  // The flight a stick would take to the mouse pointer, up to whatever it would
+  // go off against on the way, with a ring where it ends.
+  function throwArc() {
+    if (!aimMouse) return;
+    const from=thrower(), to=withinReach(unproject(aimMouse.x,aimMouse.y)), px=1/viewport.scale;
+    const run=Math.hypot(to.x-from.x,to.y-from.y), peak=.7+run*.2, steps=Math.max(24,Math.ceil(run*8));
+    const charge={flight:{from:{x:from.x,y:from.y}},own:car.occupied?car:null};
+    const points=[];
+    let end={x:from.x,y:from.y,z:.9};
+    for (let i=0;i<=steps;i++) {
+      const t=i/steps;
+      end={x:from.x+(to.x-from.x)*t,y:from.y+(to.y-from.y)*t,z:.9*(1-t)+peak*4*t*(1-t)};
+      points.push(project(end.x,end.y,end.z));
+      if (i && i<steps && chargeStrikes(end.x,end.y,end.z,charge)) break;
+    }
+    const stroke=(path,width,style)=>{
+      ctx.beginPath();
+      path.forEach(([u,v],i)=>i?ctx.lineTo(u,v):ctx.moveTo(u,v));
+      ctx.lineWidth=width*px; ctx.strokeStyle=style; ctx.stroke();
+    };
+    const ring=[];
+    for (let i=0;i<=32;i++) {
+      const a=i*Math.PI/16;
+      ring.push(project(end.x+Math.cos(a)*.6,end.y+Math.sin(a)*.6,end.z+.05));
+    }
+    ctx.save();
+    stroke(points,7,"rgba(40,16,8,.8)"); stroke(ring,7,"rgba(40,16,8,.8)");
+    stroke(ring,3,"#ff7d4a");
+    ctx.setLineDash([11*px,7*px]);
+    ctx.lineDashOffset=motionPreference.matches ? 0 : -time*40*px;
+    stroke(points,3.5,"#ffe39a");
+    ctx.restore();
+  }
   // A stick can be thrown from a boat too, unless she is going down.
   const canThrow=()=>!(hole.dead || finished || expandedMap || flight || ship.afloat && (ship.sink || ship.attack) || AirResponse.piloted || battle.hp<=0 || battle.dash) &&
     battle.items.tnt>0 && !(battle.cooldown.tnt>0);
@@ -1339,6 +1389,10 @@
     if(Demolition.parkedVehicle(o.type)) {
       blastEffect(x,y,o.type==="portParkedCoach"?1.45:1.05);
       callOut({x,y,level:2,fire:true,z:.45,kind:"fuel"});
+      return;
+    }
+    if (kind==="bastion") {
+      if (emergencyOpen()) callOut({...collapse.centre,level:1,fire:false});
       return;
     }
     AirResponse.losePad(o.type);
@@ -2829,7 +2883,7 @@
     actors.sort((a,b)=>(a.x-b.x)*axisY+(a.y-b.y)*axisX);
     for (const actor of actors) drawActor(actor,animationTime,cementElapsed);
     drawFlashes();
-    if (tntArmed) throwCircle();
+    if (tntArmed) { throwCircle(); throwArc(); }
     MapClouds.draw(ctx,area,viewport,screenPoint,unproject,animationTime);
     combatLabels();
     if (marker?.blocked && time-marker.time<.45) {
@@ -3382,7 +3436,7 @@
       ? (AirResponse.current().settled?"Hold Climb, then drag the stick to fly.":"Drag to fly, slide to Climb or Descend. Release to hover.")
       : (AirResponse.current().settled?"R to climb. F to get out.":"WASD or arrows to fly. R to climb, C to descend.")):"";
     const note = airNote || heliNote || (flight ? Aviation.title(flight) : ship.attack ? "Something’s got hold of the keel." :
-      storm ? "Broken mast ahead. Give the wreck a wide berth." : ship.afloat && ship.aground ? (ship.aground.pulling ? "Full astern… hold on while she slides off." : "Aground in the shallows! Tap or steer back towards open water.") : teleportArmed ? "Rift Step: tap where to land. Zoom out or open the map for farther." : tntArmed ? "TNT: tap inside the circle to throw. Tap the TNT button again to cancel." : defeated ? area.encounter.kinds[defeated.kind].name+" defeated." : holeNote || wish || "");
+      storm ? "Broken mast ahead. Give the wreck a wide berth." : ship.afloat && ship.aground ? (ship.aground.pulling ? "Full astern… hold on while she slides off." : "Aground in the shallows! Tap or steer back towards open water.") : teleportArmed ? "Rift Step: tap where to land. Zoom out or open the map for farther." : tntArmed ? (phoneZoom.matches ? "TNT: tap inside the circle to throw. Tap the TNT button again to cancel." : "TNT: click where it should land. Press T again to cancel.") : defeated ? area.encounter.kinds[defeated.kind].name+" defeated." : holeNote || wish || "");
     objective.classList.toggle("strike-warning",Boolean(airWarning && !clear));
     objective.classList.toggle("strike-clear",Boolean(clear));
     if (note!==objective.textContent) objective.textContent=note;
@@ -3939,7 +3993,7 @@
     if(!changed || !viewport) return;
     // Centre on the thrower and show the new view at once, so the next tap
     // lands where it looks.
-    if(on && !camera.locked) setCameraLocked(true);
+    if(on && !camera.locked && lastButtonPointer!=="key") setCameraLocked(true);
     viewport.scale=viewport.base*viewZoomNow()/unit;
     follow();
     lastDraw=-Infinity;
@@ -3967,8 +4021,14 @@
     canvas.focus({ preventScroll: true });
     if (tntArmed) {
       const bounds=canvas.getBoundingClientRect();
-      const point=unproject(event.clientX-bounds.left,event.clientY-bounds.top);
+      let point=unproject(event.clientX-bounds.left,event.clientY-bounds.top);
       const from=thrower();
+      // A mouse throws where the arc ends.
+      if (event.pointerType==="mouse") {
+        point=withinReach(point);
+        if (throwCharge(point)) armThrow(false);
+        return;
+      }
       // Outside the circle nothing is thrown and it stays armed.
       if (Math.hypot(point.x-from.x,point.y-from.y)>throwRange+.25) {
         marker={...point,time,blocked:true};
@@ -4073,15 +4133,20 @@
       return;
     }
     if (event.pointerType === "touch") return;
+    if (event.pointerType === "mouse") {
+      const bounds=canvas.getBoundingClientRect();
+      aimMouse={x:event.clientX-bounds.left,y:event.clientY-bounds.top};
+      if (tntArmed) lastDraw=-Infinity;
+    }
     aim=pointerTarget(event);
     hovered=aim;
     {
       const bounds=canvas.getBoundingClientRect();
       throwAim=unproject(event.clientX-bounds.left,event.clientY-bounds.top);
     }
-    canvas.style.cursor = enemyAt(event) ? "pointer" : aim ? "crosshair" : "default";
+    canvas.style.cursor = tntArmed ? "crosshair" : enemyAt(event) ? "pointer" : aim ? "crosshair" : "default";
   });
-  canvas.addEventListener("pointerleave", () => { hovered = null; aim=null; throwAim=null; });
+  canvas.addEventListener("pointerleave", () => { hovered = null; aim=null; throwAim=null; aimMouse=null; });
   document.addEventListener("pointermove",event=>{
     if (!viewport || finished || expandedMap || wardrobe.open || drag || event.pointerType!=="mouse") return;
     const edgeWidth=20;
@@ -4531,6 +4596,13 @@
       const id=Object.keys(Combat.abilities).find(k=>Combat.abilities[k].key===event.key.toUpperCase());
       if (id) {
         event.preventDefault();
+        // T takes a stick out (or puts it back); a click then throws it.
+        if (id==="tnt") {
+          if (event.repeat) return;
+          lastButtonPointer="key";
+          armThrow(!tntArmed && !hole.dead && !flight && !AirResponse.piloted && battle.hp>0 && battle.items.tnt>0);
+          return;
+        }
         if (!event.repeat) useAbility(id);
         return;
       }

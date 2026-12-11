@@ -1052,10 +1052,27 @@ for (const hat of Object.keys(world.headwear)) for (const angle of [0,1.57,3.14,
   }
   assert(earlyDrop>.4 && highDrop<2.5,"The lower storeys crush while the upper floors are still intact");
   // Landmarks crack only.
-  const fort=city.objects.findIndex(o=>o.type==="gripeFortress");
+  const fort=city.objects.findIndex(o=>o.type==="klisFortress");
   const before=demolition.infoOf(demolition.stateOf(city),fort);
   for (let k=0;k<20;k++) demolition.blast(city,city.objects[fort].x+1,city.objects[fort].y+1);
   assert.equal(before.status,"standing","Landmarks never collapse");
+  // Gripe is breached one wall section at a time; what slides can then be finished.
+  const gripeAt=city.objects.findIndex(o=>o.type==="gripeFortress"), gripeFort=city.objects[gripeAt];
+  const gripeInfo=demolition.infoOf(demolition.stateOf(city),gripeAt);
+  demolition.statsOf(demolition.stateOf(city),gripeInfo);
+  const southWall={x:gripeFort.x+9,y:gripeFort.y+gripeFort.d/2+8.8};
+  assert.equal(demolition.blast(city,southWall.x,southWall.y).collapses.length,0,"One charge only cracks Gripe");
+  for (let k=0;k<2;k++) assert.equal(demolition.blast(city,southWall.x,southWall.y).collapses.length,0,"Three charges are not enough");
+  const breach=demolition.blast(city,southWall.x,southWall.y).collapses.find(o=>o.index===gripeAt);
+  assert(breach && breach.bays.length===1,"The fourth charge breaches one section");
+  const hole=demolition.plan(city,gripeAt,breach);
+  assert.equal(gripeInfo.bays.list.filter(p=>p.fallen).length,1,"Only that section falls");
+  const slid=gripeInfo.bays.list.filter(p=>p.slid);
+  assert(slid.length>0,"Something behind the breach slides down with the earth");
+  for (const t of [0,.5,1]) assert(demolition.pose(hole,t).filter(Boolean).every(vs=>vs.every(v=>v.every(Number.isFinite))),"Breach pieces stay finite");
+  checkMesh(hole.ruin,"Gripe breach");
+  const P=slid[0], second=demolition.blast(city,(P.x0+P.x1)/2+P.slid.dx,(P.y0+P.y1)/2+P.slid.dy).collapses.find(o=>o.index===gripeAt);
+  assert(second && second.bays.includes(P.k),"One charge finishes off what slid");
   // Poljud falls like dominoes, starting at the blast and running both ways.
   const stadium=city.objects.findIndex(o=>o.type==="poljud"), ground=city.objects[stadium];
   const west={x:ground.x+3,y:ground.y+ground.d/2};

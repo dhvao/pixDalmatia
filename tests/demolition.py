@@ -36,13 +36,15 @@ def scorches(page):
 
 
 def thrown_charges(page, phone):
-    """T throws at the pointer; the button arms a throw; both go off on impact."""
+    """T aims and a click throws; the button arms a throw; both go off on impact."""
     stand(page, 33.5, 49.5)
     flying = "demolition.charges().length===1"
     gone = "demolition.charges().length===0"
     if not phone:
         page.mouse.move(*page.evaluate("()=>floorPixel(39.5,49.5)"))
         page.keyboard.press("t")
+        assert page.evaluate("demolition.charges().length") == 0, "T only aims"
+        page.mouse.click(*page.evaluate("()=>floorPixel(39.5,49.5)"))
         page.wait_for_function(flying)
         # It is in the air, away from the hero, and needs no five-second fuse.
         page.wait_for_function("demolition.charges().length===0 || demolition.charges()[0].x>34.5", timeout=3000)

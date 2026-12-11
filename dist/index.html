@@ -55,7 +55,7 @@
 <body>
   <div class="game">
     <main class="stage outdoors coastal">
-      <canvas id="dungeon" tabindex="0" aria-label="Walk through Split. Select the ground to move or a foe to attack. Q casts Starbolt, W casts Rift Step, E casts Veilstep, and T throws TNT."
+      <canvas id="dungeon" tabindex="0" aria-label="Walk through Split. Select the ground to move or a foe to attack. Q casts Starbolt, W casts Rift Step, E casts Veilstep, and T aims TNT, thrown with a click."
               title="Select the ground to walk or a foe to attack"></canvas>
       <div id="player-label" class="player-label" aria-hidden="true">YOU</div>
       <button id="departure-sign" type="button" title="Go to the marked boarding point" hidden><span aria-hidden="true">✈</span> Zagreb departures</button>
@@ -208,7 +208,7 @@
         <button class="skill bolt" id="skill-bolt" type="button" title="Starbolt · Shoot the selected or nearest visible foe"><i class="skill-mark" aria-hidden="true"></i><kbd>Q</kbd><span>Starbolt<small id="timer-bolt">Ready</small></span></button>
         <button class="skill teleport" id="skill-teleport" type="button" title="Rift Step · Teleport to the pointer"><i class="skill-mark" aria-hidden="true"></i><kbd>W</kbd><span>Rift Step<small id="timer-teleport">Ready</small></span></button>
         <button class="skill dash" id="skill-dash" type="button" title="Veilstep · Dash toward the pointer or along your path and evade damage"><i class="skill-mark" aria-hidden="true"></i><kbd>E</kbd><span>Veilstep<small id="timer-dash">Ready</small></span></button>
-        <button class="skill tnt" id="skill-tnt" type="button" title="TNT · Press, then pick a spot inside the circle. T throws at the pointer"><i class="skill-mark" aria-hidden="true"></i><kbd>T</kbd><span>TNT<small id="timer-tnt">12 left</small></span></button>
+        <button class="skill tnt" id="skill-tnt" type="button" title="TNT · Press, then pick a spot inside the circle. T does the same"><i class="skill-mark" aria-hidden="true"></i><kbd>T</kbd><span>TNT<small id="timer-tnt">12 left</small></span></button>
       </div>
       <div id="heli-controls" role="group" aria-label="Helicopter controls" hidden>
         <div><b>HRT Helicopter</b><output id="heli-altitude" aria-label="Helicopter altitude"></output></div>
@@ -238,7 +238,7 @@
             <button type="button" data-drive="right" aria-label="Steer right">▶</button>
           </div>
           <div class="drive-status">
-          <button type="button" id="drive-tnt" class="tnt" aria-label="Throw TNT behind the vehicle" title="TNT · Click lobs a stick behind; on touch, press then pick a spot (T throws at the pointer)"><i class="skill-mark" aria-hidden="true"></i><b id="drive-tnt-count">12</b></button>
+          <button type="button" id="drive-tnt" class="tnt" aria-label="Throw TNT behind the vehicle" title="TNT · Click lobs a stick behind; on touch, press then pick a spot (T aims with the mouse)"><i class="skill-mark" aria-hidden="true"></i><b id="drive-tnt-count">12</b></button>
             <output id="vehicle-condition" aria-label="Vehicle condition" title="Vehicle condition">100%</output>
           </div>
           <div class="drive-pad drive-pedals" role="group" aria-label="Pedals">

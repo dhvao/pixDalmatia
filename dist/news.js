@@ -42,7 +42,7 @@ const NewsDesk=(()=>{
     const totals=new Map();
     const major=batch.filter(event=>event.headline);
     for(const source of ["player","patrol"]) {
-      const events=batch.filter(event=>event.source===source);
+      const events=batch.filter(event=>event.source===source && !event.quiet);
       if(!events.length) continue;
       const tally=damage.get(source) ?? {total:0,leads:new Map()};
       const total=tally.total+events.length;
@@ -69,11 +69,11 @@ const NewsDesk=(()=>{
       const collateral=event.source==="patrol";
       const total=totals.get(event.source);
       totals.delete(event.source);
-      const report=collateral?`${event.name} collapsed during the air response. Crews are assessing the surrounding streets.`
-        : `${event.name} has collapsed. Emergency crews are on scene.`;
+      const report=event.story ?? (collateral?`${event.name} collapsed during the air response. Crews are assessing the surrounding streets.`
+        : `${event.name} has collapsed. Emergency crews are on scene.`);
       const text=report+(total?` The number of buildings lost has reached ${total}.`:"");
       editions.push(publish({city,tag:"SPECIAL EDITION",headline:event.headline,text,
-        photos:[photograph(event)],response:event.source==="player"}));
+        photos:[photograph(event)],response:event.source==="player" && !event.quiet}));
     }
     return editions;
   }

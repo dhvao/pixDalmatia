@@ -294,21 +294,66 @@ const CityPlan=(()=>{
     fixtures("bikeRack",[[219,-21],[217,-4],[219,9],[214,52],[252,69]],2,1,"m");
     fixtures("waypost",[[216,-22,0],[214,18,1],[217,45,2]],1,1,"m");
 
-    // The west garden gives the campus an approach from the residential blocks.
-    landscape(168,-29,30,25,"g");
-    landscape(169,-21,27,3,"q");
-    landscape(176,-27,3,22,"q");
-    landscape(186,-24,3,17,"q");
-    landscape(173,-9,24,3,"q");
-    lane([[195,-19],[197,-22],[198,-23]],2,"v");
-    landscape(204,-24,5,3,"v");
-    place("campusLectureTerrace",169,-27,7,6,"c");
-    place("campusGlasshouse",189,-24,7,6,"h");
-    place("campusSundial",189,-14,6,5,"c");
-    fixtures("gardenBeds",[[178,-25,1],[182,-23,2],[169,-14,3],[174,-11,1],[181,-8,0],[193,-7,2]],3,2,"m");
-    fixtures("olive",[[171,-17,1],[177,-7,2],[191,-29,3]],2,2,"t");
-    fixtures("bench",[[171,-20],[178,-22],[185,-20],[191,-17],[194,-11],[182,-6]],2,1,"m");
-    fixtures("waypost",[[195,-20,1],[175,-8,2]],1,1,"m");
+    // The west block between the campus and Koteks: slabs scattered over one
+    // garden, with narrow paved walks between them. The campus garden pieces sit
+    // among them. EastSplit.pack leaves the whole block alone (see westCourt).
+    const [courtW,courtN,courtE,courtS]=EastSplit.westCourt;
+    for(let y=courtN;y<courtS;y++) for(let x=courtW;x<courtE;x++) if(tile(x,y)==="p") fill(x,y,1,1,"g");
+    // Walks cross open lawn only, so they never paint over a street or a verge.
+    function walk(points,code="q") {
+      for(let i=1;i<points.length;i++) {
+        const [ax,ay]=points[i-1], [bx,by]=points[i], steps=Math.max(Math.abs(bx-ax),Math.abs(by-ay));
+        for(let j=0;j<=steps;j++) {
+          const x=Math.round(ax+(bx-ax)*j/steps), y=Math.round(ay+(by-ay)*j/steps);
+          if(tile(x,y)==="g") fill(x,y,1,1,code);
+        }
+      }
+    }
+    // The sundial court in the middle, then the walks that meet there.
+    landscape(174,-17,10,9,"q");
+    walk([[163,-38],[163,-30],[162,-30],[162,-20],[163,-20],[163,-4],[165,-4],[165,0]]);
+    walk([[174,-38],[174,-29],[173,-29],[173,-19],[175,-19],[175,-17]]);
+    walk([[178,-9],[178,-7],[176,-7],[176,3],[177,3],[177,7]]);
+    walk([[187,-38],[187,-29],[185,-29],[185,-19],[184,-19],[184,-7],[188,-7],[188,2],[190,2],[190,8]]);
+    walk([[155,-20],[168,-20],[168,-19],[181,-19],[181,-17]]);
+    walk([[155,-11],[163,-11],[163,-7],[171,-7],[171,-12],[174,-12]]);
+    walk([[183,-13],[187,-13],[187,-11],[194,-11],[194,-23],[196,-23]]);
+    walk([[163,-29],[173,-29],[173,-30],[184,-30],[185,-29],[196,-29]]);
+    walk([[176,-7],[184,-7]]);
+    // Eight- to thirteen-floor slabs, spaced so no two stand shoulder to shoulder.
+    for(const [x,y,w,d,v] of [
+      [166,-37,5,6,356],[177,-37,8,5,889],[190,-36,6,5,869],
+      [176,-27,6,6,81],[165,-16,5,6,339],[189,-20,5,6,371],
+      [155,-17,5,5,624],[155,-9,5,5,306],[167,-3,7,5,985],
+      [179,-4,7,7,215],[191,-5,5,5,836],[190,1,6,5,844]
+    ]) place("tallSlab",x,y,w,d,"h",v);
+    place("campusLectureTerrace",165,-27,7,6,"c");
+    place("campusGlasshouse",188,-28,7,6,"h");
+    place("campusSundial",176,-15,6,5,"c");
+    // Something to do in the gaps: a court and a playground by the church, a
+    // second playground to the south, vegetable beds, benches and bins.
+    landscape(155,-37,7,4,"q");
+    place("basketCourt",155,-37,7,4,null,1); fill(155,-36,1,2,"m"); fill(161,-36,1,2,"m");
+    fixtures("playground",[[155,-21,3],[180,5,8]],4,3,"m");
+    fixtures("gardenBeds",[[169,-35,1],[170,-11,2],[183,-24,3],[168,-24,1],[185,-35,2]],3,2,"m");
+    fixtures("bench",[[175,-10],[180,-10],[181,-16],[165,-18],[175,-24],[185,-9],[166,-8],[192,-9]],2,1,"m");
+    fixtures("bins",[[158,-22],[171,-23],[186,-2],[192,-33]],2,1,"m");
+    fixtures("scooter",[[164,-32],[186,-18]],1,1,"m");
+    fixtures("cat",[[172,-9,0],[186,-27,1],[161,-4,3]],1,1,null);
+    fixtures("waypost",[[196,-22,1],[175,-8,2]],1,1,"m");
+    // Pines, olives and flowering shrubs fill the lawn, each with grass all
+    // round it so that no walk or doorway is pinched.
+    for(let y=courtN+1;y<courtS-1;y++) for(let x=courtW;x<courtE-1;x++) {
+      const n=World.noise(x,y,617);
+      // The co-cathedral of St Peter is placed on this lawn afterwards.
+      if(n>.34 || (x>=153 && x<163 && y>=-33 && y<-22)) continue;
+      let room=true;
+      for(let j=-1;j<=1;j++) for(let i=-1;i<=1;i++) if(tile(x+i,y+j)!=="g") room=false;
+      if(!room) continue;
+      const k=Math.floor(World.noise(y,x,619)*10), v=Math.floor(n*977)%7;
+      const type=k<4?"streetTree":k<6?"pine":k<8?"oleander":k<9?"cypress":"agave";
+      place(type,x,y,1,1,type==="agave"?"m":"t",v);
+    }
     for(const [x,y,w,d] of [[235,22,15,19],[235,-34,12,10],[207,-59,14,11],[240,-62,8,12]])
       landscape(x,y,w,d,"g");
     lane([[238,24],[240,28],[245,28],[247,32],[245,36],[237,39]],2,"v");

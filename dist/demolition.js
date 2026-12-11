@@ -57,7 +57,8 @@ const Demolition=(()=>{
       "palmTub bins scooter basketCourt bridgeRail skverSteel parkedJet baggageTrain kaptolFountain pottedCitrus",
     domino:"poljud",
     sink:"portLiner portCatamaran ferry boat",
-    landmark:"northArena gripeFortress klisFortress basilicaRuin smallStadium runway airportTerminal skverHull campusGarage "+
+    bastion:"gripeFortress",
+    landmark:"northArena klisFortress basilicaRuin smallStadium runway airportTerminal skverHull campusGarage "+
       "salonaArena banPlinth hotelMarjan plinth sphinxDais mandusevac footbridge portTerminal portBeacon cementBench",
     none:"troutFarm vineRows clayCourt hotelParkPool coastRocks vegBeds bocceCourt portCarPark coachStation marmontPaving bacviceBathers bacvicePicigin bacviceSunbathers bacviceWalkers bacviceShore bacviceQuay gardenBeds lavender beachTowels rosette crossing roadDash railBed karst ridgeFace seaRock wreck cat "+
       "gull parkingLot apronGuides boardingMark parkingBays skverSlipway resnikField portLane portQuayEdge portRamp"
@@ -78,7 +79,7 @@ const Demolition=(()=>{
   // house bring it down; big blocks take more; landmarks never fall.
   const toughness={pancake:[70,7,6],topple:[60,6,10],sectional:[60,8,6],shell:[90,9,8],light:[26,3,0],
     tree:[34,0,2],prop:[20,2,0],landmark:[300,2,0],tower:[120,2,3],
-    domino:[200,0,0],sink:[30,.6,6]};
+    domino:[200,0,0],bastion:[160,0,0],sink:[30,.6,6]};
 
   function rng(seed) {
     let a=seed>>>0;
@@ -194,6 +195,7 @@ const Demolition=(()=>{
       }
     }
     if (info.kind==="sectional" && !info.bays) info.kind=H>3.5?"pancake":"prop";
+    if (info.kind==="bastion") info.bays={list:bastionParts(o)};
     return info.stats;
   }
   function paletteOf(faces,H) {
@@ -432,6 +434,7 @@ const Demolition=(()=>{
     if (kind==="sectional") return planSections(collapse,s,info,st,faces,bays,rnd);
     if (kind==="tower") return planTower(collapse,s,info,st,faces,rnd);
     if (kind==="domino") return planDomino(collapse,s,info,st,faces,rnd);
+    if (kind==="bastion") return planBreach(collapse,s,info,st,faces,bays,rnd);
     if (kind==="sink") return planSink(collapse,info,st,faces,rnd);
     // How high the stump stands and how the rest falls.
     const storey=o.type==="drzicevaTower" ? .8 : 0;
@@ -1128,6 +1131,9 @@ const Demolition=(()=>{
   // A camera rumble that lasts as long as the tower is coming down.
   function rumble(collapse) {
     const t=collapse.age/collapse.duration;
+    if (collapse.kind==="bastion") {
+      return Math.max(0,7*(1-t));
+    }
     if (collapse.first!==undefined) {
       // The shaking follows the two fronts round the ring.
       const hop=Math.min(slabs/2,Math.max(0,Math.floor((collapse.age-dominoFall)/dominoStep)));
@@ -1294,6 +1300,277 @@ const Demolition=(()=>{
       return [G.px+forward*G.tx+out*G.ux,G.py+forward*G.ty+out*G.uy,Math.max(.04,h)];
     });
   }
+  // Tvrđava Gripe never comes down at once. Its walls are sections that breach
+  // one at a time, the filled earth behind spilling out of the hole. Whatever
+  // stands close behind slides down with the dirt, and one more charge on what
+  // slid finishes it.
+  // Charges it takes to breach a section of wall; what has slid takes one.
+  const wallCharges=4, slideReach=5, slideBy=1.5, slideDrop=1.35, ground=2.7;
+  // What stands in the fort, as [west,north,east,south] from its centre.
+  const fortItems={northWest:[-6.1,-7.8,0,-4.3],northEast:[0,-7.8,6.2,-4.3],southWest:[-6.2,2.2,-1.6,5.3],
+    southEast:[-1.6,2.2,3.1,5.3],church:[1.3,-2.5,4.2,1.1],bakar:[4.2,-2.7,7,5.2],boats:[-4.7,-1.5,-.1,1.3],
+    gunWest:[1,8.7,2.9,11.4],gunEast:[2.9,8.7,4.9,11.4]};
+  function bastionParts(o) {
+    const cx=o.x+o.w/2, cy=o.y+o.d/2, list=[], trace=EastSplit.gripeTrace;
+    for (let i=0;i<trace.length;i++) {
+      const p=trace[i], q=trace[(i+1)%trace.length], dx=q[0]-p[0], dy=q[1]-p[1];
+      const count=Math.max(1,Math.round(Math.hypot(dx,dy)/3.2));
+      for (let j=0;j<count;j++) {
+        const ax=cx+p[0]+dx*j/count, ay=cy+p[1]+dy*j/count, len=Math.hypot(dx,dy)/count;
+        const tx=dx/Math.hypot(dx,dy), ty=dy/Math.hypot(dx,dy);
+        // The trace runs clockwise, so (-ty,tx) points into the fort.
+        list.push({k:list.length,wall:true,ax,ay,tx,ty,ix:-ty,iy:tx,len,damage:0,fallen:false,hp:wallCharges});
+      }
+    }
+    for (const [name,[w,n,e,s]] of Object.entries(fortItems))
+      list.push({k:list.length,name,gun:name.startsWith("gun"),x0:cx+w,y0:cy+n,x1:cx+e,y1:cy+s,
+        slid:null,damage:0,fallen:false,hp:1});
+    return list;
+  }
+  function segmentDistance(S,x,y) {
+    const s=clamp((x-S.ax)*S.tx+(y-S.ay)*S.ty,0,S.len);
+    return Math.hypot(x-S.ax-S.tx*s,y-S.ay-S.ty*s);
+  }
+  // Is a point of the courtyard in the ground that a breached section takes?
+  const inNotch=(S,x,y,from=-.8,to=1.8)=>{
+    const s=(x-S.ax)*S.tx+(y-S.ay)*S.ty, q=(x-S.ax)*S.ix+(y-S.ay)*S.iy;
+    return s>=-.05 && s<=S.len+.05 && q>=from && q<=to;
+  };
+  // The rectangle an item occupies, where it stands or where it has slid to.
+  const itemRect=P=>P.slid ? [P.x0+P.slid.dx,P.y0+P.slid.dy,P.x1+P.slid.dx,P.y1+P.slid.dy] : [P.x0,P.y0,P.x1,P.y1];
+  // The one thing a charge at x,y works on: the nearest standing wall section,
+  // or something that has already slid (or a cannon).
+  function bastionTarget(info,x,y,reach) {
+    const list=info.bays.list;
+    let best=null, near=Math.min(reach,2.6);
+    for (const P of list) {
+      if (P.fallen) continue;
+      if (!P.wall && !P.slid && !P.gun) continue;
+      // Slid wreckage wins over a wall that is about as close; a cannon only
+      // takes a charge that lands on it, well clear of the wall.
+      let d=P.wall ? segmentDistance(P,x,y) : rectDistance(x,y,...itemRect(P));
+      if (P.slid) d-=.6;
+      else if (P.gun) d=d>0 || list.some(S=>S.wall && !S.fallen && segmentDistance(S,x,y)<1.2) ? Infinity : -.1;
+      if (d<near) { near=d; best=P; }
+    }
+    return best && {part:best,d:Math.max(0,near)};
+  }
+  // A point of an item, p of the way through its slide: it moves towards the
+  // breach, sinks and leans that way.
+  function slidPoint(slide,[x,y,z],p) {
+    const along=(x-slide.cx)*slide.ux+(y-slide.cy)*slide.uy, h=z-ground, a=slide.tilt*p;
+    const cs=Math.cos(a), sn=Math.sin(a), a2=along*cs+h*sn;
+    return [x+slide.ux*(a2-along)+slide.dx*p,y+slide.uy*(a2-along)+slide.dy*p,
+      Math.max(.05,ground+h*cs-along*sn-slide.drop*p)];
+  }
+  // A large face cut into pieces, so that a hole can be torn in it.
+  function shards(f,out=[]) {
+    const v=f.vertices, far=(a,b)=>Math.hypot(v[a][0]-v[b][0],v[a][1]-v[b][1],v[a][2]-v[b][2]);
+    const along=Math.max(far(0,1),far(3,2)), across=Math.max(far(1,2),far(0,3));
+    if (Math.max(along,across)<=1) { out.push(f); return out; }
+    const mid=(a,b)=>v[a].map((n,i)=>(n+v[b][i])/2);
+    const halves=along>=across ? [[v[0],mid(0,1),mid(3,2),v[3]],[mid(0,1),v[1],v[2],mid(3,2)]]
+      : [[v[0],v[1],mid(1,2),mid(0,3)],[mid(0,3),mid(1,2),v[2],v[3]]];
+    for (const vertices of halves) shards({...f,vertices},out);
+    return out;
+  }
+  // A strip of broken earth from the edge a (high) to the edge b (low), in
+  // lumpy facets of two browns, with stones lying on it.
+  function dirtSlope(mesh,a0,a1,b0,b1,rnd,stones) {
+    const soils=[[126,94,62],[104,78,52],[146,114,78]].map(color=>({color,texture:"earth",coastal:true}));
+    const mix=(p,q,t)=>p.map((v,i)=>v+(q[i]-v)*t), N=4, grid=[];
+    for (let j=0;j<=N;j++) {
+      const row=[];
+      for (let i=0;i<=N;i++) {
+        const v=mix(mix(a0,a1,i/N),mix(b0,b1,i/N),j/N);
+        if (j>0 && j<N && i>0 && i<N) v[2]=Math.max(.05,v[2]+(rnd()-.5)*.55);
+        row.push(v);
+      }
+      grid.push(row);
+    }
+    for (let j=0;j<N;j++) for (let i=0;i<N;i++) {
+      const q=[grid[j][i],grid[j][i+1],grid[j+1][i+1],grid[j+1][i]], m=soils[Math.floor(rnd()*3)];
+      surface(mesh,q,m); surface(mesh,[...q].reverse(),m);
+    }
+    for (let i=0;i<stones.count;i++) {
+      const t=rnd(), s=rnd(), v=mix(mix(a0,a1,s),mix(b0,b1,s),t);
+      block(mesh,v[0],v[1],v[2]-.05,.18+rnd()*.45,.15+rnd()*.35,.1+rnd()*.25,
+        rnd()<.55?soils[Math.floor(rnd()*3)]:stones.materials[Math.floor(rnd()*stones.materials.length)],rnd()*Math.PI,rnd()-.5,rnd()-.5);
+    }
+  }
+  function planBreach(collapse,s,info,st,faces,falling,rnd) {
+    const o=info.o, list=info.bays.list, cx=o.x+o.w/2, cy=o.y+o.d/2;
+    const stone=color=>({color,texture:"stone",coastal:true});
+    const rocks=[stone([122,118,106]),stone([96,94,86]),stone([146,141,126])];
+    collapse.palette={...st.palette,wall:rocks,roof:[{color:[178,98,72],texture:"pantile",coastal:true},stone([188,181,162])]};
+    // Which walls go now, which items are finished off, which start to slide.
+    const walls=[], wrecked=[], sliding=[];
+    for (const k of falling) {
+      const P=list[k];
+      P.fallen=true;
+      (P.wall?walls:wrecked).push(P);
+    }
+    for (const S of walls) {
+      const mx=S.ax+S.tx*S.len/2, my=S.ay+S.ty*S.len/2;
+      for (const P of list) {
+        if (P.wall || P.gun || P.fallen || P.slid) continue;
+        const d=rectDistance(mx,my,P.x0,P.y0,P.x1,P.y1);
+        if (d>slideReach) continue;
+        const px=(P.x0+P.x1)/2, py=(P.y0+P.y1)/2, l=Math.hypot(mx-px,my-py)||1;
+        const ux=(mx-px)/l, uy=(my-py)/l, far=slideBy*(1-d/slideReach*.45);
+        const half=Math.abs(ux)*(P.x1-P.x0)/2+Math.abs(uy)*(P.y1-P.y0)/2;
+        P.slid={cx:px,cy:py,ux,uy,dx:ux*far,dy:uy*far,drop:slideDrop*(1-d/slideReach*.4),tilt:Math.min(.3,.65/half)};
+        sliding.push(P);
+      }
+    }
+    const items=list.filter(P=>!P.wall);
+    const itemOf=(x,y,z,top)=>items.find(P=>x>=P.x0 && x<P.x1 && y>=P.y0 && y<P.y1 &&
+      (P.gun ? top<1.9 : z>ground+.02));
+    const isGround=(low,top)=>low>=2.55 && top<=2.72;
+    const wallOf=(x,y)=>{
+      let best=null, near=1.7;
+      for (const S of list) {
+        if (!S.wall) break;
+        const d=segmentDistance(S,x,y);
+        if (d<near) { near=d; best=S; }
+      }
+      return best;
+    };
+    // The courtyard ground an item rested on goes down with it.
+    const under=(P,x,y)=>{
+      if (!P.slid || P.gun) return false;
+      const [x0,y0,x1,y1]=itemRect(P);
+      return x>=Math.min(x0,P.x0) && x<Math.max(x1,P.x1) && y>=Math.min(y0,P.y0) && y<Math.max(y1,P.y1);
+    };
+    const groups=new Map();
+    const groupFor=(key,make)=>{
+      let index=groups.get(key);
+      if (index===undefined) groups.set(key,index=collapse.groups.push({type:"breach",cut:0,H:st.H,span:0,dir:collapse.dir,...make})-1);
+      return index;
+    };
+    // Every face is rebuilt from the original, so earlier holes stay open.
+    for (const f of faces) {
+      const parts=shards(f), kept=[];
+      let touched=false;
+      for (const face of parts) {
+        const [x,y,z]=centroid(face.vertices);
+        let low=Infinity, top=-Infinity;
+        for (const v of face.vertices) { low=Math.min(low,v[2]); top=Math.max(top,v[2]); }
+        const floor=isGround(low,top), item=floor?null:itemOf(x,y,z,top);
+        let owner=item, gone;
+        if (item) gone=item.fallen || Boolean(item.slid);
+        else if (floor) {
+          owner=list.find(S=>S.wall && S.fallen && inNotch(S,x,y));
+          gone=Boolean(owner) || items.some(P=>under(P,x,y));
+        } else {
+          owner=wallOf(x,y);
+          gone=Boolean(owner?.fallen) && z>.08;
+        }
+        if (!gone) { kept.push(face); continue; }
+        touched=true;
+        if (item && sliding.includes(item)) {
+          collapse.moving.push({face,group:groupFor("slide"+item.k,{mode:"slide",slide:item.slid}),keep:true,bake:true,tag:item});
+        } else if (item && wrecked.includes(item)) {
+          const from=item.slid ? {...face,vertices:face.vertices.map(v=>slidPoint(item.slid,v,1))} : face;
+          const [px,py]=itemRect(item);
+          collapse.moving.push({face:from,group:groupFor("wreck"+item.k,{mode:"fall",
+            x:px+(item.x1-item.x0)/2,y:py+(item.y1-item.y0)/2,ox:0,oy:0})});
+        } else if (!item && owner && walls.includes(owner)) {
+          collapse.moving.push({face,group:groupFor("wall"+owner.k,{mode:"fall",
+            x:owner.ax+owner.tx*owner.len/2,y:owner.ay+owner.ty*owner.len/2,ox:-owner.ix,oy:-owner.iy})});
+        }
+      }
+      if (touched) { collapse.hide.add(f.index); collapse.keep.set(f.index,kept); }
+    }
+    chunkNoise(collapse);
+    for (const m of collapse.moving) {
+      m.c=centroid(m.face.vertices);
+      if (collapse.groups[m.group].mode==="fall") {
+        m.keep=noise(Math.floor(m.c[0]*2.3),Math.floor(m.c[1]*2.3),Math.floor(m.c[2]*3)+91)<.22;
+        m.bake=m.keep;
+      }
+    }
+    const mesh=collapse.ruin, stones={count:22,materials:rocks};
+    for (const S of walls) {
+      const at=(s,q,z)=>[S.ax+S.tx*s+S.ix*q,S.ay+S.ty*s+S.iy*q,z];
+      // The earth that was behind the wall slumps out over its foot.
+      dirtSlope(mesh,at(0,1.75,ground-.15),at(S.len,1.75,ground-.15),at(-.35,-1.5,.07),at(S.len+.35,-1.5,.07),rnd,stones);
+      // Torn ends of the standing neighbours, gone again if they fall too.
+      for (const [end,sx] of [[0,0],[S.len,S.len]]) {
+        const next=list.find(P=>P.wall && P!==S && !P.fallen && segmentDistance(P,...at(sx,0,0).slice(0,2))<.1);
+        if (!next) continue;
+        const from=mesh.length, q=[at(end,-.35,.05),at(end,1.75,.05),at(end,1.75,ground),at(end,.1,ground)];
+        const earthy={color:[112,86,58],texture:"earth",coastal:true};
+        surface(mesh,q,earthy); surface(mesh,[...q].reverse(),earthy);
+        for (let i=0;i<7;i++) { const p=at(end,rnd()*.6-.2,.2+i*.34); block(mesh,p[0],p[1],p[2],.42,.4,.28,rocks[i%3],Math.atan2(S.ty,S.tx)); }
+        for (let i=from;i<mesh.length;i++) mesh[i].torn=next;
+      }
+      for (let i=0;i<10;i++) {
+        const p=at(rnd()*S.len,-.5-rnd()*1.8,.04);
+        block(mesh,p[0],p[1],p[2],.2+rnd()*.5,.15+rnd()*.4,.12+rnd()*.3,rocks[Math.floor(rnd()*3)],rnd()*Math.PI,rnd()-.5,rnd()-.5);
+      }
+      for (let y=o.y;y<o.y+o.d;y++) for (let x=o.x;x<o.x+o.w;x++)
+        if (inNotch(S,x+.5,y+.5)) collapse.tiles.push({x,y,w:1,d:1});
+    }
+    // Under each thing that slid: the slope it came down on.
+    for (const P of sliding) {
+      const {ux,uy}=P.slid, east=Math.abs(ux)>Math.abs(uy), [a,b,c,d]=itemRect(P);
+      const x0=Math.min(a,P.x0), y0=Math.min(b,P.y0), x1=Math.max(c,P.x1), y1=Math.max(d,P.y1);
+      const hi=ground-.2, lo=ground-P.slid.drop-.45;
+      if (east) {
+        const high=ux>0?x0:x1, low=ux>0?x1:x0;
+        dirtSlope(mesh,[high,y0,hi],[high,y1,hi],[low,y0,lo],[low,y1,lo],rnd,{count:12,materials:rocks});
+      } else {
+        const high=uy>0?y0:y1, low=uy>0?y1:y0;
+        dirtSlope(mesh,[x0,high,hi],[x1,high,hi],[x0,low,lo],[x1,low,lo],rnd,{count:12,materials:rocks});
+      }
+    }
+    // What is left of a finished building or boat.
+    const timber={color:[84,62,46],texture:"fine",coastal:true}, white={color:[214,214,206],texture:"stucco",coastal:true};
+    for (const P of wrecked) {
+      const [x0,y0,x1,y1]=itemRect(P), R={x0,y0,x1,y1};
+      const built=!P.gun && P.name!=="bakar" && P.name!=="boats", from=mesh.length;
+      const pal={...collapse.palette,wall:P.name==="bakar"?[white,timber,white]:P.gun||P.name==="boats"?[timber,timber,timber]:rocks};
+      heap(mesh,R,P.gun?.35:1.1,pal,rnd,{roofShare:built?.5:0});
+      for (let i=0;i<(P.gun?3:9);i++) block(mesh,x0+rnd()*(x1-x0),y0+rnd()*(y1-y0),.4+rnd()*.7,.8+rnd()*1.4,.12,.12,
+        P.name==="bakar"&&i%2?white:timber,rnd()*Math.PI,(rnd()-.5)*.9,rnd()-.5);
+      // The remains lie on the slope it slid down, not under it.
+      const lift=P.slid && !P.gun ? ground-P.slid.drop-.35 : 0;
+      for (let i=from;i<mesh.length;i++) mesh[i]={...mesh[i],vertices:mesh[i].vertices.map(([x,y,z])=>[x,y,z+lift])};
+    }
+    for (const f of mesh) f.owner=-2;
+    const first=walls[0] ?? wrecked[0];
+    const mid=first.wall ? {x:first.ax+first.tx*first.len/2,y:first.ay+first.ty*first.len/2}
+      : (([x0,y0,x1,y1])=>({x:(x0+x1)/2,y:(y0+y1)/2}))(itemRect(first));
+    collapse.centre=mid;
+    collapse.base={x0:mid.x-1.7,x1:mid.x+1.7,y0:mid.y-1.7,y1:mid.y+1.7};
+    collapse.spills=walls;
+    collapse.bays=falling.slice();
+    collapse.rumble=true;
+    collapse.H=3;
+    collapse.cut=.3;
+    collapse.duration=sliding.length?2.6:1.9;
+    collapse.bricks=90;
+    return collapse;
+  }
+  function poseBreach(collapse,G,m,t) {
+    if (G.mode==="slide") {
+      // It holds a moment while the wall goes, then slides and settles.
+      const p=smooth(.22,.9,t), jolt=Math.sin(Math.PI*smooth(.85,1,t))*.06;
+      return m.face.vertices.map(v=>{ const q=slidPoint(G.slide,v,p); q[2]=Math.max(.05,q[2]+jolt); return q; });
+    }
+    const time=t*collapse.duration, [r0,r1,r2]=m.r, [x0,y0,z0]=m.c;
+    const g=9.8, up=.4+r2*2.6, land=(up+Math.sqrt(up*up+2*g*Math.max(0,z0-.1)))/g;
+    const air=Math.min(time,land), rest=Math.max(0,time-land);
+    if (!m.keep && rest>.15+r2*.4) return null;
+    const out=.7+r2*1.4;
+    const px=x0+(G.ox*out+r0*1.4)*air, py=y0+(G.oy*out+r1*1.4)*air, pz=Math.max(.08,z0+up*air-g/2*air*air);
+    const spin=(r0+r1)*7*air, cs=Math.cos(spin), sn=Math.sin(spin), flat=smooth(land*.7,land,time);
+    return m.face.vertices.map(([x,y,z])=>{
+      const dx=x-x0, dz=z-z0;
+      return [px+dx*cs+dz*sn,py+y-y0,Math.max(.04,pz+(dz*cs-dx*sn)*(1-flat*.8))];
+    });
+  }
   // How far a piece of ruin has risen: with its own slab where the collapse
   // travels, otherwise with the whole building.
   const riseOf=(collapse,f,t)=>collapse.kind==="sink" ? (f.debris ? smooth(.8,.9,t) : 0) :
@@ -1333,6 +1610,31 @@ const Demolition=(()=>{
       spawn({kind:"fire",area,x:G.x+(random()-.5)*3,y:G.y+(random()-.5)*3,z:.5+random()*3,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp,vz:(random()-.2)*3,
         age:0,delay:delay+random()*.25,life:.4+random()*.5,drag:3,grav:-1,seed:i});
     }
+    return collapse;
+  }
+
+  // Dust off the breach, stones thrown clear and the earth pouring out of it.
+  function beginBreach(collapse) {
+    const {delay,area,base:R,centre}=collapse, random=Math.random, seed=()=>Math.floor(random()*65536);
+    const soil={color:[118,88,58],texture:"earth",coastal:true};
+    for (let i=0;i<30;i++) {
+      const a=random()*Math.PI*2, v=1+random()*4;
+      spawn({kind:"fire",area,x:centre.x,y:centre.y,z:.6+random(),vx:Math.cos(a)*v,vy:Math.sin(a)*v,vz:random()*3,
+        age:0,delay:delay+random()*.1,life:.35+random()*.4,drag:3,grav:-1,seed:i});
+    }
+    for (let i=0;i<110;i++) spawn({kind:"dust",area,x:R.x0+random()*(R.x1-R.x0),y:R.y0+random()*(R.y1-R.y0),z:.2+random()*2.4,
+      vx:(random()-.5)*2.4,vy:(random()-.5)*2.4,vz:.2+random(),age:0,delay:delay+random()*.7,life:1.3+random()*1.6,drag:1.4,grav:-.04,
+      seed:i,tint:i%2?[150,118,84]:[172,166,152]});
+    // Clods keep tumbling out for a second after the stones have gone.
+    for (const S of collapse.spills) for (let i=0;i<46;i++) {
+      const s=random()*S.len, q=.3+random()*1.1, out=.4+random()*1.8, rock=i%4===0;
+      const m=rock?collapse.palette.wall[i%3]:soil;
+      spawn({kind:"brick",area,owner:collapse,x:S.ax+S.tx*s+S.ix*q,y:S.ay+S.ty*s+S.iy*q,z:1.2+random()*1.6,
+        vx:-S.ix*out+(random()-.5),vy:-S.iy*out+(random()-.5),vz:random()*2.2,
+        age:0,delay:delay+random()*1.1,life:99,drag:.3,grav:9.8,bounce:.25,material:m,glyph:rock?brickGlyph(m):".",seed:i+S.k*53});
+    }
+    for (let i=0;i<4;i++) clouds.push({area,x:centre.x+(random()-.5)*2,y:centre.y+(random()-.5)*2,z:.4,vx:(random()-.5)*.8,vy:(random()-.5)*.8,
+      r0:.4,r1:1.1+random()*.8,rise:.6+random()*.6,age:0,delay:delay+i*.18,life:2.6+random()*1.5,seed:seed(),tint:[160,138,108]});
     return collapse;
   }
 
@@ -1483,6 +1785,7 @@ const Demolition=(()=>{
       const m=collapse.moving[k], G=collapse.groups[m.group];
       const [r0,r1,r2]=m.r ?? [0,0,.5];
       if (G.type==="implode") { out[k]=poseImplode(collapse,G,m,t); continue; }
+      if (G.type==="breach") { out[k]=poseBreach(collapse,G,m,t); continue; }
       if (G.type==="domino") { out[k]=poseDomino(collapse,G,m,t); continue; }
       const vs=m.face.vertices, moved=new Array(4);
       if (G.storey) {
@@ -1656,6 +1959,16 @@ const Demolition=(()=>{
       const d=info.kind==="domino" ? ringDistance(o,x,y) : rectDistance(x,y,b.x0,b.y0,b.x1,b.y1);
       const amount=impact(d);
       if (amount<=0) return;
+      if (info.kind==="bastion") {
+        // Air strikes leave the old walls alone. A charge works on one thing.
+        const target=!strikeRadius && bastionTarget(info,x,y,reach);
+        if (!target) return;
+        const part=target.part;
+        part.damage++;
+        crackChange(s,info,addImpact(s,info,x,y,.4+Math.random()*1.4,amount),false,out);
+        if (part.damage>=part.hp) collapses.push({index,bays:[part.k],from:{x,y}});
+        return;
+      }
       const hit=addImpact(s,info,x,y,.25+Math.random()*.3,amount);
       if (info.kind==="sectional") {
         const falling=[];
@@ -1730,7 +2043,7 @@ const Demolition=(()=>{
         s.version++;
         continue;
       }
-      const cap=info.kind==="landmark"?280:parkedVehicle(info.o.type)?st.hp:st.hp*.8;
+      const cap=info.kind==="landmark"||info.kind==="bastion"?280:parkedVehicle(info.o.type)?st.hp:st.hp*.8;
       const capped=info.damage>=cap;
       if (!capped) info.damage=Math.min(cap,info.damage+amount*(info.kind==="tree" || info.kind==="prop" || info.kind==="light"?1.6:1));
       // At the cap a new spot still cracks while there is room for it.
@@ -1778,7 +2091,7 @@ const Demolition=(()=>{
     const s=stateOf(area), info=infoOf(s,hit.index), out=changes(), st=statsOf(s,info);
     if(info.status!=="standing") return report(out,{collapses:[]});
     const impact=addImpact(s,info,hit.x,hit.y,hit.z,st.hp);
-    if(info.kind==="landmark") {
+    if(info.kind==="landmark" || info.kind==="bastion") {
       info.damage=Math.min(280,info.damage+175);
       crackChange(s,info,impact,setLevel(s,info),out);
       return report(out,{collapses:[]});
@@ -1834,8 +2147,8 @@ const Demolition=(()=>{
       info.damage+=amount;
       if (flattened.has(index)) info.damage=Math.max(info.damage,st.hp);
       // The building that stopped a tower shows the blow plainly.
-      if (contact && info.kind!=="landmark") info.damage=Math.max(info.damage,st.hp*.45);
-      if (info.kind!=="landmark" && info.damage>=st.hp) { info.status="falling"; collapses.push({index,from:collapse.centre}); }
+      if (contact && info.kind!=="landmark" && info.kind!=="bastion") info.damage=Math.max(info.damage,st.hp*.45);
+      if (info.kind!=="landmark" && info.kind!=="bastion" && info.damage>=st.hp) { info.status="falling"; collapses.push({index,from:collapse.centre}); }
       else {
         if (info.kind==="landmark") info.damage=Math.min(info.damage,280);
         crackChange(s,info,blow,setLevel(s,info),out);
@@ -2389,6 +2702,7 @@ const Demolition=(()=>{
     if (calm) return collapse;
     if (collapse.kind==="tower") return beginTower(collapse);
     if (collapse.kind==="domino") return beginDomino(collapse);
+    if (collapse.kind==="bastion") return beginBreach(collapse);
     if (collapse.kind==="sink") return beginSink(collapse);
     const {base,H,palette,delay,duration}=collapse;
     const tintOf=m=>m.color.map(v=>Math.round(v*.55+190*.45));
@@ -2621,7 +2935,13 @@ const Demolition=(()=>{
     if (!collapse.bays || info.bays.list.every(b=>b.fallen)) { info.status="ruined"; s.ruined.add(collapse.index); }
     const mesh=collapse.ruin.slice();
     const final=pose(collapse,1);
-    collapse.moving.forEach((m,k)=>{ if (m.bake && final[k]) mesh.push(rested(m.face,final[k])); });
+    collapse.moving.forEach((m,k)=>{
+      if (!m.bake || !final[k]) return;
+      const face=rested(m.face,final[k]);
+      // Something that slid is taken away again when it is finished off.
+      if (m.tag) face.torn=m.tag;
+      mesh.push(face);
+    });
     // Bricks that came to rest near the ruin stay, in dusty colours; the
     // ones thrown far or made of glass are swept away.
     const b=collapse.base;

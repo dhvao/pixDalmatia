@@ -385,9 +385,9 @@ const Neighbourhoods=(()=>{
     for(const [x,y,v] of [[1,-7,0],[10,-6,1]]) place("antiquity",x,y,2,1,"c",v);
     place("olive",0,-2,2,2,"t");
 
-    // Gripe stands on its own hill (art in east-split.js). The hill and the
-    // bastioned fortress are one solid footprint; the gate stair comes down
-    // the south slope to a small forecourt, which is the public viewpoint.
+    // Gripe stands on level ground (art in east-split.js). The bastioned fortress
+    // is one solid footprint with grass round its walls; the gate and its two
+    // cannons face a small forecourt, which is the public viewpoint.
     fill(76,-37,27,27,"g");
     place("gripeFortress",76,-37,26,24,"c");
     fill(86,-13,7,2,"q");
