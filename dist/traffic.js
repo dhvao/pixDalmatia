@@ -126,6 +126,17 @@ const Traffic=(()=>{
     }
     return true;
   }
+  const groundOpen=(area,x,y)=>area.walkable(x,y) && !Demolition.blocksVehicles(area,x,y);
+  function blockedBody(body,open,tiles=null) {
+    const radius=Math.hypot(body.length,body.width)/2;
+    for(let y=Math.floor(body.y-radius);y<=Math.floor(body.y+radius);y++)
+      for(let x=Math.floor(body.x-radius);x<=Math.floor(body.x+radius);x++) {
+        if(open(x,y) || !overlap(body,{x:x+.5,y:y+.5,length:1,width:1,angle:0})) continue;
+        if(!tiles) return true;
+        tiles.push([x,y]);
+      }
+    return Boolean(tiles?.length);
+  }
   function driving(area) {
     const parking=[
       ["rover",24.5,-15.3],["hatch",71.5,-13.5],["wagon",112.5,-9.5],
@@ -133,7 +144,7 @@ const Traffic=(()=>{
     ].map(([vehicle,x,y])=>({vehicle,...civilian[vehicle],x,y}));
     const vehicles=parking.map(spec=>({...spec,drivable:true}));
     let car=vehicles[0], radius;
-    const ground=area.walkable;
+    const ground=(x,y)=>groundOpen(area,x,y);
     function select(vehicle) {
       car=vehicle;
       radius=Math.hypot(car.length,car.width)/2;
@@ -147,19 +158,13 @@ const Traffic=(()=>{
       select(vehicles[0]);
     }
     function fits(p,traffic) {
-      const radius=Math.hypot(p.length,p.width)/2;
-      for(let y=Math.floor(p.y-radius);y<=Math.floor(p.y+radius);y++)
-        for(let x=Math.floor(p.x-radius);x<=Math.floor(p.x+radius);x++)
-          if(!ground(x,y) &&
-              overlap(p,{x:x+.5,y:y+.5,length:1,width:1,angle:0})) return false;
+      if(blockedBody(p,ground)) return false;
       return !traffic.some(v=>v!==car && overlap(p,v));
     }
     // The solid tiles under a body that does not fit: what the bumper hit.
     function blockedTiles(p) {
-      const radius=Math.hypot(p.length,p.width)/2, tiles=[];
-      for(let y=Math.floor(p.y-radius);y<=Math.floor(p.y+radius);y++)
-        for(let x=Math.floor(p.x-radius);x<=Math.floor(p.x+radius);x++)
-          if(!ground(x,y) && overlap(p,{x:x+.5,y:y+.5,length:1,width:1,angle:0})) tiles.push([x,y]);
+      const tiles=[];
+      blockedBody(p,ground,tiles);
       return tiles;
     }
     function bump(next,speed,traffic) {
@@ -411,13 +416,7 @@ const Traffic=(()=>{
     };
     // Every corner on the road or the pavement beside it.
     function onStreet(body) {
-      if(!area) return true;
-      const c=Math.cos(body.angle), n=Math.sin(body.angle);
-      for(const u of [-.5,.5]) for(const v of [-.5,.5]) {
-        const x=Math.floor(body.x+c*u*body.length-n*v*body.width), y=Math.floor(body.y+n*u*body.length+c*v*body.width);
-        if(!"rvpqsg".includes(area.tile(x,y))) return false;
-      }
-      return true;
+      return !area || !blockedBody(body,(x,y)=>groundOpen(area,x,y));
     }
     const pace=o=>Math.abs((o.drivable?o.speed:o.roadSpeed ?? o.speed) ?? 0);
     // Standing where it will stay for a while: a wreck, a parked car, an
@@ -456,7 +455,7 @@ const Traffic=(()=>{
       for(let d=course.length*.5;d<course.length*.95;d+=3) {
         const body={...v,...placed(course,v.distance+d,0),length:v.length+3};
         if(eye && Math.hypot(body.x-eye.x,body.y-eye.y)<30) continue;
-        if(others.some(o=>overlap(body,o))) continue;
+        if(!onStreet({...v,...body,length:v.length}) || others.some(o=>overlap(body,o))) continue;
         Object.assign(v,placed(course,v.distance+d,0),{distance:(v.distance+d)%course.length,shift:0,passing:false,stuck:0,roadSpeed:0,held:null});
         return;
       }
@@ -472,6 +471,7 @@ const Traffic=(()=>{
       vehicles.forEach((v,i)=>{
         if (v.wrecked) return;
         const course=tracks[i], start=v.distance;
+        const blockedSince=v.held==="blocked"?v.stuck:0;
         const others=obstacles.filter(o=>o!==v);
         const paused=Math.min(dt,v.wait);
         v.wait-=paused;
@@ -561,8 +561,16 @@ const Traffic=(()=>{
             v.roadSpeed=0;
             break;
           }
-          advanced=t*travel; v.shift=side;
           if(sideways) pose.angle+=Math.atan2(sideways,travel);
+          if(!onStreet({...v,...pose})) {
+            v.roadSpeed=0; v.held="blocked"; v.stuck=blockedSince+dt;
+            if(advanced===0 && v.stuck>14 && (!to || Math.hypot(v.x-to.x,v.y-to.y)>30)) {
+              moveOn(v,i,others,to);
+              return;
+            }
+            break;
+          }
+          advanced=t*travel; v.shift=side;
           Object.assign(v,pose);
           if(from && touches(v,{x:from.x+(to.x-from.x)*t,y:from.y+(to.y-from.y)*t})) hit=v.vehicle;
         }
@@ -571,7 +579,7 @@ const Traffic=(()=>{
         if(v.passing && advanced<.001 && !red && v.stuck>.6) {
           const back=v.distance-1.1*dt;
           const pose=placed(course,back,v.shift-.7*dt);
-          if(!others.some(o=>overlap({...v,...pose},o)) && v.shift>PASS) {
+          if(v.shift>PASS && onStreet({...v,...pose}) && !others.some(o=>overlap({...v,...pose},o))) {
             Object.assign(v,pose,{distance:(back+course.length)%course.length,shift:v.shift-.7*dt});
           }
         }
@@ -867,5 +875,5 @@ const Traffic=(()=>{
   const signalColors={green:mat([97,244,143]),amber:mat([255,201,58]),red:mat([250,74,66])};
   // Where the buses of each line stop: [{x,y,angle}] on the kerb lane.
   const busStops=()=>Object.entries(busLines).flatMap(([route,list])=>list.map(d=>planned[route].pose(d)));
-  return {lines,busStops,create,model,driving,damage,repair,paints,wheels,bodyDistanceSquared,overlap,signalModel};
+  return {lines,busStops,create,model,driving,damage,repair,paints,wheels,bodyDistanceSquared,overlap,groundOpen,blockedBody,signalModel};
 })();

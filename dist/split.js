@@ -254,9 +254,11 @@ const Split = (() => {
   for (const x of [94,115,133,145]) place("cafe",x,47,3,2,"m",x);
   // The city port: the coach station, then the derelict Dalmacijavino works
   // over its car park (art in port.js).
-  place("coachStation",91,54,7,10,"m");
+  place("coachStation",91,54,7,10,null);
+  fill(91,54,7,1,"m");
   place("dalmacijavino",100,54,24,5,"h");
   place("portCarPark",100,60,22,4,null);
+  PortSplit.parking(place);
   for (const x of [92,101,117,124]) place("bollard",x,65,1,1,"m");
   for (const [x,y,w,d,v] of [[88,67,6,2,2],[99,69,5,2,1],[120,69,7,2,3]])
     place("boat",x,y,w,d,null,v);
@@ -346,20 +348,24 @@ const Split = (() => {
   function restoreTiles() { for (let i=0;i<rows.length;i++) rows[i]=pristineRows[i]; }
   const {canTravel,standingPoint,route}=World.walking({width,walkable});
   function roomAt(x,y) {
+    const ground=tile(Math.floor(x),Math.floor(y));
+    const isWater=ground==="~" || ground===" ";
     for(const berth of Sailing.berths) if(Sailing.distance({x,y},berth.water)<2) return {name:berth.name};
     for(const p of Sailing.ports) if(Math.hypot(x-p.land.x,y-p.land.y)<1.5) return {name:p.name};
     if(y>=83) {
       const port=Sailing.portForLand({x,y});
-      if(port!==Sailing.ports[0] && tile(Math.floor(x),Math.floor(y))!=="~") return {name:port.name};
-      const d=Math.hypot(x-Sailing.wreck.x,y-Sailing.wreck.y);
-      return {name:d<6?Sailing.wreck.name:d<17?"Red Shoal":"Adriatic Sea"};
+      if(!isWater && port!==Sailing.ports[0]) return {name:port.name};
+      if(isWater) {
+        const d=Math.hypot(x-Sailing.wreck.x,y-Sailing.wreck.y);
+        return {name:d<6?Sailing.wreck.name:d<17?"Red Shoal":"Adriatic Sea"};
+      }
     }
     for (const site of sites) {
       if (!site.bounds) continue;
       const [west,north,east,south]=site.bounds;
       if (x>=west && x<east && y>=north && y<south) return {name:site.name};
     }
-    if (tile(Math.floor(x),Math.floor(y))==="~" && (x<0 || x>=156 || y<0)) return {name:"Adriatic Sea"};
+    if (isWater && (x<0 || x>=156 || y<0)) return {name:"Adriatic Sea"};
     const authored=Stretch.back(y);
     const district=Solin.district(x,authored) || Kastela.district(x,authored) || Neighbourhoods.district(x,authored);
     if (district) return {name:district};

@@ -670,7 +670,178 @@ const EastSplit=(()=>{
     }
   }
 
-  const types={pointTower,galleryBlock,steppedSlab,bolBlock,familyHouse,newBuild,modernChurch,hospital,faculty,gripeFortress,campusGarage};
+  // The white apartment blocks north of Manuš, between Gripe and Joker. Each
+  // variant is its own building, as on a real street where every block was
+  // built by someone else: its height (three to seven floors), its white (cool,
+  // warm, chalky, cream), its shutters (green grilje, grey rollers, blue, white),
+  // its balconies (alternate bays, continuous bands, deep loggias, corner
+  // balconies or none), its ground floor (shops under awnings, a plain entrance
+  // or open pilotis) and its roof (flat with a parapet, a tiled hip, a roof
+  // terrace with a pergola, or a set-back top floor).
+  function whiteBlock(mesh,o) {
+    const {x,y,w,d,variant:v=0}=o, cx=x+w/2, cy=y+d/2, B=blocks(mesh,cx,cy), r=k=>noise(v,k,613);
+    const kind=v%7;
+    const floors=[4,6,5,3,7,5,4][kind], fh=[.95,.9,.98,1.05,.88,.95,1.0][kind];
+    const walls=[mat([242,240,233],"stucco"),mat([244,238,224],"stucco"),mat([236,236,232],"stucco"),mat([240,232,214],"stucco")];
+    const wall=walls[[0,1,2,3,0,2,1][kind]];
+    const shutter=[mat([78,118,92]),mat([150,158,162]),mat([96,130,170]),mat([226,226,220]),mat([150,158,162]),mat([78,118,92]),mat([96,130,170])][kind];
+    const balconyStyle=["alternate","bands","loggia","none","bands","corner","alternate"][kind];
+    const groundStyle=["shops","entrance","pilotis","entrance","shops","entrance","pilotis"][kind];
+    const roofStyle=["parapet","terrace","hip","hip","setback","parapet","terrace"][kind];
+    const bw=w-.7, bd=d-.8, base=groundStyle==="pilotis"?1.2:.5, h=base+floors*fh, south=bd/2, east=bw/2;
+    // Ground floor.
+    if(groundStyle==="pilotis") {
+      B(0,-bd*.15,.05,bw-.6,bd*.6,base,concreteGrey);
+      for(let i=0;i<=3;i++) for(const v2 of [-bd/2+.3,bd/2-.3]) B(-bw/2+.3+i*(bw-.6)/3,v2,.05,.25,.25,base,white);
+      B(0,-bd*.15+bd*.3+.01,.3,bw*.4,.05,.8,glass);
+    } else {
+      B(0,0,.05,bw+.06,bd+.06,base,concreteGrey);
+      if(groundStyle==="shops") {
+        B(0,south+.04,.05,bw-.4,.05,.42,glass);
+        const aw=[awnings[(v+2)%awnings.length],awnings[(v+5)%awnings.length]];
+        for(let i=0;i<2;i++) B(-bw/4+i*bw/2,south+.4,.5,bw/2-.3,.7,.06,aw[i]);
+      }
+    }
+    B(0,0,base,bw,bd,h-base,wall);
+    // Windows, floor by floor, then balconies.
+    const across=Math.max(3,Math.round(bw/(kind===3?.9:1.05))), along=Math.max(2,Math.round(bd/1.2));
+    for(let f=0;f<floors;f++) {
+      const z=base+f*fh+.2, top=roofStyle==="setback" && f===floors-1;
+      for(let i=0;i<across;i++) {
+        const u=-bw/2+(i+.5)*bw/across;
+        if(top && (i===0 || i===across-1)) continue;
+        if(balconyStyle==="loggia" && i%3!==1) {
+          B(u,south-.1,z-.12,bw/across-.08,.25,fh-.1,mat([92,96,96]));      // the dark recess
+          B(u,south+.02,z-.15,bw/across-.05,.06,.42,wall);                    // its parapet
+          continue;
+        }
+        B(u,south+.02,z,.5,.05,fh*.6,glass);
+        if(kind===3 || kind===5) for(const side of [-1,1]) B(u+side*.33,south+.04,z,.14,.04,fh*.6,shutter);
+        else B(u,south+.04,z+fh*.6,.56,.08,.1,shutter);
+      }
+      for(let i=0;i<along;i++) {
+        const u=-bd/2+(i+.5)*bd/along;
+        B(east+.02,u,z,.05,.5,fh*.6,glass);
+        B(east+.04,u,z+fh*.6,.08,.56,.1,shutter);
+      }
+      if(f===0) continue;
+      const slabZ=z-.22;
+      if(balconyStyle==="alternate") for(let i=(v+f)%2;i<across;i+=2) {
+        const u=-bw/2+(i+.5)*bw/across;
+        B(u,south+.3,slabZ,.9,.6,.08,white);
+        B(u,south+.58,slabZ+.08,.9,.05,.42,white);
+        if(r(20+f*7+i)>.75) B(u-.25,south+.25,slabZ+.08,.3,.22,.25,acWhite);
+        if(r(40+f*7+i)>.7) B(u+.25,south+.4,slabZ+.08,.2,.2,.24,leaf[(i+f)%3]);
+      } else if(balconyStyle==="bands") {
+        B(0,south+.32,slabZ,bw+.1,.64,.08,white);
+        B(0,south+.62,slabZ+.08,bw+.1,.05,.38,kind===4?glassRailing:white);
+        B(east+.32,0,slabZ,.64,bd*.5,.08,white);
+        for(let i=0;i<across;i+=2) if(r(60+f*5+i)>.6) B(-bw/2+(i+.5)*bw/across,south+.5,slabZ+.48,.7,.06,.5,awnings[(v+i+f)%awnings.length]);
+      } else if(balconyStyle==="corner") {
+        B(east-.7,south+.3,slabZ,1.5,.6,.08,white); B(east+.3,south-.4,slabZ,.6,1.5,.08,white);
+        B(east-.7,south+.58,slabZ+.08,1.5,.05,.4,shutter); B(east+.58,south-.4,slabZ+.08,.05,1.5,.4,shutter);
+        if(r(80+f)>.5) B(east+.2,south+.2,slabZ+.08,.3,.3,.3,leaf[f%3]);
+      }
+    }
+    // A glazed stair strip on the wider blocks.
+    if(bw>6.5) B(-bw*.15,south+.03,base,.6,.05,h-base,paleGlass);
+    // The door.
+    B(bw*.2,south+.4,1.05+(groundStyle==="pilotis"?.4:0),1.2,.8,.08,white);
+    // The roof.
+    if(roofStyle==="hip") {
+      B(0,0,h,bw+.2,bd+.2,.12,white);
+      hipRoof(mesh,cx,cy,h+.12,bw+.5,bd+.5,1.0,tile[v%3]);
+      B(bw*.25,-bd*.1,h+.4,.3,.3,.8,wall);
+    } else {
+      const rw=roofStyle==="setback"?bw-1.9:bw;
+      if(roofStyle==="setback") {
+        B(0,0,h-fh,bw+.12,bd+.12,.12,white);
+        B(0,south+.3-.15,h-fh+.12,bw-.2,.05,.4,glassRailing);
+      }
+      B(0,0,h,rw+.12,bd+.12,.3,white);
+      B(0,0,h+.04,rw-.3,bd-.3,.06,gravel);
+      if(roofStyle==="terrace") {
+        B(rw*.15,0,h+.1,rw*.5,bd*.6,.04,timber);
+        for(const [a,b2] of [[-1,-1],[1,-1],[-1,1],[1,1]]) B(rw*.15+a*rw*.24,b2*bd*.28,h+.1,.08,.08,1.0,timber);
+        for(let k=0;k<5;k++) B(rw*.15,-bd*.28+k*bd*.14,h+1.08,rw*.5,.06,.06,timber);
+        for(let k=0;k<3;k++) B(-rw*.3+k*.35,bd*.3,h+.1,.3,.3,.3,leaf[k%3]);
+      } else {
+        B(-rw*.25,-bd*.1,h+.1,1.0,1.0,.75,concreteGrey);
+        if(r(3)>.4) for(let k=0;k<2;k++) B(rw*.2+k*.8,bd*.15,h+.1,.7,.45,.4,steel);
+      }
+      box(mesh,cx+rw*.3,cy-bd*.25,h+.1,.04,.04,1.3,metal);
+    }
+  }
+  const glassRailing=mat([168,198,204]);
+
+  // Lokve and Blatine, east of Koteks: tall pale residential slabs of eight to
+  // thirteen floors packed close together, the kind of block the Hajduk crest is
+  // painted on, without the crest. Every one differs by variant: its long side
+  // runs east-west or north-south with the footprint; its render (white, grey,
+  // cream, sand, pale ochre); its balconies (long bands with coloured parapets,
+  // deep loggias, ribbon windows only, or balconies that change side floor by
+  // floor); a ground floor of shops or open pilotis; a lift tower and aerials on
+  // the roof, sometimes a stepped top or a coloured stripe up the stair core.
+  function tallSlab(mesh,o) {
+    const {x,y,w,d,variant:v=0}=o, cx=x+w/2, cy=y+d/2, B=blocks(mesh,cx,cy), r=k=>noise(v,k,727);
+    const floors=8+Math.floor(r(1)*6), fh=.86+r(2)*.14, base=.9+r(3)*.5;
+    const renderSet=[mat([238,236,228],"stucco"),mat([214,212,204],"stucco"),mat([234,222,196],"stucco"),
+      mat([222,208,180],"stucco"),mat([228,214,170],"stucco"),mat([200,200,194],"stucco")];
+    const wall=renderSet[Math.floor(r(4)*renderSet.length)], low=concreteGrey;
+    const panels=[mat([206,128,70]),mat([142,92,64]),mat([82,124,146]),mat([96,140,120]),mat([196,72,56]),mat([232,232,224]),mat([224,184,84])];
+    const panel=panels[Math.floor(r(5)*panels.length)], second=panels[Math.floor(r(6)*panels.length)];
+    const style=["bands","loggias","ribbons","swap"][Math.floor(r(7)*4)];
+    const bw=w-.6, bd=d-.6, h=base+floors*fh, south=bd/2, east=bw/2, longSouth=bw>=bd;
+    // Ground floor: shops behind glass, or pilotis under the slab.
+    if(r(8)>.5) {
+      B(0,0,.05,bw,bd,base,low);
+      B(0,south+.02,.15,bw-.5,.05,base-.35,glass); B(east+.02,0,.15,.05,bd-.5,base-.35,glass);
+      B(0,south+.35,base-.25,bw,.7,.08,awnings[v%awnings.length]);
+    } else {
+      B(-bw*.15,-bd*.15,.05,bw*.55,bd*.55,base,low);
+      for(const a of [-1,1]) for(const b of [-1,1]) B(a*(bw/2-.25),b*(bd/2-.25),.05,.3,.3,base,white);
+    }
+    B(0,0,base,bw,bd,h-base,wall);
+    // Every floor: windows on both sunny faces, then the balcony style.
+    const nS=Math.max(3,Math.round(bw/1.0)), nE=Math.max(3,Math.round(bd/1.0));
+    for(let f=0;f<floors;f++) {
+      const z=base+f*fh, wz=z+.25, wh=fh*.5;
+      if(style==="ribbons") {
+        B(0,south+.02,wz,bw-.3,.05,wh,glass); B(east+.02,0,wz,.05,bd-.3,wh,glass);
+        B(0,south+.03,wz+wh,bw,.05,.08,white); B(east+.03,0,wz+wh,.05,bd,.08,white);
+        continue;
+      }
+      for(let i=0;i<nS;i++) B(-bw/2+(i+.5)*bw/nS,south+.02,wz,.42,.05,wh,glass);
+      for(let i=0;i<nE;i++) B(east+.02,-bd/2+(i+.5)*bd/nE,wz,.05,.42,wh,glass);
+      if(f===0) continue;
+      if(style==="bands") {
+        // Long balconies on the long face, with coloured parapets.
+        if(longSouth) { B(0,south+.3,z,bw,.6,.08,white); B(0,south+.58,z+.08,bw,.05,.4,f%2?panel:second); }
+        else { B(east+.3,0,z,.6,bd,.08,white); B(east+.58,0,z+.08,.05,bd,.4,f%2?panel:second); }
+      } else if(style==="loggias") {
+        // Deep recesses on the long face, alternate bays, with solid fronts.
+        const n=longSouth?nS:nE;
+        for(let i=(f+v)%2;i<n;i+=2) {
+          const u=(longSouth?-bw/2:-bd/2)+(i+.5)*(longSouth?bw:bd)/n;
+          if(longSouth) B(u,south+.04,z+.05,.85,.06,.42,panel); else B(east+.04,u,z+.05,.06,.85,.42,panel);
+        }
+      } else {
+        // Balconies that change side from floor to floor.
+        const left=f%2===0, u=left?-bw/4:bw/4;
+        B(u,south+.3,z,bw/2-.2,.6,.08,white); B(u,south+.58,z+.08,bw/2-.2,.05,.38,panel);
+        if(r(30+f)>.6) B(u+.3,south+.35,z+.08,.28,.22,.26,acWhite);
+      }
+    }
+    // A coloured stripe up the stair core on some, and the roof.
+    if(r(9)>.55) B(longSouth?bw*.1:east,longSouth?south+.03:bd*.1,base,longSouth?.5:.06,longSouth?.06:.5,h-base,second);
+    B(0,0,h,bw+.2,bd+.2,.2,white);
+    if(r(10)>.6) B(-bw*.2,-bd*.2,h+.2,bw*.5,bd*.5,fh,wall);
+    B(bw*.2,-bd*.15,h+.2,1.2,1.1,.9,low);
+    for(let k=0;k<2+Math.floor(r(11)*3);k++) box(mesh,cx-bw*.3+k*.45,cy+bd*.2,h+.2,.04,.04,1.0+k*.25,metal);
+    if(r(12)>.5) for(let k=0;k<2;k++) B(-bw*.3+k*.8,bd*.25,h+.2,.7,.45,.35,steel);
+  }
+
+  const types={pointTower,galleryBlock,steppedSlab,bolBlock,familyHouse,newBuild,modernChurch,hospital,faculty,gripeFortress,campusGarage,whiteBlock,tallSlab};
   function draw(mesh,o) {
     const art=types[o.type];
     if(!art) return false;
@@ -687,13 +858,16 @@ const EastSplit=(()=>{
     steppedSlab:{w:[7,9],d:[5,6],margin:1},
     bolBlock:{w:[6,7],d:[5,6],margin:1},
     familyHouse:{w:[4,5],d:[4,5],margin:1},
-    newBuild:{w:[6,7],d:[5,6],margin:1}
+    newBuild:{w:[6,7],d:[5,6],margin:1},
+    tallSlab:{w:[5,8],d:[5,7],margin:1}
   };
   const mixes={
     visoka:[["pointTower",4],["galleryBlock",3],["familyHouse",3]],
     kopilica:[["bolBlock",3],["galleryBlock",2],["familyHouse",3],["pointTower",1]],
     smrdecac:[["galleryBlock",3],["pointTower",3],["steppedSlab",3],["familyHouse",2]],
-    lokve:[["bolBlock",4],["familyHouse",3],["pointTower",2],["galleryBlock",1]],
+    // Lokve and Blatine are packed with tall slabs, a few towers and older tiled blocks between them.
+    lokve:[["tallSlab",7],["pointTower",2],["bolBlock",2],["familyHouse",1]],
+    lokveSlabs:[["tallSlab",1]],
     split3:[["galleryBlock",5],["steppedSlab",3],["pointTower",2],["newBuild",1]],
     coast:[["familyHouse",6],["newBuild",3],["bolBlock",1]],
     solin:[["familyHouse",6],["bolBlock",3],["galleryBlock",1],["newBuild",1]],
@@ -722,12 +896,14 @@ const EastSplit=(()=>{
 
   // The landmarks this district always has.
   const landmarks=[
-    {type:"hospital",x:185,y:35,w:15,d:8,forecourt:[185,43,14,1],
-      site:{name:"KBC Firule",title:"KBC Firule · Clinical hospital",approach:[192,43],bounds:[184,35,201,44]}},
+    // Hotel Park stands west of it, across the lane at x 187.
+    {type:"hospital",x:189,y:35,w:14,d:8,forecourt:[189,43,13,1],
+      site:{name:"KBC Firule",title:"KBC Firule · Clinical hospital",approach:[192,43],bounds:[188,35,204,44]}},
     {type:"faculty",x:209,y:-58,w:9,d:5,forecourt:[210,-53,7,2],
       site:{name:"Ekonomski fakultet",title:"Ekonomski fakultet · Faculty of Economics",approach:[213,-52],bounds:[207,-60,220,-50]}},
     {type:"modernChurch",x:236,y:2,w:6,d:8,variant:0},
-    {type:"modernChurch",x:140,y:-28,w:6,d:8,variant:1}
+    // Lokve's co-cathedral of St Peter, north-east of Koteks and the Gripe hall.
+    {type:"modernChurch",x:155,y:-31,w:6,d:8,variant:1}
   ];
   const sites=landmarks.filter(l=>l.site).map(l=>l.site);
 
@@ -738,7 +914,7 @@ const EastSplit=(()=>{
   //   avoid    rectangles to leave empty        anchor  share of tiles tried
   function pack({place,clear},regions,zoneOf,{avoid=[],anchor=.34,passes=[0,1]}={}) {
     const inside=(x,y,w,d,[l,t,r,b])=>x<r && x+w>l && y<b && y+d>t;
-    const placed=[], large=new Set(["pointTower","galleryBlock","steppedSlab","newBuild"]);
+    const placed=[], large=new Set(["pointTower","galleryBlock","steppedSlab","newBuild","tallSlab"]);
     // Pass 0 places only the large buildings, so the small houses of pass 1
     // fill the gaps instead of taking every block corner first.
     for(const pass of passes) for(const [west,north,east,south] of regions) {
@@ -748,7 +924,9 @@ const EastSplit=(()=>{
         if(!mix) continue;
         const first=pick(mix,noise(x,y,409+pass));
         if(pass===0 && !large.has(first)) continue;
-        for(const type of pass===0?[first]:[first,"bolBlock","familyHouse"]) {
+        // Lokve packs its gaps with more slabs before it falls back to small blocks.
+        const fallbacks=kind==="lokve"?[first,"tallSlab","bolBlock"]:[first,"bolBlock","familyHouse"];
+        for(const type of pass===0?[first]:fallbacks) {
           if(!mix.some(([t])=>t===type) && type!=="familyHouse") continue;
           const s=sizes[type];
           const w=s.w[0]+Math.floor(noise(x,y,419)*(s.w[1]-s.w[0]+1));
@@ -785,7 +963,11 @@ const EastSplit=(()=>{
     }
     // Towers and slabs first, then courts, car parks and playgrounds, then the
     // smaller blocks and houses in whatever space is left.
-    const placed=pack({place,clear},regions,zone,{avoid:[campusCore,eastSeam],passes:[0],anchor:.16});
+    // Lokve and Blatine first: tall slabs packed close on every open lawn, as in
+    // the real neighbourhood east of Koteks; the rest of the planner fills what is left.
+    const lokve=(x,y)=>zone(x,y)==="lokve"?"lokveSlabs":null;
+    const placed=pack({place,clear},[[146,-40,204,34]],lokve,{avoid:[campusCore,eastSeam],passes:[0],anchor:.5});
+    placed.push(...pack({place,clear},regions,zone,{avoid:[campusCore,eastSeam],passes:[0],anchor:.16}));
     for(const [west,north,east,south] of regions) for(let y=north;y<south-5;y+=2) for(let x=west;x<east;x+=2) {
       const n=noise(x,y,451);
       if(n>.07) continue;

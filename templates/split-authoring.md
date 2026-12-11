@@ -108,7 +108,7 @@ node tools/check-content.cjs "$example_dir"
 xdg-open "$example_dir/dist/index.html"
 ```
 
-The example adds **12 columns** and **138 reachable tiles**, giving a total of **67,856** on the sample mainland. From the expanded city map, order travel to (271,26). Walk around both vats, try a click into a tub and return along the road to (263,24). Check the same approach on a narrow screen.
+The example adds **12 columns** and **138 reachable tiles**, giving a total of **74,587** on the sample mainland. From the expanded city map, order travel to (271,26). Walk around both vats, try a click into a tub and return along the road to (263,24). Check the same approach on a narrow screen.
 
 | Symptom | First check |
 | --- | --- |

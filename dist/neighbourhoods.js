@@ -3,14 +3,18 @@
 // The peninsula narrows at Marjan. Poljud Bay cuts into its northern shore,
 // while the old fishing harbour and the sandy arc of Bačvice face south.
 const Neighbourhoods=(()=>{
+  const hrt={x:51,y:-48,w:8,d:6,pad:{dx:.65,dy:1.14,z:3.80,angle:0}};
   const sites=[
     {name:"Hotel Marjan",title:"Hotel Marjan · Zapadna obala",approach:[-11,48],bounds:[-16,44,-7,49]},
     {name:"Washingtona",title:"Washingtona · Tower in the cypresses",approach:[73,-29],bounds:[67,-35,78,-28]},
     {name:"Small Mall",title:"Small Mall · Construction site",approach:[67,-8],bounds:[65,-10,83,1],mapOverview:true},
+    {name:"Vila Plevna",title:"Vila Plevna · Livanjska ulica",approach:[36,-13],bounds:[36,-16,41,-11]},
     {name:"Heritage Hotel FERMAI",title:"Heritage Hotel FERMAI · Livanjska ulica",approach:[49,-16],bounds:[48,-19,59,-14]},
     {name:"Lavčević",title:"Lavčević · NOIR, Bihaćka ulica",approach:[59,-23],bounds:[48,-31,61,-19]},
     {name:"Manuš",title:"Manuš · Ulica Marina Držića",approach:[66,-26],bounds:[59,-33,76,-14]},
     {name:"Kotarska tržnica",title:"Kotarska tržnica · Neighbourhood market",approach:[181,33],bounds:[175,26,191,35]},
+    {name:"HRT Radio Split",title:"HRT Radio Split · Studios and rooftop helipad",approach:[54,-42],bounds:[50,-49,59,-40],mapOverview:true},
+    {name:"OŠ Manuš",title:"OŠ Manuš · School and football pitch",approach:[62,-43],bounds:[59,-50,78,-42]},
     {name:"Konzum",title:"Konzum · Spinut neighbourhood market",approach:[24,-37],bounds:[21,-40,32,-36]},
     {name:"Tehnička škola",title:"Tehnička škola za strojarstvo i mehatroniku · Zrinsko-Frankopanska 23",approach:[18,-41],bounds:[14,-45,23,-40]},
     {name:"Sjemenište",title:"Nadbiskupsko sjemenište i klasična gimnazija · Zrinsko-Frankopanska",approach:[27,-41],bounds:[23,-45,32,-40]},
@@ -38,9 +42,10 @@ const Neighbourhoods=(()=>{
     {name:"Marina Spinut",title:"Marina Spinut · Poljud Bay",approach:[-23,-45],bounds:[-34,-63,-14,-40]},
     {name:"Sv. Ante",title:"Sv. Ante · Poljud monastery",approach:[-13,-56],bounds:[-20,-65,-6,-53]},
     {name:"Arheološki muzej",title:"Arheološki muzej · Lapidarium garden",approach:[7,-4],bounds:[-3,-10,18,0]},
-    {name:"Hajdukova zgrada",title:"Hajdukova zgrada · The block with the Hajduk crest",approach:[97,-59],bounds:[93,-68,101,-57]},
-    {name:"Koteks",title:"Koteks · Gripe sports hall and terraces",approach:[77,-58],bounds:[62,-69,93,-57]},
+    {name:"Hajdukova zgrada",title:"Hajdukova zgrada · The block with the Hajduk crest",approach:[117,-16],bounds:[112,-28,122,-15]},
+    {name:"Koteks",title:"Koteks · Gripe sports hall and terraces",approach:[129,-17],bounds:[111,-38,146,-14],mapOverview:true},
     {name:"Tvrđava Gripe",title:"Tvrđava Gripe · Maritime museum",approach:[89,-12],bounds:[75,-38,104,-9]},
+    {name:"Hotel Park",title:"Hotel Park · Hatzeov perivoj, above Bačvice",approach:[184,43],bounds:[176,35,188,49],mapOverview:true},
     {name:"Bačvice",title:"Bačvice · Sandy beach and bathing pavilion",approach:[163,59],bounds:[151,53,175,80]}
   ];
   const reservedSites=[...sites,...CityPlan.sites,...EastSplit.sites,...Solin.sites,...Kastela.sites,Kastela.brodosplit];
@@ -280,15 +285,25 @@ const Neighbourhoods=(()=>{
         if("egpv".includes(tile(x,y))) fill(x,y,1,1,y===edge?"k":"q");
     }
     // Livanjska meets Vukovarska between FERMAI, Lavčević and the Small Mall lot.
+    // Bihaćka runs between them, so FERMAI stands across the street from the
+    // rounded Lavčević/NOIR building. The block is tight, so both are drawn a
+    // little shallower (regional-art.js squeezes them) and the street is a
+    // two-lane asphalt lane with a pavement on its north side, joining Livanjska
+    // on the west to the avenue on the east.
     fill(49,-25,10,9,"q");
     place("lavcevicAnnex",51,-30,8,4,"h");
-    place("lavcevic",51,-26,8,6,"h");
+    place("lavcevic",51,-26,8,4,"h");
     // A stepped, boxy block on the bare paving west of Lavčević, ringed with trees.
-    place("cubeBlock",45,-26,5,7,"h");
-    for(const [x,y,n] of [[44,-27,2],[44,-24,5],[44,-21,1],[46,-28,7],[48,-28,3],[46,-18,4],[49,-18,6]])
+    place("cubeBlock",45,-28,5,5,"h");
+    for(const [x,y,n] of [[44,-27,2],[44,-24,5],[46,-18,4],[49,-18,6]])
       place("streetTree",x,y,1,1,"t",n);
+    fill(41,-21,20,3,"r");
+    for(let x=43;x<59;x+=3) place("roadDash",x,-20,1,1,null,0);
     fill(49,-9,9,7,"q");
-    place("fermai",50,-20,9,5,"h");
+    place("fermai",50,-18,9,4,"h");
+    // Vila Plevna (art in marmontova.js) on the island of pavement where Livanjska
+    // meets the avenue, beside the trees, with its tower to the street corner.
+    place("vilaPlevna",37,-15,3,3,"h");
     // The villas on the tree-lined street along the north side of Đardin.
     fill(49,-9,10,9,"q");
     place("parkVilla",49,-9,5,7,"h",0); place("parkVilla",54,-9,5,7,"h",1);
@@ -300,9 +315,23 @@ const Neighbourhoods=(()=>{
       [77,-34,1],[68,-35,4],[75,-30,8],[70,-30,6]])
       place(n%4===1?"pine":n%4===3?"streetTree":"cypress",x,y,1,1,"t",n*5+2);
 
-    // Across Vukovarska from the block: OŠ Manuš, its football pitch and a few houses on the lawn.
-    place("osManus",58,-48,8,4,"h",0);
+    // Two entrances and a level walking route from the HRT forecourt to the pitch.
+    // Keep the gaps through the gardens clear to the verges and the school door.
+    fill(52,-42,7,1,"q");
+    fill(53,-41,3,2,"q");
+    fill(59,-43,9,1,"p");
+    fill(62,-42,3,1,"p");
+    fill(66,-44,2,1,"p");
+    for(const [x,y,w,v] of [[51,-41,2,4],[59,-42,2,9],[64,-44,2,11]]) {
+      if(Array.from({length:w},(_,i)=>tile(x+i,y)).every(code=>code==="g"))
+        place("lavender",x,y,w,1,null,v);
+    }
+    place("hrtSplit",hrt.x,hrt.y,hrt.w,hrt.d,"h");
+    place("bench",55,-40,2,1,"m");
+    place("hrtBlueTree",57,-41,1,1,"m");
+    place("osManus",59,-48,8,4,"h",0);
     place("koteksPitch",68,-49,9,6,"q",1);
+    place("bikeRack",60,-42,2,1,"m");
     place("house",82,-49,3,3,"h",611); place("house",87,-49,3,3,"h",612);
     place("house",92,-49,3,3,"h",613);
     place("cypress",80,-49,1,1,"t",31);
@@ -365,25 +394,42 @@ const Neighbourhoods=(()=>{
     place("bench",84,-13,2,1,"m"); place("bench",93,-13,2,1,"m");
     for (const x of [78,98]) place("pine",x,-13,1,1,"t",3);
 
-    // North of Gripe, across the ring road: Koteks (the Gripe sports hall with its
-    // stepped commercial terraces and the apartment block with the Hajduk crest)
-    // on one plaza, and on the far side of the north road a balconied block. The old row of filler flats that stood here is gone; paving the
-    // plots first keeps the lot generator and the east planner off them. Roads and
-    // verges are never repainted.
+    // East of Gripe, across the avenue that runs north past the fortress (Ulica
+    // Domovinskog rata): Koteks and the Gripe sports hall, as in the real city,
+    // where the hall stands about 260 m east of the fortress, between Vukovarska
+    // and Matice hrvatske, and the photograph of the crest is taken from the
+    // fortress hill. The hall takes the north-east of the block, the stepped
+    // KOTEKS terraces the south-west, the slab with the Hajduk crest stands on
+    // the avenue facing the fortress, with the balconied block behind it, and the
+    // darker twin closes the south-east corner. Paving the block first keeps the
+    // lot generator and the east planner off it. Roads and verges are never repainted.
     const pave=(x,y,w,d,code)=>{
       for(let j=y;j<y+d;j++) for(let i=x;i<x+w;i++) if(!"rv".includes(tile(i,j))) fill(i,j,1,1,code);
     };
-    pave(62,-68,41,10,"q");
-    place("koteksTerraces",63,-67,13,9,"h",0);
-    place("koteksHall",78,-67,14,9,"h",0);
-    place("hajdukBlock",93,-67,8,8,"h",0);
-    for(const x of [76,91]) place("streetTree",x,-59,1,1,"t",x);
-    place("bench",84,-58,2,1,"m"); place("bench",70,-58,2,1,"m");
-    pave(107,-68,19,10,"q");
-    place("balconyBlock",109,-67,8,9,"h",0);
-    // The crest block's darker twin, on the green patch to the east.
-    place("greySlab",128,-67,8,9,"h",0);
-    place("bench",119,-60,2,1,"m"); place("bench",122,-65,1,2,"m");
+    pave(111,-37,35,23,"q");
+    place("balconyBlock",113,-37,8,9,"h",0);
+    place("hajdukBlock",113,-25,8,8,"h",0);
+    place("koteksHall",130,-37,14,9,"h",0);
+    place("koteksTerraces",123,-26,13,9,"h",0);
+    place("greySlab",138,-25,7,8,"h",0);
+    // A street-ball court on the plaza north of the terraces, where the real
+    // centre has its outdoor pitches beside the hall.
+    place("basketCourt",122,-36,7,4,null,4); fill(122,-35,1,2,"m"); fill(128,-35,1,2,"m");
+    for(const [x,y,n] of [[122,-28,2],[128,-28,5],[137,-28,1],[144,-27,7],[121,-17,3],[137,-16,6],[144,-17,0]])
+      place("streetTree",x,y,1,1,"t",n);
+    for(const [x,y] of [[125,-16],[132,-16],[124,-28]]) place("bench",x,y,2,1,"m");
+    place("bikeRack",140,-16,2,1,"m");
+    // Where Koteks stood before, north of the old Manuš blocks, there are now plain
+    // white apartment blocks on lawns, each with a path to its door.
+    pave(62,-67,41,9,"g"); pave(107,-67,28,9,"g");
+    // Different widths, depths and setbacks, so the row does not read as one block repeated.
+    for(const [x,y,w,d,v] of [[63,-66,8,6,0],[73,-65,7,5,1],[82,-67,9,7,2],[93,-65,6,5,3],[109,-67,7,7,4],[118,-66,7,5,5],[127,-65,7,5,6]]) {
+      place("whiteBlock",x,y,w,d,"h",v);
+      pave(x+Math.floor(w/2)-1,y+d,2,-59-y-d,"q");
+    }
+    pave(62,-59,41,1,"q"); pave(107,-59,28,1,"q");
+    for(const x of [71,81,91,107,116,125,134]) if(tile(x,-63)==="g") place("cypress",x,-63,1,1,"t",x%5);
+    for(const [x,y] of [[70,-60],[99,-60],[115,-60]]) place("bench",x,y,2,1,"m");
 
     // The full-height Rendićeva slab faces Poljud. Its lower companion
     // stands across the tree-lined residential street and green courts.
@@ -393,11 +439,11 @@ const Neighbourhoods=(()=>{
     for(const x of [-6,7]) place("streetTree",x,-42,1,1,"t",5);
     place("bench",-1,-42,2,1,"m"); place("bikeRack",6,-41,2,1,"m");
     place("busShelter",-10,-43,4,1,"m");
-    for(const [x,y,v] of [[28,-60,0],[38,-43,1],[50,-46,2]])
+    for(const [x,y,v] of [[28,-60,0],[38,-43,1]])
       place("spinutTower",x,y,4,4,"h",v);
     place("bench",36,-38,2,1,"m");
     place("busShelter",53,-31,4,1,"m");
-    place("bikeRack",48,-27,2,1,"m");
+    place("bikeRack",47,-23,2,1,"m");
     // In Lovret and Manuš each block has a street frontage, a rear garden and side lanes.
     // Reserve the diagonal avenues and landmark courts before subdividing the lots.
     function clear(x,y,w,d) {
@@ -459,7 +505,7 @@ const Neighbourhoods=(()=>{
       [27,-69,8,4,2],[51,-68,7,5,0],
       [48,-85,8,5,2],[55,-79,6,4,0],[36,-69,5,5,3],[57,-85,5,5,1],
       [74,-100,7,5,1],[84,-98,8,4,3],
-      // (The flats that stood at 77,-65 / 92,-67 / 107,-65 / 119,-68 made way for Koteks and the Hajduk block.)
+      // (The flats that stood at 77,-65 / 92,-67 / 107,-65 / 119,-68 made way for the row of white blocks.)
       [141,-86,8,5,3],[142,-71,8,4,2]
     ]) {
       place(residences[v],x,y,w,d,"h");
@@ -485,8 +531,9 @@ const Neighbourhoods=(()=>{
     place("bench",84,69,2,1,"m");
     // The eastern waterfront turns around the headland and onto a sheltered sand beach.
 
-    for(const [x,y,l,d,seed] of [[164,1,12,4,250],[162,14,13,4,255],[160,28,12,4,260]])
-      terrace(x,y,l,d,seed);
+    // (Three rows of old stone terraces stood here at 164,1, 162,14 and 160,28. Lokve
+    // is a neighbourhood of tall slabs, which east-split.js packs onto this ground,
+    // and the police station took the third lot, see stations.js.)
     lane([[156,52],[159,54],[165,53],[170,54],[174,57]],1,"q");
     bacvice({fill,place,tile});
     // The old museum plot now faces the Spinut bus loop and the apartment slabs.
@@ -535,18 +582,28 @@ const Neighbourhoods=(()=>{
     lay(152,55,3,6,"g","pa");
     lay(152,58,12,8,"a","p");
     for(const [x,y,n] of [[153,57,4],[152,60,7]]) place("tamarisk",x,y,1,1,"t",n);
-    // The row on the slope: villa, balcony block, the red house and the offices.
+    // The row on the slope: villa, balcony block and the red house; the glazed
+    // offices and two villas behind them.
     place("bacviceVilla",160,45,4,4,"h",0);
     place("bacviceResidence",165,43,5,6,"h");
     place("bacviceRedHouse",170,45,5,4,"h");
-    place("bacviceOffices",177,45,5,4,"h");
-    place("bacviceVilla",160,37,4,4,"h",1);
+    place("bacviceOffices",160,37,5,4,"h");
     place("bacviceVilla",166,36,5,4,"h",2);
     place("bacviceVilla",172,38,4,4,"h",3);
     lay(160,49,23,1,"q","g");
     for(const [x,y,n] of [[161,42,0],[163,43,3],[170,41,1],[171,43,5],[175,42,2],[165,41,4],[170,37,6],
-      [172,35,1],[164,37,7],[159,35,2],[176,43,8],[182,43,3],[182,45,0]])
+      [172,35,1],[159,35,2]])
       place("pine",x,y,1,1,"t",n);
+    // Hotel Park at the north-east corner of the bay (art in bacvice.js): the
+    // 1921 block facing the sea over its palm terrace, the white annex to the
+    // west, the pool in the garden and a path down to the coast road. The real
+    // hotel is 44 × 19 m; here the block is ten tiles by four plus the terrace.
+    lay(176,35,12,14,"g","pgq");
+    place("hotelPark",177,35,11,7,"h");
+    lay(183,42,2,8,"q","g");
+    place("hotelParkPool",177,43,4,2,"c");
+    for(const [x,y] of [[178,47],[181,45],[186,42]]) if(tile(x,y)==="g") place("palm",x,y,1,1,"t");
+    for(const [x,y,n] of [[176,36,3],[176,40,5],[187,37,1],[187,40,4]]) if(tile(x,y)==="g") place("cypress",x,y,1,1,"t",n);
     for(const [x,y,n] of [[164,45,2],[175,46,5],[175,49,1],[164,48,4],[175,41,3]]) place("cypress",x,y,1,1,"t",n);
     // Salt cedars and palms shade the lawn above the beach and the east arm.
     for(const [x,y,n] of [[156,55,1],[160,55,2],[165,55,3],[167,55,5],[170,56,0],[173,57,4],[174,68,1],[177,73,5]])
@@ -598,5 +655,5 @@ const Neighbourhoods=(()=>{
       return x<0?"Veli Varoš":"Lučac";
     }
   }
-  return {sites,streets,roadEligible,build,district};
+  return {sites,streets,roadEligible,build,district,hrt};
 })();

@@ -114,11 +114,13 @@ Real places, not generic towns. Before you design, decide which part of the city
 | --- | --- | --- |
 | Old town, Varoš, Lučac | Stone and rendered houses, terracotta roofs, green shutters (grilje), narrow lanes, palms on the Riva | `house`, `terrace`, `wallHouse` in `dalmatia.js` |
 | Bol, Lokve, Gripe | 1950s–60s four- and five-storey blocks with hipped tile roofs, ochre/cream render, iron balconies, shutters, ground-floor shops | `bolBlock` |
+| Lokve, Blatine | Tall pale residential slabs of eight to thirteen floors packed close together, the block the Hajduk crest is painted on: long balcony bands with coloured parapets, loggias or ribbon windows, shops or pilotis below, lift towers and aerials above; every one different | `tallSlab` (the planner packs these first in the `lokve` zone) |
+| North of Manuš (where Koteks stood) | Plain white apartment blocks, each its own building: three to seven floors, different whites, shutters, balconies, roofs and ground floors | `whiteBlock` |
 | Visoka, Smrdečac, Lokve towers | 1970s–80s point towers, 11–16 storeys, corner balconies with coloured panels (orange, brown, red, blue), crowded roofs with lift rooms and aerials | `pointTower` |
 | Split 3, Mertojak | Long slabs with deep loggias, roller awnings (tende) dropped at different heights in orange, green, blue, privacy screens between flats, pilotis; stepped terraces with planters | `galleryBlock`, `steppedSlab`, and the named `splitCruiser`, `splitSlab`, `splitLoggias` |
 | Žnjan, Pazdigrad, Trstenik, Kila | Two- and three-storey family houses in walled yards; flat roof terraces with solar water heaters and tanks; unfinished top floors with rebar; garages; palms and citrus in the yard; recent white apartment blocks with glass balconies | `familyHouse`, `newBuild` |
 | Kampus | Angled white library, glass faculty buildings, student residence | `campusLibrary`, `campusFaculties`, `campusFesb`, `campusResidence`, `faculty` |
-| Firule | KBC Split hospital: long white wards, ribbon windows, helipad | `hospital` |
+| Firule | KBC Split hospital: long white wards, ribbon windows, helipad; behind the sandy cove the clay courts of Tenis centar Firule; Hotel Park (1921) at the corner of Bačvice: pale rusticated stone, blue shutters, palm terrace | `hospital`, `clayCourt`, `centreCourt`, `tennisClub`, `hotelPark` |
 | Solin | River town: family houses and small blocks, Gospin otok church, mills | `familyHouse`, `bolBlock`, `gospaOtok`, `stoneMill` |
 | Salona | Low broken Roman walls with square towers, the octagonal towers of the Porta Caesarea, basilica foundations, sarcophagi | `salonaWall`, `salonaTower`, `portaCaesarea`, `basilicaRuin`, `antiquity` |
 | Hills (Kozjak, Mosor, Klis) | Grey karst, pines, olive terraces with dry-stone walls, small villages; Klis fortress stepped up a rock | `karst`, `pine`, `olive`, `stoneWall`, `ridgeFace`, `klisFortress` |

@@ -1,4 +1,4 @@
-"""Cross the Spinut bus lane and restart through the normal game controls."""
+"""Check a moving Spinut bus can hit the player, then restart normally."""
 from playwright.sync_api import sync_playwright
 from browser_input import ENTRY, PROBE, reached
 
@@ -15,13 +15,20 @@ def exercise(page):
         };
         Object.assign(hero,{x:-7.5,y:-21.5});
     }""")
-    page.wait_for_function("()=>window.bus?.wait>0", timeout=50000)
+    page.wait_for_function("""()=>{
+        if(!(window.bus?.roadSpeed>1.7)) return false;
+        const d=bus.length/2+.25;
+        const x=bus.x+Math.cos(bus.angle)*d, y=bus.y+Math.sin(bus.angle)*d;
+        if(!Split.walkable(Math.floor(x),Math.floor(y))) return false;
+        Object.assign(hero,{x,y});
+        return true;
+    }""", timeout=50000)
     assert page.locator("#complete").is_hidden()
-    page.evaluate("()=>order(.5,-24.58)")
-    page.wait_for_function("()=>!document.querySelector('#complete').hidden", timeout=18000)
-    assert page.locator("#complete").get_attribute("data-cause")=="bus"
-    page.locator("#replay").click()
+    page.wait_for_function("document.querySelector('#hp-bar').value<100", timeout=8000)
+    assert page.locator("#complete").is_hidden()
+    page.locator("#reset").click()
     reached(page,18.5,24.5)
+    assert page.locator("#hp-bar").evaluate("bar=>bar.value") == 100
 
 
 if __name__=="__main__":

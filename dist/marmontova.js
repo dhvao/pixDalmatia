@@ -242,7 +242,87 @@ const Marmontova=(()=>{
     clumps.forEach(([dx,dy,z,r],i)=>lathe(mesh,x+dx,y+dy,z,[[0,r*.5],[r*.35,r],[r*.9,r*.82],[r*1.3,r*.2]],9,leaves[(i+o.variant)%3]));
   }
 
-  const types={marmontFront,marmontPaving,marmontLamp,parkVilla,planeTree};
+  // Vila Plevna on Livanjska, from a photograph of its street corner: a yellow
+  // Secession villa with white corner pilasters and bands. A square tower of
+  // three storeys stands at the corner under a steep grey slate pyramid edged in
+  // red, on wide flared eaves; the two-storey house behind it has a slate roof
+  // and brick chimneys; a one-storey wing to the west carries a balustraded
+  // terrace with flowerpots; a little timber porch roof on the east; white
+  // stone window frames; and a low rubble stone wall along the pavement. The
+  // real villa is about 10 × 12 m, so three tiles by three.
+  const yellow=mat([226,196,96],"stucco"), yellowShade=mat([210,178,84],"stucco"), white=mat([240,236,222],"stucco");
+  const slate=mat([112,116,122]), slateDark=mat([92,96,102]), ridgeRed=mat([170,72,52]), brick=mat([150,84,62],"brick");
+  const rubble=mat([196,190,176],"stone"), baluster=mat([218,212,198],"ashlar"), leafDark=mat([48,82,56]), pot=mat([182,92,58]);
+  function pyramid(mesh,cx,cy,z,half,h,m,edge) {
+    const a=[cx-half,cy-half,z], b=[cx+half,cy-half,z], c=[cx+half,cy+half,z], d=[cx-half,cy+half,z], t=[cx,cy,z+h];
+    for(const [p,q] of [[a,b],[b,c],[c,d],[d,a]]) face(mesh,p,q,t,t,m);
+    for(const p of [b,c,d]) box(mesh,(p[0]+cx)/2,(p[1]+cy)/2,z+h/2-.06,.06,.06,.12,edge);
+    box(mesh,cx,cy,z+h-.05,.05,.05,.35,iron);
+  }
+  function framedWindow(mesh,side,u,at,z,w,h) {
+    if(side==="s") {
+      box(mesh,u,at+.02,z-.08,w+.16,.05,h+.16,white,1.1);
+      box(mesh,u,at+.05,z,w,.05,h,glass);
+    } else {
+      box(mesh,at+.02,u,z-.08,.05,w+.16,h+.16,white,1.1);
+      box(mesh,at+.05,u,z,.05,w,h,glass);
+    }
+  }
+  function vilaPlevna(mesh,o) {
+    const x0=o.x+.15, y0=o.y+.15, x1=o.x+o.w-.15, y1=o.y+o.d-.15, fh=1.25;
+    // The house behind: two storeys, slate roof, chimneys.
+    const hx0=x0+.1, hx1=x1-.5, hy0=y0+.1, hy1=y1-1.2, hz=2*fh+.2;
+    box(mesh,(hx0+hx1)/2,(hy0+hy1)/2,.05,hx1-hx0,hy1-hy0,hz,yellowShade);
+    for(let f=0;f<2;f++) for(const u of [hx0+.45,hx0+1.2]) framedWindow(mesh,"s",u,hy1,.5+f*fh,.28,.55);
+    box(mesh,(hx0+hx1)/2,(hy0+hy1)/2,hz,hx1-hx0+.3,hy1-hy0+.3,.08,white);
+    hip(mesh,hx0-.15,hy0-.15,hx1+.15,hy1+.15,hz+.08,.75,slate);
+    for(const [u,v] of [[hx0+.6,hy0+.5],[hx1-.6,hy0+.4]]) {
+      box(mesh,u,v,hz+.3,.28,.28,1.0,brick); box(mesh,u,v,hz+1.3,.34,.34,.08,slateDark);
+    }
+    // The west wing with the balustraded terrace on its roof.
+    const wx0=x0, wx1=x0+1.3, wy0=y1-1.4, wy1=y1-.35, wz=1.3;
+    box(mesh,(wx0+wx1)/2,(wy0+wy1)/2,.05,wx1-wx0,wy1-wy0,wz,yellow);
+    framedWindow(mesh,"s",(wx0+wx1)/2,wy1,.45,.4,.35);
+    box(mesh,(wx0+wx1)/2,(wy0+wy1)/2,wz,wx1-wx0+.1,wy1-wy0+.1,.1,baluster);
+    for(let u=wx0+.1;u<wx1;u+=.16) box(mesh,u,wy1-.02,wz+.1,.06,.06,.3,baluster);
+    for(let v=wy0+.1;v<wy1;v+=.16) box(mesh,wx0+.04,v,wz+.1,.06,.06,.3,baluster);
+    box(mesh,(wx0+wx1)/2,wy1-.02,wz+.4,wx1-wx0,.1,.07,baluster);
+    for(const u of [wx0+.25,wx0+.8]) {
+      box(mesh,u,wy1-.25,wz+.1,.18,.18,.16,pot);
+      lathe(mesh,u,wy1-.25,wz+.26,[[0,.12],[.12,.18],[.25,.04]],6,leafDark);
+    }
+    // The tower at the corner: three storeys, white pilasters and bands, the
+    // ground storey lined out in blocks, and the flared slate pyramid.
+    const tw=1.45, tx=x1-tw/2-.35, ty=y1-tw/2-.1, tz=3*fh+.25;
+    box(mesh,tx,ty,.05,tw,tw,tz,yellow);
+    for(const z of [.05+fh,.05+2*fh]) box(mesh,tx,ty,z,tw+.06,tw+.06,.1,white,1.1);
+    for(const [dx,dy] of [[-1,1],[1,1],[1,-1]]) box(mesh,tx+dx*(tw/2-.07),ty+dy*(tw/2-.07),.05,.17,.17,tz,white,1.1);
+    for(let z=.3;z<fh;z+=.3) { box(mesh,tx,ty+tw/2+.005,z,tw,.02,.025,yellowShade); box(mesh,tx+tw/2+.005,ty,z,.02,tw,.025,yellowShade); }
+    for(let f=0;f<3;f++) {
+      framedWindow(mesh,"s",tx,ty+tw/2,.4+f*fh,.28,.62);
+      framedWindow(mesh,"e",ty,tx+tw/2,.4+f*fh,.28,.62);
+    }
+    // The stepped frieze under the eaves.
+    box(mesh,tx,ty+tw/2+.02,tz-.45,tw-.4,.04,.22,white,1.1);
+    box(mesh,tx+tw/2+.02,ty,tz-.45,.04,tw-.4,.22,white,1.1);
+    box(mesh,tx,ty,tz,tw+.75,tw+.75,.08,slateDark);
+    box(mesh,tx,ty+(tw+.75)/2,tz-.02,tw+.75,.04,.1,ridgeRed);
+    box(mesh,tx+(tw+.75)/2,ty,tz-.02,.04,tw+.75,.1,ridgeRed);
+    pyramid(mesh,tx,ty,tz+.08,tw/2+.2,1.9,slate,ridgeRed);
+    // The timber porch roof on the east side, and the street sign.
+    box(mesh,x1-.25,ty-tw/2-.55,1.4,.5,.9,.06,slateDark);
+    for(const v of [ty-tw/2-.95,ty-tw/2-.2]) box(mesh,x1-.05,v,.05,.06,.06,1.35,mat([52,74,58]));
+    box(mesh,tx+.25,ty+tw/2+.06,1.2,.3,.03,.18,mat([40,60,120]));
+    // The low rubble wall along the street, with a gate pier at the east end.
+    for(const [ax,ay,bx,by] of [[o.x+.05,o.y+o.d-.1,o.x+o.w-.05,o.y+o.d-.1],[o.x+o.w-.1,o.y+.05,o.x+o.w-.1,o.y+o.d-.05]]) {
+      const len=Math.hypot(bx-ax,by-ay), cx=(ax+bx)/2, cy=(ay+by)/2, along=ax===bx;
+      box(mesh,cx,cy,.02,along?.18:len,along?len:.18,.55,rubble);
+      for(let s=.2;s<len;s+=.33) box(mesh,along?ax+.09:ax+s,along?ay+s:ay+.09,.1+(s*7%3)*.12,along?.02:.2,along?.2:.02,.03,shade);
+    }
+    box(mesh,o.x+o.w-.12,o.y+.15,.02,.3,.3,1.0,rubble);
+  }
+
+  const types={marmontFront,marmontPaving,marmontLamp,parkVilla,planeTree,vilaPlevna};
   function draw(mesh,o) {
     const art=types[o.type];
     if(!art) return false;

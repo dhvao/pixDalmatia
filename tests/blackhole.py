@@ -120,12 +120,21 @@ def escape_and_crater(page, pristine):
     assert 5 < radius < 14, radius
     taken = state(page, "cursor")
     assert taken > 10, f"Only {taken} objects have gone in"
-    seek(page, T["holdAt"] + .1)
-    assert state(page, "phase") == "hold" and state(page, "craterOn")
-    assert state(page, "cursor") == page.evaluate("blackhole.state.targets.length"), "Everything is swallowed by the time it stops"
-    says(page, "cannot grow", "Stay clear")
+    # This phase lasts .3 seconds. Read everything in the same frame as the seek.
+    hold = page.evaluate("""t=>{
+      blackhole.seek(t);
+      const s=blackhole.state;
+      return {phase:s.phase, crater:s.craterOn, all:s.cursor===s.targets.length,
+        note:BlackHole.note(s,hero.x,hero.y)};
+    }""", T["holdAt"] + .1)
+    assert hold["phase"] == "hold" and hold["crater"] and hold["all"], hold
+    assert "Stay clear" in hold["note"], hold
     seek(page, T["done"])
     assert state(page, "phase") == "after" and state(page, "won") and hp(page) == 100
+    fires = page.evaluate("""Emergency.fires.filter(f=>f.kind==='crater').map(f=>({
+      hot:f.heat>0, land:BlackHole.isLand(blackhole.state,f.x,f.y), x:f.x, y:f.y
+    }))""")
+    assert len(fires) >= 3 and all(f["hot"] and f["land"] for f in fires), fires
     page.wait_for_function("demolition.collapsing()===0", timeout=30000)
     page.wait_for_timeout(300)
     says(page, "You got away")
@@ -144,6 +153,7 @@ def escape_and_crater(page, pristine):
     assert page.evaluate("demolition.hash()") == pristine, "Restart must bring back the same Marjan"
     assert page.evaluate("demolition.rubble()") == 0 and state(page, "phase") == "idle"
     assert not state(page, "craterOn") and state(page, "orders.length") == 0
+    assert page.evaluate("Emergency.fires.length===0 && AirResponse.aircraft.every(a=>a.state==='parked')")
 
 
 def exercise(page):

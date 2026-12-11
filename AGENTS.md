@@ -7,10 +7,10 @@ The hand-edited game lives in `dist/`. Split is the starting world and Kaptol is
 | Task | Start here |
 | --- | --- |
 | More city | [First courtyard exercise and district brief](templates/split-block-brief.md), [terrain guide](templates/split-authoring.md), then `dist/split.js` |
-| East Split (Visoka, Kampus surroundings, Split 3, Mertojak, Žnjan, Bol, Lokve) | `dist/east-split.js`: building types and the district planner. [Buildings guide](docs/guide/buildings.md) |
+| East Split (Visoka, Kampus surroundings, Split 3, Mertojak, Žnjan, Bol, Lokve and Blatine with their tall slabs, the white blocks north of Manuš) | `dist/east-split.js`: building types (`tallSlab`, `whiteBlock` and the rest) and the district planner, which packs Lokve with slabs first. [Buildings guide](docs/guide/buildings.md) |
 | Solin, Salona, Vranjic, Klis, the Jadro and the hills north-east of Split | `dist/solin.js`. [Terrain guide](docs/guide/terrain.md#water-inland-the-jadro) |
-| Bačvice and Ovčice (beach, pavilion, red house, people, shore detail) | `dist/bacvice.js` for the art; placed in `dist/neighbourhoods.js` (`bacvice`) and `dist/city-plan.js`; the headland is filled in `dist/split.js` |
-| Koteks, the Gripe sports hall and its terraces, the block with the Hajduk crest and the balconied block (north of Tvrđava Gripe) | `dist/koteks.js` for the art; placed in `dist/neighbourhoods.js` after the Gripe fortress |
+| Bačvice, Ovčice, Firule and Zenta (beach, pavilion, red house, Hotel Park, people, the rocks between the coves, Tenis centar Firule, the Zenta marina) | `dist/bacvice.js` for the art; placed in `dist/neighbourhoods.js` (`bacvice`, Hotel Park) and `dist/city-plan.js` (pine wood, rocks, tennis centre, marina); the headland is filled in `dist/split.js` |
+| Koteks, the Gripe sports hall and its terraces, the block with the Hajduk crest, the balconied block and the darker slab (east of Tvrđava Gripe, across the avenue) | `dist/koteks.js` for the art; placed in `dist/neighbourhoods.js` after the Gripe fortress |
 | Joker mall, the Brodarica coloured blocks, Westgate and Dalmatia Tower | `dist/brodarica.js` for the art; placed in `dist/neighbourhoods.js` |
 | HNK theatre and Trg Gaje Bulata (bastion, dormered house, corner house, Prima block, brown house, Marmontova 3) | `dist/gaje-bulata.js` for the art; placed in `dist/split.js` |
 | Marmontova (house fronts, paving, lamps) and the villas and plane trees north of Đardin | `dist/marmontova.js` for the art; placed in `dist/split.js` and `dist/neighbourhoods.js` |

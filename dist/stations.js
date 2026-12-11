@@ -24,9 +24,12 @@ const Stations=(()=>{
   // vehicles stand: x, y and the way they face (π/2 is south).
   const south=Math.PI/2, north=-south, east=0;
   const stations=[
+    // North-west of the beach, where the real II. policijska postaja stands
+    // between Bačvice and the station, on the street up from the coast. Drawn at
+    // three quarters of its first size (see `policeScale`), so the footprint is 9 × 6.
     {id:"policija",kind:"police",name:"Policijska postaja Bačvice",title:"Policija · Bačvice police station",
-      lot:[189,51,206,60],building:[190,51,11,8],approach:[195,59],
-      bays:[["police",202.9,53.1,north],["police",204.7,53.1,north],["police",202.9,56.3,north],["police",204.7,56.3,north]]},
+      lot:[161,28,176,35],building:[162,28,9,6],approach:[166,34],
+      bays:[["police",172.6,30.2,north],["police",174.6,30.2,north],["police",172.6,33.0,north],["police",174.6,33.0,north]]},
     {id:"central",kind:"fire",name:"JVP Split",title:"Vatrogasci · Split fire brigade",
       lot:[150,-65,165,-54],building:[151,-65,13,5],approach:[164,-55],
       bays:[["fire",151.6,-57.2,south],["fire",153.9,-57.2,south],["fire",156.2,-57.2,south],["fire",158.5,-57.2,south],
@@ -38,7 +41,7 @@ const Stations=(()=>{
       lot:[163,-163,181,-150],building:[167,-163,13,5],approach:[178,-154],
       bays:[["fire",169,-155.2,south],["fire",171.7,-155.2,south],["police",174.4,-155.6,south]]},
     // The ambulances wait in front of the hospital.
-    {id:"hitna",kind:"hospital",name:"Hitna pomoć",bays:[["ambulance",188.6,43.6,east],["ambulance",196.4,43.6,east]]}
+    {id:"hitna",kind:"hospital",name:"Hitna pomoć",bays:[["ambulance",187.5,44.5,east],["ambulance",194,44.5,east]]}
   ];
 
   // Called by split.js: clear the ground, pave it and put the stations on it.
@@ -126,6 +129,18 @@ const Stations=(()=>{
   }
 
   // ------------------------------------------------------------ the police
+  // The station is drawn at its first, larger size and then scaled down about its
+  // north-west corner. A uniform scale keeps every face pointing the same way, so
+  // culling and light are unchanged; each face gets its own vertex arrays because
+  // box() shares corners between faces.
+  const policeScale=.75;
+  function policeStation(mesh,o) {
+    const start=mesh.length;
+    police(mesh,o);
+    const k=policeScale, ox=o.x, oy=o.y;
+    for(let i=start;i<mesh.length;i++)
+      mesh[i].vertices=mesh[i].vertices.map(([x,y,z])=>[ox+(x-ox)*k,oy+(y-oy)*k,z*k]);
+  }
   function police(mesh,o) {
     const x0=o.x+1.4, x1=o.x+10.6, y0=o.y+.2, y1=o.y+4.6, mid=(x0+x1)/2, w=x1-x0, d=y1-y0, cy=(y0+y1)/2;
     const ground=2.3, floor=1.72, top=ground+floor*3;
@@ -315,7 +330,7 @@ const Stations=(()=>{
   }
 
   function draw(mesh,o) {
-    if(o.type==="policeStation") { police(mesh,o); return true; }
+    if(o.type==="policeStation") { policeStation(mesh,o); return true; }
     if(o.type==="fireStation") { fireStation(mesh,o); return true; }
     return false;
   }

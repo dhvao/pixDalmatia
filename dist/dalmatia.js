@@ -723,6 +723,86 @@ const Dalmatia = (() => {
   function draw(mesh,o) {
     const {x,y,w,d,type,variant:v}=o, cx=x+w/2,cy=y+d/2;
     const block=(dx,dy,z,width,depth,h,material)=>box(mesh,cx+dx,cy+dy,z,width,depth,h,material);
+    if(type==="hrtSplit") {
+      const concrete=mat([187,189,181],"stucco"), rim=mat([208,208,199]);
+      const glass=mat([73,107,126]), deepGlass=mat([43,60,71]), blue=mat([27,106,159]);
+      const metal=mat([136,147,148]), white=mat([244,244,232]), red=mat([201,49,46]);
+      const {dx,dy,z}=Neighbourhoods.hrt.pad;
+      // The curved studio tower has a column of circular windows and an aerial.
+      lathe(mesh,cx-2.6,cy-.45,.12,[[0,1.13],[4.96,1.13],[5.16,.94]],20,concrete);
+      block(-1.95,-.86,.12,1.55,2.48,4.95,concrete);
+      for(const height of [1.16,2.42,3.72]) {
+        // The ring faces the forecourt, so make it out of vertical quadrants.
+        for(let i=0;i<16;i++) {
+          const a=i*Math.PI/8,b=(i+1)*Math.PI/8;
+          const point=(angle,r)=>[cx-2.64+Math.cos(angle)*r,cy+.701,height+Math.sin(angle)*r];
+          surface(mesh,[point(b,.28),point(a,.28),point(a,.225),point(b,.225)],rim);
+          surface(mesh,[point(b,.225),point(a,.225),point(a,0),point(b,0)],deepGlass);
+        }
+        block(-2.64,.72,height-.21,.03,.02,.42,metal);
+      }
+      block(-2.58,-.53,5.18,.065,.06,1.6,metal);
+      for(const [height,span] of [[5.48,.70],[5.84,.95],[6.17,.56],[6.48,.34]])
+        block(-2.58,-.53,height,span,.06,.048,metal);
+      lathe(mesh,cx-2.58,cy-.53,5.92,[[0,.31],[.06,.31]],12,rim);
+      // The darker equipment storey rises behind the low glazed wing.
+      block(.82,-1.42,.13,2.6,2.48,4.89,concrete);
+      block(.82,-1.42,4.95,2.65,2.53,.57,deepGlass);
+      for(const u of [.11,1.48,1.89]) block(u,-1.58,5.52,.055,.055,.69,metal);
+      block(.75,1.0,.05,5.85,3.55,.36,rim);
+      block(.75,1.0,.41,5.66,3.4,1.03,concrete);
+      block(.75,1.0,1.44,5.90,3.51,2.06,concrete);
+      block(.75,1.0,3.5,6.02,3.62,.22,rim);
+      for(let k=0;k<9;k++) {
+        const u=-1.93+k*.65;
+        for(let row=0;row<2;row++) block(u,2.77,1.68+row*.82,.59,.054,.72,(k+row)%4?glass:deepGlass);
+      }
+      for(let k=0;k<5;k++)
+        block(3.71,-.39+k*.64,1.67,.045,.56,1.57,k%3?glass:deepGlass);
+      block(1.82,2.72,.31,1.38,.08,.97,deepGlass);
+      block(1.82,2.82,1.32,2.35,.34,.13,metal);
+      // The HRT letters are built into the fascia, with the Radio Split blue bar below.
+      const letters=["101/101/111/101/101","110/101/110/101/101","111/010/010/010/010"];
+      block(-.68,2.79,.48,1.91,.09,.87,white);
+      letters.forEach((letter,i)=>letter.split("/").forEach((row,j)=>[...row].forEach((pixel,k)=>{
+        if(pixel==="1") block(-1.24+i*.48+k*.12,2.85,1.19-j*.118,.115,.025,.106,i===2?red:deepGlass);
+      })));
+      block(-.68,2.85,.54,1.91,.03,.14,blue);
+      block(dx,dy,3.72,4.73,3.41,.065,deepGlass);
+      for(const side of [-1,1]) {
+        block(dx+side*2.2,dy,z-.015,.055,3.19,.016,white);
+        block(dx,dy+side*1.57,z-.015,4.4,.055,.016,white);
+        block(dx+side*.52,dy,z-.012,.15,1.46,.017,white);
+      }
+      block(dx,dy,z-.012,1.05,.16,.017,white);
+      return;
+    }
+    if(type==="hrtBlueTree") {
+      const blue=mat([23,106,176]), light=mat([54,146,208]), base=mat([174,174,158],"ashlar");
+      block(0,0,.03,.84,.84,.23,base);
+      lathe(mesh,cx,cy,.23,[[0,.11],[3.96,.079],[4.06,.045]],10,blue);
+      // Bare blue steel limbs and forks, with the canopy narrowing near the top.
+      const branch=(x1,y1,z1,x2,y2,z2,width,material)=>{
+        const a=Math.atan2(y2-y1,x2-x1), dx=Math.sin(a)*width, dy=-Math.cos(a)*width;
+        surface(mesh,[[x1-dx,y1-dy,z1-width],[x2-dx,y2-dy,z2-width],
+          [x2-dx,y2-dy,z2+width],[x1-dx,y1-dy,z1+width]],material);
+        surface(mesh,[[x1+dx,y1+dy,z1+width],[x2+dx,y2+dy,z2+width],
+          [x2+dx,y2+dy,z2-width],[x1+dx,y1+dy,z1-width]],material);
+        surface(mesh,[[x1-dx,y1-dy,z1+width],[x1+dx,y1+dy,z1+width],
+          [x2+dx,y2+dy,z2+width],[x2-dx,y2-dy,z2+width]],material);
+      };
+      for(let i=0;i<18;i++) {
+        const level=Math.floor(i/2), angle=i*2.4, z=1.55+level*.26;
+        const reach=(1.37-level*.10)*(i%2?.83:1);
+        const bx=cx+Math.cos(angle)*reach, by=cy+Math.sin(angle)*reach;
+        branch(cx,cy,z,bx,by,z+.2,.057,blue);
+        for(const side of [-1,1]) {
+          const u=cx+(bx-cx)*.67, v=cy+(by-cy)*.67, a=angle+side*.56;
+          branch(u,v,z+.13,u+Math.cos(a)*.34,v+Math.sin(a)*.34,z+.38,.033,light);
+        }
+      }
+      return;
+    }
     if(type==="nakicPalace") {
       const pink=mat([231,183,165],"stucco"), gilding=mat([211,162,81]), teal=shutters[0];
       block(-.13,-.08,.05,w-.38,d-.17,4.94,pink);

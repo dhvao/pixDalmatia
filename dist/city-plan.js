@@ -24,10 +24,11 @@ const CityPlan=(()=>{
     {name:"Meje",title:"Meje · Villas and gardens",approach:[-44,37],bounds:[-52,29,-38,39]},
     {name:"Sustipan",title:"Sustipan · Headland and pavilion",approach:[-21,58],bounds:[-25,52,-17,63]},
     {name:"ACI Marina",title:"ACI Marina · West harbour",approach:[-17,56],bounds:[-18,54,-14,63]},
+    {name:"Tenis centar Firule",title:"Tenis centar Firule · Clay courts and centre court",approach:[197,58],bounds:[189,50,212,61]},
     {name:"Ovčice",title:"Ovčice · Pebble cove",approach:[182,62],bounds:[175,58,189,73]},
     {name:"Firule",title:"Firule · Sandy cove and tennis club",approach:[198,62],bounds:[189,53,205,72]},
-    {name:"Zenta",title:"Zenta · Marina and breakwater",approach:[210,72],bounds:[205,63,218,84]},
-    {name:"Trstenik",title:"Trstenik · Cove and promenade",approach:[225,64],bounds:[218,57,233,77]},
+    {name:"Zenta",title:"Zenta · Marina and breakwater",approach:[214,69],bounds:[204,63,238,86],mapOverview:true},
+    {name:"Trstenik",title:"Trstenik · Cove and promenade",approach:[240,72],bounds:[238,60,246,85]},
     {name:"Žnjan",title:"Žnjan · Beach and recreation park",approach:[247,72],bounds:[233,58,265,84]},
     {name:"Krstarica",title:"Krstarica · Split 3’s Cruiser apartments",approach:[212,30],bounds:[204,20,213,32]},
     {name:"Prima 3",title:"Prima 3 · Split 3 shopping arcade",approach:[221,33],bounds:[218,30,226,34]},
@@ -185,10 +186,37 @@ const CityPlan=(()=>{
     place("boat",-16,58,3,1,null,2); place("boat",-16,60,3,1,null,0);
     fixtures("bollard",[[-17,55],[-13,61]],1,1,"m");
 
+    // Bačvice, Ovčice, Firule and Zenta are one shore: a pine wood on a lawn
+    // behind the coves, rocky points between them and a path along the water.
+    // The ground behind the beaches was bare paving; it becomes the wood's lawn.
+    for(let y=50;y<=62;y++) for(let x=176;x<=218;x++) if(tile(x,y)==="p") fill(x,y,1,1,"g");
     // Draw the linked beach walk inside the surveyed sequence of coves.
     lane(coastWalk,2,"q");
     landscape(179,63,7,4,"e"); landscape(194,63,7,3,"a");
     landscape(235,74,28,4,"e");
+    // Past Firule: the Zenta headland with its pool, then the marina (Sportska
+    // lučica Zenta). As on the chart, a long breakwater closes the basin to the
+    // south and turns up its east side to the shore; the entrance is at the
+    // south-west, under the headland. A pier runs down the middle from the quay
+    // and three pontoons cross it, with boats moored along both sides. The real
+    // basin is about 470 × 270 m; here 26 × 13 tiles. Trstenik's beach is east of it.
+    fill(204,70,4,10,"p");                 // the headland
+    fill(203,80,7,3,"~");                  // the entrance
+    fill(210,70,26,13,"~");                // the basin
+    fill(208,68,30,2,"k");                 // the north quay
+    fill(208,70,2,10,"k");                 // the arm off the headland
+    fill(236,70,2,15,"k");                 // the east arm
+    fill(210,83,28,2,"k");                 // the breakwater
+    fill(222,70,2,10,"j");                 // the middle pier
+    for(const y of [72,76,80]) fill(212,y,22,1,"j");
+    place("hotelParkPool",204,74,4,2,"c");
+    for(const [y,row] of [[71,0],[73,1],[75,2],[77,3],[79,4],[81,5]])
+      for(const x of [212,215,218,224,227,230]) {
+        const n=World.noise(x,y,733);
+        if(n>.14) place("boat",x,y,3,1,null,Math.floor(n*40+row)%4);
+      }
+    // Rock armour on the seaward face of the breakwater.
+    place("coastRocks",208,84,31,4,null,4);
     // Ovčice: a pine grove behind the pebbles, salt cedars and bathers at the water.
     place("bacviceShore",177,60,13,17,null);
     for(const [x,y,n] of [[179,57,1],[181,58,4],[187,58,2],[182,57,0]]) place("pine",x,y,1,1,"t",n);
@@ -201,8 +229,25 @@ const CityPlan=(()=>{
     fixtures("parasol",[[178,65,0],[184,67,2],[188,67,1],[193,65,2],[199,65,0],[201,65,1],
       [223,67,2],[228,70,0],[238,76,0],[243,77,1],[249,77,2],[254,78,0],[261,76,1]],1,1,"m");
     fixtures("beachTowels",[[180,66,0],[186,68,0],[194,66,0],[227,70,0],[241,77,0],[252,78,0]],2,1,null);
-    place("sportCourt",194,52,8,6,null,0);
-    fill(198,53,1,4,"m");
+    // Tenis centar Firule behind the sandy cove (art in bacvice.js): three red clay
+    // courts in a row running north to south, the centre court with its covered
+    // north stand and open west stand, and the club house with the bar terrace
+    // over the beach. The real centre has eight clay courts, two hard courts and a
+    // stadium court for 1,500; the game keeps the row, the stadium and the bar.
+    for(const [x,v] of [[190,0],[194,0],[198,0]]) { fill(x,51,4,7,"q"); place("clayCourt",x,51,4,7,null,v); }
+    fill(202,53,9,8,"q"); place("centreCourt",202,53,9,8,null);
+    fill(204,53,7,2,"c"); fill(202,53,2,8,"c");
+    place("tennisClub",191,58,6,3,"h");
+    // Villas under the pines on Put Firula, between the courts and Zenta.
+    for(const [x,y,w,d,v] of [[211,55,5,4,1],[212,60,4,4,0]]) {
+      let open=true;
+      for(let j=y;j<y+d;j++) for(let i=x;i<x+w;i++) if(!"pgq".includes(tile(i,j))) open=false;
+      if(open) place("bacviceVilla",x,y,w,d,"h",v);
+    }
+    // Pale limestone at the three points between the coves. The art follows the
+    // water's edge inside each rectangle; nobody is blocked by it.
+    for(const [x,y,w,d,v] of [[170,64,11,16,0],[185,66,8,10,1],[202,62,7,10,2],[216,63,4,8,3]])
+      place("coastRocks",x,y,w,d,null,v);
     place("solarPavilion",251,62,8,4,"h");
     place("beachCanopy",245,64,5,4,"m");
     place("sportCourt",235,61,9,7,null,1);
@@ -210,13 +255,18 @@ const CityPlan=(()=>{
     fixtures("stonePlanter",[[188,57],[197,59],[202,56],[223,58],[237,69],[246,69],[253,70],[260,69]],1,1,"m");
     fixtures("bench",[[176,63],[188,60],[192,61],[201,60],[223,65],[239,73],[250,72],[257,73]],2,1,"m");
     fixtures("palm",[[177,62],[185,65],[191,61],[203,65],[221,65],[230,65],[237,72],[245,73],[254,73],[259,74]],1,1,"t");
-    // Zenta's arm shelters a basin set back from the public path.
-    fill(207,75,10,6,"~"); fill(206,73,12,2,"j");
-    fill(206,75,2,7,"j"); fill(216,75,2,6,"j"); fill(208,81,5,1,"j");
-    for(const [x,y,v] of [[208,76,0],[212,76,1],[209,79,0],[213,79,2]])
-      place("boat",x,y,3,1,null,v);
-    fixtures("bollard",[[207,78],[211,74],[216,78],[212,81]],1,1,"m");
-    fixtures("lanternPost",[[207,72],[214,72],[221,66],[232,68],[240,69],[253,71]],1,1,"m");
+    fixtures("bollard",[[212,68],[217,68],[227,68],[233,68],[236,76],[236,81]],1,1,"m");
+    fixtures("lanternPost",[[207,72],[219,69],[221,66],[232,68],[240,69],[253,71]],1,1,"m");
+    // The pine wood: Aleppo pines on the lawns between the road and the coves,
+    // spaced so a path always leads between them, with a few stone pines and
+    // salt cedars nearer the water.
+    for(let y=50;y<=62;y++) for(let x=176;x<=218;x++) {
+      const n=World.noise(x,y,571);
+      if(n<.42 || tile(x,y)!=="g") continue;
+      let room=true;
+      for(let j=-1;j<=1;j++) for(let i=-1;i<=1;i++) if(!"gpv".includes(tile(x+i,y+j))) room=false;
+      if(room) place(y>59 && n>.9?"tamarisk":"pine",x,y,1,1,"t",Math.floor(n*97)%9);
+    }
 
     // Ruđera Boškovića links the library forecourt, Split 3 and the coast.
     landscape(213,-32,6,94,"q");

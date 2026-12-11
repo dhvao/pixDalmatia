@@ -49,6 +49,164 @@ const Sailing=(()=>{
   const wreck={x:79.5,y:127.5,name:"Wreck of the Sirena"};
   const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
   const clamp=t=>Math.max(0,Math.min(1,t));
+
+  // ------------------------------------------------------------------ waves
+  // Transient waves on the sea, never baked: rings of swell and foam that
+  // spread from a ship going down or a blast in the water, and the wake a
+  // boat leaves under way (a V of foam from the stern, churn behind the
+  // screw, small ripples, a bow wave). game.js steps them each frame and
+  // draws them after the sea and before the terrain pages, so land, quays and
+  // moored hulls cover them. Counts are capped and nothing is allocated per
+  // frame beyond the samples themselves.
+  const waves=(()=>{
+    const rings=[], trails=[], slicks=[], bows=new Map(), last=new WeakMap();
+    const maxRings=36, maxTrail=150;
+    function ring(area,x,y,{rx=0,ry=rx,speed=2.2,life=3,crests=3,gap=.6,foam=0,strength=1,delay=0}={}) {
+      if(rings.length>=maxRings) rings.shift();
+      rings.push({area,x,y,rx,ry,speed,life,crests,gap,foam,strength,delay,age:0,seed:(Math.floor(x*7)*131+Math.floor(y*7)*17)&1023});
+    }
+    // Called every step for a boat that may be under way. `length` is the
+    // distance from the middle to the stern, `beam` the half width.
+    function wake(area,b,dt,{length=1.6,beam=.7,big=false}={}) {
+      const was=last.get(b);
+      last.set(b,{x:b.x,y:b.y});
+      if(!was || dt<=0) return;
+      const moved=Math.hypot(b.x-was.x,b.y-was.y), speed=moved/dt;
+      if(speed<.6 || moved>3) { bows.delete(b); return; }
+      const fx=-Math.sin(b.angle), fy=Math.cos(b.angle);
+      bows.set(b,{area,x:b.x,y:b.y,fx,fy,speed,beam,length,big,fresh:true});
+      const state=b.wakeState ??= {carry:0,count:0};
+      state.carry+=moved;
+      const spacing=big?.42:.26;
+      while(state.carry>=spacing) {
+        state.carry-=spacing;
+        const back=length+state.carry;
+        if(trails.length>=maxTrail) trails.shift();
+        trails.push({area,x:b.x-fx*back,y:b.y-fy*back,fx,fy,speed:Math.min(speed,9),beam,big,
+          age:0,life:big?4.2:2.8,ripple:state.count++%4===0,seed:state.count*37&1023});
+      }
+    }
+    // Fuel oil over a sunken hull: spreads for half a minute, then stays
+    // until Restart.
+    function slick(area,x,y,rx,ry,size=1) {
+      if(slicks.length>=24) slicks.shift();
+      slicks.push({area,x,y,rx,ry,size,age:0,seed:(Math.floor(x)*31+Math.floor(y)*7)&1023});
+    }
+    function step(dt) {
+      for(const o of slicks) o.age+=dt;
+      for(const r of rings) { if(r.delay>0) r.delay-=dt; else r.age+=dt; }
+      for(let i=rings.length-1;i>=0;i--) if(rings[i].age>=rings[i].life) rings.splice(i,1);
+      for(const s of trails) s.age+=dt;
+      for(let i=trails.length-1;i>=0;i--) if(trails[i].age>=trails[i].life) trails.splice(i,1);
+      for(const [b,bow] of bows) { if(!bow.fresh) bows.delete(b); else bow.fresh=false; }
+    }
+    function reset() { rings.length=0; trails.length=0; slicks.length=0; bows.clear(); }
+    // Draw on the world canvas. project(x,y,z) gives canvas units; `seen`
+    // culls by tile position and reach. Crests are short horizontal dashes
+    // snapped to the 6×4 cells of the sea pattern (Dalmatia.drawSea), so
+    // they read as the same pixels as the water.
+    // Foam white, a lit wave face in a paler teal than the water, and the
+    // shadowed trough under it (the water itself runs #286f83 to #398a98).
+    const crest=["#e9fbf6","#bfe6e0","#8fcbc8"], trough="#185a70", face="#5fb2b6";
+    function draw(ctx,area,project,seen,calm) {
+      const dash=(x,y,w,h,color,alpha,dy=0)=>{
+        if(alpha<=.02) return;
+        const [u,v]=project(x,y,0), W=Math.max(6,Math.round(w/6)*6);
+        ctx.globalAlpha=Math.min(1,alpha);
+        ctx.fillStyle=color;
+        ctx.fillRect(Math.round((u-W/2)/6)*6,Math.round(v/2)*2+dy,W,h);
+      };
+      // One piece of a wave: the lit face with its trough below, and a white
+      // lip on some of them.
+      const swell=(x,y,w,alpha,lip)=>{
+        dash(x,y,w,4,trough,alpha*.55,4);
+        dash(x,y,w,4,face,alpha*.8);
+        if(lip) dash(x,y,w*.6,2,crest[0],alpha*.75);
+      };
+      ctx.save();
+      // Oil: a dark film with iridescent streaks, under everything else.
+      const sheen=["#43345a","#2f5b57","#7d6c2e","#5b3f5e","#356a78","#6b5a3c"];
+      for(const o of slicks) {
+        const spread=.55+.45*Math.min(1,o.age/30), rx=(o.rx+1.5)*spread*(1+o.size*.5), ry=(o.ry+1.5)*spread*(1+o.size*.5);
+        if(o.area!==area || !seen(o.x,o.y,Math.max(rx,ry)+1)) continue;
+        const film=Math.min(1,o.age/2);
+        for(let i=0;i<Math.round(40+90*o.size);i++) {
+          const a=World.noise(i,1,o.seed)*Math.PI*2, r=Math.sqrt(World.noise(i,2,o.seed));
+          const x=o.x+Math.cos(a)*rx*r, y=o.y+Math.sin(a)*ry*r;
+          const w=12+World.noise(i,3,o.seed)*18;
+          dash(x,y,w,4,"#0f2a33",film*.38);
+          if(i%2===0) dash(x+.15,y,w*.7,2,sheen[i%sheen.length],film*(.6+.3*(1-r)));
+        }
+      }
+      for(const r of rings) {
+        if(r.area!==area || r.delay>0 || !seen(r.x,r.y,r.rx+r.speed*r.life+1)) continue;
+        const t=r.age/r.life, fade=r.strength*(1-t)*(1-t*.4);
+        for(let k=0;k<r.crests;k++) {
+          // Under reduced motion one still ring shows for the first half.
+          if(calm && (k>0 || t>.5)) break;
+          const grow=calm?1.2:r.speed*r.age-k*r.gap;
+          if(grow<0 || r.rx+grow<.05) continue;
+          const rx=r.rx+grow, ry=r.ry+grow, n=Math.min(150,Math.max(14,Math.round((rx+ry)*6)));
+          const a=fade*(1-k*.22), foamy=r.foam>0 && k===0 && r.age<r.foam;
+          for(let i=0;i<n;i++) {
+            if(World.noise(i,k,r.seed)<.22+t*.3) continue;
+            const angle=(i+World.noise(i,k+7,r.seed)*.5)/n*Math.PI*2;
+            const x=r.x+Math.cos(angle)*rx, y=r.y+Math.sin(angle)*ry;
+            const w=12+World.noise(i,k+3,r.seed)*20*(1-t*.5);
+            if(foamy) {
+              const f=1-r.age/r.foam;
+              dash(x,y,w,4,trough,a*.45,4);
+              dash(x,y,w+6,4,crest[0],a*(.55+.45*f));
+              if(World.noise(i,k+5,r.seed)>.55) dash(x-Math.cos(angle)*.15,y-Math.sin(angle)*.15,w*.6,2,"#ffffff",a*f);
+            } else swell(x,y,w,a,k===0 && World.noise(i,k+5,r.seed)>.5);
+          }
+        }
+      }
+      // The wake: each sample spreads sideways as it ages, so the line of
+      // them opens into a V behind the boat.
+      for(const s of trails) {
+        if(s.area!==area || !seen(s.x,s.y,4)) continue;
+        const t=s.age/s.life, fade=Math.pow(1-t,1.4), nx=-s.fy, ny=s.fx;
+        const out=s.beam*.8+(calm?.4:s.age*s.speed*.34);
+        for(const side of [-1,1]) {
+          const x=s.x+nx*out*side, y=s.y+ny*out*side;
+          const w=(s.big?18:12)+World.noise(s.seed,side+2,3)*10;
+          if(t<.3) { dash(x,y,w,4,trough,fade*.45,4); dash(x,y,w,4,crest[0],fade*.9); }
+          else swell(x,y,w,fade,t<.55);
+          if(s.big && t<.6) swell(x-nx*side*.45,y-ny*side*.45,w*.7,fade*.7,false);
+        }
+        // Churn behind the screw: broken white water along the track.
+        if(!calm && s.age<(s.big?1.6:.9)) {
+          const k=1-s.age/(s.big?1.6:.9), count=s.big?4:2;
+          for(let i=0;i<count;i++) {
+            const across=(World.noise(s.seed,i,11)-.5)*s.beam*(1.1+s.age*.8);
+            const along=(World.noise(s.seed,i,13)-.5)*.3;
+            dash(s.x+nx*across+s.fx*along,s.y+ny*across+s.fy*along,6+World.noise(s.seed,i,17)*8,4,i%2?crest[0]:"#ffffff",k*.85);
+          }
+        }
+        // Every few samples a small ripple rings out from the track.
+        if(s.ripple && !calm && s.age<1.6) {
+          const rr=.25+s.age*.7, a=(1-s.age/1.6)*.5;
+          for(let i=0;i<10;i++) {
+            const angle=i/10*Math.PI*2+s.seed;
+            dash(s.x+Math.cos(angle)*rr,s.y+Math.sin(angle)*rr,6,2,crest[1],a);
+          }
+        }
+      }
+      // Bow wave: foam pushed out either side of the stem, longer with speed.
+      for(const bow of bows.values()) {
+        if(bow.area!==area || !seen(bow.x,bow.y,6)) continue;
+        const nx=-bow.fy, ny=bow.fx, reach=bow.big?5.1:1.65, strength=Math.min(1,bow.speed/5);
+        for(let i=0;i<(bow.big?6:3);i++) for(const side of [-1,1]) {
+          const back=i*(bow.big?.45:.22), spread=bow.beam*(.25+i*.22);
+          const x=bow.x+bow.fx*(reach-back)+nx*spread*side, y=bow.y+bow.fy*(reach-back)+ny*spread*side;
+          dash(x,y,(bow.big?14:8)-i,i?2:4,i?crest[1]:crest[0],strength*(1-i/(bow.big?7:4))*.9);
+        }
+      }
+      ctx.restore();
+    }
+    return {ring,wake,slick,step,reset,draw,rings,trails,slicks};
+  })();
   function stamp(fill,place,tile) {
     // Jetties run out from the shore; a stone breakwater keeps the swell off.
     const onSea=(x,y,w,d,code)=>{
@@ -99,10 +257,14 @@ const Sailing=(()=>{
     const water=(x,y)=>sea(x,y) && !reefNear(x+.5,y+.5,.45);
     // A summed-area table gives both hulls a clearance mask, including room to turn.
     const stride=width+1, blocked=new Uint32Array(stride*(height+1));
-    for(let y=0;y<height;y++) for(let x=0;x<width;x++) {
-      const k=(y+1)*stride+x+1;
-      blocked[k]=Number(!water(west+x,north+y))+blocked[k-1]+blocked[k-stride]-blocked[k-stride-1];
+    // Rebuilt when a moored hull goes down and frees its water (`refresh`).
+    function survey() {
+      for(let y=0;y<height;y++) for(let x=0;x<width;x++) {
+        const k=(y+1)*stride+x+1;
+        blocked[k]=Number(!water(west+x,north+y))+blocked[k-1]+blocked[k-stride]-blocked[k-stride-1];
+      }
     }
+    survey();
     const tender={maritime:true,hp:1}, cruise={maritime:true,cruise:true,hp:1};
     const workboat={maritime:true,workboat:true,hp:1};
     const yard={stage:0,age:null,x:yardPort.land.x,y:yardPort.land.y,yard:true};
@@ -121,7 +283,7 @@ const Sailing=(()=>{
     }
     function open(x,y) {
       const point={x:x+.5,y:y+.5};
-      return clearance(x,y,boat===cruise?6:1) && (boat===cruise || hullGap(point)>1.65) &&
+      return clearance(x,y,boat===cruise?6:1) && (boat===cruise || cruise.sink || hullGap(point)>1.65) &&
         (boat===workboat || !workboat.launched || workboat.sink || distance(point,workboat)>2) &&
         (boat!==workboat || distance(point,tender)>2) &&
         fleet.every(v=>v===boat || v.sink || distance(point,v)>2);
@@ -135,7 +297,7 @@ const Sailing=(()=>{
       }
       return true;
     };
-    const condition=()=>({hull:100,sink:0,speed:0,impact:0,impactSide:1,splash:null,direct:false,aground:null,wake:[],shoalAhead:false});
+    const condition=()=>({hull:100,sink:0,speed:0,impact:0,impactSide:1,splash:null,direct:false,aground:null,wake:[],shoalAhead:false,scuttled:false,rung:false});
     // Water within two tiles of any shore is too shallow for the liner's keel.
     // The marina boats and the tender draw little enough to ignore it.
     const shallow=new Uint8Array(width*height);
@@ -194,7 +356,7 @@ const Sailing=(()=>{
       return true;
     }
     function canTransfer() {
-      if(boat!==tender || !tender.afloat || tender.attack || tender.sink) return false;
+      if(boat!==tender || !tender.afloat || tender.attack || tender.sink || cruise.sink) return false;
       return hullGap(tender)<=3.5;
     }
     function boardCruise(player) {
@@ -434,9 +596,69 @@ const Sailing=(()=>{
       if(boat===tender && distance(boat,wreck)<6) {boat.attack=.001;boat.course=[];boat.moving=false;}
       return false;
     }
+    // A blast at x,y (TNT in or by the water). Every vessel within reach of
+    // its hull takes damage like a collision; one that loses its hull goes
+    // down where it lies and stays down until Restart. The liner's hull is
+    // twice as tough. If it is the boat the hero is sailing, the hit is
+    // marked `aboard` and game.js calls `abandon`. Returns what was hit.
+    const vessels=()=>[tender,cruise,workboat,...fleet].filter(v=>!v.workboat || v.launched);
+    function blast(x,y,reach=3.5) {
+      const hit=[];
+      for(const v of vessels()) {
+        if(v.sink || v.attack) continue;
+        const gap=v.cruise?hullGap({x,y}):Math.max(0,distance(v,{x,y})-.8);
+        if(gap>=reach) continue;
+        const power=100*(1-Math.pow(gap/reach,1.5))*(v.cruise?.5:1);
+        v.hull=Math.max(0,Math.round(v.hull-power));
+        const c=Math.cos(v.angle),s=Math.sin(v.angle);
+        v.impact=.65; v.impactSide=(x-v.x)*c+(y-v.y)*s>0?-1:1;
+        const sunk=v.hull===0;
+        const aboard=sunk && v===boat && boat.afloat;
+        if(sunk) {
+          v.sink=.001; v.course=[]; v.moving=false; v.speed=0;
+          if(!aboard) scuttle(v);
+        }
+        hit.push({vessel:v,sunk,aboard});
+      }
+      return hit;
+    }
+    function scuttle(v) {
+      v.scuttled=true; v.port=null;
+      if(v===cruise && boat===cruise && !cruise.afloat) {
+        // The hero left her at a quay: the small boat goes back to Mandrač.
+        boat=tender;
+        if(!tender.afloat) Object.assign(tender,ports[0].water,{angle:.74,port:ports[0],course:[],moving:false});
+      }
+    }
+    // The boat under the hero is blown from under them: she goes down and the
+    // hero is fished out onto the nearest mainland shore. Returns that spot.
+    function abandon() {
+      const v=boat;
+      let best=null,gap=Infinity;
+      for(const land of coast) {
+        if(portForLand(land)!==ports[0]) continue;
+        const d=distance(v,land);
+        if(d<gap && area.walkable(Math.floor(land.x),Math.floor(land.y))) {gap=d;best=land;}
+      }
+      Object.assign(v,{afloat:false,course:[],moving:false,speed:0,aground:null});
+      scuttle(v);
+      if(v!==tender && !tender.sink) {
+        boat=tender;
+        if(tender.afloat) Object.assign(tender,ports[0].water,{angle:.74,afloat:false,port:ports[0],course:[],moving:false});
+      }
+      return best;
+    }
+    // Scuttled vessels settle; a hit boat rocks for a moment.
+    function drift(dt) {
+      for(const v of vessels()) {
+        if(v===boat && boat.afloat) continue;
+        v.impact=Math.max(0,v.impact-dt);
+        if(v.scuttled) v.sink=Math.min(3.45,v.sink+dt);
+      }
+    }
     return {boat:tender,cruise,workboat,marina:fleet,reefs,yard,yardStep,workAt,boardable,get active(){return boat;},
       canTransfer,boardCruise,reset,board,canBoard,land,nearbyPort,setCourse,sailToLand,helmTo,step,
-      shallow:isShallow};
+      shallow:isShallow,blast,abandon,drift,vessels,refresh:survey};
   }
   const mat=color=>({color,texture:"fine",sculpture:true});
   const hull=mat([39,105,106]), stripe=mat([239,192,108]), wood=mat([139,86,53]), deck=mat([204,151,89]);
@@ -786,5 +1008,5 @@ const Sailing=(()=>{
       bulb(side*.66,1.12,1.12,.197,.105,ink);
     }
   }
-  return {ports,berths,wreck,shoals,stations,stamp,create,vessel,liner,boatModel,yardModel,shoalModel,distance,portForLand};
+  return {ports,berths,wreck,shoals,stations,stamp,create,vessel,liner,boatModel,yardModel,shoalModel,distance,portForLand,waves};
 })();

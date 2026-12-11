@@ -338,8 +338,251 @@ const Bacvice=(()=>{
     }
   }
 
+  // ------------------------------------------------------------ Hotel Park
+  // Hotel Park (1921, Hatzeov perivoj 3) at the north-east corner of the bay,
+  // drawn from a photograph of its front: a symmetrical block whose three middle
+  // floors are pale rusticated limestone and whose top floor is smooth white
+  // render under a bracketed cornice and a low tile roof; blue shutters; a
+  // slightly projecting centre bay with HOTEL PARK in dark letters over an
+  // arched window; a glazed restaurant on the ground floor behind a raised
+  // terrace with a glass balustrade, tall Canary palms and a light timber
+  // pergola; a white wall with railings along the street; and, to the west,
+  // the taller plain white annex of the 2015 rebuilding with blue-framed windows
+  // and a dark glazed joint. The real block is about 44 × 19 m, so ten by four tiles.
+  const limestone=mat([230,225,210],"ashlar"), limestoneDark=mat([204,198,182],"ashlar"), render=mat([244,242,236],"stucco");
+  const blueShutter=mat([108,150,196]), blueFrame=mat([70,112,168]), timberLight=mat([206,170,120]), vine=[mat([96,146,70]),mat([70,124,58])];
+  const glassRail=mat([170,204,210]), dark=mat([34,40,46]), palmTrunk=mat([150,120,86],"brick"), frond=[mat([84,132,58]),mat([104,150,66]),mat([70,116,52])];
+  const letterFont={H:["101","101","111","101","101"],O:["111","101","101","101","111"],T:["111","010","010","010","010"],
+    E:["111","100","110","100","111"],L:["100","100","100","100","111"],P:["110","101","110","100","100"],
+    A:["010","101","111","101","101"],R:["110","101","110","101","101"],K:["101","101","110","101","101"]};
+  // Letters standing proud of a south wall at y, centred on x, bottom at z.
+  function lettering(mesh,word,x,y,z,px,m) {
+    const pitch=px*4, left=x-(word.length*pitch-px)/2;
+    [...word].forEach((ch,n)=>letterFont[ch]?.forEach((row,j)=>[...row].forEach((bit,k)=>{
+      if(bit==="1") box(mesh,left+n*pitch+k*px+px/2,y,z+(4-j)*px,px*1.02,.06,px*1.02,m,1.1);
+    })));
+  }
+  // A Canary Island date palm: a thick, scaly trunk and a wide crown of long fronds.
+  function canaryPalm(mesh,x,y,z,height,seed) {
+    lathe(mesh,x,y,z,[[0,.3],[.3,.26],[height*.6,.24],[height,.3]],8,palmTrunk,seed);
+    lathe(mesh,x,y,z+height-.05,[[0,.32],[.25,.42],[.4,.2]],8,frond[2],seed);
+    for(let i=0;i<14;i++) {
+      const a=i*Math.PI*2/14+seed, high=i%2===0, reach=high?1.5:1.95;
+      const point=(r,u,zz)=>[x+Math.cos(a)*r-Math.sin(a)*u,y+Math.sin(a)*r+Math.cos(a)*u,zz];
+      const top=z+height+.2, root=point(0,0,top), mid=point(.75,0,top+(high?.55:.3)), tip=point(reach,0,top-(high?.25:.8));
+      for(const side of [-1,1]) {
+        const leafPoint=point(.9,side*.26,top+(high?.32:.08)), verts=[root,mid,tip,leafPoint];
+        surface(mesh,side===1?verts:verts.reverse(),frond[i%3]);
+      }
+    }
+  }
+  function hotelPark(mesh,o) {
+    const x0=o.x+.2, x1=o.x+o.w-.2, back=o.y+.3, front=o.y+4.6, annexEast=o.x+3.1;
+    const ground=1.4, fh=1.12, stoneTop=ground+3*fh, top=stoneTop+1.1, roofZ=top+.22;
+    const mx0=annexEast, mx1=x1, mw=mx1-mx0, mcx=(mx0+mx1)/2, depth=front-back, cy=(back+front)/2;
+    const bay=3.1, wing=(mw-bay)/2;
+    // The annex: six plain white floors, blue-framed windows, a dark glazed joint
+    // against the old block and a flat roof with its plant.
+    const annexTop=6*1.06+.35, ax=(x0+annexEast)/2, aw=annexEast-x0;
+    box(mesh,ax,cy-.15,.05,aw,depth-.3,annexTop,render,1.05);
+    box(mesh,annexEast-.25,cy,.05,.4,depth+.02,annexTop-.2,dark);
+    for(let f=0;f<6;f++) {
+      const z=.45+f*1.06;
+      for(const u of [x0+.55,x0+1.5]) {
+        box(mesh,u,front-.13,z,.5,.05,.7,blueFrame); box(mesh,u,front-.11,z+.06,.38,.05,.58,glass);
+      }
+      for(let k=0;k<3;k++) box(mesh,annexEast-.03,back+.8+k*1.2,z,.05,.45,.66,blueFrame);
+    }
+    box(mesh,ax,cy-.15,annexTop,aw+.1,depth-.2,.12,white);
+    box(mesh,ax-.2,cy-.6,annexTop+.12,1.2,1.4,.5,greyWall);
+    // The old block: a dark glazed restaurant behind white piers on the ground floor.
+    box(mesh,mcx,cy-.2,.05,mw,depth-.4,ground,limestoneDark);
+    box(mesh,mcx,front-.45,.05,mw-.2,.06,ground-.15,glass);
+    for(let i=0;i<=8;i++) box(mesh,mx0+.15+i*(mw-.3)/8,front-.4,.05,.18,.12,ground-.1,render,1.1);
+    box(mesh,mcx,front-.3,ground-.12,mw,.3,.12,render,1.1);
+    // Three floors of rusticated limestone: coursed blocks with sunk joints.
+    box(mesh,mcx,cy,ground,mw,depth,stoneTop-ground,limestone);
+    for(let z=ground+.37;z<stoneTop-.05;z+=.37) {
+      box(mesh,mcx,front+.005,z,mw,.02,.035,limestoneDark);
+      box(mesh,mx1+.005,cy,z,.02,depth,.035,limestoneDark);
+    }
+    // The centre bay stands a hand's breadth proud and rises to the cornice.
+    box(mesh,mcx,front+.06,ground,bay,.12,top-ground,limestone);
+    for(let z=ground;z<top;z+=.3) for(const side of [-1,1])
+      box(mesh,mcx+side*(bay/2-.12),front+.13,z,(z*10|0)%2?.26:.38,.04,.24,limestoneDark);
+    // The top floor: smooth white render, then the bracketed cornice and the low roof.
+    box(mesh,mcx,cy,stoneTop,mw,depth,top-stoneTop,render,1.08);
+    box(mesh,mcx,cy,stoneTop-.04,mw+.06,depth+.06,.1,limestoneDark);
+    box(mesh,mcx,cy,top,mw+.3,depth+.3,.2,white,1.08);
+    for(let u=mx0+.15;u<mx1;u+=.36) box(mesh,u,front+.12,top-.12,.1,.14,.12,limestoneDark);
+    hip(mesh,mcx,cy,roofZ,mw+.2,depth+.2,.3,tile[0]);
+    // Quoins at the outer corners.
+    for(let z=ground+.1,k=0;z<top-.2;z+=.3,k++) {
+      box(mesh,mx1-(k%2?.22:.15),front+.03,z,k%2?.44:.3,.04,.24,limestoneDark);
+      box(mesh,mx1+.02,front-(k%2?.22:.15),z,.04,k%2?.44:.3,.24,limestoneDark);
+    }
+    // Windows with blue shutters folded back: three in each wing and four in the
+    // centre bay on every floor; the arched one at the centre of the first floor.
+    const columns=[];
+    for(let i=0;i<3;i++) columns.push([mx0+wing*(i+.5)/3,front]);
+    for(let i=0;i<4;i++) columns.push([mcx-bay/2+bay*(i+.5)/4,front+.12]);
+    for(let i=0;i<3;i++) columns.push([mx1-wing+wing*(i+.5)/3,front]);
+    for(let f=0;f<4;f++) {
+      const z=ground+.3+f*fh, h=f===3?.52:.58;
+      columns.forEach(([u,face],n)=>{
+        const middle=f===0 && (n===4 || n===5);
+        box(mesh,u,face+.02,z-.05,.36,.05,h+.1,render,1.1);
+        box(mesh,u,face+.05,z,.26,.05,h,glass);
+        if(middle) return;
+        for(const side of [-1,1]) box(mesh,u+side*.19,face+.06,z,.08,.04,h,blueShutter,1.1);
+      });
+      for(let k=0;k<4;k++) {
+        const v=back+.6+k*(depth-1.1)/3;
+        box(mesh,mx1+.02,v,z-.05,.05,.36,h+.1,render,1.1);
+        box(mesh,mx1+.05,v,z,.05,.26,h,glass);
+        for(const side of [-1,1]) box(mesh,mx1+.06,v+side*.19,z,.04,.08,h,blueShutter,1.1);
+      }
+    }
+    // The arched window over the door and the lettering above it.
+    const archZ=ground+.28, ay=front+.19;
+    box(mesh,mcx,ay,archZ,1.1,.05,.75,glass);
+    for(let i=0;i<8;i++) {
+      const a=Math.PI*i/8, b=Math.PI*(i+1)/8, p=(t,r)=>[mcx+Math.cos(t)*r,ay+.01,archZ+.75+Math.sin(t)*r];
+      surface(mesh,[p(a,0),p(a,.55),p(b,.55),p(b,0)],glass);
+      surface(mesh,[p(a,.55),p(a,.68),p(b,.68),p(b,.55)],white,1.1);
+    }
+    lettering(mesh,"HOTEL",mcx-.78,front+.2,ground+fh*2-.11,.075,dark);
+    lettering(mesh,"PARK",mcx+.85,front+.2,ground+fh*2-.11,.075,dark);
+    // The raised front terrace: a stone platform, a glass balustrade, palms rising
+    // through a timber pergola, and white parasols on the annex terrace.
+    const tFront=o.y+o.d-.15, tz=.42, tcy=(front+tFront)/2;
+    box(mesh,(x0+x1)/2,tcy,.02,x1-x0,tFront-front,tz,white,1.05);
+    box(mesh,(x0+x1)/2,tFront-.02,tz,x1-x0,.04,.4,glassRail);
+    box(mesh,x1-.02,tcy,tz,.04,tFront-front,.4,glassRail);
+    const stairs=mcx;
+    for(let k=0;k<3;k++) box(mesh,stairs,tFront-.35+k*.14,.02,1.5,.16,tz-k*.14,limestone);
+    for(let u=mx0+.2;u<=mx1-.1;u+=1.3) {
+      for(const v of [front+.25,tFront-.25]) box(mesh,u,v,tz,.12,.12,1.8,timberLight);
+      box(mesh,u,tcy,tz+1.78,.1,tFront-front-.3,.1,timberLight);
+      if(noise(u,o.y,61)>.3) box(mesh,u+.08,tFront-.2,tz,.07,.07,1.5,vine[0]);
+    }
+    for(const v of [front+.25,tFront-.25]) box(mesh,(mx0+mx1)/2,v,tz+1.85,mw-.2,.1,.1,timberLight);
+    for(let k=0;k<4;k++) box(mesh,(mx0+mx1)/2,front+.45+k*(tFront-front-.9)/3,tz+1.95,mw-.3,.05,.05,timberLight);
+    // Palms before the wings; the centre bay, its arch and its lettering stay clear.
+    [mx0+.55,mx0+1.75,mx1-1.75,mx1-.55].forEach((u,i)=>canaryPalm(mesh,u,tcy+.05,tz,2.7+noise(i,o.x,62)*.5,i*.9));
+    for(const u of [x0+.7,x0+2.1]) parasolAt(mesh,u,tcy,tz,.75,white,lounger);
+    for(let u=x0+.4;u<x1;u+=1.1) if(Math.abs(u-stairs)>1) box(mesh,u,tFront-.45,tz,.5,.35,.3,leaf[(u*3|0)%2]);
+  }
+  // The hotel's outdoor pool in the garden, with white loungers along it.
+  function hotelParkPool(mesh,o) {
+    const cx=o.x+o.w/2, cy=o.y+o.d/2, w=o.w-.3, d=o.d-.35;
+    box(mesh,cx,cy,.02,w+.1,d+.1,.18,white,1.05);
+    box(mesh,cx,cy,.18,w-.3,d-.3,.03,mat([86,188,204]),1.1);
+    box(mesh,cx,cy,.19,w-.6,d-.6,.02,mat([120,206,216]),1.1);
+    for(const side of [-.12,.12]) box(mesh,cx+w/2-.35+side,cy+d/2-.2,.18,.04,.04,.45,mat([200,204,206]));
+    for(let i=0;i<3;i++) {
+      const u=cx-w/2+.5+i*(w-1)/2;
+      box(mesh,u,cy+d/2+.32,.05,.5,.9,.16,lounger);
+      box(mesh,u,cy+d/2-.05,.21,.5,.2,.22,lounger);
+    }
+  }
+
+  // ------------------------------------------------------------ Firule
+  // Tenis centar Firule (Put Firula 18) behind the sandy cove: rows of red clay
+  // courts and a hard court, a centre court with stands, and the club house with
+  // its bar terrace looking over the beach. Courts run north to south.
+  const clay=mat([196,104,68],"earth"), clayDark=mat([172,88,58],"earth"), hard=mat([66,118,120]), hardOut=mat([92,142,104]);
+  const chalkLine=mat([246,244,236]), netCord=mat([40,46,48]), windscreen=mat([40,96,70]), seat=[mat([54,96,150]),mat([226,228,222])];
+  function court(mesh,cx,cy,len,wid,surfaceM,surround) {
+    box(mesh,cx,cy,.02,wid+1.2,len+1.7,.04,surround);
+    box(mesh,cx,cy,.06,wid,len,.01,surfaceM);
+    for(const s of [-1,1]) {
+      box(mesh,cx,cy+s*len/2,.07,wid,.06,.01,chalkLine,1.2);
+      box(mesh,cx+s*wid/2,cy,.07,.05,len,.01,chalkLine,1.2);
+      box(mesh,cx+s*wid*.38,cy,.07,.04,len,.01,chalkLine,1.2);
+      box(mesh,cx,cy+s*len*.27,.07,wid*.76,.05,.01,chalkLine,1.2);
+    }
+    box(mesh,cx,cy,.07,.04,len*.54,.01,chalkLine,1.2);
+    box(mesh,cx,cy,.06,wid+.5,.04,.42,netCord);
+    box(mesh,cx,cy,.46,wid+.5,.05,.05,chalkLine,1.2);
+    for(const s of [-1,1]) box(mesh,cx+s*(wid/2+.27),cy,.04,.07,.07,.5,netCord);
+  }
+  function clayCourt(mesh,o) {
+    const cx=o.x+o.w/2, cy=o.y+o.d/2, hardCourt=o.variant===1;
+    court(mesh,cx,cy,o.d-1.9,o.w-1.5,hardCourt?hard:clay,hardCourt?hardOut:clayDark);
+    // Posts and rails all round; a green windscreen on the north fence only,
+    // so the court stays open to the camera.
+    const w=o.w-.15, d=o.d-.15;
+    for(let u=0;u<=w+.01;u+=w/4) for(const v of [-d/2,d/2]) box(mesh,cx-w/2+u,cy+v,.02,.06,.06,1.5,netCord);
+    for(let v=0;v<=d+.01;v+=d/6) box(mesh,cx+w/2,cy-d/2+v,.02,.06,.06,1.5,netCord);
+    for(const v of [-d/2,d/2]) box(mesh,cx,cy+v,1.48,w,.04,.04,netCord);
+    box(mesh,cx+w/2,cy,1.48,.04,d,.04,netCord);
+    box(mesh,cx,cy-d/2+.03,.05,w,.03,1.25,windscreen);
+  }
+  // The centre court: a court open to the south and east, a covered stand along
+  // its north side and an open stand along its west side.
+  function centreCourt(mesh,o) {
+    const standD=2.2, standW=2.2, rows=5;
+    const courtX=o.x+standW+(o.w-standW)/2, courtY=o.y+standD+(o.d-standD)/2;
+    court(mesh,courtX,courtY,o.d-standD-1.6,o.w-standW-2.4,clay,clayDark);
+    const north=o.y+.1, west=o.x+.1;
+    for(let r=0;r<rows;r++) {
+      const step=standD/rows, z=.05+r*.32, y=north+standD-(r+.5)*step;
+      box(mesh,o.x+standW+(o.w-standW)/2,y,.02,o.w-standW-.2,step,z+.32,concreteStand);
+      for(let u=o.x+standW+.3;u<o.x+o.w-.3;u+=.42) box(mesh,u,y+step*.15,z+.32,.3,.24,.16,seat[(u*7+r|0)%5===0?1:0]);
+      const sx=west+standW-(r+.5)*(standW/rows);
+      box(mesh,sx,o.y+standD+(o.d-standD)/2,.02,standW/rows,o.d-standD-.3,z+.32,concreteStand);
+      for(let v=o.y+standD+.3;v<o.y+o.d-.3;v+=.42) box(mesh,sx+.06,v,z+.32,.24,.3,.16,seat[(v*5+r|0)%6===0?1:0]);
+    }
+    // A light roof over the north stand on thin columns.
+    const roofY=north+standD/2, span=o.w-standW-.2, rx=o.x+standW+span/2+.1;
+    for(let u=o.x+standW+.3;u<o.x+o.w-.2;u+=span/4) box(mesh,u,north+.15,.02,.12,.12,2.8,steelPole);
+    box(mesh,rx,roofY,2.8,span,standD+.4,.1,white,1.05);
+    box(mesh,rx,north+standD+.2,2.6,span,.06,.28,seat[0]);
+    // The umpire's chair and the scoreboard.
+    box(mesh,courtX+(o.w-standW-2.4)/2+.55,courtY,.04,.3,.3,1.1,white);
+    box(mesh,o.x+o.w-.6,o.y+.6,.04,.1,.1,1.6,netCord);
+    box(mesh,o.x+o.w-.6,o.y+.65,1.6,1.2,.1,.7,dark);
+  }
+  const concreteStand=mat([202,198,188],"stucco"), steelPole=mat([180,186,188]);
+  // The club house: a white single storey with a glazed front, a green awning and
+  // a roof terrace with parasols facing the beach.
+  function tennisClub(mesh,o) {
+    const cx=o.x+o.w/2, cy=o.y+o.d/2, w=o.w-.4, d=o.d-.5, h=1.6;
+    box(mesh,cx,cy,.05,w,d,h,white,1.05);
+    box(mesh,cx,cy+d/2+.01,.25,w-.6,.05,1.0,glass);
+    for(let i=0;i<=5;i++) box(mesh,cx-w/2+.3+i*(w-.6)/5,cy+d/2+.03,.25,.08,.05,1.0,white,1.1);
+    box(mesh,cx,cy+d/2+.35,1.35,w,.7,.06,windscreen);
+    box(mesh,cx+w/2+.01,cy,.25,.05,d-.5,1.0,glass);
+    box(mesh,cx,cy,h,w+.1,d+.1,.12,white,1.05);
+    box(mesh,cx,cy+d/2,h+.12,w,.05,.45,glassRail);
+    box(mesh,cx+w/2,cy,h+.12,.05,d,.45,glassRail);
+    for(const u of [-w*.3,0,w*.3]) parasolAt(mesh,cx+u,cy+.1,h+.1,.6,u?white:windscreen,lounger);
+  }
+  // The rocks between the coves: pale limestone slabs at the water's edge, tilted
+  // and stepped where people lie in the sun, with boulders and a few dark
+  // weathered lumps in the splash zone. Scenery: they block nobody.
+  const rockTones=[mat([222,216,202],"stone"),mat([206,200,186],"stone"),mat([188,182,168],"stone"),mat([160,154,142],"stone")];
+  function coastRocks(mesh,o) {
+    const v=o.variant||0, wet=(x,y)=>Split.tile(x,y)==="~";
+    for(let j=0;j<o.d;j++) for(let i=0;i<o.w;i++) {
+      const tx=o.x+i, ty=o.y+j, here=wet(tx,ty);
+      const edge=[[1,0],[-1,0],[0,1],[0,-1]].some(([a,b])=>wet(tx+a,ty+b)!==here && Split.tile(tx+a,ty+b)!==undefined);
+      const near=!here && [[2,0],[-2,0],[0,2],[0,-2],[1,1],[-1,1],[1,-1],[-1,-1]].some(([a,b])=>wet(tx+a,ty+b));
+      // Land on the waterline, a second, thinner row behind it, and a few rocks
+      // in the shallows just off it.
+      const n=noise(tx,ty,v*7+91);
+      if(!(edge || near) || n<(here?.45:edge?.05:.3)) continue;
+      const x=o.x+i+.5+(noise(i,j,v+93)-.5)*.4, y=o.y+j+.5+(noise(j,i,v+94)-.5)*.4;
+      const r=.42+n*.5, h=.2+noise(i,j,v+95)*.75, a=noise(i,j,v+96)*3;
+      lathe(mesh,x,y,-.12,[[0,r],[h*.6,r*.86],[h,r*.45],[h+.05,.02]],6,rockTones[Math.floor(noise(j,i,v+97)*3)],a,.7+noise(i,j,v+98)*.5);
+      if(n>.72) box(mesh,x+.25,y+.1,-.05,r*1.4,r*.9,.16,rockTones[3],1,a);
+    }
+  }
+
   const types={bacviceRedHouse,bacviceResidence,bacviceOffices,bacviceVilla,bacvicePavilion,bacviceUmbrellas,
-    bacviceBathers,bacvicePicigin,bacviceSunbathers,bacviceWalkers,bacviceShore,bacviceWall,bacviceQuay,bacviceBench,tamarisk};
+    bacviceBathers,bacvicePicigin,bacviceSunbathers,bacviceWalkers,bacviceShore,bacviceWall,bacviceQuay,bacviceBench,tamarisk,
+    hotelPark,hotelParkPool,clayCourt,centreCourt,tennisClub,coastRocks};
   function draw(mesh,o) {
     const art=types[o.type];
     if(!art) return false;

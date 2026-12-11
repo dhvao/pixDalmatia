@@ -96,18 +96,34 @@
   const cementTask=document.querySelector("#cement-task"), cementAction=document.querySelector("#cement-action");
   const cementHint=document.querySelector("#cement-hint");
   const flightAction=document.querySelector("#flight-action");
+  const heliAction=document.querySelector("#heli-action");
+  const heliControls=document.querySelector("#heli-controls"), heliAltitude=document.querySelector("#heli-altitude");
+  const heliTouch=document.querySelector("#heli-touch");
+  const heliStick=heliTouch.querySelector(".heli-stick"), heliLift=heliTouch.querySelector(".heli-lift");
+  const touchPilot={id:null,thrust:0,heading:null,lift:0};
+  const pilotInputs=new Map();
+  let heliCrashView=null;
   const challengeAction=document.querySelector("#challenge-action");
   const giveAction=document.querySelector("#give-action");
   const bossIntro=document.querySelector("#boss-intro"), bossIntroSkip=document.querySelector("#boss-intro-skip");
   const inventoryPanel=document.querySelector("#inventory"), inventoryToggle=document.querySelector("#inventory-toggle");
   const inventoryList=document.querySelector("#inventory-list"), inventoryEmpty=document.querySelector("#inventory-empty");
   const inventoryCount=document.querySelector("#inventory-count");
+  const completeNews=document.querySelector("#complete-news");
+  const newsDesk=NewsDesk.mount(()=>{
+    if(flight || expandedMap || wardrobe.open || garage.open || introEnemy) return false;
+    setInventoryOpen(false);
+    clearDriveInput(); cancelGesture();
+    return true;
+  },()=>{ lastDraw=-Infinity; return finished?completeNews:null; });
+  let saucerPhoto=null;
   const itemViewer=document.querySelector("#item-viewer"), itemViewerIcon=document.querySelector("#item-viewer-icon");
   const itemViewerName=document.querySelector("#item-viewer-name"), itemViewerDesc=document.querySelector("#item-viewer-desc");
   let introEnemy=null, inventoryKey="";
   const departureSign=document.querySelector("#departure-sign");
   const jet={aircraft:true,...Aviation.departureJet};
   const planeGrid={columns:232,rows:176,cellX:2.65,cellY:3.05};
+  const responseGrid={columns:140,rows:110,cellX:2.65,cellY:3.05};
   let flight=null;
   const helm=document.querySelector("#helm"), skillbar=document.querySelector(".skillbar");
   const needle=helm.querySelector("i"), helmHeading=document.querySelector("#helm-heading"), helmCourse=document.querySelector("#helm-course");
@@ -442,6 +458,45 @@
     return page;
   }
 
+  // Crop the baked terrain rather than the viewport, so a collapse outside
+  // the player's camera still gets a photograph of the actual damage.
+  function newsPhoto({x,y,z=0,span=17,caption,mesh=null}) {
+    const [u,v]=project(x,y,z);
+    const cols=Math.min(world.columns,Math.ceil(span*unit/world.cellX));
+    const rows=Math.min(world.rows,Math.ceil(cols*world.cellX*300/(576*world.cellY)));
+    const c0=Math.max(0,Math.min(world.columns-cols,Math.round(u/world.cellX-cols/2)));
+    const r0=Math.max(0,Math.min(world.rows-rows,Math.round(v/world.cellY-rows/2)));
+    const photo=document.createElement("canvas");
+    photo.width=576; photo.height=300;
+    const g=photo.getContext("2d");
+    g.fillStyle=area.background || "#28404a";
+    g.fillRect(0,0,photo.width,photo.height);
+    g.imageSmoothingEnabled=false;
+    if(cols<=260) g.drawImage(terrainPage(c0,r0,cols,rows),0,0,photo.width,photo.height);
+    else g.drawImage(terrainOverview,c0,r0,cols,rows,0,0,photo.width,photo.height);
+    if(mesh) {
+      const grid={...world,columns:cols,rows}, pixels=buffer(grid);
+      raster(pixels,mesh,grid,(x,y,z)=>{
+        const [u,v,depth]=project(x,y,z);
+        return [u-c0*world.cellX,v-r0*world.cellY,depth];
+      });
+      const layer=document.createElement("canvas");
+      layer.width=cols; layer.height=rows;
+      const brush=layer.getContext("2d"), image=brush.createImageData(cols,rows);
+      for(let i=0;i<pixels.glyphs.length;i++) {
+        if(!pixels.glyphs[i]) continue;
+        const rgb=pixels.colors[i], p=i*4;
+        image.data[p]=rgb>>16;
+        image.data[p+1]=rgb>>8&255;
+        image.data[p+2]=rgb&255;
+        image.data[p+3]=255;
+      }
+      brush.putImageData(image,0,0);
+      g.drawImage(layer,0,0,photo.width,photo.height);
+    }
+    return {src:photo.toDataURL("image/jpeg",.81),caption};
+  }
+
   function drawTerrain() {
     const w=pageColumns*world.cellX, h=pageRows*world.cellY;
     const pagesAcross=Math.ceil(world.columns/pageColumns);
@@ -733,6 +788,7 @@
       area.setTiles(x,y,1,1,"x");
       g?.fillRect(x-area.west,y-area.north,1,1);
     }
+    if(area===Split && hole.phase==="after") craterOnMap=null;
     drive.forgetTiles();
     mapStamp=-Infinity;
   }
@@ -740,6 +796,7 @@
   // its shadow and redraw. The falling part is drawn each frame by drawLayers.
   function beginCollapse(order) {
     const collapse=Demolition.plan(area,order.index,{from:order.from,bays:order.bays});
+    collapse.source=order.source;
     const range=area.objects[order.index].faces;
     const changed=[];
     for (let i=range[0];i<range[1];i++) {
@@ -781,6 +838,57 @@
     if (receivers) grow(rect,receivers.c0,receivers.r0,receivers.c1,receivers.r1);
     queueRepaint(rect);
     setRubble(Demolition.rubbleTiles(collapse));
+    if (collapse.kind==="sink") freeHull(collapse);
+    recordRuin(collapse);
+  }
+  // A sunk hull no longer blocks the water it lay on, except under the stub
+  // that still stands out of it. Restart puts the hulls back (restoreHulls).
+  const freedHulls=[];
+  function freeHull(collapse) {
+    if (!area.mooredHulls) return;
+    const o=area.objects[collapse.index], keep=new Set((collapse.stubTiles ?? []).map(([x,y])=>y*area.width+x));
+    for (let y=o.y;y<o.y+o.d;y++) for (let x=o.x;x<o.x+o.w;x++) {
+      const key=y*area.width+x;
+      if (keep.has(key) || !area.mooredHulls.has(key)) continue;
+      area.mooredHulls.delete(key); freedHulls.push([area,key]);
+    }
+    for (const key of keep) if (!area.mooredHulls.has(key) && area.tile(key%area.width,Math.floor(key/area.width))==="~") {
+      area.mooredHulls.add(key); freedHulls.push([area,key,true]);
+    }
+    if (area===Split) voyage.refresh();
+  }
+  function restoreHulls() {
+    for (const [place,key,added] of freedHulls.splice(0)) {
+      if (added) place.mooredHulls.delete(key); else place.mooredHulls.add(key);
+    }
+    voyage.refresh();
+  }
+
+  function highRise(o,kind,height) {
+    return kind==="tower" ||
+      (kind==="pancake" || kind==="sectional" || ["spinutTower","pointTower"].includes(o.type)) && height>=12;
+  }
+
+  function recordRuin({index,kind,H,source}) {
+    if(!source || Demolition.infoOf(Demolition.stateOf(area),index).status!=="ruined") return;
+    if(Demolition.collapses.some(c=>c.area===area && c.index===index && !c.done)) return;
+    const o=area.objects[index], stadium=kind==="domino", tower=highRise(o,kind,H);
+    const building=["pancake","sectional","shell"].includes(kind) && H>=2.5 && o.w*o.d>=8;
+    if(!stadium && !tower && !building) return;
+    const name=stadium?"Stadion Poljud":o.type==="dalmatiaTower"?"Dalmatia Tower"
+      :o.type==="westgateTower"?"A Westgate Tower":tower?"A high-rise":"A building";
+    const headline=stadium?"Poljud Is Down":tower?`${name} Comes Down`:null;
+    const site=area.roomAt(o.x+o.w/2,o.y+o.d/2)?.name ?? area.regionName;
+    NewsDesk.record(area,{index,source,name,headline,x:o.x+o.w/2,y:o.y+o.d/2,
+      z:stadium?2.5:1.25,span:Math.max(16,(o.w+o.d)*.83),
+      caption:stadium?"The remains of Stadion Poljud.":`Rubble at ${site}.`});
+  }
+
+  function publishDamage() {
+    const editions=NewsDesk.flush(area,newsPhoto);
+    if(!editions.length) return;
+    if(editions.some(edition=>edition.response)) AirPatrol.dispatch(area);
+    newsDesk.refresh();
   }
   // Restart: put every damaged area back as it was baked. The loaded area is
   // redrawn now; others when they are next loaded.
@@ -840,7 +948,8 @@
   // nothing to aim with. From the 4×4 it is lobbed back over the tailboard.
   const throwRange=11;
   let throwAim=null;
-  const canThrow=()=>!(hole.dead || finished || expandedMap || flight || ship.afloat || battle.hp<=0 || battle.dash) &&
+  // A stick can be thrown from a boat too, unless she is going down.
+  const canThrow=()=>!(hole.dead || finished || expandedMap || flight || ship.afloat && (ship.sink || ship.attack) || AirResponse.piloted || battle.hp<=0 || battle.dash) &&
     battle.items.tnt>0 && !(battle.cooldown.tnt>0);
   function spendCharge(charge) {
     if (!charge) return false;
@@ -869,9 +978,25 @@
   // On a phone the whole reach is wider than the screen, so an armed throw
   // steps the view back until the circle fits. The player's zoom is untouched.
   function viewZoomNow() {
-    if (!tntArmed || !phoneZoom.matches) return zoom;
-    const reach=throwRange*viewport.base;
-    return Math.max(minimumZoom(),Math.min(zoom,(viewport.width*.5-10)/reach,viewport.height*.36/(reach*slope)));
+    let view=zoom;
+    if(heliCrashView) {
+      const fit=viewport.height*.73/(viewport.base*(heliCrashView.height+4)*rise);
+      return Math.max(.29,Math.min(view,fit));
+    }
+    if(AirResponse.piloted && !AirResponse.current().settled) view=Math.min(view,.86);
+    if(tntArmed && phoneZoom.matches) {
+      const reach=throwRange*viewport.base;
+      view=Math.min(view,(viewport.width*.5-10)/reach,viewport.height*.36/(reach*slope));
+    }
+    const flyover=AirPatrol.active(area);
+    if(flyover && !motionPreference.matches) {
+      const rise=Math.min(1,Math.max(0,(flyover.time-.7)/.85));
+      const settle=Math.min(1,Math.max(0,(AirPatrol.warning+1.35-flyover.time)/.65));
+      const ease=Math.min(rise,settle);
+      const wide=phoneZoom.matches?.72:.82;
+      view+= (Math.min(view,wide)-view)*ease*ease*(3-2*ease);
+    }
+    return Math.max(minimumZoom(),view);
   }
   // The reach of an armed throw, drawn on the ground round the thrower.
   function throwCircle() {
@@ -897,6 +1022,62 @@
     ctx.stroke();
     ctx.restore();
   }
+
+  function clearOfStrike(run) {
+    const target=car.occupied?car:player;
+    return Math.hypot(target.x-run.x,target.y-run.y)>=AirPatrol.radius ||
+      AirResponse.piloted && AirResponse.current().z>=AirPatrol.radius;
+  }
+
+  function drawPatrolMark(run) {
+    if(!run) return;
+    const calm=motionPreference.matches, p=1/viewport.scale;
+    const age=run.time-AirPatrol.warning;
+    if(age>.65 || age>=0 && calm) return;
+    const radius=age<0?AirPatrol.radius:.75+age*9;
+    ctx.save();
+    ctx.beginPath();
+    for(let i=0;i<=64;i++) {
+      const a=i*Math.PI/32;
+      const [u,v]=project(run.x+Math.cos(a)*radius,run.y+Math.sin(a)*radius,.11);
+      if(i) ctx.lineTo(u,v); else ctx.moveTo(u,v);
+    }
+    ctx.closePath();
+    if(age<0) {
+      const clear=clearOfStrike(run);
+      ctx.fillStyle=clear?"rgba(66,164,166,.16)":"rgba(179,48,32,.21)";
+      ctx.fill();
+      ctx.strokeStyle="#42221a";
+      ctx.lineWidth=6*p;
+      ctx.stroke();
+      ctx.setLineDash([12*p,6*p]);
+      ctx.lineDashOffset=calm?0:-run.time*24*p;
+      ctx.lineWidth=2.6*p;
+      ctx.strokeStyle=clear?"#a0e2de":"#ffbb71";
+      ctx.stroke();
+      ctx.setLineDash([]);
+      const [x,y]=project(run.x,run.y,.17);
+      ctx.beginPath();
+      ctx.moveTo(x-10*p,y); ctx.lineTo(x+10*p,y);
+      ctx.moveTo(x,y-8*p); ctx.lineTo(x,y+8*p);
+      ctx.stroke();
+      ctx.beginPath();
+      for(let i=0;i<=42;i++) {
+        const a=(i/42)*(1-run.time/AirPatrol.warning)*Math.PI*2-Math.PI/2;
+        const [u,v]=project(run.x+Math.cos(a)*radius*.9,run.y+Math.sin(a)*radius*.9,.18);
+        if(i) ctx.lineTo(u,v); else ctx.moveTo(u,v);
+      }
+      ctx.lineWidth=2*p;
+      ctx.strokeStyle=clear?"#d7fff4":"#ffede0";
+      ctx.stroke();
+    } else {
+      ctx.globalAlpha=Math.max(0,1-age/.65);
+      ctx.strokeStyle="#ffd6a1";
+      ctx.lineWidth=(5-age*4)*p;
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
   // A charge set down with its fuse lit (the test hooks use this).
   const dropCharge=()=>canThrow() && spendCharge(Demolition.place(area,player.x,player.y));
   // What a stick in flight goes off against: walls, trees, cars, enemies.
@@ -906,26 +1087,73 @@
     if (z<1.8 && area===Split && roadObstacles().some(v=>!(v===charge.own && gone<2.6) && Traffic.bodyDistanceSquared(v,{x,y})<.03)) return true;
     if (z<2.4 && battle.enemies.some(e=>e.hp>0 && !e.friendly && !e.npc && !e.dormant && Math.hypot(e.x-x,e.y-y)<(e.hitRadius ?? .46))) return true;
     const tx=Math.floor(x), ty=Math.floor(y);
+    // A moored hull is struck below its rail or its upperworks.
+    const hull=hullTops().get(ty*area.width+tx);
+    if (hull && z<hull.top && Demolition.infoOf(Demolition.stateOf(area),hull.index).status==="standing") return true;
     return z<4 && !area.walkable(tx,ty) && !"~iuwf".includes(area.tile(tx,ty));
   }
+  // How high each moored hull stands over its water tiles, for thrown sticks.
+  const hullTopCache=new Map();
+  function hullTops() {
+    let map=hullTopCache.get(area);
+    if (map) return map;
+    hullTopCache.set(area,map=new Map());
+    (area.objects ?? []).forEach((o,index)=>{
+      if (Demolition.kindOf(o)!=="sink") return;
+      const top=o.type==="portLiner"?4.6:o.type==="boat"?.9:2.2;
+      for (let y=o.y;y<o.y+o.d;y++) for (let x=o.x;x<o.x+o.w;x++) map.set(y*area.width+x,{index,top});
+    });
+    return map;
+  }
+  const seaAt=(x,y)=>Demolition.wetAt(area,x,y);
 
-  function blastEffect(x,y,size=1) {
+  function blastEffect(x,y,size=1,z=0) {
     // Charges going off together make one bigger fireball, not a stack.
-    const near=blasts.find(b=>b.area===area && b.age<.35 && Math.hypot(b.x-x,b.y-y)<3);
+    const near=blasts.find(b=>b.area===area && !b.wet && b.age<.35 && Math.hypot(b.x-x,b.y-y,b.z-z)<3);
     if (near) { near.size=Math.min(1.6,near.size*1.25); near.age=Math.min(near.age,.1); }
-    else blasts.push({x,y,age:0,area,size,seed:Math.floor(Math.random()*65536)});
+    else blasts.push({x,y,z,age:0,area,size,seed:Math.floor(Math.random()*65536)});
     const [gu,gv]=project(x,y,0), ground=still.colors[Math.floor(gv/world.cellY)*world.columns+Math.floor(gu/world.cellX)] ?? 0x787064;
-    Demolition.explode(area,x,y,[ground>>16&255,ground>>8&255,ground&255]);
+    Demolition.explode(area,x,y,[ground>>16&255,ground>>8&255,ground&255],z);
     shakeAt(x,y,14);
   }
+  // The boat at the helm is blown from under the hero: they are pulled out
+  // onto the nearest mainland shore, shaken, and the boat goes down.
+  function abandonShip() {
+    const shore=voyage.abandon();
+    ship=voyage.active;
+    path=[]; pendingMove=null; marker=null; walkAfterLanding=null; armThrow(false);
+    if (shore) Object.assign(player,{x:shore.x,y:shore.y});
+    fight.hurtPlayer(15,"tnt");
+    setCameraLocked(true);
+    mapStamp=-Infinity;
+    updateHud();
+  }
+  // TNT in open water: a white column of spray, foam and swell rings, no fire.
+  function waterBlastEffect(x,y,size=1) {
+    blasts.push({x,y,z:0,age:0,area,size,wet:true,seed:Math.floor(Math.random()*65536)});
+    Demolition.splash(area,x,y,size);
+    Sailing.waves.ring(area,x,y,{rx:.3,speed:3.4,life:1.4,crests:1,foam:.9,strength:1.3});
+    Sailing.waves.ring(area,x,y,{rx:.6,speed:2.1,life:5,crests:4,gap:.7,strength:1.1,delay:.25});
+    Sailing.waves.ring(area,x,y,{rx:1,speed:1.6,life:4,crests:2,gap:.9,strength:.7,delay:1.2});
+    Sailing.waves.ring(area,x,y,{rx:.7*size,speed:.8,life:3.2,crests:2,gap:.35,foam:2.4,strength:1,delay:.85});
+    shakeAt(x,y,9);
+  }
   function detonate(charge) {
-    const {x,y}=charge, R=Demolition.radius;
-    blastEffect(x,y);
+    const {x,y,source="player"}=charge, strike=source==="patrol";
+    const R=strike?AirPatrol.radius:Demolition.radius;
+    const wet=seaAt(x,y);
+    if (wet) waterBlastEffect(x,y,strike?1.5:1);
+    else {
+      blastEffect(x,y,strike?1.6:1,charge.burstZ ?? 0);
+      // A charge on a moored hull still throws up spray along her side.
+      if (charge.burstZ!==undefined || area.tile(Math.floor(x),Math.floor(y))==="~")
+        Sailing.waves.ring(area,x,y,{rx:.4,speed:2.2,life:2.6,crests:2,foam:.8,strength:.9});
+    }
     // The hero: dangerous at the charge, never fatal from full health alone.
     const d=Math.hypot(player.x-x,player.y-y);
-    if (d<R && !flight && !ship.afloat) {
-      const amount=Math.round((car.occupied?.5:1)*(6+46*Math.pow(1-d/R,1.3)));
-      fight.hurtPlayer(amount,"tnt");
+    if (d<R && !flight && !ship.afloat && (!AirResponse.piloted || AirResponse.current().z<R)) {
+      const amount=Math.round((car.occupied?.5:1)*(6+(strike?54:46)*Math.pow(1-d/R,1.3)));
+      fight.hurtPlayer(amount,strike?"airPatrol":"tnt");
     }
     for (const e of battle.enemies) {
       if (e.hp<=0 || e.dormant || e.npc || e.friendly) continue;
@@ -946,14 +1174,85 @@
         }
       }
     }
-    const result=Demolition.blast(area,x,y);
-    if (!result.collapses.length) reportBlast(x,y,result);
-    const dirty=growCracks(worldRect(Demolition.scorchBox(result.scorch)),result);
+    if (area===Split) for (const {vessel,sunk,aboard} of voyage.blast(x,y,R)) {
+      if (vessel===ship && ship.afloat) shakeAt(x,y,6);
+      if (!sunk) continue;
+      // A boat that goes down leaves rings, bubbles and a little oil.
+      const big=Boolean(vessel.cruise), r=big?1.6:.6;
+      Sailing.waves.ring(area,vessel.x,vessel.y,{rx:r,ry:r,speed:big?2:1.5,life:big?6:4,crests:3,foam:2,strength:1.1,delay:big?1.6:.6});
+      Demolition.sunkAt(area,vessel.x,vessel.y,r,r,big,Math.floor(vessel.x*7+vessel.y));
+      if (aboard) abandonShip();
+    }
+    const result=Demolition.blast(area,x,y,strike?R:0,{wet});
+    reportArenaDamage(result);
+    if (!result.collapses.length && !wet) reportBlast(x,y,result);
+    const dirty=growCracks(result.scorch?worldRect(Demolition.scorchBox(result.scorch)):emptyRect(),result);
     for (const order of result.collapses) {
-      const r=beginCollapse(order);
+      const r=beginCollapse({...order,source});
       if (r) grow(dirty,r.c0,r.r0,r.c1,r.r1);
     }
     queueRepaint(dirty);
+  }
+
+  function pilotHelicopter(dt) {
+    const held=new Set(pilotInputs.values()), axis=(a,b)=>Number(held.has(a))-Number(held.has(b));
+    const controls=touchPilot.id===null
+      ? {turn:axis("right","left"),thrust:axis("forward","back"),lift:axis("rise","sink")}
+      : {turn:0,thrust:touchPilot.thrust,heading:touchPilot.heading,lift:touchPilot.lift};
+    const impact=AirResponse.pilot(dt,area,{...controls,assisted:phoneZoom.matches || touchPilot.id!==null});
+    const unit=AirResponse.current();
+    Object.assign(player,{x:unit.x,y:unit.y});
+    if(!impact) return;
+    const {x,y,z}=impact;
+    heliCrashView={x,y,at:time,height:Math.max(8,z+3)};
+    Object.assign(player,{x,y});
+    setCameraLocked(true);
+    blastEffect(x,y,1.6,z);
+    let aftermath=2.2;
+    let fell=false;
+    if(impact.index!==undefined) {
+      const result=Demolition.hitByHelicopter(area,impact);
+      const dirty=growCracks(emptyRect(),result);
+      for(const order of result.collapses) {
+        const rect=beginCollapse(order);
+        if(rect) { fell=true; grow(dirty,rect.c0,rect.r0,rect.c1,rect.r1); }
+      }
+      queueRepaint(dirty);
+      const fall=Demolition.collapses.find(c=>c.area===area && c.index===impact.index);
+      if(fall) {
+        aftermath=Math.max(aftermath,fall.duration+.55);
+        Object.assign(heliCrashView,{...fall.centre,height:Math.max(fall.H,heliCrashView.height)});
+      }
+    }
+    if(!fell) Emergency.report(area,{x,y,z,level:2,fire:true,kind:z>1?"roof":"fuel"});
+    clearDriveInput();
+    battle.hp=0;
+    battle.fatalHit="helicopterCrash";
+    vehicleDeathAt=time+aftermath;
+  }
+
+  function canTakeHelicopter() {
+    return area===Split && !finished && !flight && !expandedMap && !ship.afloat && !car.occupied &&
+      battle.hp>0 && !battle.dash && !hole.dead && AirResponse.nearby(player);
+  }
+
+  function useHelicopter() {
+    if(AirResponse.piloted) {
+      const exit=AirResponse.leave();
+      if(!exit) return false;
+      Object.assign(player,exit);
+    } else {
+      if(!canTakeHelicopter() || !AirResponse.board(player)) return false;
+      const {x,y}=AirResponse.current();
+      Object.assign(player,{x,y});
+    }
+    clearDriveInput(); cancelGesture();
+    boarding=false; pendingMove=null; marker=null; path=[]; battle.target=null;
+    armThrow(false); armTeleport(false);
+    setCameraLocked(true);
+    canvas.focus({preventScroll:true});
+    updateHud();
+    return true;
   }
   let vehicleHitUntil=0;
   function wreckVehicle(vehicle) {
@@ -985,6 +1284,7 @@
     shakeAt(x,y,2+speed*.8);
     if (speed>=2.5 && tiles.length) {
       const result=Demolition.crash(area,tiles,speed,{...bump,from:vehicle ? {x:vehicle.x,y:vehicle.y} : undefined});
+      reportArenaDamage(result);
       const dirty=growCracks(emptyRect(),result);
       for (const order of result.collapses) {
         const r=beginCollapse(order);
@@ -998,12 +1298,25 @@
     mapStamp=-Infinity;
   }
   // --- Police, fire brigade and ambulances (dist/emergency.js) -----------------
-  // The black hole leaves nothing to attend to.
-  const callOut=event=>{ if (area===Split && !hole.started) Emergency.report(area,event); };
+  const emergencyOpen=()=>area===Split && (!hole.started || hole.phase==="after");
+  const callOut=event=>emergencyOpen()?Emergency.report(area,event):null;
+
+  // These two venues can fracture but never go through Poljud's collapse.
+  function reportArenaDamage(result) {
+    if(area!==Split) return;
+    const state=Demolition.stateOf(area);
+    const changed=new Set([...result.cracked,...result.windows.map(window=>window.index)]);
+    for(const index of changed) {
+      const o=area.objects[index];
+      if(o.type!=="northArena" && o.type!=="smallStadium") continue;
+      const info=Demolition.infoOf(state,index);
+      if(info.level>=3) AirResponse.story(index,o.x+o.w/2,o.y+o.d/2,info.stats.H);
+    }
+  }
   // A charge that brought nothing down: a patrol looks in. A building it
   // cracked badly may catch, and burns from the roof.
   function reportBlast(x,y,result) {
-    if (area!==Split || hole.started) return;
+    if (!emergencyOpen()) return;
     const s=Demolition.stateOf(area);
     for (const index of result.cracked) {
       const info=Demolition.infoOf(s,index), st=info.stats;
@@ -1019,8 +1332,18 @@
   // Where a collapse burns depends on what came down and where it was hit
   // from: a seat of fire by the charge, then wherever the wreckage fell.
   function reportCollapse(collapse,index,hit=null) {
-    if (area!==Split || hole.started) return;
+    if (area!==Split) return;
     const o=area.objects[index], {kind,H}=collapse, {x,y}={x:o.x+o.w/2,y:o.y+o.d/2};
+    // A ship going down in the harbour is beyond the fire brigade's reach.
+    if (kind==="sink") return;
+    if(Demolition.parkedVehicle(o.type)) {
+      blastEffect(x,y,o.type==="portParkedCoach"?1.45:1.05);
+      callOut({x,y,level:2,fire:true,z:.45,kind:"fuel"});
+      return;
+    }
+    AirResponse.losePad(o.type);
+    if (kind==="domino" || highRise(o,kind,H)) AirResponse.story(index,x,y,H,collapse.delay);
+    if (!emergencyOpen()) return;
     const between=(a,b)=>a+Math.random()*(b-a);
     if (kind==="domino") {
       const groups=[...collapse.groups].sort((a,b)=>a.t0-b.t0), after=g=>collapse.delay+g.t0+between(1,2.6);
@@ -1068,7 +1391,8 @@
       callOut({...loose(),level:2,fire:true,z:.5,wide:Math.max(o.w,o.d)/2,fuel});
   }
   function stepEmergency(dt) {
-    const onFoot=!car.occupied && !ship.afloat && !flight;
+    if(area===Split) AirResponse.step(dt);
+    const onFoot=!car.occupied && !ship.afloat && !flight && !AirResponse.piloted;
     const burn=Emergency.step(dt,area,onFoot?player:null,motionPreference.matches,
       {vehicles:area===Split?[...traffic.vehicles,...drive.vehicles]:[],eye:player});
     if (burn && battle.hp>0) fight.hurtPlayer(burn,"tnt");
@@ -1110,12 +1434,33 @@
       landing(collapse);
     }
     flushRepaints();
+    publishDamage();
     for (const b of blasts) b.age+=dt;
-    while (blasts.length && blasts[0].age>1.6) blasts.shift();
+    while (blasts.length && blasts[0].age>2.2) blasts.shift();
     for (const depot of Demolition.depots(area)) {
       if (ship.afloat || car.occupied || battle.items.tnt>=Demolition.bagSize || Math.hypot(player.x-depot.x,player.y-depot.y)>1.35) continue;
       battle.items.tnt=Demolition.bagSize;
       fight.effect("pickup",player,1.6,{item:"tnt"});
+    }
+  }
+  // Waves: the wake of the boat at the helm, scuttled boats settling,
+  // ripples round a stick floating with its fuse lit.
+  const wakeSize=b=>b.cruise?{length:4.9,beam:1.5,big:true}:b.workboat?{length:1.45,beam:.7}:{length:1.6,beam:.75};
+  function stepWater(dt) {
+    Sailing.waves.step(dt);
+    if (area!==Split) return;
+    voyage.drift(dt);
+    if (ship.afloat && !ship.sink && !ship.attack) Sailing.waves.wake(area,ship,dt,wakeSize(ship));
+    if (ship.afloat && ship.sink && !ship.rung) {
+      ship.rung=true;
+      Sailing.waves.ring(area,ship.x,ship.y,{rx:ship.cruise?1.5:.5,speed:1.5,life:4,crests:3,foam:2,strength:1,delay:ship.cruise?1.5:.8});
+    }
+    for (const c of Demolition.charges) {
+      if (c.area!==area || !c.afloat) continue;
+      c.ripple=(c.ripple ?? 0)-dt;
+      if (c.ripple>0) continue;
+      c.ripple=.55;
+      Sailing.waves.ring(area,c.x,c.y,{rx:.15,speed:.7,life:1.5,crests:1,strength:.7});
     }
   }
   // A toppled tower lands: it hurts whoever stood there and crushes what it
@@ -1133,7 +1478,10 @@
         if (e.hp>0 && !e.dormant && !e.npc && !e.friendly && Demolition.inZone(e,zone)) fight.hurtEnemy(e,heavy?70:20,1.2);
     }
     const dirty=growCracks(emptyRect(),result);
-    for (const order of collapses) { const r=beginCollapse(order); if (r) grow(dirty,r.c0,r.r0,r.c1,r.r1); }
+    for (const order of collapses) {
+      const r=beginCollapse({...order,source:collapse.source});
+      if (r) grow(dirty,r.c0,r.r0,r.c1,r.r1);
+    }
     queueRepaint(dirty);
   }
   // Leaving an area: finish its collapses, take back lit charges.
@@ -1142,6 +1490,7 @@
     const {finished:done,refunded}=Demolition.flush(area);
     for (const {collapse,ruin} of done) commitRuin(collapse,ruin);
     flushRepaints();
+    publishDamage();
     // Charges still lit go back in the bag, which never holds more than it can.
     battle.items.tnt=Math.max(battle.items.tnt,Math.min(Demolition.bagSize,battle.items.tnt+refunded));
     blasts.length=0; shake.amp=0;
@@ -1163,7 +1512,7 @@
       const t=Math.min(1,c.age/Math.max(.001,c.duration));
       if (c.layer && time-c.layer.time<1/30 && c.layer.view===view) { layers.push(c.layer); continue; }
       const started=performance.now();
-      const positions=Demolition.pose(c,t), faces=c.moving.map(m=>m.face);
+      const {positions,faces}=Demolition.posed(c,t);
       const ruin=c.ruin.filter(f=>!f.torn?.fallen);
       const ruinPositions=ruin.map(f=>{
         const rise=Demolition.riseOf(c,f,t);
@@ -1239,7 +1588,7 @@
     for (const c of Demolition.charges) {
       if (c.area!==area || !onScreen(c)) continue;
       if (c.flight) arc(c.flight.to.x,c.flight.to.y,.55,.06,0xffb06a,"+",20,now*4);
-      const tip=.5+.16*Math.max(0,c.fuse/Demolition.fuseTime)+(c.flight?c.z:0);
+      const tip=c.afloat?.16+.1*Math.max(0,c.fuse/Demolition.floatFuse):.5+.16*Math.max(0,c.fuse/Demolition.fuseTime)+(c.flight?c.z:0);
       if (calm) sign(c.x+.05,c.y+.02,tip+.06,"*",0xffd27a);
       else {
         const flick=Math.floor(now*28+c.id*3)%3;
@@ -1294,19 +1643,20 @@
     if (area===Split) Emergency.glyphs(area,now,{sign,blob,onScreen,calm});
     for (const b of blasts) {
       if (b.area!==area) continue;
+      if (b.wet) { waterColumn(b,calm); continue; }
       // Shock ring on the ground; under reduced motion a still ring, briefly.
-      if (calm) { if (b.age<.3) arc(b.x,b.y,2.2,.1,0xe8c590,"o",72); }
+      if (calm) { if (b.age<.3) arc(b.x,b.y,2.2,b.z+.1,0xe8c590,"o",72); }
       else if (b.age<.5) {
         const t=b.age/.5, r=.3+4.4*Math.sqrt(t);
-        arc(b.x,b.y,r,.1,t<.4?0xfff4d2:0xe8c590,t<.3?"O":"o",84);
-        arc(b.x,b.y,r*.86,.07,0xd9a26b,".",60,.3);
+        arc(b.x,b.y,r,b.z+.1,t<.4?0xfff4d2:0xe8c590,t<.3?"O":"o",84);
+        arc(b.x,b.y,r*.86,b.z+.07,0xd9a26b,".",60,.3);
       }
       if (!calm) for (let i=0;i<3;i++) {
         const age=b.age-.09-i*.09;
         if (age<0 || age>.55) continue;
         const t=age/.55, angle=b.seed+i*2.4, reach=(.35+t*1.4)*b.size;
         const x=b.x+Math.cos(angle)*reach, y=b.y+Math.sin(angle)*reach;
-        blob(x,y,.32+t*(.8+i*.16),(.27+Math.sin(Math.PI*t*.8)*.62)*b.size,b.seed+i*71,(d,n,du,dv,m)=>{
+        blob(x,y,b.z+.32+t*(.8+i*.16),(.27+Math.sin(Math.PI*t*.8)*.62)*b.size,b.seed+i*71,(d,n,du,dv,m)=>{
           if (d>.62+m*.25 || n<t*.64) return null;
           if (d<.45 && t<.36) return ["*",0xffe5a1];
           return t<.55?["%",0xf59b45]:["&",0x84604a];
@@ -1318,7 +1668,7 @@
       if (b.age>life) continue;
       const t=b.age/life, frame=calm?0:Math.floor(b.age*24), size=b.size ?? 1;
       const r=Math.min(1.6,(calm?.9:.45+.7*Math.sqrt(Math.min(1,b.age/.35))+t*.1)*size);
-      blob(b.x,b.y,calm?.5:.35+b.age*1.2,r,b.seed+frame,(d,n,du,dv,m)=>{
+      blob(b.x,b.y,b.z+(calm?.5:.35+b.age*1.2),r,b.seed+frame,(d,n,du,dv,m)=>{
         if (d>.7+.2*m+.1*n) return null;
         const heat=(1-d)*(1-t*1.15)+(m-.5)*.45+(n-.5)*.2-dv*.12;
         if (t>.45 && n<(t-.45)*1.3+.5) return null;
@@ -1330,6 +1680,52 @@
         return [n>.5?"&":"%",rgbOf(64+m*44,58+m*38,54+m*32)];
       },calm?b.seed:b.seed+Math.floor(b.age*8));
     }
+  }
+
+  // A charge going off under the surface: a shock ring racing out over the
+  // water, then a white column of spray that climbs, hangs and falls back
+  // into a spreading skirt of foam.
+  function waterColumn(b,calm) {
+    const size=b.size ?? 1;
+    if (calm) {
+      if (b.age<.6) {
+        arc(b.x,b.y,1.6,.06,0xe6f6f4,"o",56);
+        blob(b.x,b.y,1.1,.9*size,b.seed,(d,n)=>d>.8+.2*n?null:[d<.5?"@":"%",0xeef8f6],b.seed);
+      }
+      return;
+    }
+    if (b.age<.45) {
+      const t=b.age/.45, r=.3+5*Math.sqrt(t);
+      arc(b.x,b.y,r,.06,t<.4?0xffffff:0xcfeeee,t<.3?"O":"o",96);
+      arc(b.x,b.y,r*.8,.05,0x9fd6d8,".",64,.3);
+    }
+    // The flash under the water, a pale bulge before the column breaks.
+    if (b.age<.18) blob(b.x,b.y,.15,(.5+b.age*3)*size,b.seed,(d,n)=>d>.85?null:[d<.4?"@":"O",d<.4?0xfffbe0:0xbfeff0],b.seed);
+    const life=2.1;
+    if (b.age>life) return;
+    const t=b.age/life, rise=Math.min(1,b.age/.55), fall=Math.max(0,(b.age-.8)/1.3);
+    const height=(3.8*Math.sqrt(rise)-2.6*fall*fall)*size, frame=Math.floor(b.age*16);
+    // The column: puffs stacked up its height, widest at the crown, white and
+    // dense at first, then breaking into falling sheets that thin to mist.
+    const puffs=7;
+    for (let i=0;i<puffs;i++) {
+      const k=i/(puffs-1), z=.15+height*k;
+      if (z<.05) continue;
+      const crown=k>.7, r=((.55+.3*k+(crown?.3*rise:0))*(1+fall*.7))*size;
+      const spread=fall*1.2*k, a=b.seed+i*2.3;
+      blob(b.x+Math.cos(a)*spread*.3,b.y+Math.sin(a)*spread*.3,z,r,b.seed+i*31+frame,(d,n,du,dv,m)=>{
+        const thin=t*.9+fall*.5;
+        // It thins by dropping cells, never by going grey.
+        if (d>.72+.25*m || n<thin*.9-.1+d*.3) return null;
+        const lit=1.06-Math.max(0,dv)*.12;
+        const dense=m+(1-d)*.35;
+        const glyph=dense>.95?"@":dense>.72?"#":dense>.5?"%":"*";
+        const g=dense>.6?[240,250,250]:[200,234,238];
+        return [glyph,rgbOf(g[0]*lit,g[1]*lit,g[2]*lit)];
+      },b.seed+i);
+    }
+    // The foam skirt where it falls back is a wave ring (waterBlastEffect):
+    // glyph cells on open water read as dark squares.
   }
 
   function cementSmoke(elapsed) {
@@ -1368,8 +1764,17 @@
   // A short white flash over the blast.
   function drawFlashes() {
     for (const b of blasts) {
-      if (b.area!==area || b.age>.24) continue;
-      const [x,y]=project(b.x,b.y,.6), t=b.age/.24, r=unit*(2.5+5*t);
+      if (b.area!==area || b.age>(b.wet?.14:.24)) continue;
+      if (b.wet) {
+        // Under water the flash is a brief pale glow, not a fireball.
+        const [x,y]=project(b.x,b.y,.2), t=b.age/.14, r=unit*(1.6+3*t), a=(motionPreference.matches?.18:.45)*(1-t);
+        const glow=ctx.createRadialGradient(x,y,0,x,y,r);
+        glow.addColorStop(0,`rgba(236,255,250,${a})`);
+        glow.addColorStop(1,"rgba(160,230,230,0)");
+        ctx.save(); ctx.globalCompositeOperation="lighter"; ctx.fillStyle=glow; ctx.fillRect(x-r,y-r,r*2,r*2); ctx.restore();
+        continue;
+      }
+      const [x,y]=project(b.x,b.y,b.z+.6), t=b.age/.24, r=unit*(2.5+5*t);
       const glow=ctx.createRadialGradient(x,y,0,x,y,r);
       const a=(motionPreference.matches?.25:.7)*(1-t);
       glow.addColorStop(0,`rgba(255,250,228,${a})`);
@@ -1428,10 +1833,29 @@
     const d=Math.hypot(player.x-from.x,player.y-from.y);
     shake.amp=Math.max(shake.amp,strength*Math.max(.2,1-d/70));
   }
+  function craterFires() {
+    const c=BlackHole.centre, spots=[];
+    for (let i=0;i<48 && spots.length<5;i++) {
+      const angle=i*Math.PI*(3-Math.sqrt(5)), r=BlackHole.rMax*(.73+World.noise(i,8,27)*.3);
+      const x=c.x+Math.cos(angle)*r, y=c.y+Math.sin(angle)*r;
+      if (!BlackHole.isLand(hole,x,y) || Split.tile(Math.floor(x),Math.floor(y))==="r" ||
+        spots.some(spot=>Math.hypot(spot.x-x,spot.y-y)<4)) continue;
+      const heat=[2.25,.85,1.95,1.1,.75][spots.length];
+      spots.push({x,y,z:.12,heat,kind:"crater",axis:angle});
+    }
+    if (spots.length) Emergency.report(Split,{...c,level:3,wide:BlackHole.rMax,spots,engines:3});
+  }
   function holeEvent(e) {
     const c=BlackHole.centre, o=hole.orb ?? BlackHole.orbSpot;
     switch (e.type) {
       case "thunder": holeShake(7); break;
+      case "release":
+        if(hole.ship) {
+          const {x,y,z}=hole.ship;
+          saucerPhoto=newsPhoto({x,y,z:z+.35,span:13,caption:"The unidentified craft over Telegrin.",
+            mesh:BlackHole.shipModel(hole.ship,hole.t)});
+        }
+        break;
       case "land": Demolition.puff(Split,o.x,o.y,.3,34,[172,160,148]); holeShake(8); break;
       case "tick": holeShake(3+(5-e.n)*.6); break;
       case "ignite": hideTargets(); Demolition.puff(Split,c.x,c.y,.5,30,[130,96,180]); holeShake(15); break;
@@ -1445,6 +1869,10 @@
           if (BlackHole.isLand(hole,x,y)) blastEffect(x,y,1.1+Math.random()*.5);
         }
         repaintCrater(true);
+        craterFires();
+        NewsDesk.alien([saucerPhoto,newsPhoto({...c,span:41,caption:"The crater left on Marjan after the shockwave."})].filter(Boolean));
+        saucerPhoto=null;
+        newsDesk.refresh();
         holeShake(28);
         mapStamp=-Infinity;
         break;
@@ -1468,7 +1896,7 @@
   function stepBlackHole(dt) {
     if (area!==Split || flight || !scene) return;
     if (!hole.started) {
-      if (battle.hp<=0 || ship.afloat || !BlackHole.nearFlag(player.x,player.y)) return;
+      if (battle.hp<=0 || ship.afloat || AirResponse.piloted || !BlackHole.nearFlag(player.x,player.y)) return;
       BlackHole.start(hole);
       setCameraLocked(true);
     }
@@ -1486,7 +1914,7 @@
     }
     // Too late: the hero is caught and spiralled in to the middle. Nothing
     // they do now changes anything; they die once the explosion is over.
-    if (battle.hp>0 && !hole.dead && BlackHole.swallows(hole,player.x,player.y)) {
+    if (battle.hp>0 && !hole.dead && !AirResponse.piloted && BlackHole.swallows(hole,player.x,player.y)) {
       hole.dead=true;
       BlackHole.burst(hole,{x:player.x,y:player.y,w:1,dd:1,kind:"tree",type:"hero"},26);
       holeShake(10);
@@ -1507,9 +1935,7 @@
       }
     }
   }
-  // The crater on the chart, and the hole while it is open.
-  function drawHoleOnMap(g,px,py,size) {
-    const c=BlackHole.centre;
+  function paintMapCrater() {
     if (hole.phase==="after" && craterOnMap!==mapCache) {
       const paint=mapCache.getContext("2d");
       for (const t of hole.tiles) {
@@ -1519,6 +1945,10 @@
       }
       craterOnMap=mapCache;
     }
+  }
+  // The hole's changing horizon is drawn over the cached, permanent terrain.
+  function drawHoleOnMap(g,px,py,size) {
+    const c=BlackHole.centre;
     if (hole.R>.4 && hole.phase!=="after") {
       // Rows of tiles cut to the circle: land goes black, water goes dark violet.
       const R=hole.R;
@@ -1592,7 +2022,10 @@
         camera.y+=(y-camera.y)*ease;
       }
     }
-    const [u,v] = project(camera.x,camera.y,flying?jet.z*.80:0);
+    if(heliCrashView) { camera.x=heliCrashView.x; camera.y=heliCrashView.y; }
+    const crashHeight=heliCrashView?heliCrashView.height*.46*Math.max(.14,1-(time-heliCrashView.at)*.17):0;
+    const altitude=flying?jet.z*.8:AirResponse.piloted?AirResponse.current().z*.9:crashHeight;
+    const [u,v] = project(camera.x,camera.y,altitude);
     viewport.dx = viewport.width*.5 - u*viewport.scale;
     viewport.dy = viewport.height*(viewport.width<750?.61:.59) - v*viewport.scale;
     if (shake.amp>.05 && !motionPreference.matches) {
@@ -1600,7 +2033,7 @@
       viewport.dy+=shake.amp*(Math.cos(time*63)+.5*Math.sin(time*47+.4))/1.5*.8;
     }
     const [px,py] = screenPoint(player.x,player.y,2.56);
-    playerLabel.hidden=!!flight || !!ship.attack || !!ship.sink || hole.dead || px<12 || px>viewport.width-12 || py<18 || py>viewport.height;
+    playerLabel.hidden=!!flight || AirResponse.piloted || Boolean(heliCrashView) || !!ship.attack || !!ship.sink || hole.dead || px<12 || px>viewport.width-12 || py<18 || py>viewport.height;
     playerLabel.style.left = `${px}px`;
     playerLabel.style.top = `${py-6}px`;
     updateDepartureSign();
@@ -1687,7 +2120,7 @@
     const isProjectile = Boolean(actor.type);
     const crane=actor===area.crane;
     const scenery=crane || actor.aircraft || actor.tram || actor.signal || actor.yard || actor.shoal || actor.cementPart || actor.cementMachine;
-    const grid=actor.tram ? tramGrid : actor.aircraft ? planeGrid : crane || actor.cruise || actor.yard || actor.cementMachine ? cruiseGrid : actor.vehicle ? trafficGrid :
+    const grid=actor.tram ? tramGrid : actor.response ? responseGrid : actor.aircraft ? planeGrid : crane || actor.cruise || actor.yard || actor.cementMachine ? cruiseGrid : actor.vehicle ? trafficGrid :
       actor.maritime ? (actor.attack?octopusGrid:shipGrid) : actor.large ? monumentGrid : hero;
     if(!actorBuffers.has(grid)) actorBuffers.set(grid,buffer(grid));
     const pixels=actorBuffers.get(grid);
@@ -1702,6 +2135,8 @@
     const pose = {cast:Math.sin(Math.PI*battle.castTime/.38),dash:battle.dash ? 1 : 0};
     let plane;
     if(actor.ufo) plane=BlackHole.shipModel(actor,now);
+    else if(actor.patrol) plane=AirPatrol.model(actor,motionPreference.matches);
+    else if(actor.response) plane=AirResponse.model(actor,now,motionPreference.matches);
     else if(actor.aircraft) {
       plane=[];
       RegionalArt.plane(plane,actor.x,actor.y,actor.angle,actor.z);
@@ -1723,7 +2158,8 @@
     pixels.glyphs.fill(0);
     raster(pixels,model,grid,localProject);
     let hiddenEdge=null;
-    for (let i=0;i<pixels.glyphs.length;i++) {
+    // Patrol jets use an arcade flyover layer and stay visible through scenery.
+    if(!actor.patrol) for (let i=0;i<pixels.glyphs.length;i++) {
       if (!pixels.glyphs[i]) continue;
       const col=Math.floor((ox+(i%grid.columns+.5)*grid.cellX)/world.cellX);
       const row=Math.floor((oy+(Math.floor(i/grid.columns)+.5)*grid.cellY)/world.cellY);
@@ -1764,9 +2200,12 @@
     }
     const flash=isPlayer ? battle.hurt : actor.hurt;
     const flashInk=flash>.12 && !motionPreference.matches ? (isPlayer ? 0xe29a89 : 0xffdfbd) : undefined;
-    // The crane, the cruise liner and the yard share one fine grid. Each paints
-    // on its own canvas: reusing one within a frame made them blink on phones.
-    paintFigure(ctx,grid,pixels,ox,oy,flashInk,scenery || actor.large || actor.maritime || actor.vehicle,!scenery && !vehicleSurface && !actor.sink,grid===cruiseGrid?actor:vehicleSurface ?? grid);
+    // Keep each vehicle and vessel's canvas stable until the browser composites
+    // the frame, even when two actors use the same glyph grid.
+    const surface=actor.patrol?patrolSurfaces[actor.id]:
+      actor.aircraft || actor.maritime || grid===cruiseGrid?actor:vehicleSurface ?? grid;
+    paintFigure(ctx,grid,pixels,ox,oy,flashInk,scenery || actor.large || actor.maritime || actor.vehicle,
+      !scenery && !vehicleSurface && !actor.sink,surface);
   }
 
   // Compose the fine ASCII body into one small bitmap per actor. Letters are
@@ -1779,6 +2218,7 @@
   const letters=new Map(), stamps={figure:new Map(),sculpture:new Map(),terrain:new Map()};
   const figureLayers=new WeakMap();
   const tramSurfaces=[{},{}];
+  const patrolSurfaces=[{},{}];
 
   function glyphStamp(glyph,ink,kind) {
     const key=ink*256+glyph, cache=stamps[kind];
@@ -1815,7 +2255,7 @@
 
   function paintFigure(target,grid,pixels,ox,oy,flashInk,sculpture=false,outline=true,surface=grid) {
     let layer=figureLayers.get(surface);
-    if (!layer) {
+    if (!layer || layer.sheet.width!==grid.columns*stampW || layer.sheet.height!==grid.rows*stampH) {
       const sheet=document.createElement("canvas");
       sheet.width=grid.columns*stampW; sheet.height=grid.rows*stampH;
       const brush=sheet.getContext("2d");
@@ -2334,9 +2774,12 @@
     buildLayers();
     combatGlyphs(animationTime);
     demolitionGlyphs(animationTime);
+    const patrolRun=AirPatrol.active(area);
+    const patrolJets=AirPatrol.poses(patrolRun).filter(onScreen);
+    AirPatrol.effects(patrolRun,patrolJets,sign,motionPreference.matches);
     if(cementElapsed!==null) cementSmoke(cementElapsed);
     if (area===Split) { waterEffects(animationTime); BlackHole.glyphs(hole,animationTime,holeFx); }
-    if(!ship.afloat && !car.occupied && !hole.absorbed) circle(player.x,player.y,.78,0x81fff0,"+");
+    if(!ship.afloat && !car.occupied && !AirResponse.piloted && !heliCrashView && !hole.absorbed) circle(player.x,player.y,.78,0x81fff0,"+");
 
     const {dpr,scale,dx,dy,width,height} = viewport;
     ctx.setTransform(dpr,0,0,dpr,0,0);
@@ -2345,6 +2788,7 @@
     if(area.drawSea) {
       area.drawSea(ctx,-dx/scale,-dy/scale,width/scale,height/scale,animationTime);
       seaSurface(animationTime);
+      Sailing.waves.draw(ctx,area,project,(x,y,r)=>onScreenAt(x,y,r),motionPreference.matches);
       if(area===Split) shoalWater(animationTime);
     } else {
       ctx.fillStyle=area.background;
@@ -2354,6 +2798,7 @@
     if (area===Split) paintRedSea();
     if (area===Split) BlackHole.drawGround(hole,ctx,holeFx,animationTime);
     drawLayers();
+    drawPatrolMark(patrolRun);
     textStyle(ctx,world.cellX*1.50);
     drawOverlay();
     const actors=battle.enemies.filter(e=>(e.hp>0 || e.fall>0) && onScreen(e));
@@ -2361,10 +2806,13 @@
     for (const item of battle.pickups) if (item.area===area && onScreen(item)) actors.push(item);
     for (const charge of Demolition.charges) if (charge.area===area && onScreen(charge)) actors.push(charge);
     for (const depot of Demolition.depots(area)) if (onScreen(depot)) actors.push(depot);
+    actors.push(...patrolJets);
     if(area===Split) {
       for(const vehicle of roadObstacles()) if(onScreen(vehicle)) actors.push(vehicle);
       for(const signal of traffic.signals) if(onScreen(signal)) actors.push(signal);
       for(const object of [area.crane,voyage.cruise,voyage.boat,jet]) if(onScreen(object)) actors.push(object);
+      for(const unit of AirResponse.aircraft) if(unit.state!=="disabled" && onScreen(unit)) actors.push(unit);
+      for(const part of AirResponse.fragments) if(onScreen(part)) actors.push(part);
       if (voyage.workboat.launched && onScreen(voyage.workboat)) actors.push(voyage.workboat);
       for(const vessel of voyage.marina) if(onScreen(vessel)) actors.push(vessel);
       if (voyage.yard.stage<Sailing.stations.length && onScreen(voyage.yard)) actors.push(voyage.yard);
@@ -2377,7 +2825,7 @@
     }
     for(const tram of area.tramPoses?.(motionPreference.matches?0:time-areaEnteredAt) ?? [])
       if(onScreen(tram)) actors.push(tram);
-    if ((!flight || flight.swapped) && !ship.afloat && !car.occupied && !hole.absorbed && onScreen(player)) actors.push(player);
+    if ((!flight || flight.swapped) && !ship.afloat && !car.occupied && !AirResponse.piloted && !heliCrashView && !hole.absorbed && onScreen(player)) actors.push(player);
     actors.sort((a,b)=>(a.x-b.x)*axisY+(a.y-b.y)*axisX);
     for (const actor of actors) drawActor(actor,animationTime,cementElapsed);
     drawFlashes();
@@ -2511,7 +2959,8 @@
     const live=battle.enemies.filter(enemy=>enemy.hp>0).map(enemy=>
       activitySite(area.encounter.kinds[enemy.kind].name,enemy,enemy.npc?"service":"danger",
         enemy.approach ?? area.standingPoint(enemy) ?? enemy));
-    for(const pickup of battle.pickups) live.push(activitySite(Items.name(pickup.item)+" pickup",pickup,"service"));
+    for(const pickup of battle.pickups) if(pickup.area===area)
+      live.push(activitySite(Items.name(pickup.item)+" pickup",pickup,"service"));
     for(const charge of Demolition.charges) {
       if(charge.area===area) live.push({...activitySite("Lit TNT #"+charge.id,charge,"danger"),
         mapLabel:"Lit TNT",scoutOnly:true});
@@ -2538,14 +2987,18 @@
       byName.delete(site.name);
       return {...site,...activity};
     });
-    const liners=area===Split ? RegionalArt.portLiners.map(({name,x,y,w,d})=>{
+    // A liner sunk at her berth leaves the chart.
+    const afloat=variant=>{
+      const index=area.objects.findIndex(o=>o.type==="portLiner" && o.variant===variant);
+      return index<0 || Demolition.infoOf(Demolition.stateOf(area),index).status==="standing";
+    };
+    const liners=area===Split ? RegionalArt.portLiners.filter((_,variant)=>afloat(variant)).map(({name,x,y,w,d})=>{
       const point={x:x+w/2,y:y+d/2};
       return {name,point,target:point,mapOverview:true,scoutOnly:true};
     }) : [];
     return [...authored,...byName.values(),...liners];
   }
-  function refreshChartDestinations(preserveSelection=true) {
-    const previous=preserveSelection ? sites[destinations.selectedIndex]?.name : null;
+  function refreshChartDestinations(preferred=sites[destinations.selectedIndex]?.name) {
     const available=currentChartSites();
     const groups=[["Activities",available.filter(activityType)],["Places",available.filter(site=>!activityType(site))]];
     sites=[];
@@ -2558,8 +3011,15 @@
       }
       return group;
     }));
-    const selected=sites.findIndex(site=>site.name===previous);
-    destinations.selectedIndex=selected>=0?selected:sites.findIndex(site=>site.name===area.sites[0].name);
+    const selected=sites.findIndex(site=>site.name===preferred);
+    if(selected>=0) destinations.selectedIndex=selected;
+    else {
+      const closest=area.sites.reduce((best,site)=>{
+        const p=siteTarget(site), q=siteTarget(best);
+        return Math.hypot(p.x-player.x,p.y-player.y)<Math.hypot(q.x-player.x,q.y-player.y)?site:best;
+      });
+      destinations.selectedIndex=sites.findIndex(site=>site.name===closest.name);
+    }
   }
   function mapLayout() {
     if (!expandedMap) {
@@ -2580,6 +3040,12 @@
     return {west,north,width,height,size,left:(minimap.width-width*size)/2-west*size,
       top:(minimap.height-height*size)/2-north*size};
   }
+
+  const overviewPlaces=new Set([
+    "Dioklecijanova palača","Telegrin","Stadion Poljud","Bačvice","Žnjan","Split Airport","Salona",
+    "Brodarica","Brodosplit","Tvrđava Klis","HRT Radio Split","Hvar harbour","Mandrač landing"
+  ]);
+  const mapFireLegend=document.querySelector("#map-fire-legend");
 
   function drawMinimap() {
     const g=mapContext, layout=mapLayout();
@@ -2603,6 +3069,8 @@
         }
       });
     }
+    if(area===Split) paintMapCrater();
+    if(expandedMap) mapFireLegend.hidden=area!==Split || !Emergency.fires.some(f=>f.delay<=0 && f.heat>0);
     g.fillStyle="#2a5260";
     g.fillRect(0,0,minimap.width,minimap.height);
     g.save();
@@ -2633,6 +3101,13 @@
       g.fillStyle="#40253870"; g.fill();
       g.strokeStyle="#e09e8199"; g.lineWidth=1; g.stroke();
       drawHoleOnMap(g,px,py,size);
+    }
+    for(const mark of Demolition.stateOf(area).scorches) {
+      if(!mark.strike || !onMap(mark.x,mark.y,layout)) continue;
+      g.beginPath();
+      g.arc(px(mark.x),py(mark.y),Math.max(2,mark.r*size*.56),0,2*Math.PI);
+      g.fillStyle="#513930cc"; g.fill();
+      g.strokeStyle="#d7a37a"; g.lineWidth=.8; g.stroke();
     }
     if (viewport && (expandedMap || !camera.locked)) {
       g.beginPath();
@@ -2673,15 +3148,24 @@
     if (area===Split) {
       // Where something is burning, and who is on the way.
       for (const unit of Emergency.units) if (unit.state!=="parked") diamond(unit,unit.vehicle==="fire"?"#ff8d6a":"#7fb8ff",2.6);
-      for (const incident of Emergency.incidents) if (incident.fires.length) diamond(incident,Math.floor(time*3)%2?"#ff5a2a":"#ffd08a",5);
+      for (const unit of AirResponse.aircraft) if (unit.state!=="parked" && unit.state!=="disabled")
+        diamond(unit,"#b1e5ff",3);
+      for (const fire of Emergency.fires) {
+        if(fire.delay>0 || fire.heat<=0 || !onMap(fire.x,fire.y,layout)) continue;
+        const radius=(overview?1.4:2.4)+Math.min(1.8,fire.heat);
+        g.beginPath();
+        g.arc(px(fire.x),py(fire.y),radius,0,2*Math.PI);
+        g.fillStyle="#ffad58"; g.fill();
+        g.strokeStyle="#a53b22"; g.lineWidth=1; g.stroke();
+      }
     }
     for(const {site,point,selected} of visible) {
       if(!activityType(site)) diamond(point,selected?"#ffe7aa":pinColor(site),selected?4.5:overview?1.5:2.6);
     }
     for(const {site,point,selected} of visible) {
       if(activityType(site)) {
-        diamond(point,"#263a3a",selected?5.5:4);
-        diamond(point,selected?"#ffe7aa":pinColor(site),selected?4:2.8);
+        diamond(point,"#263a3a",selected?5.5:overview?2.8:4);
+        diamond(point,selected?"#ffe7aa":pinColor(site),selected?4:overview?1.7:2.8);
       }
     }
     if(expandedMap) {
@@ -2691,16 +3175,15 @@
       g.textBaseline="middle";
       g.textAlign="center";
       const labels=[];
-      const prominent=["Dioklecijanova palača","Telegrin","Stadion Poljud","Bačvice","Žnjan","Split Airport","Salona"];
-      visible.sort((a,b)=>Number(b.selected)-Number(a.selected) ||
-        Number(Boolean(activityType(b.site)))-Number(Boolean(activityType(a.site))) ||
-        Number(Boolean(b.site.mapOverview))-Number(Boolean(a.site.mapOverview)));
+      const priority=({site,selected})=>selected?4:overviewPlaces.has(site.name)?3:
+        site.mapOverview && !site.scoutOnly?2:activityType(site)==="danger"?1:0;
+      visible.sort((a,b)=>priority(b)-priority(a));
       for(const {site,point,selected} of visible) {
         const activity=activityType(site), text=site.mapLabel || site.name;
-        if(overview && !selected && !activity && !site.mapOverview && !prominent.includes(site.name)) continue;
+        if(overview && !selected && !overviewPlaces.has(site.name) && (!site.mapOverview || site.scoutOnly)) continue;
         const x=px(point.x),y=py(point.y),w=Math.ceil(g.measureText(text).width)+10;
         const [dx,dy]=!overview && site.labelOffset || [0,0];
-        const offsets=activity ? [[0,-12],[0,16],[0,-29],[0,33],[w/2+10,-5],[-w/2-10,-5],[0,-46],[0,50]] :
+        const offsets=activity || overview ? [[0,-12],[0,16],[0,-29],[0,33],[w/2+10,-5],[-w/2-10,-5],[0,-46],[0,50]] :
           [[0,-12],[0,5],[0,-29],[0,22],[0,-46]];
         for(const [ox,oy] of offsets) {
           const u=Math.max(w/2+4,Math.min(minimap.width-w/2-4,x+dx+ox));
@@ -2740,6 +3223,25 @@
     if(area===Split) {
       for (const reef of voyage.reefs) diamond(reef,"#cf8151",2);
     }
+    const strike=AirPatrol.active(area);
+    if(strike && !strike.applied && onMap(strike.x,strike.y,layout)) {
+      const x=px(strike.x), y=py(strike.y), r=Math.max(4,AirPatrol.radius*size);
+      g.save();
+      g.beginPath(); g.arc(x,y,r,0,2*Math.PI);
+      g.fillStyle="#ed62442e"; g.fill();
+      g.strokeStyle="#963b24"; g.lineWidth=3; g.stroke();
+      g.setLineDash([3,2]);
+      g.strokeStyle="#ffd58d"; g.lineWidth=1.4; g.stroke();
+      g.restore();
+    }
+    for(const aircraft of AirPatrol.poses(strike)) {
+      if(!onMap(aircraft.x,aircraft.y,layout)) continue;
+      g.save();
+      g.translate(px(aircraft.x),py(aircraft.y)); g.rotate(aircraft.angle);
+      g.beginPath(); g.moveTo(6,0); g.lineTo(-5,3.6); g.lineTo(-2,0); g.lineTo(-5,-3.6); g.closePath();
+      g.fillStyle=aircraft.id?"#8ad9d4":"#ffae7a"; g.fill();
+      g.strokeStyle="#223640"; g.lineWidth=1; g.stroke(); g.restore();
+    }
     if(route.length) diamond(route.at(-1),"#ffe4a2",3);
     if(playerInView) {
       g.beginPath(); g.arc(px(player.x),py(player.y),expandedMap?5.9:5.1,0,2*Math.PI);
@@ -2756,7 +3258,18 @@
     const inSplit=area===Split;
     const nearby=inSplit && (ship.afloat?voyage.nearbyPort():ship.port);
     const transfer=inSplit && voyage.canTransfer();
-    const riding=ship.afloat || car.occupied;
+    const flyingHrt=AirResponse.piloted;
+    const riding=ship.afloat || car.occupied || flyingHrt;
+    heliControls.hidden=!flyingHrt;
+    heliAction.hidden=finished || expandedMap || !(canTakeHelicopter() || flyingHrt && AirResponse.current().settled);
+    const heliLabel=flyingHrt?"Get out of helicopter":"Take HRT helicopter";
+    if(heliAction.textContent!==heliLabel) heliAction.textContent=heliLabel;
+    if(heliAction.title!==heliLabel+" (F)") heliAction.title=heliLabel+" (F)";
+    if(flyingHrt) {
+      const rotor=AirResponse.current();
+      const altitude=rotor.settled?"Landed":`${rotor.z.toFixed(1)} tiles above ground`;
+      if(heliAltitude.value!==altitude) heliAltitude.value=altitude;
+    }
     const hideGarage=!inGarage();
     if (garageAction.hidden!==hideGarage) garageAction.hidden=hideGarage;
     teleportZagreb.hidden=!inSplit;
@@ -2772,11 +3285,12 @@
       const chargeLabel=`Throw TNT from the ${car.name}, ${left} left`;
       if(driveTnt.getAttribute("aria-label")!==chargeLabel) driveTnt.setAttribute("aria-label",chargeLabel);
     }
+    helm.hidden=!riding || flyingHrt;
     if(skillbar.hidden!==riding) {
       skillbar.hidden=riding;
-      helm.hidden=!riding;
-      canvas.title=car.occupied?"Click open ground or drive with WASD or arrows. Press F to park.":ship.afloat?"Tap or click to steer":"Select the ground to walk or a foe to attack";
-      if(car.occupied) canvas.setAttribute("aria-label",canvas.title);
+      canvas.title=flyingHrt?"Fly with WASD or arrows. R climbs, C descends. Land and press F to get out.":car.occupied?"Click open ground or drive with WASD or arrows. Press F to park.":ship.afloat?"Tap or click to steer":"Select the ground to walk or a foe to attack";
+      if(flyingHrt) canvas.setAttribute("aria-label",canvas.title);
+      else if(car.occupied) canvas.setAttribute("aria-label",canvas.title);
       else if(ship.afloat) canvas.setAttribute("aria-label","Sail the Adriatic. Tap or click to steer. Press F to board, dock or go ashore when an action appears.");
       else labelWalkingCanvas();
     }
@@ -2805,7 +3319,7 @@
     const enterable=inSplit && !ship.afloat && drive.nearby(player);
     const boardable=inSplit && !car.occupied && voyage.boardable(player);
     const cruiseBoardable=boardable===voyage.cruise;
-    const hideBoatAction=finished || expandedMap || !!flight || !!(ship.attack || ship.sink) || !(ship.afloat?(nearby || transfer):boardable || enterable || car.occupied);
+    const hideBoatAction=flyingHrt || finished || expandedMap || !!flight || ship.afloat && !!(ship.attack || ship.sink) || !(ship.afloat?(nearby || transfer):boardable || enterable || car.occupied);
     if(boatAction.hidden!==hideBoatAction) boatAction.hidden=hideBoatAction;
     const action=car.occupied?"Park and get out":enterable?"Drive "+enterable.name:
       ship.afloat && ship.cruise?(nearby && !nearby.land?"Return to small boat":"Dock cruise ship"):(transfer || cruiseBoardable)?"Board cruise ship":ship.afloat?"Go ashore":boardable?.workboat?"Board pilot boat":boardable?.marina?"Board "+boardable.title:"Board ship";
@@ -2832,7 +3346,7 @@
     }
     renderInventory();
     const storm=ship.afloat && !ship.cruise && Sailing.distance(ship,Sailing.wreck)<17;
-    const character = flight ? "In flight" : battle.hp<=0 ? "Fallen" : car.occupied ? "Driving" : (ship.attack || ship.sink)?"Ship sinking" : ship.afloat && ship.cruise?"Cruise helm":ship.afloat?(storm?"Storm waters":"Under sail") : battle.dash ? "Veilstepping" :
+    const character = flight ? "In flight" : battle.hp<=0 ? "Fallen" : flyingHrt ? "Piloting" : car.occupied ? "Driving" : ship.afloat && (ship.attack || ship.sink)?"Ship sinking" : ship.afloat && ship.cruise?"Cruise helm":ship.afloat?(storm?"Storm waters":"Under sail") : battle.dash ? "Veilstepping" :
       battle.target?.hp ? area.encounter.kinds[battle.target.kind].name : path.length ? "Walking" : "On foot";
     if (hpBar.value!==hp) {
       hpBar.value=hp;
@@ -2844,11 +3358,12 @@
       const text=tnt ? (battle.items.tnt>0 ? battle.items.tnt+" left" : "Empty") :
         wait>0 ? Math.ceil(wait*10)/10+"s" : Combat.abilities[id].role;
       if (timer.textContent!==text) timer.textContent=text;
-      const disabled=riding || finished || wait>0 || Boolean(battle.dash) || expandedMap || Boolean(flight) || (tnt && !(battle.items.tnt>0));
+      const helmThrow=tnt && ship.afloat && !car.occupied && !flyingHrt && !ship.sink && !ship.attack;
+      const disabled=(riding && !helmThrow) || finished || wait>0 || Boolean(battle.dash) || expandedMap || Boolean(flight) || (tnt && !(battle.items.tnt>0));
       if (button.disabled!==disabled) button.disabled=disabled;
     }
     if (teleportArmed && (riding || finished || flight)) armTeleport(false);
-    if (tntArmed && (ship.afloat || finished || flight || expandedMap || !(battle.items.tnt>0))) armThrow(false);
+    if (tntArmed && (ship.sink || ship.attack || finished || flight || expandedMap || !(battle.items.tnt>0))) armThrow(false);
     const room=area.roomAt(camera.x,camera.y)?.name ?? area.regionName;
     const chartPosition=Math.floor(camera.x)+", "+Math.floor(camera.y);
     const defeated=battle.enemies.find(enemy=>enemy.challenge && !enemy.hp &&
@@ -2857,8 +3372,19 @@
     const wish=asker && (battle.items[asker.wants]>0 ? "Press F to give "+area.encounter.kinds[asker.kind].name.split(" ")[0]+" your "+Items.name(asker.wants).toLowerCase()+"." :
       area.encounter.kinds[asker.kind].name.split(" ")[0]+" wants a "+Items.name(asker.wants).toLowerCase()+". Kerum on Zapadna obala has a pack.");
     const holeNote=inSplit && !riding && !flight && battle.hp>0 ? BlackHole.note(hole,player.x,player.y) : "";
-    const note = flight ? Aviation.title(flight) : ship.attack ? "Something’s got hold of the keel." :
-      storm ? "Broken mast ahead. Give the wreck a wide berth." : ship.afloat && ship.aground ? (ship.aground.pulling ? "Full astern… hold on while she slides off." : "Aground in the shallows! Tap or steer back towards open water.") : teleportArmed ? "Rift Step: tap where to land. Zoom out or open the map for farther." : tntArmed ? "TNT: tap inside the circle to throw. Tap the TNT button again to cancel." : defeated ? area.encounter.kinds[defeated.kind].name+" defeated." : holeNote || wish || "";
+    const run=AirPatrol.active(area);
+    const airWarning=!flight && battle.hp>0 && run && !run.applied;
+    const clear=airWarning && clearOfStrike(run);
+    const airNote=airWarning?clear?`Clear of the marked zone. Impact in ${Math.ceil(AirPatrol.warning-run.time)} s.`:
+      `Air strike in ${Math.ceil(AirPatrol.warning-run.time)} s. Leave the marked circle.`
+      : !flight && battle.hp>0 && !run && AirPatrol.pending(area)?"Fighter patrol inbound. Watch for the marked circle.":"";
+    const heliNote=flyingHrt?(phoneZoom.matches
+      ? (AirResponse.current().settled?"Hold Climb, then drag the stick to fly.":"Drag to fly, slide to Climb or Descend. Release to hover.")
+      : (AirResponse.current().settled?"R to climb. F to get out.":"WASD or arrows to fly. R to climb, C to descend.")):"";
+    const note = airNote || heliNote || (flight ? Aviation.title(flight) : ship.attack ? "Something’s got hold of the keel." :
+      storm ? "Broken mast ahead. Give the wreck a wide berth." : ship.afloat && ship.aground ? (ship.aground.pulling ? "Full astern… hold on while she slides off." : "Aground in the shallows! Tap or steer back towards open water.") : teleportArmed ? "Rift Step: tap where to land. Zoom out or open the map for farther." : tntArmed ? "TNT: tap inside the circle to throw. Tap the TNT button again to cancel." : defeated ? area.encounter.kinds[defeated.kind].name+" defeated." : holeNote || wish || "");
+    objective.classList.toggle("strike-warning",Boolean(airWarning && !clear));
+    objective.classList.toggle("strike-clear",Boolean(clear));
     if (note!==objective.textContent) objective.textContent=note;
     objective.hidden=!note || finished;
     const key = `${x},${y},${character},${room},${chartPosition},${nearby?.name},${boardable}`;
@@ -2876,6 +3402,11 @@
     if(garage.open) garage.close();
     closeBossIntro();
     setInventoryOpen(false);
+    newsDesk.setOpen(false,false);
+    NewsDesk.reset();
+    newsDesk.refresh();
+    AirPatrol.reset();
+    saucerPhoto=null;
     finishFlight();
     // Every cracked, scorched or fallen building goes back up.
     for (const [place,saved] of bakedAreas) {
@@ -2889,8 +3420,12 @@
     }
     Demolition.reset();
     Emergency.reset();
+    AirResponse.reset();
+    heliCrashView=null;
     blasts.length=0; shake.amp=0; layers.length=0;
     runOver.reset();
+    restoreHulls();
+    Sailing.waves.reset();
     clearDriveInput(); armTeleport(false); armThrow(false); throwAim=null; drive.reset(); car=drive.car; vehicleDeathAt=Infinity; markCars();
     traffic.reset();
     voyage.reset();ship=voyage.active;boarding=false;sailAfterBoard=null;walkAfterLanding=null;
@@ -2947,7 +3482,8 @@
       labelWalkingCanvas();
     }
     fight.enterArea(area,area.encounter);
-    refreshChartDestinations(!changed);
+    Object.assign(player,arrival);
+    refreshChartDestinations(area.roomAt(player.x,player.y)?.name);
     cancelGesture();
     pendingMove=null;
     path=[];
@@ -2956,7 +3492,6 @@
     marker=null;
     chaseTimer=0;
     zoom=startingZoom;
-    Object.assign(player,arrival);
     setCameraLocked(true);
     lastHud="";
     resize();
@@ -2971,7 +3506,7 @@
   }
 
   function canFly() {
-    if(finished || flight || expandedMap || ship.afloat || car.occupied || battle.dash) return false;
+    if(finished || flight || expandedMap || ship.afloat || car.occupied || AirResponse.piloted || battle.dash) return false;
     const gate=area===Split?Aviation.departures:Zagreb.start;
     return Math.hypot(player.x-gate.x,player.y-gate.y)<=2.1 && area.canTravel(player,gate);
   }
@@ -3016,8 +3551,9 @@
   }
 
   flightAction.addEventListener("click",beginFlight);
+  heliAction.addEventListener("click",useHelicopter);
   teleportZagreb.addEventListener("click",()=>{
-    if(area!==Split || finished || flight || ship.afloat || car.occupied) return;
+    if(area!==Split || finished || flight || ship.afloat || car.occupied || AirResponse.piloted) return;
     boarding=false;
     sailAfterBoard=null;
     walkAfterLanding=null;
@@ -3051,11 +3587,12 @@
     complete.dataset.cause=cause || "street";
     // However you died, the card says the same thing: Dead.
     complete.hidden=false;
+    completeNews.hidden=!NewsDesk.issues.length;
     replay.focus();
   }
 
   function useAbility(id) {
-    if (hole.dead) return;
+    if (hole.dead || AirResponse.piloted) return;
     if (id==="tnt") { throwCharge(); return; }
     if (finished || expandedMap || ship.afloat || car.occupied) return;
     const destination=id==="dash" ? aim || path[0] : aim;
@@ -3088,14 +3625,15 @@
   function tick(stamp) {
     const dt = lastTime ? Math.min(.05, (stamp - lastTime) / 1000) : 0;
     lastTime = stamp;
-    if (wardrobe.open || garage.open || introEnemy) { requestAnimationFrame(tick); return; }
+    if (wardrobe.open || garage.open || introEnemy || newsDesk.open) { requestAnimationFrame(tick); return; }
     time += dt;
     if (marker && time - marker.time > (marker.blocked ? .45 : 2.4)) marker = null;
     if(flight) stepFlight(dt);
     else if (!finished && !expandedMap) {
       if (area===Split) voyage.yardStep(dt);
-      const walkingFrom=ship.afloat || car.occupied?null:{x:player.x,y:player.y};
-      if(ship.afloat) {
+      const walkingFrom=ship.afloat || car.occupied || AirResponse.piloted?null:{x:player.x,y:player.y};
+      if(AirResponse.piloted && battle.hp>0) pilotHelicopter(dt);
+      else if(ship.afloat) {
         const wasAttacking=ship.attack>0;
         if(voyage.step(dt,player)) {
           if (ship.sink) battle.fatalHit="sunk";
@@ -3121,21 +3659,28 @@
       } else if (battle.hp>0) pursue(dt);
       if(car.occupied && car.bump) { handleCrash(car.bump); car.bump=null; }
       if (area===Split) breakSignals(dt);
-      fight.step(dt);
+      if(!AirResponse.piloted && !heliCrashView) fight.step(dt);
       stepDemolition(dt);
+      stepWater(dt);
       stepEmergency(dt);
       stepBlackHole(dt);
+      if(area!==Split || !hole.started || hole.phase==="after") {
+        const target=car.occupied?car:player;
+        const eligible=!ship.afloat && battle.hp>0 && area.tile(Math.floor(target.x),Math.floor(target.y))!=="~";
+        AirPatrol.step(dt,area,target,eligible,impact=>detonate({...impact,source:"patrol"}));
+      }
       if (area===Split && viewport) stepVehicleEffects(dt);
       if (battle.intro && !introEnemy && battle.hp>0) showBossIntro(battle.intro);
       if (battle.hp<=0) {
-        if (time>=vehicleDeathAt || vehicleDeathAt===Infinity) endRun();
+        const impactStillFalling=heliCrashView && Demolition.collapses.some(c=>c.area===area && c.from?.airframe && !c.done);
+        if (!impactStillFalling && (time>=vehicleDeathAt || vehicleDeathAt===Infinity)) endRun();
       } else {
         if (pendingMove && !battle.dash) {
           const destination=pendingMove;
           pendingMove=null;
           moveTo(destination);
         }
-        if(!ship.afloat && !car.occupied) move(dt);
+        if(!ship.afloat && !car.occupied && !AirResponse.piloted) move(dt);
         const hit=area===Split && traffic.step(dt,walkingFrom,player,[...drive.vehicles,...Emergency.units]);
         if (area===Split) for (const impact of traffic.impacts) handleCrash(impact);
         if(hit && battle.hp>0) {
@@ -3304,7 +3849,7 @@
   });
   boatAction.addEventListener("click",()=>operateVehicle());
   function moveTo(destination, chasing=false) {
-    if (hole.dead) return false;
+    if (hole.dead || AirResponse.piloted) return false;
     if(car.occupied) {
       const ok=drive.driveTo(destination,false,parkedObstacles());
       if(ok) {marker={...car.route.at(-1) || destination,time};mapStamp=-Infinity;}
@@ -3580,7 +4125,7 @@
 
   function sizeMap() {
     const width=expandedMap?minimap.parentElement.clientWidth:300;
-    const height=expandedMap?Math.round(Math.min(500,viewport.height*.54,width*.76)):186;
+    const height=expandedMap?Math.round(Math.min(500,viewport.height*.59,width*.93)):186;
     if(minimap.width!==width) minimap.width=width;
     if(minimap.height!==height) minimap.height=height;
   }
@@ -3675,7 +4220,8 @@
   function updateMapAction(){
     const site=sites[destinations.selectedIndex];
     const submit=document.querySelector("#city-directions button");
-    submit.disabled=Boolean(site?.scoutOnly || site?.vehicle?.wrecked || (car.occupied && (site?.sea || site?.port || site?.vessel || site?.vehicle)));
+    submit.disabled=Boolean(AirResponse.piloted || site?.scoutOnly || site?.vehicle?.wrecked || (car.occupied && (site?.sea || site?.port || site?.vessel || site?.vehicle)));
+    if(AirResponse.piloted) { submit.textContent="Fly manually"; return; }
     if(site?.scoutOnly) {submit.textContent="Map marker";return;}
     if(car.occupied) {submit.textContent="Drive nearby";return;}
     const bySea=area===Split && (ship.afloat || site?.sea || site?.berth || (site && localPort(siteTarget(site))!==localPort(player)));
@@ -3692,7 +4238,7 @@
   });
   document.querySelector("#city-directions").addEventListener("submit",event=>{
     event.preventDefault();
-    if (finished) return;
+    if (finished || AirResponse.piloted) return;
     const site=sites[destinations.selectedIndex], point=siteTarget(site);
     if(site.scoutOnly || site.vehicle?.wrecked || (car.occupied && (site.sea || site.port || site.vessel || site.vehicle))) return;
     setCameraLocked(true); setMapExpanded(false);
@@ -3803,6 +4349,59 @@
     ArrowLeft: [[-1, 1], [-1, 0], [0, 1]],
     ArrowRight: [[1, -1], [1, 0], [0, -1]]
   };
+  const pilotKeys={ArrowUp:"forward",KeyW:"forward",ArrowDown:"back",KeyS:"back",
+    ArrowLeft:"left",KeyA:"left",ArrowRight:"right",KeyD:"right",
+    KeyR:"rise",PageUp:"rise",KeyC:"sink",PageDown:"sink"};
+  document.addEventListener("keyup",event=>pilotInputs.delete(event.code));
+  function clearPilotStick() {
+    const id=touchPilot.id;
+    Object.assign(touchPilot,{id:null,thrust:0,heading:null,lift:0});
+    if(id!==null && heliTouch.hasPointerCapture(id)) heliTouch.releasePointerCapture(id);
+    heliTouch.removeAttribute("data-lift");
+    heliStick.style.removeProperty("--stick-x");
+    heliStick.style.removeProperty("--stick-y");
+  }
+
+  function movePilotStick(event) {
+    if(touchPilot.id!==event.pointerId) return;
+    const rail=heliLift.getBoundingClientRect(), stick=heliStick.getBoundingClientRect();
+    const overRail=event.clientX>=rail.left;
+    const radius=Math.min(stick.width,stick.height)*.38;
+    const dx=(event.clientX-stick.left-stick.width*.5)/radius;
+    const dy=(event.clientY-stick.top-stick.height*.5)/radius;
+    const length=Math.max(1,Math.hypot(dx,dy));
+    const u=overRail?0:dx/length, v=overRail?0:dy/length;
+    const strength=Math.max(0,(Math.hypot(u,v)-.13)/.87);
+    const x=u*axisX+v*axisY/slope, y=-u*axisY+v*axisX/slope;
+    touchPilot.thrust=strength;
+    touchPilot.heading=strength>0?Math.atan2(y,x):null;
+    touchPilot.lift=overRail?(event.clientY<rail.top+rail.height*.5?1:-1):0;
+    heliTouch.dataset.lift=String(touchPilot.lift);
+    heliStick.style.setProperty("--stick-x",`${u*radius*.94}px`);
+    heliStick.style.setProperty("--stick-y",`${v*radius*.94}px`);
+  }
+  heliTouch.addEventListener("pointerdown",event=>{
+    if(touchPilot.id!==null || !AirResponse.piloted || finished || expandedMap) return;
+    event.preventDefault();
+    touchPilot.id=event.pointerId;
+    heliTouch.setPointerCapture(event.pointerId);
+    movePilotStick(event);
+  });
+  heliTouch.addEventListener("pointermove",movePilotStick);
+  for(const type of ["pointerup","pointercancel","lostpointercapture"])
+    heliTouch.addEventListener(type,event=>{ if(event.pointerId===touchPilot.id) clearPilotStick(); });
+  for(const button of heliControls.querySelectorAll("[data-air-control]")) {
+    const pointerKey=event=>"pointer"+event.pointerId;
+    button.addEventListener("pointerdown",event=>{
+      if(!AirResponse.piloted || finished || expandedMap) return;
+      event.preventDefault();
+      button.setPointerCapture(event.pointerId);
+      pilotInputs.set(pointerKey(event),button.dataset.airControl);
+    });
+    for(const type of ["pointerup","pointercancel","lostpointercapture"])
+      button.addEventListener(type,event=>pilotInputs.delete(pointerKey(event)));
+  }
+
   const drivingKeys={ArrowUp:"gas",KeyW:"gas",ArrowDown:"reverse",KeyS:"reverse",
     ArrowLeft:"left",KeyA:"left",ArrowRight:"right",KeyD:"right"};
   document.addEventListener("keyup",event=>driveInputs.delete(event.code));
@@ -3832,6 +4431,8 @@
     if(driveJoystick.hasPointerCapture(id)) driveJoystick.releasePointerCapture(id);
   }
   function clearDriveInput() {
+    pilotInputs.clear();
+    clearPilotStick();
     driveInputs.clear();
     releaseDriveStick();
   }
@@ -3899,6 +4500,11 @@
       return;
     }
     if (event.target===destinations) return;
+    if(AirResponse.piloted && !finished && !expandedMap && !event.altKey && !event.ctrlKey && !event.metaKey) {
+      if(event.code==="KeyF") { event.preventDefault(); if(!event.repeat) useHelicopter(); return; }
+      const control=pilotKeys[event.code];
+      if(control) { event.preventDefault(); pilotInputs.set(event.code,control); return; }
+    }
     if (!finished && event.code==="Space" && !event.target.closest(".map-panel button,#edit-character,#departure-sign,#flight-action,#challenge-action,#teleport-zagreb,#garage-action,#garage-entrance") &&
       !event.altKey && !event.ctrlKey && !event.metaKey) {
       event.preventDefault();
@@ -3931,6 +4537,7 @@
     }
     if(event.key.toLowerCase()==="f" && !event.repeat && !expandedMap && !finished) {
       event.preventDefault();
+      if (useHelicopter()) return;
       if (!giveItem() && !useCementara()) {
         if (!yardTask.hidden && voyage.workAt(player)) { path=[]; pendingMove=null; marker=null; }
         else operateVehicle();
@@ -3940,6 +4547,10 @@
     if(event.key.toLowerCase()==="i" && !event.repeat && !finished && !event.altKey && !event.ctrlKey && !event.metaKey &&
         (event.target===document.body || event.target===canvas || event.target===inventoryToggle)) {
       event.preventDefault(); setInventoryOpen(inventoryPanel.hidden); return;
+    }
+    if(event.key.toLowerCase()==="n" && !event.repeat && !event.altKey && !event.ctrlKey && !event.metaKey &&
+        (event.target===document.body || event.target===canvas || event.target.id==="news-toggle")) {
+      event.preventDefault(); newsDesk.setOpen(true); return;
     }
     if(event.key==="Escape" && !inventoryPanel.hidden) { setInventoryOpen(false); return; }
     const options = keyboardMoves[event.key];
@@ -3990,6 +4601,7 @@
     updateHud();
   });
   replay.addEventListener("click", reset);
+  completeNews.addEventListener("click",()=>newsDesk.setOpen(true));
   const wardrobe=Wardrobe.mount(player,portrait,showIdentity,()=>{
     if (finished || flight) return false;
     if (expandedMap) setMapExpanded(false);
@@ -4022,13 +4634,13 @@
     },
     // Redraw an object's whole rectangle (a windowed redraw must match it).
     redraw(index) { repaintScene(objectRect(index)); },
-    collapse(index,bays) {
+    collapse(index,bays,source="player") {
       const s=Demolition.stateOf(area), i=Demolition.infoOf(s,index);
       Demolition.statsOf(s,i);
       if (i.status!=="standing") return false;
       if (i.bays && !bays) bays=[Math.floor(i.bays.list.length/2)];
       if (!i.bays) i.status="falling";
-      const rect=beginCollapse({index,bays,from:null});
+      const rect=beginCollapse({index,bays,from:null,source});
       if (rect) repaintScene(rect);
       return true;
     },
@@ -4060,6 +4672,28 @@
     course:(x,y)=>voyage.setCourse({x,y}),
     helm:(x,y)=>voyage.helmTo({x,y})
   };
+  // Test hooks for the sea: throw a stick at a point, take a boat out (the
+  // small boat, or the liner by way of her berth) and read the waves.
+  window.water={
+    toss(x,y) { battle.items.tnt=Math.max(1,battle.items.tnt); battle.cooldown.tnt=0; return throwCharge({x,y}); },
+    sail(x,y) {
+      Object.assign(ship,{x,y,afloat:true,port:null,course:[]});
+      Object.assign(player,{x,y}); path=[];
+    },
+    cruise() {
+      const at=voyage.cruise.berth.tender;
+      Object.assign(ship,{x:at.x,y:at.y,afloat:true,port:null,course:[]});
+      const ok=voyage.boardCruise(player);
+      ship=voyage.active; path=[];
+      return ok;
+    },
+    helm:(x,y)=>voyage.helmTo({x,y}),
+    get ship() { return {x:ship.x,y:ship.y,afloat:ship.afloat,hull:ship.hull,sink:ship.sink,cruise:!!ship.cruise}; },
+    vessels:()=>voyage.vessels().map(v=>({x:v.x,y:v.y,hull:v.hull,sink:v.sink,scuttled:v.scuttled,afloat:v.afloat})),
+    player:()=>({x:player.x,y:player.y,hp:battle.hp}),
+    waves:()=>({rings:Sailing.waves.rings.length,trails:Sailing.waves.trails.length,slicks:Sailing.waves.slicks.length}),
+    moored:(x,y)=>area.mooredHulls?.has(y*area.width+x)
+  };
   // Test hooks for tests/blackhole.py: start the event, jump ahead in it and
   // read what it did.
   window.blackhole={
@@ -4073,6 +4707,6 @@
   showIdentity();
   enterArea(Split,Split.start);
   new ResizeObserver(resize).observe(canvas);
-  phoneZoom.addEventListener("change",resize);
+  phoneZoom.addEventListener("change",()=>{ clearPilotStick(); resize(); });
   requestAnimationFrame(tick);
 })();

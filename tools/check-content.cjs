@@ -9,7 +9,7 @@ const root = path.resolve(process.argv[2] || path.join(__dirname, ".."));
 const read = name => fs.readFileSync(path.join(root, "dist", name), "utf8");
 const context = vm.createContext({ Math });
 for (const name of ["world.js","stretch.js","items.js","combat.js","dalmatia.js","grgur.js","sphinx.js","kerum.js","sailing.js","kastela.js",
-  "regional-art.js","details.js","east-split.js","koteks.js","bacvice.js","brodarica.js","gaje-bulata.js","marmontova.js","port.js","cementara.js","solin.js","trenerka.js","traffic.js","city-plan.js","poljud.js","neighbourhoods.js","priko.js","graffiti.js","stations.js","emergency.js","split.js","jelacic.js","zagreb.js","aviation.js","demolition.js","blackhole.js"])
+  "regional-art.js","details.js","east-split.js","koteks.js","bacvice.js","brodarica.js","gaje-bulata.js","marmontova.js","port.js","cementara.js","solin.js","trenerka.js","traffic.js","city-plan.js","poljud.js","neighbourhoods.js","priko.js","graffiti.js","stations.js","split.js","air-response.js","emergency.js","jelacic.js","zagreb.js","aviation.js","demolition.js","blackhole.js","news.js","air-patrol.js"])
   vm.runInContext(read(name), context, {filename:name});
 const [c,world,city,sailing] = vm.runInContext("[Combat, World, Split, Sailing]",context);
 // A legal diagonal requires two open side cells, so cardinal flood fill suffices.
@@ -47,6 +47,9 @@ for (const [x,y,code] of [[0,-51,"h"],[3,-39,"h"],[5,-45,"r"],[2,-84,"g"],
 assert(city.canTravel({x:2.5,y:-62.5},{x:2.5,y:-74.5}),"Poljud south tunnel must lead onto the pitch");
 assert.equal(city.tile(10,-84),"o","Poljud track should be marked on the map");
 assert(city.walkable(10,-84),"Poljud's running lanes should be walkable");
+assert(city.walkable(140,84),"The Outer Mole's eastern quay should be walkable");
+assert.equal(city.roomAt(140.5,84.5).name,"Outer Mole","The southern quay should keep its land name");
+assert.equal(city.roomAt(165.5,87.5).name,"Adriatic Sea","Water beyond the mole should retain its sea name");
 for(let y=76;y<=82;y++) {
   assert.match(city.rows[y-city.north].slice(153-city.west,191-city.west),/^~+$/,
     "The water in front of Bačvice must stay open");
@@ -72,7 +75,7 @@ for(const street of districts.streets.map(points=>vm.runInContext("Stretch",cont
 const art=vm.runInContext("Dalmatia",context), draw=art.draw;
 const regional=vm.runInContext("RegionalArt",context), drawRegional=regional.draw;
 const streetBuildings=new Set(["house","poljud","spinutTower","kineskiZid","northArena",
-  "terraceFlats","brickCourt","cornerFlats","stairTowerFlats","konzum","schoolBlock","cubeBlock","bacviceRedHouse","bacviceResidence","bacviceOffices","bacviceVilla","bacvicePavilion","washingtonBlock","osManus","drzicevaTower","drzicevaShops",
+  "terraceFlats","brickCourt","cornerFlats","stairTowerFlats","konzum","schoolBlock","cubeBlock","bacviceRedHouse","bacviceResidence","bacviceOffices","bacviceVilla","bacvicePavilion","washingtonBlock","osManus","hrtSplit","drzicevaTower","drzicevaShops",
   "platformHall","lido","bastion","rampart","produceHall","islandChapel","loggia","fermai","lavcevic","lavcevicAnnex","smallMallFrame",
   "banovina","pomorskaPrivreda","branimirFrontage","ambasador","mejeVilla","zvoncacIsland"]);
 const newLandmarks=new Set(["nakicPalace","sulphurBaths","bajamontiPalace","franeChurch","dominicChurch",
@@ -235,7 +238,8 @@ for (const [a,b] of [
     const path=world.routeOn(shore,{x:x+.5,y:y+.5},east,south);
     assert(path && path.length<32,"Disconnected shore between "+beaches[i-1]+" and "+beaches[i]);
   }
-  assert.equal(city.tile(210,78),"~","Zenta must have a water basin inside the pier");
+  assert.equal(city.tile(214,78),"~","Zenta must have a water basin inside the breakwater");
+  assert.equal(city.tile(222,75),"j","The Zenta marina pier must run down the middle of the basin");
 }
 // Clearance is measured at the boots, across the whole walk or dash.
 {
@@ -515,7 +519,7 @@ for (const [j,row] of city.rows.entries()) {
   assert(!drive.fits({...car,x:21,y:-43},[]),"A supermarket wall must stop the car");
   assert(!drive.fits({...car,x:41.5,y:27.5,angle:0},[]),"Palace columns must stop the car");
   assert(!drive.fits({...car,x:39,y:78},[]),"Water must stop the car");
-  for(const [x,y,code] of [[19.5,23.5,"q"],[2.5,-84.5,"g"],[163.5,59.5,"a"],[202.5,58.5,"p"]]) {
+  for(const [x,y,code] of [[19.5,23.5,"q"],[2.5,-84.5,"g"],[163.5,59.5,"a"],[206.5,57.5,"q"]]) {
     assert.equal(city.tile(Math.floor(x),Math.floor(y)),code);
     assert(drive.fits({...car,x,y,angle:0},[]),"Flat ground must carry the car at "+x+","+y);
   }
@@ -836,6 +840,129 @@ for (const hat of Object.keys(world.headwear)) for (const angle of [0,1.57,3.14,
   trip.reset();
   assert(!pilot.launched && pilot.hull===100 && !pilot.sink);
 }
+// HRT is the only service aircraft. Fire engines handle fire calls.
+{
+  const [air,emergency]=vm.runInContext("[AirResponse,Emergency]",context);
+  const advance=seconds=>{
+    for(let i=0;i<seconds*20;i++) air.step(.05);
+  };
+  assert.equal(air.aircraft.length,1);
+  checkMesh(air.model(air.current(),0,true),"HRT helicopter");
+  checkMesh(air.model({...air.current(),state:"piloted",bank:.29,pitch:-.21},1,false),"HRT helicopter banking");
+  const site=city.sites.find(s=>s.name==="HRT Radio Split");
+  assert(site && city.walkable(...site.approach),"HRT must have a public approach");
+  const school=city.sites.find(s=>s.name==="OŠ Manuš");
+  const [hx,hy]=site.approach;
+  assert(school && city.route({x:hx+.5,y:hy+.5},...school.approach),"The school and HRT forecourt must connect on foot");
+  assert(city.objects.some(o=>o.type==="hrtBlueTree"),"HRT's blue sculpture must be placed");
+  assert(!city.objects.some(o=>o.type==="apronGuides" && o.variant),"Removed aircraft stands must stay off the airport apron");
+
+  emergency.report(city,{x:143.5,y:-44.5,fire:true,rand:()=>1});
+  emergency.step(.05,city,null,true);
+  assert(emergency.units.some(u=>u.vehicle==="fire" && u.state!=="parked"),"Ground engines should respond");
+  advance(.5);
+  assert.equal(air.current().state,"parked","Fire alone is not an HRT call-out");
+  assert(air.board({x:hx+.5,y:hy+.5}),"The player can take the parked HRT helicopter");
+  assert(air.piloted && air.leave(),"The player can get out while on the roof");
+
+  air.story(12,77,-83,21,1);
+  advance(.5);
+  assert.equal(air.current().state,"parked","HRT waits for the scheduled damage");
+  advance(.8);
+  assert.equal(air.current().state,"observe","HRT should leave the roof to cover the damage");
+  air.story(12,77,-83,21);
+  advance(60);
+  assert.equal(air.current().state,"parked","HRT should return without repeating the same story");
+  air.reset(); emergency.reset();
+  assert.equal(emergency.fires.length,0,"Restart should clear fires");
+  assert(air.aircraft.every(a=>a.state==="parked" && a.x===a.home.x && a.y===a.home.y),"Restart should restore HRT");
+}
+
+// Emergency routing must keep the complete body outside walls and return
+// trucks after an incident has cleared, even if some are still on the road.
+{
+  const [emergency,traffic]=vm.runInContext("[Emergency,Traffic]",context);
+  const eye={x:46.5,y:24.5};
+  const open=(x,y)=>traffic.groundOpen(city,x,y) || ["i","u","f"].includes(city.tile(x,y));
+  assert(emergency.units.every(unit=>!traffic.blockedBody(unit,open)),"Service vehicles must start in open bays");
+  const incident=emergency.report(city,{...eye,level:2,fire:true,rand:()=>1});
+  const seen=new Set();
+  for(let i=0;i<2400;i++) {
+    emergency.step(.05,city,null,true,{eye});
+    for(const unit of emergency.units) {
+      assert(!traffic.blockedBody(unit,open),unit.vehicle+" clipped scenery on a Palace call-out");
+      if(unit.vehicle==="fire") seen.add(unit.state);
+    }
+    if(incident.over && emergency.units.every(unit=>unit.state==="parked" || unit.beat)) break;
+  }
+  assert(seen.has("scene") && seen.has("return"),"A Palace fire needs an engine that arrives and leaves");
+  assert(incident.over && emergency.units.every(unit=>unit.state==="parked" || unit.beat),"Cleared crews must get back to their bays");
+  assert(![...incident.units].some(unit=>unit.vehicle==="police"),"The police answer no call-outs");
+  emergency.reset();
+  const quick=emergency.report(city,{...eye,level:2,fire:true,rand:()=>1});
+  quick.fires[0].heat=0;
+  for(let i=0;i<130;i++) emergency.step(.05,city,null,true,{eye});
+  assert(quick.over,"A clear incident must close while crews are still heading there");
+  // A crash with no fire brings nobody; now and then a patrol car drives a
+  // round and comes home, its whole body on open ground.
+  emergency.reset();
+  emergency.report(city,{x:143.5,y:-44.5,level:1,fire:false,rand:()=>1});
+  const states=new Set();
+  for(let i=0;i<20*400;i++) {
+    emergency.step(.05,city,null,true,{eye:{x:-90,y:150}});
+    for(const unit of emergency.units) {
+      assert(!traffic.blockedBody(unit,open),unit.vehicle+" clipped scenery on patrol");
+      assert(unit.vehicle==="police" || unit.state==="parked","Only police go out when nothing burns");
+      if(unit.vehicle==="police") states.add(unit.state);
+    }
+    if(states.has("patrol") && emergency.units.every(unit=>unit.state==="parked")) break;
+  }
+  assert(states.has("patrol") && emergency.units.every(unit=>unit.state==="parked"),"A patrol car must go out and come home");
+  emergency.reset();
+}
+
+// Newspapers and fighter passes, without a rendering or browser dependency.
+{
+  const [news,patrol,zagreb]=vm.runInContext("[NewsDesk,AirPatrol,Zagreb]",context);
+  const photo=event=>event.x;
+  for(let index=0;index<4;index++) {
+    news.record(city,{index,source:"player",x:index*5,y:0});
+    assert.equal(news.flush(city,photo).length,0,"The first four buildings do not publish an edition");
+  }
+  news.record(city,{index:3,source:"player",x:15,y:0});
+  assert.equal(news.flush(city,photo).length,0,"Repeated reports of a ruin must count once");
+  news.record(city,{index:4,source:"player",x:20,y:0});
+  const [edition]=news.flush(city,photo);
+  assert.equal(edition.headline,"Lunatic on the Loose");
+  assert(edition.response && edition.photos.length===2,"The fifth building brings coverage and a response");
+  news.record(city,{index:6,source:"patrol",x:22,y:1,name:"Stadion Poljud",headline:"Poljud Is Down"});
+  assert.equal(news.flush(city,photo)[0].response,false,"Patrol damage must not dispatch more fighters");
+  for(let index=7;index<11;index++) news.record(city,{index,source:"patrol",x:index*5,y:1});
+  const [collateral]=news.flush(city,photo);
+  assert.equal(collateral.headline,"Air Strikes Leave Streets in Ruins");
+  assert.equal(collateral.response,false,"Coverage of accumulated patrol damage must not cause a new patrol");
+  assert.equal(news.alien([1,2]).response,false,"The alien edition must not dispatch fighters");
+  news.record(zagreb,{index:6,source:"player",x:23,y:4,name:"A high-rise",headline:"A High-Rise Comes Down"});
+  assert(news.flush(zagreb,photo)[0].response,"A separate area has its own building indices");
+  patrol.dispatch(city);
+  const hero={x:1,y:2}, hits=[];
+  let marked=null;
+  for(let i=0;i<800;i++) {
+    patrol.step(.05,city,hero,true,run=>hits.push({x:run.x,y:run.y,jet:run.jet,time:run.time}));
+    const run=patrol.active(city);
+    if(run && run!==marked) {
+      marked=run;
+      assert.equal(run.x,hero.x);
+      hero.x+=10;
+      if(run.pass===0) for(const actor of patrol.poses(run)) checkMesh(patrol.model(actor),"Fighter");
+    }
+  }
+  assert.deepEqual(hits.map(hit=>[hit.x,hit.jet]),[[1,0],[11,1],[21,0],[31,1]]);
+  assert(hits.every(hit=>hit.time>=patrol.warning),"Every pass must wait through the warning");
+  assert(!patrol.pending(city),"Both fighters leave after two passes each");
+  news.reset(); patrol.reset();
+}
+
 // Demolition: every placed type collapses in a known way; TNT fuses, chains,
 // blasts a house down into walkable rubble; crashes only crack.
 {
@@ -857,6 +984,34 @@ for (const hat of Object.keys(world.headwear)) for (const angle of [0,1.57,3.14,
     const [from,to]=city.objects[index].faces;
     return mesh.slice(from,to).map((face,k)=>({...face,owner:index,index:from+k}));
   });
+  for(const type of ["portParkedCoach","portParkedCar"]) {
+    const index=city.objects.findIndex(o=>o.type===type);
+    const o=city.objects[index], x=o.x+o.w/2, y=o.y+o.d/2;
+    assert.equal(city.tile(Math.floor(x),Math.floor(y)),"m",type+" needs a solid footprint");
+    const hit=demolition.blast(city,x,y);
+    assert(hit.collapses.some(order=>order.index===index),type+" must take blast damage independently of its lot");
+    demolition.reset();
+  }
+  const crane=city.objects.find(o=>o.type==="skverJib");
+  const craneImpact=demolition.crash(city,[[crane.x,crane.y]],9.5,{x:crane.x,y:crane.y});
+  assert(!craneImpact.collapses.length && !craneImpact.cracked.length && !craneImpact.windows.length,
+    "A collision at the crane foundation must not deform its elevated jib");
+  for(const type of ["dalmatiaTower","westgateTower","pointTower"]) {
+    const index=city.objects.findIndex(o=>o.type===type);
+    const state=demolition.stateOf(city), info=demolition.infoOf(state,index);
+    const {base,H}=demolition.statsOf(state,info);
+    assert(H>=7,type+" must be tall enough for a floor-level collision test");
+    const y=(base.y0+base.y1)/2, z=H*.49;
+    const hit=demolition.airContact(city,{x:base.x1+.8,y,z},{x:base.x1-.08,y,z});
+    assert.equal(hit?.index,index,type+" must register a cabin collision against its facade");
+    const fall=demolition.plan(city,index,{from:hit});
+    assert.equal(fall.groups[0].hinge,hit.z,type+" must fracture at the impact height");
+    checkMesh(fall.ruin,type+" helicopter-impact ruin");
+    if(type==="pointTower") {
+      const high=demolition.plan(city,index,{from:{...hit,z:H*.75}});
+      assert.equal(high.groups[0].hinge,H*.75,"A higher impact must move the point tower's fracture upward");
+    }
+  }
   const house=city.objects.findIndex(o=>o.type==="house" && o.x===92 && o.y===16);
   assert(house>=0,"Demolition sample house moved");
   // Fuse: five seconds, and a charge inside another blast follows it.
@@ -931,12 +1086,57 @@ for (const hat of Object.keys(world.headwear)) for (const angle of [0,1.57,3.14,
   const ruin=demolition.plan(city,house,{from:{x:95.4,y:22}}).ruin;
   assert(!ruin.some(f=>f.material.texture==="fine" && f.material.color[2]>=f.material.color[0]+20 && f.material.color.reduce((a,b)=>a+b)<330),
     "Window glass must not go into rubble");
+  // Ships and boats moored in the water sink: every hull on a water tile is
+  // the `sink` kind, two charges at a liner's side send her down, the drawn
+  // pose never shows anything under the water, a blast in the sea leaves no
+  // scorch, and a stick that lands in open water floats on a short fuse.
+  demolition.reset();
+  {
+    const state=demolition.stateOf(city);
+    city.objects.forEach((o,index)=>{
+      if (["boat","ferry","portCatamaran","portLiner"].includes(o.type) && city.tile(Math.floor(o.x+o.w/2),Math.floor(o.y+o.d/2))==="~")
+        assert.equal(demolition.infoOf(state,index).kind,"sink",o.type+" at "+o.x+","+o.y+" must sink when blown up");
+    });
+    const liner=city.objects.findIndex(o=>o.type==="portLiner"), ship=city.objects[liner];
+    const side={x:ship.x+ship.w/2,y:ship.y-.4};
+    let order=null;
+    for (let k=0;k<2 && !order;k++) order=demolition.blast(city,side.x,side.y,0,{wet:true}).collapses.find(o=>o.index===liner);
+    assert(order,"Two charges at a docked liner's side sink her");
+    assert.equal(state.scorches.length,0,"A blast in the water leaves no scorch mark");
+    const sinking=demolition.plan(city,liner,{from:order.from});
+    assert.equal(sinking.kind,"sink");
+    checkMesh(sinking.ruin,"Sunk liner stub and debris");
+    for (const t of [0,.3,.6,.85,1]) {
+      const {faces,positions}=demolition.posed(sinking,t);
+      assert.equal(faces.length,positions.length);
+      for (const quad of positions) assert(quad.length===4 && quad.every(v=>v.every(Number.isFinite) && v[2]>=-1e-6),"A sinking hull is drawn only above the water");
+    }
+    const end=demolition.posed(sinking,1).positions;
+    assert(end.length>0 && end.length<sinking.moving.length/4 && Math.max(...end.flat().map(v=>v[2]))<.6,"At rest only a stub of the liner shows");
+    assert(demolition.rubbleTiles(sinking).length===0,"A sunk ship turns no tiles to rubble");
+    assert(sinking.stubTiles.every(([x,y])=>x>=ship.x-2 && x<ship.x+ship.w+2 && y>=ship.y-2 && y<ship.y+ship.d+2),"The stub stays over the berth");
+    demolition.reset();
+    const sea={x:ship.x+ship.w/2,y:ship.y+ship.d+6};
+    assert.equal(city.tile(Math.floor(sea.x),Math.floor(sea.y)),"~");
+    const stick=demolition.toss(city,{x:sea.x,y:sea.y-4},sea);
+    let gone=false;
+    for (let k=0;k<40 && !stick.afloat;k++) gone=demolition.step(.05,city).detonated.length>0 || gone;
+    assert(stick.afloat && !gone && stick.fuse===demolition.floatFuse,"A stick that lands in the sea floats before it goes off");
+    demolition.reset();
+    const fleet=sailing.create(city), boat=fleet.marina[0];
+    const hit=fleet.blast(boat.x+.3,boat.y);
+    assert(hit.some(h=>h.vessel===boat && h.sunk) && boat.scuttled,"TNT beside a moored marina boat sinks it");
+    for (let k=0;k<80;k++) fleet.drift(.05);
+    assert(!fleet.boardable({x:boat.home.land.x,y:boat.home.land.y}) || fleet.boardable(boat.home.land)!==boat,"A sunk boat cannot be boarded");
+    fleet.reset();
+    assert(!boat.scuttled && boat.hull===100,"Restart refloats the boats");
+  }
   demolition.reset();
   assert(!demolition.damaged(city));
   const visit=c.create({...city.start,angle:0},city);
   assert.equal(visit.state.items.tnt,12,"The hero starts with twelve charges");
 }
-// Koteks and the Hajduk-crest block north of Tvrđava Gripe (dist/koteks.js).
+// Koteks and the Hajduk-crest block east of Tvrđava Gripe, across the avenue (dist/koteks.js).
 {
   const koteks=vm.runInContext("Koteks",context);
   for (const type of Object.keys(koteks.types)) {
@@ -949,7 +1149,10 @@ for (const hat of Object.keys(world.headwear)) for (const angle of [0,1.57,3.14,
         assert.notEqual(city.tile(x,y),"r",type+" sits on a road at "+x+","+y);
   }
   const gripe=city.objects.find(o=>o.type==="gripeFortress"), hall=city.objects.find(o=>o.type==="koteksHall"), block=city.objects.find(o=>o.type==="hajdukBlock");
-  assert(hall.y+hall.d<gripe.y && block.y+block.d<gripe.y,"Koteks and the Hajduk block stand north of Gripe");
+  const across=o=>o.x>=gripe.x+gripe.w && o.y<gripe.y+gripe.d && o.y+o.d>gripe.y;
+  assert(across(hall) && across(block),"Koteks and the Hajduk block stand east of Gripe, level with it");
+  // The plain white blocks fill the old Koteks plot north of Manuš.
+  assert(city.objects.filter(o=>o.type==="whiteBlock" && o.y<-55).length>=5,"White blocks stand where Koteks was");
   for (const name of ["Koteks","Hajdukova zgrada"]) {
     const site=city.sites.find(s=>s.name===name);
     assert(site,name+" must be a site");

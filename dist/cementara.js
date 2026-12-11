@@ -78,8 +78,13 @@ const Cementara=(()=>{
     return mesh;
   }
 
+  // The centre of the works where it stands now: split.js moves `works` north
+  // with the rest of the far shore when Kaštela Bay is widened, so anything
+  // drawn from the centre must read it live, not from the load-time cx, cy
+  // (which left the conveyor standing in the sea off Vranjic).
+  const centre=()=>[works.x+works.w/2,works.y+works.d/2];
   // The conveyor connects the shell to the head of the loading jetty.
-  const beltPoint=f=>[cx-1.05-f*1.65,cy+2.95+f*3.74,4.02-2.55*f];
+  const beltPoint=f=>{ const [cx,cy]=centre(); return [cx-1.05-f*1.65,cy+2.95+f*3.74,4.02-2.55*f]; };
   function fixtures(mesh) {
     const offset=(f,u,h)=>{
       const [x,y,z]=beltPoint(f);
@@ -107,7 +112,7 @@ const Cementara=(()=>{
   }
 
   function machineModel(installed,elapsed) {
-    const mesh=[];
+    const mesh=[], [cx,cy]=centre();
     for(let i=0;i<installed;i++)
       box(mesh,controls.x+.355,controls.y+(i-1)*.17,.98,.025,.108,.076,green);
     if (elapsed===null) return mesh;

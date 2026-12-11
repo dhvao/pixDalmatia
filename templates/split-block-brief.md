@@ -2,7 +2,7 @@
 
 ## First exercise for a local model
 
-This exercise adds a small courtyard in the existing city using two props already in the game. Give the model the prompt below. A chat-only model can return four JavaScript insertions. An editor agent can apply them in a scratch copy of the project. The exercise uses the shipped 361 × 389 map.
+This exercise adds a small courtyard in the shipped 361 × 449 city using two props already in the game. Give the model the prompt below. A chat-only model can return four JavaScript insertions. An editor agent can apply them in a scratch copy of the project.
 
 From the pixDalmatia directory, make a scratch project and use it as the editor’s working directory. The checker gives you the starting tile count.
 
@@ -46,7 +46,7 @@ for (let y = -10; y <= 0; y++) console.log(y, Split.rows[y-Split.north].slice(11
 
 Before the exercise, rows −7 through −1 read `pppppp`. Afterward, row −6 should read `pqqqmm`, rows −3 and −2 should read `pttqqq`, and the remaining courtyard rows should read `pqqqqq`.
 
-In the scratch game, expand **Split map**, select **Net Menders’ Rest**, and choose **Walk here**. At (114,-4) the location heading should show the new name. The olive should fill (112,-3) through (113,-2), the bench should fill (115,-6) and (116,-6), and you should be able to walk straight back to (114,-10). On the shipped map this exercise uses six formerly walkable tiles, so the checker should report **67,712 reachable mainland tiles**. A passing connectivity check alone cannot confirm you placed both props on the requested tiles.
+In the scratch game, expand **Split map**, select **Net Menders’ Rest**, and choose **Walk here**. At (114,-4) the location heading should show the new name. The olive should fill (112,-3) through (113,-2), the bench should fill (115,-6) and (116,-6), and you should be able to walk straight back to (114,-10). The two props occupy six walkable tiles, so subtract six from the starting mainland count. A passing connectivity check alone cannot confirm you placed both props on the requested tiles.
 
 ## First Kaptol exercise
 
@@ -89,7 +89,7 @@ In the browser, use Split map → Walk here and check the arrival view.
 | Decision | Dyers’ Court |
 | --- | --- |
 | Arrival | Walk east through (263,24) to the public approach (271,26). |
-| Bounds | Extend 361 × 389 to 373 × 389. |
+| Bounds | Extend the finished 361 × 449 map to 373 × 449. |
 | Ground | The limestone court spans x 266–275 and y 25–31. The main road crosses the new strip at y 23–25. |
 | Silhouette | Two stone dye vats carry wooden drying rails. Roof terraces enclose the north and south ends. |
 | Close detail | Lower the coloured surface slightly inside each pale rim. Hang three strips of fabric from the rail. |

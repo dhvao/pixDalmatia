@@ -36,8 +36,9 @@
   <script defer src="priko.js"></script>
   <script defer src="graffiti.js"></script>
   <script defer src="stations.js"></script>
-  <script defer src="emergency.js"></script>
   <script defer src="split.js"></script>
+  <script defer src="air-response.js"></script>
+  <script defer src="emergency.js"></script>
   <script defer src="jelacic.js"></script>
   <script defer src="zagreb.js"></script>
   <script defer src="map-clouds.js"></script>
@@ -45,6 +46,8 @@
   <script defer src="combat.js"></script>
   <script defer src="demolition.js"></script>
   <script defer src="blackhole.js"></script>
+  <script defer src="news.js"></script>
+  <script defer src="air-patrol.js"></script>
   <script defer src="wardrobe.js"></script>
   <script defer src="runover.js"></script>
   <script defer src="game.js"></script>
@@ -73,7 +76,7 @@
             <button type="button" id="map-zoom-in" aria-label="Zoom map in">+</button>
           </div>
         </div>
-        <div class="map-instruction"><span><i class="legend-person"></i> You</span><span><i class="legend-activity"></i> Activity</span><span><i class="legend-foe"></i> Danger</span><span id="map-help">Drag to look around. Tap to travel.</span></div>
+        <div class="map-instruction"><span><i class="legend-person"></i> You</span><span><i class="legend-activity"></i> Activity</span><span><i class="legend-foe"></i> Danger</span><span id="map-fire-legend" hidden><i class="legend-fire"></i> Fire</span><span id="map-help">Drag to look around. Tap to travel.</span></div>
         <form id="city-directions"><select aria-label="City destination" id="city-destination"></select><button type="submit">Walk here</button></form>
         <button type="button" id="camera-lock" aria-pressed="true" title="Unlock camera for scouting">Camera locked</button>
         <div class="camera-zoom" role="group" aria-label="Game camera zoom">
@@ -95,6 +98,7 @@
       <button type="button" id="boat-action" title="Board or go ashore (F)" hidden>Board ship</button>
       <button type="button" id="garage-action" aria-haspopup="dialog" aria-controls="garage" title="Open Kampus Garage (G)" hidden>Kampus Garage</button>
       <button type="button" id="flight-action" hidden>Board flight to Zagreb</button>
+      <button type="button" id="heli-action" hidden>Take HRT helicopter</button>
       <button type="button" id="challenge-action" hidden>Challenge Ban Jelačić</button>
       <button type="button" id="give-action" hidden>Give a cigarette (F)</button>
       <section id="inventory" class="inventory" aria-labelledby="inventory-title" hidden>
@@ -102,6 +106,15 @@
         <ul id="inventory-list"></ul>
         <p id="inventory-empty">Nothing yet. Things you pick up appear here.</p>
       </section>
+      <dialog id="news" class="news" aria-labelledby="news-title" hidden>
+        <header class="news-toolbar">
+          <h2 id="news-title">News</h2>
+          <label>Edition <select id="news-editions"></select></label>
+          <button type="button" id="news-close" aria-label="Close news">×</button>
+        </header>
+        <p id="news-empty">No editions yet.</p>
+        <article id="news-front-page" hidden></article>
+      </dialog>
       <dialog id="item-viewer" class="item-viewer" aria-label="Item details">
         <div class="item-viewer-content">
           <button type="button" class="item-viewer-close" aria-label="Close">×</button>
@@ -197,6 +210,23 @@
         <button class="skill dash" id="skill-dash" type="button" title="Veilstep · Dash toward the pointer or along your path and evade damage"><i class="skill-mark" aria-hidden="true"></i><kbd>E</kbd><span>Veilstep<small id="timer-dash">Ready</small></span></button>
         <button class="skill tnt" id="skill-tnt" type="button" title="TNT · Press, then pick a spot inside the circle. T throws at the pointer"><i class="skill-mark" aria-hidden="true"></i><kbd>T</kbd><span>TNT<small id="timer-tnt">12 left</small></span></button>
       </div>
+      <div id="heli-controls" role="group" aria-label="Helicopter controls" hidden>
+        <div><b>HRT Helicopter</b><output id="heli-altitude" aria-label="Helicopter altitude"></output></div>
+        <div class="heli-pad">
+          <button type="button" data-air-control="left" aria-label="Turn left">◀</button>
+          <button type="button" data-air-control="forward" aria-label="Fly forward">▲</button>
+          <button type="button" data-air-control="back" aria-label="Fly backward">▼</button>
+          <button type="button" data-air-control="right" aria-label="Turn right">▶</button>
+          <button type="button" data-air-control="rise">Climb</button>
+          <button type="button" data-air-control="sink">Descend</button>
+        </div>
+        <div id="heli-touch" role="group" aria-label="One-finger flight controls">
+          <div class="heli-stick" role="img" aria-label="Drag to fly in that direction"><span aria-hidden="true"></span></div>
+          <div class="heli-lift" aria-label="Hold to change altitude">
+            <span>↑ Climb</span><span>↓ Descend</span>
+          </div>
+        </div>
+      </div>
       <div id="helm" hidden><span class="compass" aria-hidden="true"><i></i></span><div><b id="helm-heading">At the tiller</b><small id="helm-course"></small></div>
         <div id="drive-controls" role="group" aria-label="Driving controls" hidden>
           <div id="drive-joystick" role="group" aria-label="Driving stick. Push up to drive forward, down to reverse, left or right to turn, or between them for both. Let go to stop.">
@@ -221,6 +251,7 @@
         <button id="reset" aria-label="Restart" title="Restart" class="tool-button" type="button"><span aria-hidden="true">↺</span><span>Restart</span></button>
         <button id="fullscreen" title="Fullscreen" class="tool-button" type="button" aria-pressed="false"><span class="fullscreen-icon" aria-hidden="true"></span><span>Fullscreen</span></button>
         <button id="inventory-toggle" class="tool-button" type="button" aria-label="Bag" aria-expanded="false" aria-controls="inventory" title="Bag (I)"><span aria-hidden="true">▣</span><b id="inventory-count" class="inventory-count" hidden>0</b><span>Bag</span></button>
+        <button id="news-toggle" class="tool-button" type="button" aria-label="News" aria-haspopup="dialog" aria-expanded="false" aria-controls="news" title="News (N)"><span class="news-icon" aria-hidden="true"></span><b id="news-count" class="inventory-count" hidden>0</b><span>News</span></button>
         <button id="teleport-zagreb" class="tool-button" type="button" aria-label="Teleport to Zagreb" title="Visit Ban Jelačić Square">Zagreb</button>
       </div></div>
     </footer>
@@ -228,6 +259,7 @@
         <div class="complete-card">
           <h2 id="complete-title">Dead</h2>
           <button id="replay" type="button">Try again</button>
+          <button id="complete-news" class="tool-button" type="button" hidden>Read the news</button>
         </div>
       </div>
   </div>

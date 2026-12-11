@@ -100,6 +100,14 @@ const RegionalArt=(()=>{
     const block=(u,n,z,l,s,h,m)=>box(mesh,cx+u,cy+n,z,l,s,h,m);
     const oval=(u,n,z,rings,m,sides=12,stretch=1)=>lathe(mesh,cx+u,cy+n,z,rings,sides,m,0,stretch);
     const at=(u,n,z)=>[cx+u,cy+n,z];
+    // Squeeze what a case drew since `start` north to south about the footprint's
+    // centre, so art designed for a deeper lot fits a shallower one. Faces keep
+    // their facing, so culling is unchanged.
+    const squash=(start,designD)=>{
+      if(d>=designD) return;
+      const k=d/designD;
+      for(let i=start;i<mesh.length;i++) mesh[i].vertices=mesh[i].vertices.map(([px,py,pz])=>[px,cy+(py-cy)*k,pz]);
+    };
     const sign=(word,step,paint)=>{
       for(const [i,letter] of [...word].entries()) signLetters[letter].forEach((row,j)=>{
         for(const [k,pixel] of [...row].entries())
@@ -247,6 +255,7 @@ const RegionalArt=(()=>{
         return true;
       }
       case "fermai": {
+        const start=mesh.length;
         const stone=mat([188,191,182],"ashlar"), trim=mat([226,219,199]);
         const glazing=mat([54,70,77]), front=d/2-.18, east=w/2-.21, eaves=5.55, peak=7.02;
         block(0,0,.05,w-.48,d-.40,eaves-.05,stone);
@@ -295,9 +304,11 @@ const RegionalArt=(()=>{
           ridge(u,1.17,6.53,.94,.69,.30);
         }
         block(-1.46,-.38,6.52,.35,.38,.75,trim);
+        squash(start,5);
         return true;
       }
       case "lavcevic": {
+        const start=mesh.length;
         const concrete=mat([174,179,176],"fine"), roof=mat([194,194,180],"pavers");
         const windows=[mat([45,63,78]),mat([61,83,96]),mat([74,96,106])];
         // A semicircular corner closes the straight wings along the streets.
@@ -337,6 +348,7 @@ const RegionalArt=(()=>{
         block(0,2.57,1.32,2.22,.78,.14,stucco);
         block(0,2.87,1.35,1.54,.14,.47,navy);
         sign("NOIR",.079,(u,z)=>block(u,2.95,1.39+z,.073,.027,.073,white));
+        squash(start,6);
         return true;
       }
       case "cubeBlock": {

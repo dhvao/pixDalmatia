@@ -64,6 +64,7 @@ def exercise(page):
     page.wait_for_function("()=>!!window.hero")
     reached(page,18.5,24.5)
     assert page.locator("#room-name").inner_text()=="Pjaca"
+    assert page.locator("#city-destination option:checked").inner_text().startswith("Pjaca")
     assert page.evaluate("()=>typeof Meadow==='undefined' && typeof Dungeon==='undefined'")
     for name,translation,x,y in [("Peškarija","Fish Market",13,17),("Prokurative","Republic Square",4,36)]:
         page.locator("#map-toggle").click()
@@ -95,6 +96,8 @@ def exercise(page):
     for x,y,name in [(136,13,"Cloister Garden"),(137,39,"Ropewalk"),(111,64,"Shipwrights’ Quay"),(141,76,"Outer Mole")]:
         walk_to(page,x,y)
         assert page.locator("#room-name").inner_text()==name
+    walk_to(page,140,84)
+    assert page.locator("#room-name").inner_text()=="Outer Mole"
     assert not errors,errors
 
 

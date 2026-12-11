@@ -1,10 +1,6 @@
 # Terrain and the tile grid
 
-The Split area is one grid of characters, 361 columns × 389 rows. `Split.west=-96`, `Split.north=-224`, so it covers x −96…264 and y −224…164. Every tile has one character. That character decides three things at once:
-
-- what ground the renderer draws (grass, paving, asphalt, sea …),
-- whether the hero (and the 4×4) can stand there,
-- what colour the tile has on the map.
+The finished Split area is a grid of 361 columns × 449 rows. `Split.west=-96` and `Split.north=-284` give x −96…264 and y −284…164. The authored map starts at y −224 before `Stretch` widens Kaštela Bay by 60 rows. Each tile character controls the ground rendering, movement and chart colour.
 
 Objects (houses, trees, benches) are drawn separately from the tiles, but their footprint is also written into the grid so that collision and the map agree with the art.
 

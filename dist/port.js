@@ -81,17 +81,11 @@ const PortSplit=(()=>{
   // The car park before it: bays, a row of cars and the orange barrier.
   function portCarPark(mesh,o) {
     const {x,y,w,d}=o;
-    const line=mat([232,232,224]), paints=[[236,236,232],[70,76,86],[40,92,170],[176,44,40],[150,154,158],[36,36,40]].map(c=>mat(c));
+    const line=mat([232,232,224]);
     box(mesh,x+w/2,y+d/2,.05,w-.05,d-.05,.012,mat([104,106,108],"pavers"));
     for(let i=0;i*1.5+1<w;i++) {
       const px=x+.7+i*1.5;
       box(mesh,px-.75,y+1.4,.064,.07,2.4,.008,line);
-      if(noise(i,3,821)<.2) continue;
-      const body=paints[Math.floor(noise(i,4,821)*paints.length)], long=2.0+noise(i,5,821)*.3;
-      box(mesh,px,y+1.45,.18,.95,long,.38,body);
-      box(mesh,px,y+1.3,.56,.86,long*.52,.34,glass);
-      box(mesh,px,y+1.28,.9,.88,long*.44,.07,body);
-      for(const wx of [-.46,.46]) for(const wy of [-long*.3,long*.3]) box(mesh,px+wx,y+1.45+wy,.07,.14,.38,.3,black);
     }
     const gate=x+w*.55, edge=y+d-.5;
     box(mesh,gate,edge,.05,.34,.34,.95,orange);
@@ -139,23 +133,14 @@ const PortSplit=(()=>{
     lettering(mesh,"LUKA SPLIT",cx,front+.11,H-.62,.09,mat([32,66,128]));
   }
 
-  // The coach station: bays under a canopy, with coaches drawn up in them.
+  // The coach station: bays and shelter. Parked vehicles have their own mesh.
   function coachStation(mesh,o) {
     const {x,y,w,d}=o;
-    const line=mat([236,198,62]), liveries=[mat([112,176,60]),mat([236,238,236]),mat([40,104,182])];
+    const line=mat([236,198,62]);
     box(mesh,x+w/2,y+d/2,.05,w-.05,d-.05,.012,mat([110,112,114],"pavers"));
     for(let i=0;i<3;i++) {
-      const px=x+1.1+i*2.2, body=liveries[i%3], py=y+3.4+i%2*.5;
+      const px=x+1.1+i*2.2;
       for(const dx of [-1.05,1.05]) box(mesh,px+dx,y+d/2+.4,.064,.07,d-3,.008,line);
-      box(mesh,px,py,.28,1.32,4.6,.42,body);
-      box(mesh,px,py,.7,1.3,4.52,.55,glass);
-      box(mesh,px,py,1.25,1.34,4.62,.3,body);
-      box(mesh,px,py-.4,1.55,.8,1.9,.12,trim);
-      for(let k=-2;k<=2;k++) box(mesh,px+.67,py+k*.86,.7,.03,.1,.55,body);
-      box(mesh,px,py+2.32,.72,1.1,.03,.5,glass);
-      box(mesh,px,py+2.33,1.28,.7,.03,.16,black);
-      for(const dx of [-.42,.42]) box(mesh,px+dx,py+2.33,.4,.2,.03,.13,yellow);
-      for(const wx of [-.64,.64]) for(const wy of [-1.5,1.4]) box(mesh,px+wx,py+wy,.07,.16,.55,.46,black);
     }
     // The shelter along the head of the bays and its blue sign.
     for(let px=x+.3;px<x+w;px+=1.6) box(mesh,px,y+.35,.05,.1,.1,1.75,iron);
@@ -164,7 +149,35 @@ const PortSplit=(()=>{
     for(let i=0;i<12;i++) box(mesh,x+w/2-1.4+i*.25,y+.96,1.78,.12,.02,.1,white);
   }
 
-  const types={dalmacijavino,portCarPark,portAuthority,coachStation};
+  const carPaints=[[236,236,232],[70,76,86],[40,92,170],[176,44,40],[150,154,158],[36,36,40]].map(c=>mat(c));
+  const coachPaints=[[112,176,60],[236,238,236],[40,104,182]].map(c=>mat(c));
+  function portParkedCar(mesh,{x,y,w,d,variant:i}) {
+    const px=x+w/2,py=y+d/2;
+    const body=carPaints[Math.floor(noise(i,4,821)*carPaints.length)], length=2+noise(i,5,821)*.3;
+    box(mesh,px,py,.18,.95,length,.38,body);
+    box(mesh,px,py-.15,.56,.86,length*.52,.34,glass);
+    box(mesh,px,py-.17,.9,.88,length*.44,.07,body);
+    for(const wx of [-.46,.46]) for(const wy of [-length*.3,length*.3]) box(mesh,px+wx,py+wy,.07,.14,.38,.3,black);
+  }
+  function portParkedCoach(mesh,{x,y,w,d,variant:i}) {
+    const px=x+w/2,py=y+d/2, body=coachPaints[i];
+    box(mesh,px,py,.28,1.32,4.6,.42,body);
+    box(mesh,px,py,.7,1.3,4.52,.55,glass);
+    box(mesh,px,py,1.25,1.34,4.62,.3,body);
+    box(mesh,px,py-.4,1.55,.8,1.9,.12,trim);
+    for(let k=-2;k<=2;k++) box(mesh,px+.67,py+k*.86,.7,.03,.1,.55,body);
+    box(mesh,px,py+2.32,.72,1.1,.03,.5,glass);
+    box(mesh,px,py+2.33,1.28,.7,.03,.16,black);
+    for(const dx of [-.42,.42]) box(mesh,px+dx,py+2.33,.4,.2,.03,.13,yellow);
+    for(const wx of [-.64,.64]) for(const wy of [-1.5,1.4]) box(mesh,px+wx,py+wy,.07,.16,.55,.46,black);
+  }
+  function parking(place) {
+    for(let i=0;i<3;i++) place("portParkedCoach",91+i*2,55+i%2,2,5,"m",i);
+    for(let i=0;i*1.5+1<22;i++) if(noise(i,3,821)>=.2)
+      place("portParkedCar",Math.floor(100.7+i*1.5),60,1,3,"m",i);
+  }
+
+  const types={dalmacijavino,portCarPark,portAuthority,coachStation,portParkedCar,portParkedCoach};
   function draw(mesh,o) {
     const art=types[o.type];
     if(!art) return false;
@@ -172,5 +185,5 @@ const PortSplit=(()=>{
     return true;
   }
 
-  return {draw,types:Object.keys(types)};
+  return {draw,parking,types:Object.keys(types)};
 })();
