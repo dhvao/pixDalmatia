@@ -56,7 +56,7 @@ Everything that runs is in `dist/`. Each file defines one global object. The lis
    ```
 
    A module's `draw` returns `true` when it drew the type. `Dalmatia.draw` is the fallback and draws nothing for unknown types.
-2. `game.js` `bakeWorld()` projects that mesh, adds sun shadows and writes depth, glyph and colour buffers. This is slow and happens once per area; the result is cached in 40 × 32-cell pages. The mesh is then kept in packed form (`packScene`) with each face's owning object (the area build records `item.faces=[from,to]`), so a crash, a blast or a collapse can re-rasterise just the rectangle it touched (`repaintScene`). See [demolition](mechanics.md#demolition-tnt-and-crashes).
+2. `game.js` `bakeWorld()` projects that mesh, adds sun shadows and writes depth, glyph and colour buffers. This is slow and happens once per area. The bake is progressive: the chunks in view are rasterised first and the rest in the background (`planBake`, `bakeChunk`). Anything that reads `still` outside the view must call `finishBake()` first. The result is cached in 40 × 32-cell pages. The mesh is then kept in packed form (`packScene`) with each face's owning object (the area build records `item.faces=[from,to]`), so a crash, a blast or a collapse can re-rasterise just the rectangle it touched (`repaintScene`). See [demolition](mechanics.md#demolition-tnt-and-crashes).
 3. Each frame `tick()` moves the player, enemies, traffic, boats and the camera, draws the cached terrain pages, then the moving figures (each with its own small mesh), then the HUD and minimap.
 
 ## How the Split grid is built (order matters)

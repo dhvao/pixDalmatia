@@ -122,6 +122,15 @@ const solidTypes=new Set(["pointTower","galleryBlock","steppedSlab","bolBlock","
   "modernChurch","hospital","faculty","gospaOtok","vranjicChurch","stoneMill","salonaTower","tusculum",
   "cementWorks","springHouse","klisFortress","gripeFortress","bins","playground",
   "brodaricaGreen","brodaricaStriped","brodaricaRose","brodaricaSlate","brodaricaEnd","westgateTower","dalmatiaTower","jokerMall"]);
+function insideGripe(o,x,y) {
+  const T=vm.runInContext("EastSplit",context).gripeTrace, u=x-(o.x+o.w/2), n=y-(o.y+o.d/2);
+  let c=false;
+  for(let a=0,b=T.length-1;a<T.length;b=a++) {
+    const [ua,na]=T[a],[ub,nb]=T[b];
+    if((na>n)!==(nb>n) && u<(ub-ua)*(n-na)/(nb-na)+ua) c=!c;
+  }
+  return c;
+}
 const originalDraws=artModules.map(([name,module])=>{
   const original=module.draw;
   module.draw=(mesh,o)=>{
@@ -130,8 +139,10 @@ const originalDraws=artModules.map(([name,module])=>{
     unplaced.delete(o.type);
     checkMesh(mesh.slice(start),name+" "+o.type);
     // A building's whole footprint must stay solid; a path painted later must not cut it.
+    // Gripe's footprint is its star-shaped trace, not the whole rectangle.
     if(solidTypes.has(o.type)) for(let y=o.y;y<o.y+o.d;y++) for(let x=o.x;x<o.x+o.w;x++)
-      assert(!city.walkable(x,y),o.type+" footprint is walkable at "+x+","+y);
+      if(o.type!=="gripeFortress" || insideGripe(o,x+.5,y+.5))
+        assert(!city.walkable(x,y),o.type+" footprint is walkable at "+x+","+y);
     if(!onRoad.has(o.type)) {
       const points=mesh.slice(start).flatMap(face=>face.vertices);
       const xs=points.map(p=>p[0]),ys=points.map(p=>p[1]);
@@ -1061,10 +1072,24 @@ for (const hat of Object.keys(world.headwear)) for (const angle of [0,1.57,3.14,
   const gripeInfo=demolition.infoOf(demolition.stateOf(city),gripeAt);
   demolition.statsOf(demolition.stateOf(city),gripeInfo);
   const southWall={x:gripeFort.x+9,y:gripeFort.y+gripeFort.d/2+8.8};
+  // Only the star is solid: the grass right outside every wall is open ground.
+  {
+    const cx=gripeFort.x+gripeFort.w/2, cy=gripeFort.y+gripeFort.d/2;
+    for (const S of gripeInfo.bays.list.filter(p=>p.wall)) {
+      const mx=S.ax+S.tx*S.len/2-S.ix*1.4, my=S.ay+S.ty*S.len/2-S.iy*1.4;
+      const byGun=gripeInfo.bays.list.some(p=>p.gun && mx>=p.x0-.5 && mx<p.x1+.5 && my>=p.y0-.5 && my<p.y1+.5);
+      const tx=Math.floor(mx)+.5-cx, ty=Math.floor(my)+.5-cy, T=vm.runInContext("EastSplit",context).gripeTrace;
+      const foot=Math.min(...T.map((p,i)=>{ const q=T[(i+1)%T.length], dx=q[0]-p[0], dy=q[1]-p[1];
+        const t=Math.max(0,Math.min(1,((tx-p[0])*dx+(ty-p[1])*dy)/(dx*dx+dy*dy))); return Math.hypot(tx-p[0]-dx*t,ty-p[1]-dy*t); }));
+      assert(byGun || foot<.75 || insideGripe(gripeFort,mx,my) || city.walkable(Math.floor(mx),Math.floor(my)) || !(mx>=gripeFort.x && mx<gripeFort.x+gripeFort.w && my>=gripeFort.y && my<gripeFort.y+gripeFort.d),
+        `Open ground just outside Gripe's wall section ${S.k} at ${mx.toFixed(1)},${my.toFixed(1)}`);
+      assert(demolition.strikeTop(city,S.ax+S.tx*S.len/2+S.ix*.6,S.ay+S.ty*S.len/2+S.iy*.6)>2.9,"A thrown stick strikes the rampart");
+    }
+    assert(!city.walkable(Math.floor(cx),Math.floor(cy)),"The fort itself stays solid");
+  }
   assert.equal(demolition.blast(city,southWall.x,southWall.y).collapses.length,0,"One charge only cracks Gripe");
-  for (let k=0;k<2;k++) assert.equal(demolition.blast(city,southWall.x,southWall.y).collapses.length,0,"Three charges are not enough");
   const breach=demolition.blast(city,southWall.x,southWall.y).collapses.find(o=>o.index===gripeAt);
-  assert(breach && breach.bays.length===1,"The fourth charge breaches one section");
+  assert(breach && breach.bays.length===1,"The second charge breaches one section");
   const hole=demolition.plan(city,gripeAt,breach);
   assert.equal(gripeInfo.bays.list.filter(p=>p.fallen).length,1,"Only that section falls");
   const slid=gripeInfo.bays.list.filter(p=>p.slid);
@@ -1073,6 +1098,35 @@ for (const hat of Object.keys(world.headwear)) for (const angle of [0,1.57,3.14,
   checkMesh(hole.ruin,"Gripe breach");
   const P=slid[0], second=demolition.blast(city,(P.x0+P.x1)/2+P.slid.dx,(P.y0+P.y1)/2+P.slid.dy).collapses.find(o=>o.index===gripeAt);
   assert(second && second.bays.includes(P.k),"One charge finishes off what slid");
+  checkMesh(demolition.plan(city,gripeAt,second).ruin,"Gripe wreck");
+  // Any side can be breached, and three sections down bring the rest of that
+  // half with them: walls, buildings and the earth fill. Then the other half.
+  const parts=gripeInfo.bays.list;
+  for (const half of [0,1]) {
+    let fell=null;
+    for (let n=0;n<3 && !fell?.whole;n++) {
+      const S=parts.find(p=>p.wall && p.half===half && !p.fallen && (n>0 || p.k%5===half*2));
+      const at={x:S.ax+S.tx*S.len/2-S.ix*.3,y:S.ay+S.ty*S.len/2-S.iy*.3};
+      // Slid wreckage beside the wall takes a charge first; keep at it.
+      let plan=null, blasts=0;
+      while (!S.fallen && blasts<6) {
+        blasts++;
+        for (const order of demolition.blast(city,at.x,at.y).collapses.filter(o=>o.index===gripeAt)) {
+          plan=demolition.plan(city,gripeAt,order);
+          for (const t of [0,.5,1]) assert(demolition.pose(plan,t).filter(Boolean).every(vs=>vs.every(v=>v.every(Number.isFinite))),"Gripe pieces stay finite");
+          checkMesh(plan.ruin,"Gripe half");
+        }
+        if (blasts===1) assert(!S.fallen,`One charge only cracks section ${S.k}`);
+      }
+      assert(S.fallen,`Section ${S.k} (half ${half}) can be breached`);
+      fell={whole:gripeInfo.bays.halves[half].fallen,plan};
+    }
+    assert(fell.whole,`Half ${half} of Gripe gives way after three breaches`);
+    assert(parts.filter(p=>p.half===half).every(p=>p.fallen),`Everything in half ${half} is down`);
+    assert(fell.plan.tiles.length>60,"The fallen half is rubble to walk on");
+    if (!half) assert(parts.some(p=>p.half===1 && !p.fallen),"The east half still stands");
+  }
+  assert(parts.filter(p=>p.gun).every(p=>!p.fallen),"The cannons by the gate are left alone");
   // Poljud falls like dominoes, starting at the blast and running both ways.
   const stadium=city.objects.findIndex(o=>o.type==="poljud"), ground=city.objects[stadium];
   const west={x:ground.x+3,y:ground.y+ground.d/2};

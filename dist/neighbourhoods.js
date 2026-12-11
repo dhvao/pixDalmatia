@@ -390,6 +390,24 @@ const Neighbourhoods=(()=>{
     // cannons face a small forecourt, which is the public viewpoint.
     fill(76,-37,27,27,"g");
     place("gripeFortress",76,-37,26,24,"c");
+    // Only the star itself is solid: tiles whose centre lies outside the wall
+    // foot (by more than a hair) go back to the grass round it, so walkers,
+    // cars and thrown charges reach the wall face on every side. The cannons
+    // by the gate stay solid (their rectangles are in Demolition's fortItems).
+    {
+      const T=EastSplit.gripeTrace, cx=89, cy=-25;
+      const inside=(u,n)=>{ let c=false; for(let a=0,b=T.length-1;a<T.length;b=a++) {
+        const [ua,na]=T[a], [ub,nb]=T[b];
+        if((na>n)!==(nb>n) && u<(ub-ua)*(n-na)/(nb-na)+ua) c=!c; } return c; };
+      const edge=(u,n)=>Math.min(...T.map((p,i)=>{ const q=T[(i+1)%T.length], dx=q[0]-p[0], dy=q[1]-p[1];
+        const t=Math.max(0,Math.min(1,((u-p[0])*dx+(n-p[1])*dy)/(dx*dx+dy*dy)));
+        return Math.hypot(u-p[0]-dx*t,n-p[1]-dy*t); }));
+      const gun=(u,n)=>n>=8.7 && n<11.4 && u>=1 && u<4.9;
+      for(let y=-37;y<-13;y++) for(let x=76;x<102;x++) {
+        const u=x+.5-cx, n=y+.5-cy;
+        if(!inside(u,n) && edge(u,n)>.3 && !gun(u,n)) fill(x,y,1,1,"g");
+      }
+    }
     fill(86,-13,7,2,"q");
     place("bench",84,-13,2,1,"m"); place("bench",93,-13,2,1,"m");
     for (const x of [78,98]) place("pine",x,-13,1,1,"t",3);

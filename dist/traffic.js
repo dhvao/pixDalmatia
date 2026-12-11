@@ -118,13 +118,19 @@ const Traffic=(()=>{
   }
   // Project both rectangles onto their four edge normals. This keeps the
   // bumpers and corners clear even while turning between a kerb and traffic.
+  // Separating-axis test for two oriented boxes. Called for every probe against
+  // every vehicle each frame, so it allocates nothing and first rejects pairs
+  // whose bounding circles are apart (such boxes always have a separating axis).
   function overlap(a,b) {
     const dx=b.x-a.x,dy=b.y-a.y;
-    for(const angle of [a.angle,b.angle]) for(const axis of [angle,angle+Math.PI/2]) {
-      const radius=v=>(Math.abs(Math.cos(v.angle-axis))*v.length+Math.abs(Math.sin(v.angle-axis))*v.width)/2;
-      if(Math.abs(dx*Math.cos(axis)+dy*Math.sin(axis))>=radius(a)+radius(b)-1e-7) return false;
-    }
-    return true;
+    if(Math.hypot(dx,dy)>(Math.hypot(a.length,a.width)+Math.hypot(b.length,b.width))/2) return false;
+    return !separates(a,b,dx,dy,a.angle) && !separates(a,b,dx,dy,a.angle+Math.PI/2) &&
+      !separates(a,b,dx,dy,b.angle) && !separates(a,b,dx,dy,b.angle+Math.PI/2);
+  }
+  function separates(a,b,dx,dy,axis) {
+    const ra=(Math.abs(Math.cos(a.angle-axis))*a.length+Math.abs(Math.sin(a.angle-axis))*a.width)/2;
+    const rb=(Math.abs(Math.cos(b.angle-axis))*b.length+Math.abs(Math.sin(b.angle-axis))*b.width)/2;
+    return Math.abs(dx*Math.cos(axis)+dy*Math.sin(axis))>=ra+rb-1e-7;
   }
   const groundOpen=(area,x,y)=>area.walkable(x,y) && !Demolition.blocksVehicles(area,x,y);
   function blockedBody(body,open,tiles=null) {

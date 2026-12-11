@@ -250,7 +250,7 @@
     const material=face.material;
     const variation = .84 + grain * .20;
     let r = 0, g = 0, b = 0;
-    const [red, green, blue] = material.color;
+    const tint = material.color, red = tint[0], green = tint[1], blue = tint[2];
     let lighting = faceLight * variation;
     const texture = material.texture;
     const ramp = textures[texture];
@@ -287,7 +287,7 @@
       if (Math.abs(localX) < .13 && Math.abs(localY) < .13) glyph = "+";
       else if (Math.abs(localX) < .092) glyph = "/";
       else if (Math.abs(localY) < .092) glyph = "\\";
-      if ("/\\+".includes(glyph)) lighting *= localX > .04 || localY > .04 ? 1.19 : .68;
+      if (glyph === "/" || glyph === "\\" || glyph === "+") lighting *= localX > .04 || localY > .04 ? 1.19 : .68;
     } else if (texture === "brick") {
       const course = (z - .09) / .29;
       const mortar = Math.abs(course - Math.round(course));
@@ -308,10 +308,10 @@
       lighting *= Math.max(.21, 1 + (z + .19) * .42);
       if (Math.abs((z + .44) % .45) < .10 && grain > .44) glyph = "-";
     }
-    const quantize = value => Math.round(value / 6) * 6;
     const ink = color(quantize(red * lighting + r), quantize(green * lighting + g), quantize(blue * lighting + b));
     return (ink << 8) | glyph.charCodeAt(0);
   }
+  function quantize(value) { return Math.round(value / 6) * 6; }
 
   // `clip` ({c0,r0,c1,r1}, inclusive cells) limits the fill to one rectangle.
   // Every cell is solved on its own, so a clipped redraw matches a full one.
@@ -325,38 +325,50 @@
     const maxX = Math.min(clip ? clip.c1 : columns - 1, Math.floor(Math.max(a[0], b[0], c[0]) / cellX - .5));
     const minY = Math.max(clip ? clip.r0 : 0, Math.ceil(Math.min(a[1], b[1], c[1]) / cellY - .5));
     const maxY = Math.min(clip ? clip.r1 : rows - 1, Math.floor(Math.max(a[1], b[1], c[1]) / cellY - .5));
+    if (minY > maxY || minX > maxX) return;
+    // Hot loop for every baked and repainted cell: scalars are read once and the
+    // three edges are unrolled, with the same arithmetic as before.
+    const ax = a[0], ay = a[1], az = a[2], bx = b[0], by = b[1], bz = b[2], cx = c[0], cy = c[1], cz = c[2];
+    const va0 = va[0], va1 = va[1], va2 = va[2], vb0 = vb[0], vb1 = vb[1], vb2 = vb[2], vc0 = vc[0], vc1 = vc[1], vc2 = vc[2];
+    const depths = target.depth, glyphs = target.glyphs, colors = target.colors;
     for (let row = minY; row <= maxY; row++) {
-      const y = (row + .5) * cellY - a[1];
+      const y = (row + .5) * cellY - ay;
       // Visit only the span this row crosses (plus a column of margin); the
       // per-cell test below still decides, so the result is unchanged.
-      let left = Infinity, right = -Infinity;
-      const rowY = y + a[1];
-      for (const [p, q] of [[a, b], [b, c], [c, a]]) {
-        if ((rowY < p[1] && rowY < q[1]) || (rowY > p[1] && rowY > q[1])) continue;
-        if (p[1] === q[1]) { left = Math.min(left, p[0], q[0]); right = Math.max(right, p[0], q[0]); continue; }
-        const x = p[0] + (rowY - p[1]) * (q[0] - p[0]) / (q[1] - p[1]);
-        left = Math.min(left, x); right = Math.max(right, x);
-      }
+      const rowY = y + ay;
+      span.left = Infinity; span.right = -Infinity;
+      edgeSpan(rowY, ax, ay, bx, by);
+      edgeSpan(rowY, bx, by, cx, cy);
+      edgeSpan(rowY, cx, cy, ax, ay);
+      const left = span.left, right = span.right;
       const from = left === Infinity ? minX : Math.max(minX, Math.floor(left / cellX - .5) - 1);
       const to = right === -Infinity ? maxX : Math.min(maxX, Math.ceil(right / cellX - .5) + 1);
+      const rowStart = row * columns;
       for (let col = from; col <= to; col++) {
-        const x = (col + .5) * cellX - a[0];
+        const x = (col + .5) * cellX - ax;
         const wb = (x * dyC - y * dxC) / determinant;
         const wc = (y * dxB - x * dyB) / determinant;
         const wa = 1 - wb - wc;
-        if (Math.min(wa, wb, wc) < -.00001) continue;
-        const depth = a[2] * wa + b[2] * wb + c[2] * wc;
-        const index = row * columns + col;
-        if (depth <= target.depth[index]) continue;
-        const px = va[0] * wa + vb[0] * wb + vc[0] * wc;
-        const py = va[1] * wa + vb[1] * wb + vc[1] * wc, pz = va[2] * wa + vb[2] * wb + vc[2] * wc;
+        if (wa < -.00001 || wb < -.00001 || wc < -.00001) continue;
+        const depth = az * wa + bz * wb + cz * wc;
+        const index = rowStart + col;
+        if (depth <= depths[index]) continue;
+        const px = va0 * wa + vb0 * wb + vc0 * wc;
+        const py = va1 * wa + vb1 * wb + vc1 * wc, pz = va2 * wa + vb2 * wb + vc2 * wc;
         let packed = shade(px, py, pz, face);
         if (shadeModifier) packed = shadeModifier(packed, px, py, pz, face);
-        target.depth[index] = depth;
-        target.glyphs[index] = packed & 255;
-        target.colors[index] = packed >>> 8;
+        depths[index] = depth;
+        glyphs[index] = packed & 255;
+        colors[index] = packed >>> 8;
       }
     }
+  }
+  const span = { left: Infinity, right: -Infinity };
+  function edgeSpan(rowY, px, py, qx, qy) {
+    if ((rowY < py && rowY < qy) || (rowY > py && rowY > qy)) return;
+    if (py === qy) { span.left = Math.min(span.left, px, qx); span.right = Math.max(span.right, px, qx); return; }
+    const x = px + (rowY - py) * (qx - px) / (qy - py);
+    span.left = Math.min(span.left, x); span.right = Math.max(span.right, x);
   }
 
   function raster(target, mesh, grid = world, projection = project, clip = null) {
@@ -389,7 +401,7 @@
   function loadWorld() {
     const saved=bakedAreas.get(area);
     if(saved) {
-      ({left,top,still,terrainOverview,scene}=saved);
+      ({left,top,still,terrainOverview,scene,bake}=saved);
       Object.assign(world,saved.dimensions);
     } else bakeWorld();
     overlay.clear();
@@ -398,6 +410,7 @@
     terrainPages.clear();
     mapCache=null;
     restoreScene();
+    scheduleBake();
   }
 
   function bakeWorld() {
@@ -417,30 +430,106 @@
     world.rows = Math.ceil((bottom+unit-top)/world.cellY);
     still=buffer(world);
     const shadows=area.sunShadows?.(geometry);
-    sampleSunShadow=shadows;
-    raster(still,geometry);
-    sampleSunShadow=null;
     const packStart=performance.now();
     scene=packScene(geometry);
     scene.shadows=shadows;
     demolitionStats.pack=performance.now()-packStart;
     terrainOverview=document.createElement("canvas");
     terrainOverview.width=world.columns; terrainOverview.height=world.rows;
-    const brush=terrainOverview.getContext("2d");
-    const image=brush.createImageData(world.columns,world.rows);
-    const tone=area.paperTone;
-    for (let i=0;i<still.glyphs.length;i++) {
-      if (!still.glyphs[i]) continue;
-      const ink=still.colors[i], j=i*4;
-      image.data[j]=(ink>>16)*tone[0]+tone[3];
-      image.data[j+1]=(ink>>8&255)*tone[1]+tone[4];
-      image.data[j+2]=(ink&255)*tone[2]+tone[5];
-      image.data[j+3]=255;
-    }
-    brush.putImageData(image,0,0);
-    bakedAreas.set(area,{left,top,still,terrainOverview,scene,dimensions:{columns:world.columns,rows:world.rows}});
+    // The scene is rasterised chunk by chunk (see bakeChunk) instead of all at once.
+    bake=planBake(geometry,shadows,scene.box);
+    bakedAreas.set(area,{left,top,still,terrainOverview,scene,bake,dimensions:{columns:world.columns,rows:world.rows}});
     const packed=scene;
     Demolition.attach(area,index=>objectFaces(packed,index));
+  }
+
+  // ---------------------------------------------------------------------------
+  // Progressive bake. Rasterising a whole city takes seconds, so the baked
+  // buffer is filled in chunks of bakePages × bakePages terrain pages: the
+  // chunks in view are baked before they are drawn and the rest nearest-first
+  // when the browser is idle. Each chunk rasterises, in their original order,
+  // only the faces whose cell box reaches it, clipped to the chunk. Every cell
+  // is solved on its own (see triangle), so the result is identical to a single
+  // full raster. Anything that reads or rewrites cells beyond the view calls
+  // finishBake first.
+  const bakePages=4;
+  let bake=null;
+  function planBake(geometry,shadows,box) {
+    const w=pageColumns*bakePages, h=pageRows*bakePages;
+    const across=Math.ceil(world.columns/w), down=Math.ceil(world.rows/h), chunks=across*down;
+    // Face lists per chunk, in face order, packed as offsets into one array.
+    const counts=new Int32Array(chunks+1), n=geometry.length;
+    const range=i=>{
+      const j=i*4, c0=Math.max(0,box[j]), r0=Math.max(0,box[j+1]);
+      const c1=Math.min(world.columns-1,box[j+2]), r1=Math.min(world.rows-1,box[j+3]);
+      return c1<c0 || r1<r0 ? null : [Math.floor(c0/w),Math.floor(r0/h),Math.floor(c1/w),Math.floor(r1/h)];
+    };
+    for (let i=0;i<n;i++) {
+      const r=range(i);
+      if (r) for (let y=r[1];y<=r[3];y++) for (let x=r[0];x<=r[2];x++) counts[y*across+x+1]++;
+    }
+    for (let k=0;k<chunks;k++) counts[k+1]+=counts[k];
+    const faces=new Int32Array(counts[chunks]), fill=counts.slice(0,chunks);
+    for (let i=0;i<n;i++) {
+      const r=range(i);
+      if (r) for (let y=r[1];y<=r[3];y++) for (let x=r[0];x<=r[2];x++) faces[fill[y*across+x]++]=i;
+    }
+    return {geometry,shadows,w,h,across,down,offsets:counts,faces,done:new Uint8Array(chunks),left:chunks};
+  }
+  function bakeChunk(k) {
+    if (!bake || bake.done[k]) return;
+    const {geometry,w,h,across,offsets,faces}=bake;
+    const c0=k%across*w, r0=Math.floor(k/across)*h;
+    const clip={c0,r0,c1:Math.min(world.columns-1,c0+w-1),r1:Math.min(world.rows-1,r0+h-1)};
+    const list=[];
+    for (let f=offsets[k];f<offsets[k+1];f++) list.push(geometry[faces[f]]);
+    const saved=sampleSunShadow;
+    sampleSunShadow=bake.shadows;
+    raster(still,list,world,project,clip);
+    sampleSunShadow=saved;
+    bake.done[k]=1;
+    patchOverview(clip);
+    if (--bake.left===0) bake.geometry=null;
+  }
+  // Bake every chunk that overlaps a rectangle of cells.
+  function ensureBaked(c0,r0,c1,r1) {
+    if (!bake?.left) return;
+    const {w,h,across,down}=bake;
+    for (let y=Math.max(0,Math.floor(r0/h));y<=Math.min(down-1,Math.floor(r1/h));y++)
+      for (let x=Math.max(0,Math.floor(c0/w));x<=Math.min(across-1,Math.floor(c1/w));x++) bakeChunk(y*across+x);
+  }
+  function finishBake() {
+    if (bake?.left) ensureBaked(0,0,world.columns-1,world.rows-1);
+  }
+  // Idle-time baking, nearest chunk to the centre of the view first.
+  // Slices run when the browser is idle and after each painted frame (see
+  // tick), so a busy device that never reports idle time still finishes.
+  function bakeInBackground(deadline) {
+    bakeSlice(deadline ? Math.max(1,Math.min(12,deadline.timeRemaining())) : 8);
+    scheduleBake();
+  }
+  function bakeSlice(budget) {
+    const end=performance.now()+budget;
+    while (bake?.left && performance.now()<end) {
+      const {w,h,across,done}=bake;
+      const cx=viewport ? (viewport.width/2-viewport.dx)/viewport.scale/world.cellX : 0;
+      const cy=viewport ? (viewport.height/2-viewport.dy)/viewport.scale/world.cellY : 0;
+      let best=-1, bestDistance=Infinity;
+      for (let k=0;k<done.length;k++) {
+        if (done[k]) continue;
+        const d=Math.hypot((k%across+.5)*w-cx,(Math.floor(k/across)+.5)*h-cy);
+        if (d<bestDistance) { bestDistance=d; best=k; }
+      }
+      bakeChunk(best);
+    }
+  }
+  let bakeScheduled=false;
+  function scheduleBake() {
+    if (!bake?.left || bakeScheduled) return;
+    bakeScheduled=true;
+    const run=deadline=>{ bakeScheduled=false; bakeInBackground(deadline); };
+    if (window.requestIdleCallback) requestIdleCallback(run,{timeout:200});
+    else setTimeout(run,16);
   }
 
   function terrainPage(col0,row0,cols,rows) {
@@ -461,6 +550,7 @@
   // Crop the baked terrain rather than the viewport, so a collapse outside
   // the player's camera still gets a photograph of the actual damage.
   function newsPhoto({x,y,z=0,span=17,caption,mesh=null}) {
+    finishBake();
     const [u,v]=project(x,y,z);
     const cols=Math.min(world.columns,Math.ceil(span*unit/world.cellX));
     const rows=Math.min(world.rows,Math.ceil(cols*world.cellX*300/(576*world.cellY)));
@@ -504,6 +594,8 @@
     const y0=Math.max(0,Math.floor(-viewport.dy/viewport.scale/h));
     const x1=Math.min(pagesAcross,Math.ceil((viewport.width-viewport.dx)/viewport.scale/w));
     const y1=Math.min(Math.ceil(world.rows/pageRows),Math.ceil((viewport.height-viewport.dy)/viewport.scale/h));
+    // The pages in view, and one page around them for figures at the edge, must be baked.
+    ensureBaked((x0-1)*pageColumns,(y0-1)*pageRows,(x1+1)*pageColumns-1,(y1+1)*pageRows-1);
     // A rapid drag or map jump can expose dozens of pages in a single frame.
     const deadline=performance.now()+2;
     // Adjacent cached pages must meet on the same device-pixel boundary,
@@ -645,6 +737,7 @@
   // cells whose shading may differ (`receivers`).
   function updateShadows(changed) {
     if (!scene.shadows?.redo) return null;
+    finishBake();
     let s0=Infinity,t0=Infinity,s1=-Infinity,t1=-Infinity;
     for (const f of changed) {
       if (!f.sun) continue;
@@ -698,6 +791,7 @@
   // Re-rasterise one rectangle of the baked scene with every change applied.
   function repaintScene(rect,record=true) {
     if (!scene || !(rect.c1>=rect.c0)) return;
+    finishBake();
     const started=performance.now();
     const c0=Math.max(0,rect.c0-1), r0=Math.max(0,rect.r0-1);
     const c1=Math.min(world.columns-1,rect.c1+1), r1=Math.min(world.rows-1,rect.r1+1);
@@ -904,6 +998,7 @@
   // redrawn now; others when they are next loaded.
   function restoreScene() {
     if (!scene?.restorePending) return;
+    finishBake();
     scene.restorePending=false;
     scene.hidden.fill(0); scene.pieces.clear(); scene.extras.length=0;
     const windows=scene.windows.splice(0), dirty=scene.dirty.splice(0);
@@ -1140,7 +1235,13 @@
     // A moored hull is struck below its rail or its upperworks.
     const hull=hullTops().get(ty*area.width+tx);
     if (hull && z<hull.top && Demolition.infoOf(Demolition.stateOf(area),hull.index).status==="standing") return true;
-    return z<4 && !area.walkable(tx,ty) && !"~iuwf".includes(area.tile(tx,ty));
+    // Tvrđava Gripe: a stick clears the rampart and lands in the courtyard,
+    // strikes the wall face, or a building in the fort.
+    if (!area.walkable(tx,ty)) {
+      const top=Demolition.strikeTop(area,x,y);
+      if (top!==undefined) return z<top;
+    }
+    return z<4 &&!area.walkable(tx,ty) && !"~iuwf".includes(area.tile(tx,ty));
   }
   // How high each moored hull stands over its water tiles, for thrown sticks.
   const hullTopCache=new Map();
@@ -1162,6 +1263,7 @@
     const near=blasts.find(b=>b.area===area && !b.wet && b.age<.35 && Math.hypot(b.x-x,b.y-y,b.z-z)<3);
     if (near) { near.size=Math.min(1.6,near.size*1.25); near.age=Math.min(near.age,.1); }
     else blasts.push({x,y,z,age:0,area,size,seed:Math.floor(Math.random()*65536)});
+    finishBake();
     const [gu,gv]=project(x,y,0), ground=still.colors[Math.floor(gv/world.cellY)*world.columns+Math.floor(gu/world.cellX)] ?? 0x787064;
     Demolition.explode(area,x,y,[ground>>16&255,ground>>8&255,ground&255],z);
     shakeAt(x,y,14);
@@ -1568,10 +1670,7 @@
       const started=performance.now();
       const {positions,faces}=Demolition.posed(c,t);
       const ruin=c.ruin.filter(f=>!f.torn?.fallen);
-      const ruinPositions=ruin.map(f=>{
-        const rise=Demolition.riseOf(c,f,t);
-        return rise>.02 ? f.vertices.map(([x,y,z])=>[x,y,.04+(z-.04)*rise]) : null;
-      });
+      const ruinPositions=ruin.map(f=>Demolition.ruinShape(c,f,t));
       let u0=Infinity,u1=-Infinity,v0=Infinity,v1=-Infinity;
       for (const set of [positions,ruinPositions]) for (const quad of set) if (quad) for (const [x,y,z] of quad) {
         const [u,v]=project(x,y,z);
@@ -1600,6 +1699,7 @@
   }
 
   function paintCollapseLayer(layer,image,blockers) {
+    finishBake();
     const {c0,r0,cols,rows,depth,glyphs,colors}=layer;
     if (image.width!==cols*stampW || image.height!==rows*stampH) {
       image.width=cols*stampW;
@@ -2086,7 +2186,7 @@
       viewport.dx+=shake.amp*(Math.sin(time*71)+.55*Math.sin(time*39+1.3))/1.55;
       viewport.dy+=shake.amp*(Math.cos(time*63)+.5*Math.sin(time*47+.4))/1.5*.8;
     }
-    const [px,py] = screenPoint(player.x,player.y,2.56);
+    const [px,py] = screenPoint(player.x,player.y,2.56+Demolition.groundHeight(area,player.x,player.y));
     playerLabel.hidden=!!flight || AirResponse.piloted || Boolean(heliCrashView) || !!ship.attack || !!ship.sink || hole.dead || px<12 || px>viewport.width-12 || py<18 || py>viewport.height;
     playerLabel.style.left = `${px}px`;
     playerLabel.style.top = `${py-6}px`;
@@ -2122,12 +2222,31 @@
     }
   }
 
+  // Adaptive resolution: on a high-density screen that cannot keep up, draw
+  // the canvas at a lower density, one step at a time and never below 1×, and
+  // never step back up in this session, so the picture does not flicker
+  // between sharpnesses. Screens at 1× are never touched.
+  let renderDensity=Infinity;
+  const paintGaps=[];
+  function watchFrameRate(stamp,previous) {
+    const gap=stamp-previous;
+    // Ignore pauses, area switches, loading and the background bake.
+    if (!viewport || viewport.dpr<=1 || bake?.left || gap>100) { paintGaps.length=0; return; }
+    paintGaps.push(gap);
+    if (paintGaps.length<120) return;
+    const average=paintGaps.reduce((a,b)=>a+b,0)/paintGaps.length;
+    paintGaps.length=0;
+    if (average<=22) return;
+    renderDensity=Math.max(1,viewport.dpr-.25);
+    resize();
+  }
+
   function resize() {
     const { width,height } = canvas.getBoundingClientRect();
     if (!width || !height) return;
     zoom=Math.max(zoom,minimumZoom());
     updateCameraZoom();
-    const dpr = Math.min(window.devicePixelRatio || 1,2);
+    const dpr = Math.min(window.devicePixelRatio || 1,2,renderDensity);
     const base = Math.min(76, Math.max(31, Math.min(width/(width<750 ? 9.6 : 18),height/10.9)));
     viewport = {width,height,dpr,base,scale:base*zoom/unit};
     mapStamp=-Infinity;
@@ -2178,10 +2297,13 @@
       actor.maritime ? (actor.attack?octopusGrid:shipGrid) : actor.large ? monumentGrid : hero;
     if(!actorBuffers.has(grid)) actorBuffers.set(grid,buffer(grid));
     const pixels=actorBuffers.get(grid);
-    const [footX,footY] = project(actor.x,actor.y,scenery ? actor.z ?? 0 : 0);
+    // Figures stand on top of heaped earth (a fallen half of Gripe, a breach).
+    const lift=!scenery && !actor.vehicle && !actor.maritime && (isPlayer || actor.hp!==undefined || actor.type==="pickup") ?
+      Demolition.groundHeight(area,actor.x,actor.y) : 0;
+    const [footX,footY] = project(actor.x,actor.y,scenery ? actor.z ?? 0 : lift);
     const anchorX = grid.columns*grid.cellX/2, anchorY = grid.rows*grid.cellY*(scenery || actor.maritime || actor.vehicle ? .56 : .82);
     function localProject(x,y,z) {
-      const [px,py,depth] = project(x,y,z);
+      const [px,py,depth] = project(x,y,z+lift);
       const collapse=scenery || isPlayer || isProjectile || actor.vehicle || actor.hp ? 0 : 1-actor.fall/.46;
       return [px-footX+anchorX+(footY-py)*collapse*.24,
         (py-footY)*(1-collapse*.92)+anchorY,depth];
@@ -3676,7 +3798,9 @@
     }
   }
 
+  let lastPaintAt=null;
   function tick(stamp) {
+    const frameStarted=performance.now();
     const dt = lastTime ? Math.min(.05, (stamp - lastTime) / 1000) : 0;
     lastTime = stamp;
     if (wardrobe.open || garage.open || introEnemy || newsDesk.open) { requestAnimationFrame(tick); return; }
@@ -3768,7 +3892,10 @@
       const viewZoom=flight?.animate && !flight.swapped?Math.min(.63,zoom):viewZoomNow();
       viewport.scale=viewport.base*viewZoom/unit;
       follow();
+      if (lastPaintAt!==null) watchFrameRate(stamp,lastPaintAt);
+      lastPaintAt=stamp;
       paint();
+      if (bake?.left) bakeSlice(Math.max(3,14-(performance.now()-frameStarted)));
       if (mapStamp===-Infinity || (!expandedMap && !flight && stamp-mapStamp>=40)) { drawMinimap(); mapStamp=stamp; }
       lastDraw=redraw ? stamp : lastDraw+intervals*frameInterval;
     }
@@ -4722,11 +4849,13 @@
     rubble:()=>area.rows.reduce((n,row)=>n+row.split("x").length-1,0),
     // A checksum of the baked scene: Restart must bring back the same picture.
     hash() {
+      finishBake();
       let h=2166136261;
       for (let i=0;i<still.glyphs.length;i+=7) h=Math.imul(h^still.glyphs[i]^still.colors[i],16777619);
       return h>>>0;
     },
     cell(x,y,z=0) {
+      finishBake();
       const [u,v]=project(x,y,z), i=Math.floor(v/world.cellY)*world.columns+Math.floor(u/world.cellX);
       return {glyph:String.fromCharCode(still.glyphs[i]),color:still.colors[i],depth:still.depth[i]};
     }
