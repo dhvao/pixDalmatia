@@ -92,23 +92,43 @@ const AirResponse=(()=>{
   const gap=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
   const onPad=point=>!current().padLost && gap(point,home)<1.3;
   const nearby=player=>current().state==="parked" && gap(player,stairs)<1.7 ||
-    current().state==="grounded" && gap(player,current())<1.8;
+    current().state==="grounded" && gap(player,current().access || current())<1.8;
   function board(player) {
     if(!nearby(player)) return false;
     Object.assign(current(),{state:"piloted",speed:0,vertical:0,settled:true,bank:0,pitch:0});
     return true;
   }
-  function leave() {
+  // `stepDown` says where the pilot can get to from where she has landed; on a
+  // roof that is the ground below, and they board again from the same spot.
+  function leave(stepDown=unit=>({x:unit.x,y:unit.y})) {
     const unit=current();
     if(unit.state!=="piloted" || !unit.settled) return null;
     if(onPad(unit) && unit.z>1) {
-      Object.assign(unit,home,{state:"parked"});
+      Object.assign(unit,home,{state:"parked",access:null});
       return stairs;
     }
-    unit.state="grounded";
-    return {x:unit.x,y:unit.y};
+    const exit=stepDown(unit);
+    if(!exit) return null;
+    Object.assign(unit,{state:"grounded",access:exit});
+    return exit;
   }
-  function pilot(dt,area,{turn,thrust,lift,heading=null,assisted=false}) {
+  // The helicopter is lost where it stands, for instance with a sinking ship.
+  function destroy() {
+    const unit=current(), {x,y}=unit, z=Math.max(unit.z,.2);
+    for(let i=0;i<7;i++) {
+      const a=unit.angle+Math.PI+(i-3)*.32, speed=1.7+i*.52;
+      fragments.push({x,y,z,angle:a,aircraft:true,response:true,fragment:i+1,age:0,
+        vx:Math.cos(a)*speed,vy:Math.sin(a)*speed,vz:1+i*.47,spin:(i%2?1:-1)*(2+i*.85)});
+    }
+    Object.assign(unit,{state:"disabled",settled:false});
+  }
+  // What a landing would be on: `surface` comes from game.js and knows roofs
+  // and decks; without it only open ground counts.
+  function spotAt(area,surface,x,y) {
+    if(onPad({x,y})) return {z:home.z,ok:true,pad:true};
+    return surface?.(x,y) ?? {z:0,ok:area.walkable(Math.floor(x),Math.floor(y))};
+  }
+  function pilot(dt,area,{turn,thrust,lift,heading=null,assisted=false,surface=null}) {
     const unit=current();
     const ease=(from,to,acceleration)=>from+Math.sign(to-from)*Math.min(Math.abs(to-from),acceleration*dt);
     const travelling=!unit.settled || lift>0;
@@ -123,28 +143,42 @@ const AirResponse=(()=>{
     unit.vertical=ease(unit.vertical,lift*(assisted?5.6:7.2),lift?12:assisted?27:18);
     unit.bank=ease(unit.bank,travelling?-turn*.32:0,1.5);
     unit.pitch=ease(unit.pitch,travelling?-unit.speed*.023:0,1.2);
-    const padBelow=onPad(unit);
-    const support=padBelow?home.z:0;
-    if(lift<0 && Math.abs(unit.speed)<2.2 && unit.z-support<1.25 &&
-      (padBelow || area.walkable(Math.floor(unit.x),Math.floor(unit.y)))) unit.vertical=Math.max(unit.vertical,-2.5);
+    // Coming down over a level spot she flares and slows by herself.
+    const below=spotAt(area,surface,unit.x,unit.y), height=unit.z-below.z;
+    if(lift<0 && below.ok && height<4) {
+      unit.vertical=Math.max(unit.vertical,-(1+Math.max(0,height)*1.5));
+      if(height<2.5) unit.speed=ease(unit.speed,0,16);
+    }
     const limit=(value,edge,size)=>Math.max(edge+.5,Math.min(edge+size-.5,value));
     const next={x:limit(unit.x+Math.cos(unit.angle)*unit.speed*dt,area.west,area.width),
       y:limit(unit.y+Math.sin(unit.angle)*unit.speed*dt,area.north,area.height),
       z:Math.max(0,Math.min(42,unit.z+unit.vertical*dt))};
-    const pad=onPad(next), roof=pad?home.z:0;
-    const soft=Math.abs(unit.speed)<2.2 && unit.vertical>-3;
-    const land=next.z<=roof && soft && (pad || area.walkable(Math.floor(next.x),Math.floor(next.y)));
-    if(land) next.z=roof;
-    const contact=Demolition.airContact(area,unit,next,pad && unit.z>=roof-.05);
-    if(contact || next.z<=roof && !land) {
-      const x=unit.x, y=unit.y, z=Math.max(unit.z,.2), recoil=unit.angle+Math.PI;
-      for(let i=0;i<7;i++) {
-        const a=recoil+(i-3)*.32, speed=1.7+i*.52;
-        fragments.push({x,y,z,angle:a,aircraft:true,response:true,fragment:i+1,age:0,
-          vx:Math.cos(a)*speed,vy:Math.sin(a)*speed,vz:1+i*.47,spin:(i%2?1:-1)*(2+i*.85)});
+    let spot=spotAt(area,surface,next.x,next.y);
+    // A ship's side stops her rather than letting her through.
+    if(spot.wall && unit.z<spot.z-.4) {
+      next.x=unit.x; next.y=unit.y; next.z=Math.max(next.z,unit.z); unit.speed=0; spot=below;
+    }
+    let land=spot.ok && unit.vertical<=0 && next.z<=spot.z+.02 && unit.z>=spot.z-.45 && Math.abs(unit.speed)<4;
+    if(land) next.z=spot.z;
+    else if(!spot.ok || Math.abs(unit.speed)>=4) {
+      // Over water, trees or a pitched roof the downwash holds her just clear.
+      const floor=spot.z+(spot.ok?.3:.9);
+      if(next.z<floor && unit.z>=spot.z-.45) {
+        next.z=Math.min(floor,Math.max(next.z,unit.z+5*dt));
+        unit.vertical=Math.max(0,unit.vertical);
       }
-      Object.assign(unit,next,{state:"disabled",settled:false});
-      return contact ?? {...next,airframe:true};
+    }
+    const settling=spot.ok && Math.abs(unit.speed)<3 && next.z>=spot.z-.05 && unit.z>=spot.z-.45;
+    let contact=settling?null:Demolition.airContact(area,unit,next,spot.pad && unit.z>=spot.z-.05);
+    // Only a hard knock breaks her: a gentle touch just stops her.
+    if(contact && Math.abs(unit.speed)<3 && unit.vertical>-6) {
+      Object.assign(next,{x:unit.x,y:unit.y,z:Math.max(unit.z,next.z)});
+      unit.speed=0; unit.vertical=Math.max(0,unit.vertical); contact=null; land=false;
+    }
+    if(contact) {
+      destroy();
+      Object.assign(unit,next);
+      return contact;
     }
     Object.assign(unit,next,{settled:land});
     if(land) { unit.speed=0; unit.vertical=0; unit.bank=0; unit.pitch=0; }
@@ -242,6 +276,6 @@ const AirResponse=(()=>{
   }
 
   reset();
-  return {aircraft,fragments,current,nearby,board,leave,pilot,reset,story,losePad,step,model,
+  return {aircraft,fragments,current,nearby,board,leave,destroy,pilot,reset,story,losePad,step,model,
     get piloted(){return current().state==="piloted";}};
 })();

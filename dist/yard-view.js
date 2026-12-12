@@ -16,6 +16,7 @@ const YardView=(()=>{
     const surfaces=new Map();
     let kept=null; // the finished sections, painted once until they change
     let sailing=null; // the launched ship, painted once per heading
+    const tracks={stern:[],funnel:[]}; // where the ship has been, for her foam and smoke
 
     // Rasterise a mesh into its own small buffer on a fine grid.
     function render(key,mesh,light,hidden) {
@@ -614,18 +615,47 @@ const YardView=(()=>{
       if(draft) lowered(ctx,boat.x,boat.y,draft,boat.angle-Math.PI/2,paint); else paint();
     }
 
+    // Where a point `aft` of amidships has been, so that what trails from it
+    // bends round a turn. Returns a lookup by distance back along that track:
+    // the spot and the forward direction there. Past the oldest mark the trail
+    // runs on straight.
+    function follow(track,boat,aft) {
+      const at=angle=>({fx:-Math.sin(angle),fy:Math.cos(angle)});
+      const {fx,fy}=at(boat.angle), head={x:boat.x-fx*aft,y:boat.y-fy*aft,angle:boat.angle};
+      const last=track[track.length-1], gap=last?Math.hypot(head.x-last.x,head.y-last.y):0;
+      if(!boat.moving || gap>3) track.length=0;
+      if(boat.moving && (!track.length || gap>.3)) track.push(head);
+      if(track.length>80) track.shift();
+      return back=>{
+        let a=head;
+        for(let i=track.length-1;i>=0;i--) {
+          const b=track[i], d=Math.hypot(a.x-b.x,a.y-b.y);
+          if(d>0 && d>=back) {
+            const t=back/d;
+            return {x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t,fx:(a.x-b.x)/d,fy:(a.y-b.y)/d};
+          }
+          back-=d; a=b;
+        }
+        const end=at(a.angle);
+        return {x:a.x-end.fx*back,y:a.y-end.fy*back,...end};
+      };
+    }
+
     // The launched ship under way: painted once per heading and moved as a
     // picture, with her wake and funnel smoke around it.
     function atSea(ctx,boat,view,model) {
       const {time,calm,light}=view;
+      // Kept up to date even while stopped, which clears the old track.
+      const stern=follow(tracks.stern,boat,9.5), funnel=follow(tracks.funnel,boat,4);
       if(boat.moving && !calm) {
         const fx=-Math.sin(boat.angle), fy=Math.cos(boat.angle), px=-fy, py=fx;
         ctx.save();
         for(let i=0;i<46;i++) {
           const k=((i/46+time*.35)%1), side=i%2?1:-1;
-          const back=9.5+k*13, out=side*(1.2+k*5.5)+(noise(i,3,1)-.5)*1.2;
-          dot(ctx,boat.x-fx*back+px*out,boat.y-fy*back+py*out,0,.12+k*.3,"#e4f6ff",.65*(1-k));
-          dot(ctx,boat.x-fx*(9.8+k*8)+px*(noise(i,7,1)-.5)*3,boat.y-fy*(9.8+k*8)+py*(noise(i,7,1)-.5)*3,0,.16,"#ffffff",.5*(1-k));
+          const edge=stern(k*13), out=side*(1.2+k*5.5)+(noise(i,3,1)-.5)*1.2;
+          dot(ctx,edge.x-edge.fy*out,edge.y+edge.fx*out,0,.12+k*.3,"#e4f6ff",.65*(1-k));
+          const churn=stern(.3+k*8), across=(noise(i,7,1)-.5)*3;
+          dot(ctx,churn.x-churn.fy*across,churn.y+churn.fx*across,0,.16,"#ffffff",.5*(1-k));
           if(i<20) dot(ctx,boat.x+fx*(10-k*3)+px*side*(.4+k*3.4),boat.y+fy*(10-k*3)+py*side*(.4+k*3.4),.1+Math.sin(k*3)*.4,.1,"#ffffff",.8*(1-k));
         }
         ctx.restore();
@@ -635,18 +665,18 @@ const YardView=(()=>{
       if(boat.great) foam(ctx,boat.x,boat.y,turned-Math.PI/2,time,calm,.8);
       moving(ctx,{...boat,angle:turned},view,view.nearLand,model,shaken?time.toFixed(2):"",boat.great?DRAFT:0);
       if(!boat.sink) {
-        const fx=-Math.sin(boat.angle), fy=Math.cos(boat.angle);
         ctx.save();
         if(!calm) for(let i=0;i<10;i++) {
           const k=(time*(boat.moving?.6:.25)+i/10)%1, drag=boat.moving?7:1.5;
-          dot(ctx,boat.x-fx*(4+k*drag)+Math.sin(i*4+time)*.2,boat.y-fy*(4+k*drag),8.9+k*3,.3+k*.65,"#b9b9b4",.5*(1-k));
+          const puff=funnel(k*drag);
+          dot(ctx,puff.x+Math.sin(i*4+time)*.2,puff.y,8.9+k*3,.3+k*.65,"#b9b9b4",.5*(1-k));
         }
         ctx.restore();
       }
     }
 
     return {ground,hull,crane,effects,fireworks,atSea,ropes,
-      reset() { kept=null; sailing=null; }};
+      reset() { kept=null; sailing=null; tracks.stern.length=tracks.funnel.length=0; }};
   }
   return {create};
 })();

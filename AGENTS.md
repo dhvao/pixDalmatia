@@ -31,6 +31,7 @@ The hand-edited game lives in `dist/`. Split is the starting world and Kaptol is
 | Sailing, islands and wreck | `dist/sailing.js` owns the ports, ship navigation, hull and octopus poses. `dist/dalmatia.js` draws the chapels and wreck. |
 | Boarding, takeoff or clouds | `dist/aviation.js` owns the timeline. `dist/kastela.js` supplies the terminal gate and runway. `dist/game.js` switches areas. [Flight checks](docs/testing.md#flight-checks) cover both directions. |
 | Encounters | `dist/grgur.js` animates the bishop, `dist/sphinx.js` the Peristil sphinx, and `dist/kerum.js` the seated character at Hotel Marjan. `dist/combat.js` owns hits, recovery and projectiles. |
+| MS Jadranska Zvijezda, the liner at anchor south-east of the harbour: three-level deck plan, art, TNT damage and sinking | `dist/liner.js`; boarding, aiming and effects are wired in `dist/game.js`. `DOORS` marks where rooms can be added. |
 | Brodosplit | `shipyard` in `dist/kastela.js` stamps the ground. `dist/works.js` has the rules and models of the hall, crane and ship; `dist/yard-view.js` draws what moves. |
 | The flag on Marjan, the saucer, the black hole | `dist/blackhole.js` and the [mechanics page](docs/guide/mechanics.md#the-telegrin-flag-the-saucer-and-the-black-hole) |
 | Playable character | `World.avatar` and the appearance catalogs in `dist/world.js`, then `dist/wardrobe.js`. [Character notes](docs/characters.md) |

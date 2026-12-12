@@ -39,7 +39,7 @@ function checkMesh(mesh,label) {
 // Rows beyond the bay are written as authored; Y moves them with the map.
 const Y=vm.runInContext("Stretch",context).y;
 const cityTiles=reachableFromStart(city);
-if (!process.argv[2]) assert(city.width===361 && city.height===449+130+vm.runInContext('Hvar.DY',context),"The east coast and Kaštela must fit the default map");
+if (!process.argv[2]) assert(city.width===377 && city.height===449+130+vm.runInContext('Hvar.DY',context),"The east coast and Kaštela must fit the default map");
 for (const [x,y,code] of [[0,-51,"h"],[3,-39,"h"],[5,-45,"r"],[2,-84,"g"],
   [-30,-22,"e"],[163,59,"a"]]) {
   assert.equal(city.tile(x,y),code,"Unexpected Split landmark surface at "+x+","+y);

@@ -606,6 +606,16 @@ const Sailing=(()=>{
       }
       return best;
     }
+    // Leave the boat where she floats and step off onto something at sea.
+    function park() {
+      Object.assign(boat,{afloat:false,port:null,course:[],moving:false,speed:0});
+    }
+    function unpark(player) {
+      if(boat.sink || boat.scuttled) return false;
+      boat.afloat=true;
+      Object.assign(player,{x:boat.x,y:boat.y,angle:boat.angle});
+      return true;
+    }
     // Scuttled vessels settle; a hit boat rocks for a moment.
     function drift(dt) {
       for(const v of vessels()) {
@@ -616,7 +626,7 @@ const Sailing=(()=>{
     }
     return {boat:tender,cruise,great,marina:fleet,reefs,boardable,get active(){return boat;},
       canTransfer,boardCruise,reset,board,canBoard,land,nearbyPort,setCourse,sailToLand,helmTo,step,
-      blast,abandon,drift,vessels,refresh:survey};
+      blast,abandon,drift,vessels,park,unpark,refresh:survey};
   }
   const mat=color=>({color,texture:"fine",sculpture:true});
   const hull=mat([39,105,106]), stripe=mat([239,192,108]), wood=mat([139,86,53]), deck=mat([204,151,89]);

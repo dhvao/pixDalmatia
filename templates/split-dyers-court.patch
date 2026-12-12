@@ -1,11 +1,11 @@
 --- a/dist/split.js
 +++ b/dist/split.js
-@@ -3,7 +3,7 @@
- // Street plan in local tiles. The same footprints drive drawing, collision and the map.
+@@ -4,7 +4,7 @@
  const Split = (() => {
    // `height` and `north` grow when the bay is widened at the end of the build.
--  const width=361, west=-96;
-+  const width=373, west=-96;
+   // `width` and `west` grow when the western channel is widened at the end of the build.
+-  let width=361, west=-96;
++  let width=373, west=-96;
    let height=389, north=-224;
    const start={x:18.5,y:24.5};
    const grid=Array.from({length:height},()=>Array(width).fill("~"));

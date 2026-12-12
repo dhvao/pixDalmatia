@@ -207,9 +207,9 @@
     return [u*viewport.scale + viewport.dx, v*viewport.scale + viewport.dy];
   }
 
-  function unproject(screenX, screenY) {
+  function unproject(screenX, screenY, height=.05) {
     const u = ((screenX-viewport.dx)/viewport.scale+left)/unit;
-    const v = (((screenY-viewport.dy)/viewport.scale+top)/unit+.05*rise)/slope;
+    const v = (((screenY-viewport.dy)/viewport.scale+top)/unit+height*rise)/slope;
     return { x: u*axisX+v*axisY, y: -u*axisY+v*axisX };
   }
 
@@ -611,6 +611,13 @@
   }
 
   const yardView=YardView.create({project,raster,buffer,paintFigure,sceneDepth,unit,world});
+  const liner=Liner.create({project,raster,buffer,unit,world,glyphStamp:(...a)=>glyphStamp(...a),
+    copyStamp:(...a)=>copyStamp(...a),stampW:6,stampH:8,sign,blob:(...a)=>blob(...a),
+    rgbOf:(r,g,b)=>rgbOf(r,g,b),visible:(x,y,m)=>onScreenAt(x,y,m)});
+  // She is part of the map: walkable deck, solid to boats.
+  liner.stamp(Split); voyage.refresh();
+  // How high the walking surface stands: heaped rubble, or the liner's deck.
+  const groundAt=(a,x,y)=>Math.max(Demolition.groundHeight(a,x,y),a===Split?liner.height(x,y):0);
   function drawTerrain() {
     const w=pageColumns*world.cellX, h=pageRows*world.cellY;
     const pagesAcross=Math.ceil(world.columns/pageColumns);
@@ -1092,6 +1099,10 @@
   // Where the mouse is over the street, kept in screen pixels so that the aim
   // stays under the pointer while the camera follows the hero.
   let aimMouse=null;
+  // Aiming at the liner's deck means the deck, not the sea hidden behind it.
+  const aimAt=(x,y)=>{
+    return area===Split && liner.under(z=>unproject(x,y,z)) || unproject(x,y);
+  };
   const withinReach=point=>{
     const from=thrower(), run=Math.hypot(point.x-from.x,point.y-from.y);
     return run<=throwRange ? point : {x:from.x+(point.x-from.x)*throwRange/run,y:from.y+(point.y-from.y)*throwRange/run};
@@ -1100,15 +1111,15 @@
   // go off against on the way, with a ring where it ends.
   function throwArc() {
     if (!aimMouse) return;
-    const from=thrower(), to=withinReach(unproject(aimMouse.x,aimMouse.y)), px=1/viewport.scale;
+    const from=thrower(), to=withinReach(aimAt(aimMouse.x,aimMouse.y)), px=1/viewport.scale;
     const run=Math.hypot(to.x-from.x,to.y-from.y), peak=.7+run*.2, steps=Math.max(24,Math.ceil(run*8));
     const charge={flight:{from:{x:from.x,y:from.y}},own:car.occupied?car:null};
-    const points=[];
+    const points=[], deckLift=area===Split?liner.height(from.x,from.y):0;
     let end={x:from.x,y:from.y,z:.9};
     for (let i=0;i<=steps;i++) {
       const t=i/steps;
       end={x:from.x+(to.x-from.x)*t,y:from.y+(to.y-from.y)*t,z:.9*(1-t)+peak*4*t*(1-t)};
-      points.push(project(end.x,end.y,end.z));
+      points.push(project(end.x,end.y,end.z+deckLift));
       if (i && i<steps && chargeStrikes(end.x,end.y,end.z,charge)) break;
     }
     const stroke=(path,width,style)=>{
@@ -1119,7 +1130,7 @@
     const ring=[];
     for (let i=0;i<=32;i++) {
       const a=i*Math.PI/16;
-      ring.push(project(end.x+Math.cos(a)*.6,end.y+Math.sin(a)*.6,end.z+.05));
+      ring.push(project(end.x+Math.cos(a)*.6,end.y+Math.sin(a)*.6,end.z+.05+deckLift));
     }
     ctx.save();
     stroke(points,7,"rgba(40,16,8,.8)"); stroke(ring,7,"rgba(40,16,8,.8)");
@@ -1190,7 +1201,7 @@
     ctx.beginPath();
     for (let i=0;i<=72;i++) {
       const a=i*Math.PI/36;
-      const [u,v]=project(from.x+Math.cos(a)*throwRange,from.y+Math.sin(a)*throwRange,.1);
+      const [u,v]=project(from.x+Math.cos(a)*throwRange,from.y+Math.sin(a)*throwRange,.1+(area===Split?liner.height(from.x,from.y):0));
       if (i) ctx.lineTo(u,v); else ctx.moveTo(u,v);
     }
     ctx.closePath();
@@ -1266,6 +1277,7 @@
   const dropCharge=()=>canThrow() && spendCharge(Demolition.place(area,player.x,player.y));
   // What a stick in flight goes off against: walls, trees, cars, enemies.
   function chargeStrikes(x,y,z,charge) {
+    if (area===Split && !liner.covers(charge.flight.from.x,charge.flight.from.y) && liner.strikes(x,y,z)) return true;
     const from=charge.flight.from, gone=Math.hypot(x-from.x,y-from.y);
     if (gone<.8) return false;
     if (z<1.8 && area===Split && roadObstacles().some(v=>!(v===charge.own && gone<2.6) && Traffic.bodyDistanceSquared(v,{x,y})<.03)) return true;
@@ -1330,6 +1342,9 @@
     shakeAt(x,y,9);
   }
   function detonate(charge) {
+    const onLiner=area===Split && liner.gap(charge.x,charge.y)<3 && !liner.state.gone && !liner.state.sinking;
+    // On her deck the fireball goes off up there, not down at sea level.
+    if (onLiner && charge.burstZ===undefined && liner.covers(charge.x,charge.y)) charge.burstZ=liner.height(charge.x,charge.y);
     const {x,y,source="player"}=charge, strike=source==="patrol";
     const R=strike?AirPatrol.radius:Demolition.radius;
     const wet=seaAt(x,y);
@@ -1385,7 +1400,12 @@
       Demolition.sunkAt(area,vessel.x,vessel.y,r,r,big,Math.floor(vessel.x*7+vessel.y));
       if (aboard) abandonShip();
     }
-    const result=Demolition.blast(area,x,y,strike?R:0,{wet});
+    const result=Demolition.blast(area,x,y,strike?R:0,{wet:wet || onLiner});
+    if (onLiner && !strike && liner.hit(x,y,charge.burstZ)) { shakeAt(x,y,liner.state.sinking?16:8); if (liner.state.sinking) {
+      const heli=AirResponse.current();
+      if (heli.state==="grounded" && liner.covers(heli.x,heli.y)) AirResponse.destroy();
+      leaveLiner();
+    } }
     if (charge.tank) countBuildings(result);
     reportArenaDamage(result);
     if (!result.collapses.length && !wet) reportBlast(x,y,result);
@@ -1397,12 +1417,100 @@
     queueRepaint(dirty);
   }
 
+  // --- The liner at anchor (liner.js) ----------------------------------------
+  // The boat the hero came in waits alongside while they walk her deck.
+  const linerAction=()=>{
+    if (area!==Split || finished || flight || car.occupied || AirResponse.piloted || liner.state.gone || liner.state.sinking || battle.hp<=0) return null;
+    if (ship.afloat) return !ship.sink && !ship.attack && Sailing.distance(ship,Liner.pontoon)<7 ? "board" : null;
+    return liner.aboard(player) && Sailing.distance(player,Liner.gangway)<4 && Sailing.distance(ship,Liner.pontoon)<9 ? "leave" : null;
+  };
+  function boardLiner() {
+    voyage.park();
+    Object.assign(player,{...Liner.gangway,angle:Math.PI});
+  }
+  // Back into the waiting boat; if she was lost, the nearest shore.
+  function leaveLiner() {
+    if (ship.afloat || !(liner.aboard(player) || liner.covers(player.x,player.y))) return;
+    path=[]; pendingMove=null; marker=null; battle.target=null;
+    // Flown here, or the boat is lost: the pilot is picked up and put ashore.
+    if (Sailing.distance(ship,Liner.pontoon)>=9 || !voyage.unpark(player)) Object.assign(player,Sailing.ports[0].land);
+    ship=voyage.active;
+    setCameraLocked(true); mapStamp=-Infinity; updateHud();
+  }
+  function stepLiner(dt) {
+    const gone=liner.step(dt,{
+      boom:(x,y,z)=>{ blastEffect(x,y,1.5,z); Sailing.waves.ring(area===Split?area:Split,x,y,{rx:1,speed:3,life:3,crests:2,foam:1,strength:1}); },
+      ripple:(x,y,r)=>Sailing.waves.ring(Split,x,y,{rx:r,ry:r*.5,speed:3,life:5,crests:3,foam:2,strength:1.1})
+    });
+    if (gone!=="gone") return;
+    liner.stamp(Split); voyage.refresh(); mapCache=null; mapStamp=-Infinity;
+    Sailing.waves.slick(Split,Liner.X+Liner.LENGTH/2,Liner.Y+Liner.BEAM/2,24,6,2);
+  }
+
+  // --- Where the helicopter can set down ----------------------------------------
+  const flatGround="pskqjgaborveuifxz";
+  function surfacePoint(x,y) {
+    if(area===Split && !liner.state.gone && !liner.state.sinking && liner.covers(x,y)) {
+      const open=liner.aboard({x,y});
+      return {z:open?liner.height(x,y):liner.solid(x,y),ok:open,wall:true};
+    }
+    const code=area.tile(Math.floor(x),Math.floor(y));
+    if(code==="~" || code===" ") return {z:0,ok:false};
+    const top=Demolition.surfaceAt(area,x,y);
+    if(top && top.z>.6) return {z:top.z,ok:top.flat};
+    return {z:Demolition.groundHeight(area,x,y),ok:flatGround.includes(code) || top!==undefined};
+  }
+  // Level ground under the whole of her skids.
+  function heliSurface(x,y) {
+    const spot=surfacePoint(x,y);
+    for(let i=0;i<8 && spot.ok;i++) {
+      const near=surfacePoint(x+Math.cos(i*Math.PI/4)*.5,y+Math.sin(i*Math.PI/4)*.5);
+      if(!near.ok || Math.abs(near.z-spot.z)>.3) spot.ok=false;
+    }
+    return spot;
+  }
+  // Where the pilot gets to: the spot itself, or from a roof the street below.
+  function stepDown(unit) {
+    const here={x:unit.x,y:unit.y};
+    const onFootAt=(x,y)=>area.walkable(Math.floor(x),Math.floor(y));
+    const level=(x,y)=>onFootAt(x,y) && Math.abs(unit.z-groundAt(area,x,y))<.5;
+    if(level(unit.x,unit.y)) {
+      // Out of one side door or the other, clear of the cabin.
+      for(const turn of [Math.PI/2,-Math.PI/2,Math.PI,0]) {
+        const x=unit.x+Math.cos(unit.angle+turn)*1.3, y=unit.y+Math.sin(unit.angle+turn)*1.3;
+        if(level(x,y)) return {x,y};
+      }
+      return area.standingPoint(here) ?? here;
+    }
+    for(let r=1;r<=10;r++) {
+      let best=null,gap=Infinity;
+      for(let dy=-r;dy<=r;dy++) for(let dx=-r;dx<=r;dx++) {
+        const x=Math.floor(unit.x)+dx+.5, y=Math.floor(unit.y)+dy+.5, d=Math.hypot(x-unit.x,y-unit.y);
+        if(d<gap && onFootAt(x,y) && !(area===Split && liner.covers(x,y))) { best={x,y}; gap=d; }
+      }
+      if(best) return best;
+    }
+    return null;
+  }
+  // A ring under the helicopter: green where she can land, red where not.
+  function landingMarker() {
+    if(area!==Split || !AirResponse.piloted) return;
+    const unit=AirResponse.current();
+    if(unit.settled) return;
+    const spot=heliSurface(unit.x,unit.y);
+    for(let i=0;i<20;i++) {
+      const a=i*Math.PI/10;
+      sign(unit.x+Math.cos(a)*1.3,unit.y+Math.sin(a)*1.3,Math.max(.2,spot.z+.12),"+",spot.ok?0x7dff9a:0xff6a4a);
+    }
+    sign(unit.x,unit.y,Math.max(.2,spot.z+.12),spot.ok?"H":"x",spot.ok?0x7dff9a:0xff6a4a);
+  }
+
   function pilotHelicopter(dt) {
     const held=new Set(pilotInputs.values()), axis=(a,b)=>Number(held.has(a))-Number(held.has(b));
     const controls=touchPilot.id===null
       ? {turn:axis("right","left"),thrust:axis("forward","back"),lift:axis("rise","sink")}
       : {turn:0,thrust:touchPilot.thrust,heading:touchPilot.heading,lift:touchPilot.lift};
-    const impact=AirResponse.pilot(dt,area,{...controls,assisted:phoneZoom.matches || touchPilot.id!==null});
+    const impact=AirResponse.pilot(dt,area,{...controls,assisted:phoneZoom.matches || touchPilot.id!==null,surface:heliSurface});
     const unit=AirResponse.current();
     Object.assign(player,{x:unit.x,y:unit.y});
     if(!impact) return;
@@ -1441,7 +1549,7 @@
 
   function useHelicopter() {
     if(AirResponse.piloted) {
-      const exit=AirResponse.leave();
+      const exit=AirResponse.leave(stepDown);
       if(!exit) return false;
       Object.assign(player,exit);
     } else {
@@ -2449,7 +2557,8 @@
     }
     if(heliCrashView) { camera.x=heliCrashView.x; camera.y=heliCrashView.y; }
     const crashHeight=heliCrashView?heliCrashView.height*.46*Math.max(.14,1-(time-heliCrashView.at)*.17):0;
-    const altitude=flying?jet.z*.8:AirResponse.piloted?AirResponse.current().z*.9:crashHeight;
+    const altitude=flying?jet.z*.8:AirResponse.piloted?AirResponse.current().z*.9:crashHeight ||
+      (area===Split && camera.locked ? liner.height(player.x,player.y) : 0);
     const [u,v] = project(camera.x,camera.y,altitude);
     viewport.dx = viewport.width*.5 - u*viewport.scale;
     viewport.dy = viewport.height*(viewport.width<750?.61:.59) - v*viewport.scale;
@@ -2457,7 +2566,7 @@
       viewport.dx+=shake.amp*(Math.sin(time*71)+.55*Math.sin(time*39+1.3))/1.55;
       viewport.dy+=shake.amp*(Math.cos(time*63)+.5*Math.sin(time*47+.4))/1.5*.8;
     }
-    const [px,py] = screenPoint(player.x,player.y,2.56+Demolition.groundHeight(area,player.x,player.y));
+    const [px,py] = screenPoint(player.x,player.y,2.56+groundAt(area,player.x,player.y));
     playerLabel.hidden=!!flight || AirResponse.piloted || Boolean(heliCrashView) || !!ship.attack || !!ship.sink || hole.dead || px<12 || px>viewport.width-12 || py<18 || py>viewport.height;
     playerLabel.style.left = `${px}px`;
     playerLabel.style.top = `${py-6}px`;
@@ -2531,6 +2640,7 @@
   function sceneDepth(col,row) {
     if (col<0 || row<0 || col>=world.columns || row>=world.rows) return -Infinity;
     let depth=still.depth[row*world.columns+col];
+    if (area===Split) depth=Math.max(depth,liner.depthAt(col,row));
     for (const L of layers) {
       const x=col-L.c0, y=row-L.r0;
       if (x<0 || y<0 || x>=L.cols || y>=L.rows) continue;
@@ -2541,6 +2651,8 @@
   }
 
   function sign(x, y, z, glyph, rgb, offsetX = 0, offsetY = 0) {
+    // Marks laid on the ground come up with the deck.
+    if (z<.2 && area===Split) z+=liner.height(x,y);
     const [px, py, depth] = project(x, y, z);
     const col = Math.floor(px / world.cellX) + offsetX;
     const row = Math.floor(py / world.cellY) + offsetY;
@@ -2569,8 +2681,8 @@
     if(!actorBuffers.has(grid)) actorBuffers.set(grid,buffer(grid));
     const pixels=actorBuffers.get(grid);
     // Figures stand on top of heaped earth (a fallen half of Gripe, a breach).
-    const lift=!scenery && !actor.vehicle && !actor.maritime && (isPlayer || actor.hp!==undefined || actor.type==="pickup") ?
-      Demolition.groundHeight(area,actor.x,actor.y) : 0;
+    const lift=!scenery && !actor.aircraft && !actor.vehicle && !actor.maritime && (isPlayer || actor.hp!==undefined || actor.type==="pickup") ?
+      groundAt(area,actor.x,actor.y) : !scenery && !actor.aircraft && !actor.vehicle && !actor.maritime && area===Split ? liner.height(actor.x,actor.y) : 0;
     const [footX,footY] = project(actor.x,actor.y,scenery ? actor.z ?? 0 : lift);
     const anchorX = grid.columns*grid.cellX/2, anchorY = grid.rows*grid.cellY*(scenery || actor.maritime || actor.vehicle ? .56 : .82);
     function localProject(x,y,z) {
@@ -3241,8 +3353,10 @@
     AirPatrol.effects(patrolRun,patrolJets,sign,motionPreference.matches);
     if(cementElapsed!==null) cementSmoke(cementElapsed);
     if (area===Split) { waterEffects(animationTime); BlackHole.glyphs(hole,animationTime,holeFx); }
+    if (area===Split) liner.glyphs(animationTime,motionPreference.matches);
     doorEffects(animationTime);
     shellGlyphs();
+    landingMarker();
     if(!ship.afloat && !car.occupied && !AirResponse.piloted && !heliCrashView && !hole.absorbed) circle(player.x,player.y,.78,0x81fff0,"+");
 
     const {dpr,scale,dx,dy,width,height} = viewport;
@@ -3261,6 +3375,7 @@
     if (area===Split) paintRedSea();
     if (area===Split) BlackHole.drawGround(hole,ctx,holeFx,animationTime);
     drawLayers();
+    if (area===Split) liner.draw(ctx,animationTime,motionPreference.matches);
     drawPatrolMark(patrolRun);
     textStyle(ctx,world.cellX*1.50);
     drawOverlay();
@@ -3710,7 +3825,7 @@
     if(heliAction.title!==heliLabel+" (F)") heliAction.title=heliLabel+" (F)";
     if(flyingHrt) {
       const rotor=AirResponse.current();
-      const altitude=rotor.settled?"Landed":`${rotor.z.toFixed(1)} tiles above ground`;
+      const altitude=rotor.settled?"Landed":`${Math.max(0,rotor.z-heliSurface(rotor.x,rotor.y).z).toFixed(1)} tiles above ground`;
       if(heliAltitude.value!==altitude) heliAltitude.value=altitude;
     }
     const hideGarage=!inGarage();
@@ -3767,9 +3882,10 @@
     const enterable=inSplit && !ship.afloat && drive.nearby(player);
     const boardable=inSplit && !car.occupied && voyage.boardable(player);
     const cruiseBoardable=boardable===voyage.cruise;
-    const hideBoatAction=flyingHrt || finished || expandedMap || !!flight || ship.afloat && !!(ship.attack || ship.sink) || !(ship.afloat?(nearby || transfer):boardable || enterable || car.occupied);
+    const hideBoatAction=flyingHrt || finished || expandedMap || !!flight || ship.afloat && !!(ship.attack || ship.sink) || !(ship.afloat?(nearby || transfer):boardable || enterable || car.occupied) && !linerAction();
     if(boatAction.hidden!==hideBoatAction) boatAction.hidden=hideBoatAction;
-    const action=car.occupied?"Park and get out":enterable?"Drive "+enterable.name:
+    const atLiner=linerAction();
+    const action=atLiner==="board"?"Board the liner":atLiner==="leave"?"Back to your boat":car.occupied?"Park and get out":enterable?"Drive "+enterable.name:
       ship.afloat && ship.cruise?(nearby && !nearby.land?"Return to small boat":"Dock cruise ship"):(transfer || cruiseBoardable)?"Board cruise ship":ship.afloat?"Go ashore":boardable?.great?"Board the explorer":boardable?.marina?"Board "+boardable.title:"Board ship";
     if(boatAction.textContent!==action)boatAction.textContent=action;
     boatAction.title=action+" (F)";
@@ -3828,7 +3944,7 @@
       : !flight && battle.hp>0 && !run && AirPatrol.pending(area)?"Fighter patrol inbound. Watch for the marked circle.":"";
     const heliNote=flyingHrt?(phoneZoom.matches
       ? (AirResponse.current().settled?"Hold Climb, then drag the stick to fly.":"Drag to fly, slide to Climb or Descend. Release to hover.")
-      : (AirResponse.current().settled?"R to climb. F to get out.":"WASD or arrows to fly. R to climb, C to descend.")):"";
+      : (AirResponse.current().settled?"R to climb. F to get out.":"WASD or arrows to fly. R to climb, C to descend. Green ring: clear to land.")):"";
     const bunkerNote=inSplit && !flight && battle.hp>0 ? (car.occupied && car.tank ? (tankWarn>0?"Fighter jets scrambled! Three strike runs: one hit and you are dead. Keep moving.":
       tankHint>0?"Right-click or T fires the main gun.":tankKills%HUNT?`Destroyed ${tankKills%HUNT} of ${HUNT}: then the jets come.`:"") :
       !riding ? Bunker.note(bunker,Math.hypot(player.x-Bunker.console.x,player.y-Bunker.console.y)) : "") : "";
@@ -3883,6 +3999,7 @@
     traffic.reset();
     leaveCrane(); works.reset(); yardView.reset();
     voyage.reset();ship=voyage.active;boarding=false;sailAfterBoard=null;walkAfterLanding=null;
+    liner.reset();
     fight.reset();
     cement.reset();
     finished=false;
@@ -3891,6 +4008,7 @@
     player.angle=-.25;
     enterArea(Split,Split.start);
     restoreScene();
+    liner.stamp(Split); voyage.refresh(); mapCache=null;
     drive.forgetTiles();
   }
 
@@ -4154,6 +4272,7 @@
       if(!AirResponse.piloted && !heliCrashView) fight.step(dt);
       stepDemolition(dt);
       stepWater(dt);
+      if (area===Split) stepLiner(dt);
       stepEmergency(dt);
       stepBlackHole(dt);
       if(area!==Split || !hole.started || hole.phase==="after") {
@@ -4220,6 +4339,7 @@
     const bounds = canvas.getBoundingClientRect();
     const x = event.clientX - bounds.left, y = event.clientY - bounds.top;
     if(ship.afloat || car.occupied)return unproject(x,y);
+    if(area===Split) { const deck=liner.walkPoint(z=>unproject(x,y,z)); if(deck) return deck; }
     return floorNear(unproject(x,y),event.pointerType==="touch" ? .28 : .14);
   }
 
@@ -4263,7 +4383,10 @@
     if(finished || expandedMap || ship.attack)return;
     if(canFly()) {beginFlight();return;}
     if(flight || area!==Split) return;
-    if(car.occupied) {
+    const atLiner=linerAction();
+    if(atLiner==="board") boardLiner();
+    else if(atLiner==="leave") leaveLiner();
+    else if(car.occupied) {
       if(!drive.leave(player,roadObstacles())) return;
       clearDriveInput(); markCars();
     } else if(!ship.afloat && drive.enter(player,preferred)) {
@@ -4607,7 +4730,7 @@
     canvas.focus({ preventScroll: true });
     if (tntArmed) {
       const bounds=canvas.getBoundingClientRect();
-      let point=unproject(event.clientX-bounds.left,event.clientY-bounds.top);
+      let point=aimAt(event.clientX-bounds.left,event.clientY-bounds.top);
       const from=thrower();
       // A mouse throws where the arc ends.
       if (event.pointerType==="mouse") {
@@ -4642,14 +4765,19 @@
       else moveTo(drive.doors(roadObstacles(),enemy)[0]);
       return;
     }
-    if(enemy===voyage.cruise && !ship.cruise) {
+    if(enemy===voyage.cruise && !ship.cruise && voyage.cruise.berth) {
       if(voyage.canTransfer()) operateVehicle();
       else if(ship.afloat) steer(voyage.cruise.berth.tender);
       else if(voyage.cruise.port) requestBoard(null,voyage.cruise);
       else requestBoard(voyage.cruise.berth.tender,voyage.boat);
       return;
     }
-    if(ship.afloat){steer(pointerTarget(event));return;}
+    if(ship.afloat){
+      const bounds=canvas.getBoundingClientRect(), x=event.clientX-bounds.left, y=event.clientY-bounds.top;
+      if(area===Split && liner.under(z=>unproject(x,y,z)) && voyage.setCourse({x:Liner.pontoon.x,y:Liner.pontoon.y+1})) { marker=null; mapStamp=-Infinity; }
+      else steer(pointerTarget(event));
+      return;
+    }
     if(enemy?.maritime){requestBoard(null,enemy);return;}
     // The great ship is painted by the yard view, so she is not among the clickable actors.
     if(area===Split && !car.occupied && voyage.great.launched && !voyage.great.sink) {

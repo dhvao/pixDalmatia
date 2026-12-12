@@ -168,6 +168,8 @@ def crash_cracks(page):
     page.evaluate("Object.assign(rover,{x:169.5,y:55.2,angle:-Math.PI/2,speed:0,route:[]})")
     button.click()
     page.wait_for_function("demolition.charges().length===1")
+    # The charge is lobbed out behind the car: read it once it has landed.
+    page.wait_for_function("Math.hypot(demolition.charges()[0].x-rover.x,demolition.charges()[0].y-rover.y)>1.2",timeout=4000)
     spot = page.evaluate("[demolition.charges()[0], {x:rover.x,y:rover.y,a:rover.angle}]")
     charge, car = spot
     behind = -(charge["x"] - car["x"]) * math.cos(car["a"]) - (charge["y"] - car["y"]) * math.sin(car["a"])

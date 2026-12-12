@@ -2319,6 +2319,31 @@ const Demolition=(()=>{
     });
     return s.occupancy=map;
   }
+  // The top of the scenery straight above x,y, for setting an aircraft down.
+  // Undefined where nothing stands on the tile, null where the point is clear
+  // of everything that does; `flat` says whether that top face is level.
+  function surfaceAt(area,x,y) {
+    const s=stateOf(area), list=occupancyOf(s).get(Math.floor(y)*100003+Math.floor(x));
+    if(!list?.length) return undefined;
+    let top=null, solid=false;
+    for(const index of list) {
+      const info=infoOf(s,index);
+      // Lamps, benches and the like give way, as they do to her in flight.
+      if(info.kind==="prop" || info.kind==="light") continue;
+      solid=true;
+      if(info.status!=="standing" || !s.facesOf) continue;
+      for(const face of info.tops ??= s.facesOf(index).filter(f=>f.upward)) {
+        const v=face.vertices;
+        let inside=false;
+        for(let i=0,j=3;i<4;j=i++) if((v[i][1]>y)!==(v[j][1]>y) &&
+          x<(v[j][0]-v[i][0])*(y-v[i][1])/(v[j][1]-v[i][1])+v[i][0]) inside=!inside;
+        if(!inside) continue;
+        const zs=v.map(p=>p[2]), z=Math.max(...zs);
+        if(!top || z>top.z) top={z,flat:z-Math.min(...zs)<.08};
+      }
+    }
+    return solid?top:undefined;
+  }
   // Check the swept cabin against solid map scenery at the current floor height.
   // Which bays of a long object have come down, and does it still stand?
   function bayState(area,index) {
@@ -3392,6 +3417,6 @@ const Demolition=(()=>{
 
   const known=type=>kindOfType.has(type);
   return {soft,crushable,kinds,kindOf,known,fuseTime,floatFuse,wetAt,radius,bagSize,attach,stateOf,infoOf,statsOf,plan,pose,posed,sinkPoint,splash,sunkAt,rumble,ruinRise,riseOf,blast,crash,rubbleTiles,blocksVehicles,parkedVehicle,strikeTop,ruinShape,groundHeight,
-    airContact,bayState,hitByHelicopter,crush,inZone,scorchBox,shader,place,toss,charges,particles,clouds,collapses,begin,step,finish,flush,reset,damaged,explode,puff,vehicleSmoke,glyphs,
+    airContact,surfaceAt,bayState,hitByHelicopter,crush,inZone,scorchBox,shader,place,toss,charges,particles,clouds,collapses,begin,step,finish,flush,reset,damaged,explode,puff,vehicleSmoke,glyphs,
     model,depots,get calm(){return calm;},set calm(v){calm=v;}};
 })();

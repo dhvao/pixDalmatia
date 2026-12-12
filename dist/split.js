@@ -3,7 +3,8 @@
 // Street plan in local tiles. The same footprints drive drawing, collision and the map.
 const Split = (() => {
   // `height` and `north` grow when the bay is widened at the end of the build.
-  const width=361, west=-96;
+  // `width` and `west` grow when the western channel is widened at the end of the build.
+  let width=361, west=-96;
   let height=389, north=-224;
   const start={x:18.5,y:24.5};
   const grid=Array.from({length:height},()=>Array(width).fill("~"));
@@ -71,7 +72,7 @@ const Split = (() => {
   ];
   const mapColors={p:"#b5a78d",s:"#e3d1ae",k:"#c9b894",q:"#e7d5b5","~":"#3a8494",
     e:"#cccbba",r:"#677579",v:"#c8c2af",a:"#dcbf89",b:"#bfab8a",g:"#89a17c",h:"#ad7157",w:"#968d7e",c:"#d6b378",m:"#bc8560",t:"#578270",j:"#b99e79",
-    u:"#515866",f:"#a8a9a0",i:"#819b77",o:"#ae5946",x:"#8f8273"};
+    u:"#515866",f:"#a8a9a0",i:"#819b77",o:"#ae5946",x:"#8f8273",z:"#e9e2cf",y:"#c9d2d6"};
   function fill(x,y,w,d,code) {
     for (let row=y;row<y+d;row++) {
       grid[row-north].fill(code,x-west,x-west+w);
@@ -305,6 +306,8 @@ const Split = (() => {
   for (const port of Sailing.ports) sites.push({name:port.name,port,approach:[Math.floor(port.land.x),Math.floor(port.land.y)],labelOffset:[0,-3]});
   for(const berth of Sailing.berths) sites.push({name:berth.name,sea:true,berth,
     approach:[Math.floor(berth.water.x),Math.floor(berth.water.y)]});
+  // The liner at anchor. liner.js lays her deck on the map when the game starts.
+  sites.push({name:"MS Jadranska Zvijezda",sea:true,approach:[141,149]});
   sites.push({name:Sailing.wreck.name,sea:true,activity:"danger",approach:[Math.floor(Sailing.wreck.x),Math.floor(Sailing.wreck.y)]});
   fill(Math.floor(kerum.x),Math.floor(kerum.y),1,1,"m");
   // Move the far shore of Kaštela Bay away, then everything that holds a place on it.
@@ -332,6 +335,12 @@ const Split = (() => {
   for(const spot of [Solin.jure,Solin.jure.approach,Cementara.works,Cementara.bench,Cementara.controls,
     ...Cementara.parts,Cementara.machine,Cementara.stack,Cementara.vent,Kastela.departures,
     Kastela.departureJet,Kastela.runway,...Sailing.shoals]) spot.y=Stretch.y(spot.y);
+  // Widen the channel round the western tip of Marjan so the cruise liner and
+  // the great ship fit between the shore and the clouds. Land that reached the
+  // old edge carries on into the new columns.
+  const widen=16;
+  for(const row of [...grid,...surfaces]) row.unshift(...Array(widen).fill(row[0]));
+  west-=widen; width+=widen;
   const mooredHulls=new Set();
   for(const o of objects) if(["boat","ferry","seaRock","portLiner","portCatamaran"].includes(o.type)) {
     for(let y=o.y;y<o.y+o.d;y++) for(let x=o.x;x<o.x+o.w;x++) mooredHulls.add(y*width+x);
@@ -340,7 +349,7 @@ const Split = (() => {
   const tile=(x,y)=>rows[y-north]?.[x-west] ?? " ";
   // "x" is rubble left by a collapsed building (see demolition.js). It is never
   // in the authored rows; setTiles writes it at runtime and restoreTiles undoes it.
-  const walkable=(x,y)=>"pskqjgaborvex".includes(tile(x,y));
+  const walkable=(x,y)=>"pskqjgaborvexz".includes(tile(x,y));
   const pristineRows=rows.slice();
   function setTiles(x,y,w,d,code) {
     for (let row=y;row<y+d;row++) {
@@ -356,6 +365,7 @@ const Split = (() => {
     const ground=tile(Math.floor(x),Math.floor(y));
     const isWater=ground==="~" || ground===" ";
     for(const berth of Sailing.berths) if(Sailing.distance({x,y},berth.water)<2) return {name:berth.name};
+    if(x>=100 && x<200 && y>=126 && y<152) return {name:"MS Jadranska Zvijezda"};
     for(const p of Sailing.ports) if(Math.hypot(x-p.land.x,y-p.land.y)<1.5) return {name:p.name};
     if(y>=83) {
       const port=Sailing.portForLand({x,y});
