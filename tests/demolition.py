@@ -154,7 +154,7 @@ def tnt_drop_fuse_and_scorch(page, phone):
 
 def crash_cracks(page):
     """Drive the 4×4 into a house at speed: it cracks, never falls."""
-    stand(page, 26.5, -17.5)
+    stand(page, 25.5,-16.5)
     page.keyboard.press("f")
     page.wait_for_function("rover.occupied")
     # The skill bar is hidden in the 4×4; the driving controls carry a TNT

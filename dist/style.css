@@ -78,10 +78,10 @@ button:focus-visible,select:focus-visible,#dungeon:focus-visible {outline:2px so
 #city-directions button {color:var(--ivory);background:#335449}
 .expanded .chart-position {border-top:1px solid #baad8d;padding-top:5px;font:italic 15px var(--serif)}
 .coordinates {font:11px var(--mono)}
-.helm-note,#boat-action,#flight-action,#door-action,#challenge-action {position:absolute;bottom:16px;left:50%;transform:translateX(-50%);margin:0;padding:8px 15px;
+.helm-note,#boat-action,#flight-action,#door-action,#bunker-action,#challenge-action {position:absolute;bottom:16px;left:50%;transform:translateX(-50%);margin:0;padding:8px 15px;
   max-width:min(375px,70%);text-align:center;background:var(--paper);color:var(--ink);font:italic 16px/1.2 var(--serif);box-shadow:1px 2px 0 #22382e70}
 .helm-note {pointer-events:none}
-#boat-action,#flight-action,#door-action {z-index:2;background:#1d464b;color:#fff0cb;border:1px solid #d2b982;font:600 14px var(--serif)}
+#boat-action,#flight-action,#door-action,#bunker-action {z-index:2;background:#1d464b;color:#fff0cb;border:1px solid #d2b982;font:600 14px var(--serif)}
 #challenge-action {z-index:2;background:#533828;color:#fff0cb;border:1px solid #d2b982;font:600 14px var(--serif)}
 #boat-action:not([hidden])+#flight-action:not([hidden]) {bottom:56px}
 .stage:has(canvas[inert]) .helm-note {left:50%;transform:translateX(-50%);bottom:8%;width:max-content;max-width:90%}
@@ -184,9 +184,9 @@ noscript {position:absolute;top:45%;background:var(--paper);color:var(--ink);pad
   .teleport .skill-mark {background-position:center}.dash .skill-mark {background-position:-50px center}
   .tnt .skill-mark {background-size:19px 19px;background-position:center}
   .skill kbd {font-size:8px}.skill small {font-size:9px}
-  /* A phone shows pictures, not words: ability names, the hero's numbers and the travel label drop away. */
-  .skill {justify-content:center}
-  .skill span {font-size:0}
+  /* A phone keeps the ability names but drops the numbers, key hints and travel label. */
+  .skill {justify-content:center;flex-direction:column;gap:2px}
+  .skill span {font-size:10px;line-height:1;font-weight:600}
   .skill:not(.tnt) small {display:none}
   .skill.tnt small {font-size:10px}
   .skill kbd {display:none}
@@ -194,7 +194,7 @@ noscript {position:absolute;top:45%;background:var(--paper);color:var(--ink);pad
   .map-panel {width:124px;right:9px;bottom:8px;padding:4px 5px 2px}
   #map-toggle {font-size:14px}
   #camera-lock {font-size:10px;min-height:23px}
-  .helm-note,#boat-action,#flight-action,#door-action,#challenge-action {left:9px;transform:none;bottom:10px;max-width:calc(100% - 151px);font-size:14px}
+  .helm-note,#boat-action,#flight-action,#door-action,#bunker-action,#challenge-action {left:9px;transform:none;bottom:10px;max-width:calc(100% - 151px);font-size:14px}
   .map-panel.expanded {width:94%;padding:10px}
   .map-magnify button {min-height:42px;min-width:42px}
   .complete-card {padding:26px 18px 24px}

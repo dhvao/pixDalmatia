@@ -17,9 +17,9 @@ def exercise(page):
             if(vehicle.drivable && vehicle.x!==0) parked[vehicle.vehicle]=vehicle;
             return draw(vehicle,...args);
         };
-        Object.assign(hero,{x:26.5,y:-17.5});
+        Object.assign(hero,{x:25.5,y:-16.5});
     }""")
-    reached(page,26.5,-17.5)
+    reached(page,25.5,-16.5)
     page.keyboard.press("f")
     page.wait_for_function("parked.rover?.occupied")
     page.evaluate("""()=>{
