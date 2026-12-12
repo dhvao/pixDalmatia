@@ -1,6 +1,6 @@
 # Terrain and the tile grid
 
-The finished Split area is a grid of 361 columns × 449 rows. `Split.west=-96` and `Split.north=-284` give x −96…264 and y −284…164. The authored map starts at y −224 before `Stretch` widens Kaštela Bay by 60 rows. Each tile character controls the ground rendering, movement and chart colour.
+The finished Split area is a grid of 361 columns × 659 rows. `Split.west=-96` and `Split.north=-284` give x −96…264 and y −284…374 (the rows south of y 164 are open sea for Hvar, the Pakleni islands and Vis). The authored map starts at y −224 before `Stretch` widens Kaštela Bay by 60 rows. Each tile character controls the ground rendering, movement and chart colour.
 
 Objects (houses, trees, benches) are drawn separately from the tiles, but their footprint is also written into the grid so that collision and the map agree with the art.
 

@@ -86,8 +86,8 @@ def chart_checks(page, start, move_x, move_y):
     toggle=page.locator("#map-toggle")
     toggle.click()
     activities=page.locator('#city-destination optgroup[label="Activities"] > option').all_text_contents()
-    for name in ["Kampus Garage","Jure","Small boat","Cruise ship","Lay the keel","Fit the cabin",
-                 "Launch the pilot boat","Brodosplit TNT refill","Cementara Sv. Kajo TNT refill",
+    for name in ["Kampus Garage","Jure","Small boat","Cruise ship",
+                 "Škver crane","Brodosplit TNT refill","Cementara Sv. Kajo TNT refill",
                  "Peristil Sphinx","Kerum","Parked Coupé"]:
         assert name in activities
     center=page.locator("#minimap").bounding_box()

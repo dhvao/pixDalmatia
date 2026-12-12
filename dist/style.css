@@ -78,10 +78,10 @@ button:focus-visible,select:focus-visible,#dungeon:focus-visible {outline:2px so
 #city-directions button {color:var(--ivory);background:#335449}
 .expanded .chart-position {border-top:1px solid #baad8d;padding-top:5px;font:italic 15px var(--serif)}
 .coordinates {font:11px var(--mono)}
-.helm-note,#boat-action,#flight-action,#challenge-action {position:absolute;bottom:16px;left:50%;transform:translateX(-50%);margin:0;padding:8px 15px;
+.helm-note,#boat-action,#flight-action,#door-action,#challenge-action {position:absolute;bottom:16px;left:50%;transform:translateX(-50%);margin:0;padding:8px 15px;
   max-width:min(375px,70%);text-align:center;background:var(--paper);color:var(--ink);font:italic 16px/1.2 var(--serif);box-shadow:1px 2px 0 #22382e70}
 .helm-note {pointer-events:none}
-#boat-action,#flight-action {z-index:2;background:#1d464b;color:#fff0cb;border:1px solid #d2b982;font:600 14px var(--serif)}
+#boat-action,#flight-action,#door-action {z-index:2;background:#1d464b;color:#fff0cb;border:1px solid #d2b982;font:600 14px var(--serif)}
 #challenge-action {z-index:2;background:#533828;color:#fff0cb;border:1px solid #d2b982;font:600 14px var(--serif)}
 #boat-action:not([hidden])+#flight-action:not([hidden]) {bottom:56px}
 .stage:has(canvas[inert]) .helm-note {left:50%;transform:translateX(-50%);bottom:8%;width:max-content;max-width:90%}
@@ -186,10 +186,19 @@ noscript {position:absolute;top:45%;background:var(--paper);color:var(--ink);pad
   .teleport .skill-mark {background-position:center}.dash .skill-mark {background-position:-50px center}
   .tnt .skill-mark {background-size:19px 19px;background-position:center}
   .skill kbd {font-size:8px}.skill small {font-size:9px}
+  /* A phone shows pictures, not words: ability names, the hero's numbers and the travel label drop away. */
+  .skill {justify-content:center}
+  .skill span {font-size:0}
+  .skill:not(.tnt) small {display:none}
+  .skill.tnt small {font-size:10px}
+  .skill kbd {display:none}
+  #hero-name,#hp-text,#character-status {display:none}
+  #teleport-zagreb {font-size:0;min-width:34px}
+  #teleport-zagreb::before {content:"✈";font-size:16px}
   .map-panel {width:124px;right:9px;bottom:8px;padding:4px 5px 2px}
   #map-toggle {font-size:14px}
   #camera-lock {font-size:10px;min-height:23px}
-  .helm-note,#boat-action,#flight-action,#challenge-action {left:9px;transform:none;bottom:10px;max-width:calc(100% - 151px);font-size:14px}
+  .helm-note,#boat-action,#flight-action,#door-action,#challenge-action {left:9px;transform:none;bottom:10px;max-width:calc(100% - 151px);font-size:14px}
   .map-panel.expanded {width:94%;padding:10px}
   .map-magnify button {min-height:42px;min-width:42px}
   .complete-card {padding:26px 18px 24px}
@@ -269,16 +278,22 @@ noscript {position:absolute;top:45%;background:var(--paper);color:var(--ink);pad
   #helm:has(#drive-controls:not([hidden])) > :not(#drive-controls) {display:none}
   #drive-controls {width:100%;justify-content:space-between;gap:4px}
   #drive-controls .drive-pad {display:none}
-  #drive-joystick {position:relative;display:grid;place-items:center;flex:none;margin:0 auto;width:clamp(116px,min(40vw,30vh),156px);aspect-ratio:1;
+  #drive-joystick,#crane-joystick {position:relative;display:grid;place-items:center;flex:none;margin:0 auto;width:clamp(116px,min(40vw,30vh),156px);aspect-ratio:1;
     border:1px solid #b49a72;border-radius:50%;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;
     background:radial-gradient(circle,#31504f,#142c30 72%);box-shadow:inset 0 2px 6px #081c21,inset 0 0 0 3px #ffffff0c,0 2px 4px #08171a}
-  #drive-joystick i {position:absolute;font:normal 13px/1 var(--mono);color:#d3ad71;pointer-events:none}
+  #drive-joystick i,#crane-joystick i {position:absolute;font:normal 13px/1 var(--mono);color:#d3ad71;pointer-events:none}
   .stick-up {top:7px} .stick-down {bottom:7px} .stick-left {left:7px} .stick-right {right:7px}
   .joystick-knob {width:44%;aspect-ratio:1;border:1px solid #e4c58f;border-radius:50%;
     background:radial-gradient(circle at 38% 29%,#b0c0ac,#6e8980 42%,#365452 77%);
     box-shadow:inset 0 0 0 3px #ffffff1c,0 4px 0 #10292d,0 6px 9px #061719b3;
     transform:translate(var(--stick-x,0px),var(--stick-y,0px))}
-  #drive-joystick[data-active] .joystick-knob {border-color:#ffdeb0}
+  #drive-joystick[data-active] .joystick-knob,#crane-joystick[data-active] .joystick-knob {border-color:#ffdeb0}
+  #crane-deck:not([hidden]) {display:flex;grid-column:1/-1;grid-row:2;align-items:center;justify-content:space-between;gap:12px;padding:0 6px}
+  #crane-exit {width:44px;height:44px;border-radius:50%;border:1px solid #c2aa7b;background:#314d4c;color:var(--ivory);font:20px/1 var(--serif);touch-action:manipulation}
+  .bottom-bar:has(#crane-deck:not([hidden])) .skillbar {display:none}
+  /* No words on a phone: the crane is the stick, the hint is the view itself. */
+  .work-task b,.work-task p,#crane-controls {display:none}
+  #yard-task:has(#yard-action[hidden]) {display:none}
   #drive-controls #drive-tnt {width:44px;height:44px}
 }
 
@@ -468,3 +483,20 @@ noscript {position:absolute;top:45%;background:var(--paper);color:var(--ink);pad
   .throwing .map-panel:not(.expanded) {visibility:hidden}
   .throwing .helm-note {top:8px;bottom:auto}
 }
+
+
+/* Škver crane controls. */
+#yard-task kbd {font:10px var(--mono);opacity:.65}
+#crane-readout {margin:0 0 6px;font:12px var(--mono);white-space:pre-line}
+#crane-readout:empty {display:none}
+#crane-controls button {touch-action:none;user-select:none;min-height:34px;margin:0}
+.crane-pad {display:grid;grid-template-columns:repeat(3,58px);gap:3px;justify-content:center;margin-bottom:5px}
+.crane-pad [data-crane=north] {grid-column:2}
+.crane-pad [data-crane=west] {grid-column:1;grid-row:2}
+.crane-pad [data-crane=south] {grid-column:2;grid-row:2}
+.crane-pad [data-crane=east] {grid-column:3;grid-row:2}
+.crane-row {display:flex;gap:3px;margin-top:3px}
+.crane-row button {flex:1}
+.stage.craning .map-panel {display:none}
+
+#crane-deck {display:none}

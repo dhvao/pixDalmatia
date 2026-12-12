@@ -48,19 +48,19 @@ def exercise(page):
     page.evaluate("""()=>{window.mooring={x:vessel.x,y:vessel.y};
         const model=Sailing.liner; Sailing.liner=(ship,t)=>{window.liner=ship;return model(ship,t)};}""")
     chart(page,"Hvar harbour","Sail here")
-    page.wait_for_function("window.liner && Sailing.distance(liner,Sailing.berths[1].water)<.1",timeout=35000)
+    page.wait_for_function("window.liner && Sailing.distance(liner,Sailing.berths[1].water)<.1",timeout=110000)
     page.get_by_role("button",name="Dock cruise ship",exact=True).click()
     page.wait_for_function("!liner.afloat && Split.canTravel(hero,hero)")
     assert page.evaluate("()=>Sailing.distance(vessel,mooring)===0 && !vessel.afloat")
     page.get_by_role("button",name="Board cruise ship",exact=True).click()
     chart(page,"Split cruise berth","Sail here")
-    page.wait_for_function("Sailing.distance(liner,Sailing.berths[0].water)<.1",timeout=35000)
+    page.wait_for_function("Sailing.distance(liner,Sailing.berths[0].water)<.1",timeout=110000)
     page.get_by_role("button",name="Return to small boat",exact=True).click()
     page.wait_for_function("vessel.afloat && !liner.afloat && Sailing.distance(vessel,mooring)===0")
     for name in ["St Nicholas Island","Gull Islet"]:
         chart(page,name,"Sail here")
-        page.wait_for_function("name=>Sailing.distance(vessel,Sailing.ports.find(p=>p.name===name).water)<1",arg=name,timeout=35000)
-        page.get_by_role("button",name="Go ashore").click(timeout=35000)
+        page.wait_for_function("name=>Sailing.distance(vessel,Sailing.ports.find(p=>p.name===name).water)<1",arg=name,timeout=110000)
+        page.get_by_role("button",name="Go ashore").click(timeout=110000)
         page.wait_for_function("!vessel.afloat")
         page.wait_for_function("name=>document.querySelector('#room-name').textContent===name",arg=name)
         page.get_by_role("button",name="Board ship").click()
@@ -76,7 +76,7 @@ def exercise(page):
     page.get_by_role("button",name="Board ship").click()
     page.wait_for_function("vessel.afloat")
     chart(page,"Wreck of the Sirena","Sail here")
-    page.wait_for_function("vessel.attack>0",timeout=35000)
+    page.wait_for_function("vessel.attack>0",timeout=110000)
     page.wait_for_function("!document.querySelector('#complete').hidden")
     assert page.locator("#hp-bar").evaluate("e=>e.value")==0
     assert page.locator("#complete-title").text_content()=="Dead"

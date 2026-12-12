@@ -1,0 +1,619 @@
+"use strict";
+
+// The Škver great berth: a warehouse that makes ship sections, a bridge crane
+// the hero drives, and the ship that is stacked in the water section by
+// section. This file holds the rules and the models; yard-view.js draws them
+// and sailing.js sails the finished ship.
+const Works=(()=>{
+  const {noise}=World;
+  // Sections are modelled once per eighth of a turn, with the faces that hide
+  // from the camera dropped in the turned frame, so that a section that comes
+  // out of the hall sideways shows its windows and its hull colours.
+  let ROT=0;
+  const rc=(u,v)=>[u*Math.cos(ROT)-v*Math.sin(ROT),u*Math.sin(ROT)+v*Math.cos(ROT)];
+  const box=(m,u,v,z,l,w,h,k,light=1)=>{ const [x,y]=rc(u,v); World.box(m,x,y,z,l,w,h,k,light,ROT); };
+  const surface=(m,q,k,light=1)=>World.surface(m,ROT?q.map(([u,v,z])=>[...rc(u,v),z]):q,k,light);
+  const lathe=(m,u,v,z,rings,sides,k,rot=0,stretch=1)=>{ const [x,y]=rc(u,v); World.lathe(m,x,y,z,rings,sides,k,rot+ROT,stretch); };
+  const clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,v));
+  const ease=t=>t*t*(3-2*t);
+  const mat=(color,more)=>({color,texture:"fine",...more});
+  const steel=mat([120,130,138]), dark=mat([52,58,66]), yellow=mat([240,184,40]), black=mat([34,36,40]);
+  const white=mat([238,238,230]), cream=mat([226,220,200]), red=mat([186,52,44]), navy=mat([28,48,84]);
+  const teak=mat([176,128,82]), glass=mat([66,104,132],{window:true}), orange=mat([232,116,40]), blue=mat([40,110,180]);
+  const rope=mat([196,168,112]), rust=mat([150,92,64]), skin=mat([224,178,142]), plate=mat([96,116,130]);
+
+  // ---- the yard ------------------------------------------------------------
+  const berth={x:44,y:-124};                  // centre of the ship as it is built
+  const pad={x:44,y:-107};                    // where the cart sets sections down
+  const door={x:32.4,y:-107};                 // the hall's east door
+  const booth={x:39.5,y:-100.5};              // the crane driver stands here
+  const lines=[{x:37.5,y:-117.5,end:-7.5},{x:51.5,y:-117.5,end:7}]; // mooring bollards
+  const gangway={x:44.5,y:-117.5};
+  const anchorage={x:44,y:-132};              // where the launched ship lies
+  const rails={west:32.5,east:55.5,north:-129.5,south:-101.5,height:11,posts:[-101.5,-112.5,-117.5,-129.5]};
+  const reach={x0:35,x1:53,y0:-128.5,y1:-103};  // where the hook can go
+  const SLING=1.7;
+
+  // ---- the sections ---------------------------------------------------------
+  // Each is modelled about its own centre with its base at z=0: u runs from
+  // bow (−) to stern (+), v across. `at` is its place on the ship (u, base z).
+  // A loft: stations are [u, half beam]; bands are [z0, z1, scale0, scale1, material].
+  function loft(m,stations,bands,deck,off=0) {
+    const both=(q,k)=>{ q=q.map(([u,v,z])=>[u,v+off,z]); surface(m,q,k); surface(m,[q[3],q[2],q[1],q[0]],k); };
+    for(let i=1;i<stations.length;i++) {
+      const [u0,w0]=stations[i-1], [u1,w1]=stations[i];
+      for(const [z0,z1,a,b,k] of bands) for(const side of [-1,1])
+        both([[u0,side*w0*a,z0],[u1,side*w1*a,z0],[u1,side*w1*b,z1],[u0,side*w0*b,z1]],k);
+      const top=bands[bands.length-1];
+      both([[u0,-w0*top[3],top[1]],[u1,-w1*top[3],top[1]],[u1,w1*top[3],top[1]],[u0,w0*top[3],top[1]]],deck);
+    }
+    // Close the two ends, where a section meets its neighbour.
+    for(const [u,w] of [stations[0],stations[stations.length-1]]) for(const [z0,z1,a,b] of bands) {
+      if(w<.05) continue;
+      both([[u,-w*a,z0],[u,w*a,z0],[u,w*b,z1],[u,-w*b,z1]],rust);
+    }
+  }
+  const hullBands=[[0,.45,.8,.9,red],[.45,.62,.9,.93,white],[.62,2,.93,1,navy],[2,2.18,1.03,1.03,white]];
+  const B=(m,u,v,z,l,w,h,k)=>box(m,u,v,z,l,w,h,k);
+  // ---- the explorer's deck crane ---------------------------------------------
+  // A knuckle-boom crane on the work deck, in ship coordinates (u aft, v across,
+  // z up from the keel). Its pose is {slew, boom, knuckle, line}: slew turns it
+  // (0 = pointing aft), boom and knuckle are the raise of the two arms and line
+  // is how far the hook hangs below the tip. `craneTip` says where the hook is,
+  // so a later job (fishing things out of the sea) only has to move the pose.
+  const craneMount=[4.6,1.9,3.8], craneStowed={slew:Math.PI*.82,boom:.12,knuckle:-.55,line:.35};
+  const ARM=[3.6,3.1];
+  function craneJoints(pose) {
+    const [u0,v0,z0]=craneMount, c=Math.cos(pose.slew), s=Math.sin(pose.slew);
+    const elbow=[u0+c*ARM[0]*Math.cos(pose.boom),v0+s*ARM[0]*Math.cos(pose.boom),z0+ARM[0]*Math.sin(pose.boom)];
+    const a2=pose.boom+pose.knuckle;
+    const tip=[elbow[0]+c*ARM[1]*Math.cos(a2),elbow[1]+s*ARM[1]*Math.cos(a2),elbow[2]+ARM[1]*Math.sin(a2)];
+    return {base:[u0,v0,z0],elbow,tip,hook:[tip[0],tip[1],tip[2]-pose.line]};
+  }
+  // A square bar from A to B, faces turned outwards.
+  function strut(m,A,P,t,k) {
+    const d=[P[0]-A[0],P[1]-A[1],P[2]-A[2]], len=Math.hypot(...d)||1, n=d.map(x=>x/len);
+    let e=[-n[1],n[0],0]; const el=Math.hypot(...e); e=el<1e-3?[1,0,0]:e.map(x=>x/el);
+    const f=[n[1]*e[2]-n[2]*e[1],n[2]*e[0]-n[0]*e[2],n[0]*e[1]-n[1]*e[0]];
+    const at=(p,a,b)=>[p[0]+(e[0]*a+f[0]*b)*t,p[1]+(e[1]*a+f[1]*b)*t,p[2]+(e[2]*a+f[2]*b)*t];
+    const ring=[[-1,-1],[1,-1],[1,1],[-1,1]];
+    const face=(q,out)=>{
+      const u=[q[1][0]-q[0][0],q[1][1]-q[0][1],q[1][2]-q[0][2]], w=[q[2][0]-q[0][0],q[2][1]-q[0][1],q[2][2]-q[0][2]];
+      const c=[u[1]*w[2]-u[2]*w[1],u[2]*w[0]-u[0]*w[2],u[0]*w[1]-u[1]*w[0]];
+      World.surface(m,c[0]*out[0]+c[1]*out[1]+c[2]*out[2]<0?q.slice().reverse():q,k);
+    };
+    for(let i=0;i<4;i++) {
+      const [a,b]=ring[i],[a2,b2]=ring[(i+1)%4], mid=[(e[0]*(a+a2)+f[0]*(b+b2)),(e[1]*(a+a2)+f[1]*(b+b2)),(e[2]*(a+a2)+f[2]*(b+b2))];
+      face([at(A,a,b),at(A,a2,b2),at(P,a2,b2),at(P,a,b)],mid);
+    }
+    face(ring.map(([a,b])=>at(P,a,b)),n); face(ring.map(([a,b])=>at(A,a,b)),n.map(x=>-x));
+  }
+  // The crane on the ship lying at x,y with heading a (bow along −u turned by a).
+  function deckCrane(x,y,a,pose=craneStowed,out=[],baseZ=0) {
+    const c=Math.cos(a), s=Math.sin(a), W=([u,v,z])=>[x+u*c-v*s,y+u*s+v*c,z+baseZ];
+    const j=craneJoints(pose);
+    const turret=[j.base[0],j.base[1],j.base[2]+.05];
+    World.box(out,...W(turret).slice(0,2),turret[2]+baseZ,.8,.8,.55,yellow,1,a+pose.slew);
+    strut(out,W([turret[0],turret[1],turret[2]+.45]),W(j.elbow),.17,yellow);
+    strut(out,W(j.elbow),W(j.tip),.12,yellow);
+    strut(out,W([turret[0]+.25*Math.cos(pose.slew),turret[1]+.25*Math.sin(pose.slew),turret[2]+.3]),
+      W([(j.base[0]+j.elbow[0])/2,(j.base[1]+j.elbow[1])/2,(j.base[2]+j.elbow[2])/2]),.09,dark);
+    strut(out,W(j.tip),W([j.hook[0],j.hook[1],j.hook[2]+.18]),.025,black);
+    const [hx,hy,hz]=W(j.hook); World.box(out,hx,hy,hz,.26,.22,.2,orange,1,a+pose.slew);
+    return out;
+  }
+  function rail(m,u0,u1,v,z) {
+    B(m,(u0+u1)/2,v,z+.42,u1-u0,.07,.07,white);
+    for(let u=u0+.1;u<u1;u+=.7) B(m,u,v,z,.06,.06,.45,white);
+  }
+  // A deckhouse: walls, a band of separate windows on every face and a roof.
+  function house(m,u,v,z,l,w,h,pitch=.85) {
+    B(m,u,v,z,l,w,h,white);
+    for(let a=-l/2+.55;a<l/2-.3;a+=pitch) for(const side of [-1,1])
+      B(m,u+a,v+side*(w/2+.02),z+h*.35,pitch*.55,.05,h*.42,glass);
+    for(let b=-w/2+.55;b<w/2-.3;b+=pitch) for(const side of [-1,1])
+      B(m,u+side*(l/2+.02),v+b,z+h*.35,.05,pitch*.55,h*.42,glass);
+    B(m,u,v,z+h,l+.3,w+.3,.14,cream);
+  }
+  function boat(m,u,v,z) {
+    loft(m,[[u-1,.05],[u-.55,.36],[u+.55,.36],[u+1,.05]],[[z,z+.35,.7,1,orange]],white,v);
+    for(const a of [-.6,.6]) B(m,u+a,v,z-.35,.1,.1,.75,steel);
+  }
+  // The explorer: an ice-class expedition ship in three pieces. A red hull
+  // with a work deck aft (A-frame, the deck crane's pedestal, a yellow
+  // submersible), the white accommodation and laboratory block, and the
+  // bridge under its mast. The crane's boom moves, so it is drawn by
+  // `deckCrane` rather than baked into the hull.
+  const iceBands=[[0,.55,.55,.82,black],[.55,.75,.82,.88,white],[.75,2.42,.88,1,red],[2.42,2.6,1.03,1.03,white]];
+  const sections=[
+    {name:"Ice-class hull and work deck",short:"hull",length:16,beam:6.4,height:2.6,at:[0,0],
+      draw(m) {
+        loft(m,[[-8,.02],[-6.6,1.3],[-4.4,2.8],[-1.2,3.2],[4.4,3.2],[6.9,3.05],[8,2.65]],iceBands,plate);
+        // An ice knife at the stem and a row of portholes along both sides.
+        B(m,-7.85,0,.1,.55,.18,1.8,black);
+        for(let u=-4.2;u<=4.2;u+=.9) for(const s of [-1,1]) B(m,u,s*(u<-3.2?2.95:3.22),1.5,.24,.06,.24,glass);
+        for(const s of [-1,1]) { B(m,-5.7,s*2.1,1.85,.55,.12,.45,black); B(m,-5.7,s*2.16,1.95,.28,.1,.22,steel); }
+        // Foredeck: teak, a windlass and the bow mast.
+        B(m,-4.4,0,2.6,4,4.4,.05,teak);
+        for(const v of [-.6,.6]) lathe(m,-5.3,v,2.65,[[0,.24],[.34,.17],[.42,.24]],8,dark);
+        B(m,-6.6,0,2.6,.13,.13,2.1,white); B(m,-6.6,0,4.65,.2,.2,.18,yellow);
+        // Work deck aft: hatches, the crane pedestal, a submersible and the A-frame over the stern.
+        for(const u of [1.8,3.4]) B(m,u,0,2.6,1.2,3,.08,dark);
+        const [cu,cv]=craneMount;
+        lathe(m,cu,cv,2.6,[[0,.5],[.25,.42],[1.05,.36]],10,yellow); B(m,cu,cv,3.6,.9,.9,.2,dark);
+        B(m,cu-1.6,cv-.4,2.6,.18,.18,1.05,yellow); B(m,cu-1.6,cv-.4,3.62,.4,.18,.08,dark);
+        B(m,5.9,-1.2,2.6,1.7,1.2,.2,dark);
+        lathe(m,5.9,-1.2,2.8,[[0,.36],[.55,.54],[1.05,.42],[1.22,.13]],10,yellow,0,1.6);
+        B(m,5.55,-1.2,3.9,.4,.34,.27,glass);
+        for(const v of [-2.65,2.65]) { B(m,7.5,v,2.6,.3,.3,2.7,orange); B(m,7.4,v,2.6,.66,.4,.27,dark); }
+        B(m,7.5,0,5.3,.36,5.66,.32,orange); B(m,7.5,0,4.85,.06,.06,.5,dark);
+        for(const s of [-1,1]) rail(m,1.2,7,s*3.08,2.6);
+      }},
+    {name:"Accommodation and laboratories",short:"lab block",length:8,beam:5.4,height:1.9,at:[-1.6,2.6],
+      draw(m) {
+        house(m,0,0,0,7.6,4.7,1.72,.75);
+        B(m,0,0,0,7.9,5.1,.06,teak);
+        for(const s of [-1,1]) {
+          rail(m,-3.9,3.9,s*2.52,0);
+          // Expedition boats: orange inflatables on their davits.
+          for(const u of [-1.7,1.7]) {
+            loft(m,[[u-.8,.08],[u-.5,.34],[u+.6,.34],[u+.85,.26]],[[0,.3,.9,1,orange]],dark,s*2.85);
+            B(m,u,s*2.6,.95,.08,.5,.08,steel); B(m,u-.65,s*2.45,0,.08,.08,1.05,steel); B(m,u+.65,s*2.45,0,.08,.08,1.05,steel);
+          }
+        }
+        // A short funnel in the expedition colours at the back of the roof.
+        lathe(m,2.8,0,1.86,[[0,.68],[1,.62]],10,white,0,.8);
+        lathe(m,2.8,0,2.86,[[0,.62],[.26,.61]],10,orange,0,.8);
+        lathe(m,2.8,0,3.12,[[0,.61],[.2,.58]],10,black,0,.8);
+        for(const u of [-2.5,-.8]) B(m,u,0,1.86,.75,.75,.12,steel);
+      }},
+    {name:"Bridge and radar mast",short:"bridge",length:4.2,beam:6.6,height:2.5,at:[-3.4,4.5],
+      draw(m) {
+        B(m,.2,0,0,3.6,4.4,1,white);
+        B(m,-.15,0,1,3.3,4.4,.76,glass);
+        for(let v=-2.1;v<=2.11;v+=.42) B(m,-1.82,v,1,.05,.07,.76,white);
+        for(let u=-1.7;u<=1.5;u+=.53) for(const s of [-1,1]) B(m,u,s*2.22,1,.07,.05,.76,white);
+        B(m,0,0,1.76,4,4.9,.16,white);
+        // Bridge wings to either side.
+        for(const s of [-1,1]) { B(m,-.7,s*2.8,.9,1.1,1,.12,cream); B(m,-.7,s*3.25,1.02,1.1,.08,.47,white); }
+        // The mast: two radar scanners, a satellite dome each side and the lights.
+        B(m,.6,0,1.92,.2,.2,2.2,white);
+        B(m,.6,0,2.85,.13,2.1,.13,dark); B(m,.6,0,3.72,.13,1.6,.1,dark);
+        for(const v of [-1.1,1.1]) lathe(m,1.3,v,1.92,[[0,.15],[.38,.13],[.54,.37],[.86,.39],[1.12,.2],[1.18,.02]],10,white);
+        B(m,.6,.8,4.1,.15,.15,.15,red); B(m,.6,-.8,4.1,.15,.15,.15,mat([60,200,110])); B(m,.6,0,4.12,.15,.15,.22,yellow);
+      }}
+  ];
+  const TURNS=8, built=sections.map(()=>[]);
+  function modelAt(i,q) {
+    if(!built[i][q]) { const m=[]; ROT=q*Math.PI*2/TURNS; try { sections[i].draw(m); } finally { ROT=0; } built[i][q]=m; }
+    return built[i][q];
+  }
+
+  // Faces of section `i` set down at x,y,z and turned by `a`.
+  function posed(i,x,y,z,a=0,out=[]) {
+    // The nearest eighth-turn model, turned by what is left over.
+    const q=Math.round(a*TURNS/(Math.PI*2)), rest=a-q*Math.PI*2/TURNS, c=Math.cos(rest), s=Math.sin(rest);
+    for(const f of modelAt(i,((q%TURNS)+TURNS)%TURNS)) {
+      const vertices=f.vertices.map(([u,v,h])=>[x+u*c-v*s,y+u*s+v*c,z+h]);
+      // Turning a face can turn its back to the camera, so light it afresh.
+      surface(out,vertices,f.material,1);
+    }
+    return out;
+  }
+  const seat=i=>({x:berth.x+sections[i].at[0],y:berth.y,z:sections[i].at[1],a:0});
+  // The whole ship as it stands, centred on x,y and heading a (0 = bow west).
+  function ship(count,x=berth.x,y=berth.y,a=0,out=[],crane=null) {
+    const c=Math.cos(a), s=Math.sin(a);
+    for(let i=0;i<count;i++) {
+      const [u,z]=sections[i].at;
+      posed(i,x+u*c,y+u*s,z,a,out);
+    }
+    if(count>=1) deckCrane(x,y,a,crane ?? craneStowed,out);
+    return out;
+  }
+
+  // ---- rules -----------------------------------------------------------------
+  const SINKT=4, MAKE=1.8, ROLL=2.2, WELD=1.1, SET=.45, LAUNCH=7;
+  function create() {
+    const w={};
+    function reset() {
+      Object.assign(w,{
+        placed:0, phase:"quiet", t:0, operating:false,
+        crane:{x:booth.x+3,y:-112,z:8,vx:0,vy:0,swing:[0,0],spin:[0,0],target:null},
+        sink:null, wreck:null, craneHp:100, debris:[], falling:[], load:null, auto:{dwell:0,down:false,hold:0}, lines:[false,false], note:"", noteAge:0,
+        ship:{x:berth.x,y:berth.y,a:0}, fireworks:[], sparks:[], splashes:[], smoke:[], launched:false
+      });
+    }
+    reset();
+    const say=text=>{ w.note=text; w.noteAge=0; };
+    // Whatever hangs on the hook drops when the hull or the crane goes: into
+    // the water to sink, or onto the quay to break up.
+    const wet=(x,y)=>typeof Split!=="undefined" && "~ ".includes(Split.tile(Math.floor(x),Math.floor(y)) || "~");
+    function drop() {
+      if(!w.load) return false;
+      const h=hookAt();
+      w.falling.push({i:w.load.i,x:h.x,y:h.y,z:h.z-SLING-sections[w.load.i].height,a:w.load.a,vz:0,spin:(Math.random()-.5)*.5,tilt:0,landed:null,age:0});
+      w.load=null; w.waiting=null; w.settle=null; w.auto={dwell:0,down:false,hold:0};
+      w.phase="making"; w.t=0;
+      return true;
+    }
+    // TNT beside a half-built hull sends it to the bottom.
+    function blast(x,y,r) {
+      // Columns and the console take the blast too; two close charges bring the crane down.
+      if(!w.wreck) {
+        const reachOf=r+1.5;
+        for(const [px,py] of [...[rails.west,rails.east].flatMap(px=>rails.posts.map(py=>[px,py])),[booth.x+1.2,booth.y]]) {
+          const d=Math.hypot(px-x,py-y);
+          if(d<reachOf) w.craneHp-=70*(1-d/reachOf);
+        }
+        if(w.craneHp<=0) smash();
+      }
+      // A section lying on the cart, on the pad or hanging from the hook is not safe either.
+      {
+        let at=null, len=0;
+        if(w.phase==="carried" && w.load) { at=hookAt(); len=sections[w.load.i].length; }
+        else if(w.phase==="ready" && w.waiting) { at=w.waiting; len=sections[w.placed].length; }
+        else if(w.phase==="rolling") {
+          const k=ease(clamp((w.t-.9)/(ROLL-.9)));
+          at={x:door.x-1+(pad.x-door.x+1)*k,y:door.y,z:.5}; len=sections[w.placed].length;
+        }
+        if(at && Math.abs(x-at.x)<len/2+r && Math.abs(y-at.y)<sections[w.placed].beam/2+r) {
+          w.debris.push({x:at.x,y:at.y,z:at.z??0,age:0,wide:len});
+          w.load=null; w.waiting=null; w.settle=null; w.phase="making"; w.t=0; w.auto={dwell:0,down:false,hold:0};
+          if(w.operating) w.crane.z=Math.max(w.crane.z,TRAVEL);
+          say("The section was destroyed. The hall is making another.");
+        }
+      }
+      if(!w.placed || w.launched || w.sink || ["launching","afloat"].includes(w.phase)) return false;
+      for(let i=0;i<w.placed;i++) {
+        const s=sections[i], p=seat(i);
+        if(Math.abs(x-p.x)<s.length/2+r && Math.abs(y-p.y)<s.beam/2+r) {
+          w.sink={age:0,x:berth.x,y:berth.y}; w.splashes.push({x:p.x,y:p.y,age:0});
+          if(drop()) say("The hull is going down, and the crane has lost its load!");
+          else
+          say("The hull is going down!");
+          return true;
+        }
+      }
+      return false;
+    }
+    // The crane's columns or its console are gone: it cannot be driven again.
+    function smash() {
+      if(w.wreck) return;
+      w.wreck={age:0,splashed:false}; w.operating=false; drop(); w.crane.target=null;
+      if(w.phase==="carried") w.phase="ready";
+      if(w.phase==="ready") w.waiting??={x:pad.x,y:pad.y,a:0};
+      say("The crane has collapsed.");
+    }
+    // The hall starts work the first time anyone walks into the yard.
+    function wake() { if(w.phase==="quiet") { w.phase="making"; w.t=0; } }
+
+    // Height of whatever lies under a footprint: finished sections, else the ground.
+    function floorUnder(x,y,i,angle) {
+      const s=sections[i], c=Math.abs(Math.cos(angle)), n=Math.abs(Math.sin(angle));
+      const half=(c*s.length+n*s.beam)/2-.45, side=(n*s.length+c*s.beam)/2-.45;
+      let floor=0;
+      for(let k=0;k<w.placed;k++) {
+        const o=sections[k], p=seat(k);
+        if(Math.abs(x-p.x)<half+o.length/2-.45 && Math.abs(y-p.y)<side+o.beam/2-.45)
+          floor=Math.max(floor,p.z+o.height);
+      }
+      // The target seat itself is never in the way.
+      const goal=seat(i);
+      if(Math.abs(x-goal.x)<.8 && Math.abs(y-goal.y)<.8) floor=Math.min(floor,goal.z);
+      return floor;
+    }
+    const hookBottom=()=>w.crane.z;
+    const loadBase=()=>w.crane.z-SLING-sections[w.load.i].height;
+    const hookAt=()=>({x:w.crane.x+w.crane.swing[0],y:w.crane.y+w.crane.swing[1],z:w.crane.z});
+
+    // How far the load is from where it belongs.
+    function fit() {
+      if(!w.load) return null;
+      const goal=seat(w.load.i), h=hookAt();
+      const turn=Math.atan2(Math.sin(w.load.a-goal.a),Math.cos(w.load.a-goal.a));
+      const dx=goal.x-h.x, dy=goal.y-h.y, dz=loadBase()-goal.z;
+      const sway=Math.hypot(...w.crane.swing);
+      return {dx,dy,dz,turn,sway,near:overTarget(h,goal),over:Math.hypot(dx,dy)<.55,square:Math.abs(turn)<.09,
+        low:dz<.2, ready:Math.hypot(dx,dy)<.55 && Math.abs(turn)<.09 && dz<.2};
+    }
+    // The section waiting on the pad, if the hook is touching its sling point.
+    function canHook() {
+      if(w.load || w.phase!=="ready") return false;
+      const h=hookAt(), s=w.waiting;
+      return Math.hypot(h.x-s.x,h.y-s.y)<1 && h.z<=sections[w.placed].height+SLING+.35;
+    }
+    function hook() {
+      if(w.sink || w.wreck) return false;
+      if(w.load) {
+        const f=fit();
+        if(f.ready) {
+          const h=hookAt(), goal=seat(w.load.i);
+          w.settle={from:{x:h.x,y:h.y,z:loadBase(),a:w.load.a},to:goal,i:w.load.i};
+          w.load=null; w.phase="setting"; w.t=0; w.auto={dwell:0,down:false,hold:0};
+          return true;
+        }
+        const h=hookAt();
+        if(Math.hypot(h.x-pad.x,h.y-pad.y)<3.2 && loadBase()<.25) {
+          w.waiting={x:h.x,y:h.y,a:w.load.a}; w.load=null; w.phase="ready";
+          say("Set back down on the pad.");
+          return true;
+        }
+        say(!f.over?"Not over the outline yet.":!f.square?"Turn it square with the outline (Q / E).":"Lower it further.");
+        return false;
+      }
+      if(!canHook()) {
+        say(w.phase!=="ready"?"Nothing on the pad yet.":"Bring the hook down onto the middle of the section.");
+        return false;
+      }
+      w.load={i:w.placed,a:w.waiting.a};
+      w.crane.z=sections[w.placed].height+SLING;
+      w.phase="carried"; w.auto={dwell:0,down:false,hold:0};
+      say("Lifted. Steer it over the glowing outline and hold still.");
+      return true;
+    }
+
+    // `input`: {x,y} −1…1 along the rails. That is all the driver does: the hook
+    // rises, turns, lowers, picks up and sets down by itself once it is lined up.
+    const TRAVEL=9.6;
+    // Is the hook over the waiting section (its middle half), or the load
+    // mostly over its outline? Judged against the footprint, not one point.
+    function overTarget(h,target,slack=0) {
+      const i=w.load?w.load.i:w.placed, s=sections[i], turned=Math.abs(Math.sin(target.a ?? 0))>.7;
+      // A load only has to be roughly there: the crane glides it the rest of the way.
+      const L=turned?s.beam:s.length, Bm=turned?s.length:s.beam, k=w.load?[.6,.7]:[.3,.3], extra=w.load?1:0;
+      return Math.abs(target.x-h.x)<L*k[0]+extra+slack && Math.abs(target.y-h.y)<Bm*k[1]+extra+slack;
+    }
+    function drive(dt,input) {
+      const c=w.crane, auto=w.auto;
+      let ix=input.x, iy=input.y;
+      if(ix || iy) c.target=null;
+      else if(c.target) {
+        const dx=c.target.x-c.x, dy=c.target.y-c.y, d=Math.hypot(dx,dy);
+        if(d<.08) c.target=null;
+        else { const k=Math.min(1,d/1.6); ix=dx/d*k; iy=dy/d*k; }
+      }
+      // Heavy loads pick up speed slowly.
+      const speed=(w.load?4.2:6)*(input.fine?.3:1), pull=Math.min(1,dt*(w.load?2.6:5));
+      const ox=c.vx, oy=c.vy;
+      c.vx+=(ix*speed-c.vx)*pull; c.vy+=(iy*speed-c.vy)*pull;
+      const nx=clamp(c.x+c.vx*dt,reach.x0,reach.x1), ny=clamp(c.y+c.vy*dt,reach.y0,reach.y1);
+      if(nx!==c.x+c.vx*dt) c.vx=0;
+      if(ny!==c.y+c.vy*dt) c.vy=0;
+      c.x=nx; c.y=ny;
+
+      // Where is the thing the hook wants, and has the driver stopped over it?
+      const h=hookAt(), stir=Math.hypot(c.vx,c.vy);
+      let target=null, floor=0;
+      if(w.load) {
+        target=seat(w.load.i);
+        floor=floorUnder(c.x,c.y,w.load.i,w.load.a)+SLING+sections[w.load.i].height;
+        // The load turns itself square to the outline on the way.
+        const turn=Math.atan2(Math.sin(target.a-w.load.a),Math.cos(target.a-w.load.a));
+        w.load.a+=Math.sign(turn)*Math.min(Math.abs(turn),dt*1.5);
+      } else if(w.phase==="ready") {
+        target=w.waiting;
+        floor=sections[w.placed].height+SLING;
+      }
+      const away=target?Math.hypot(target.x-h.x,target.y-h.y):Infinity;
+      // Nothing is fetched or carried on its own: the driver steers the hook
+      // over the section, or the load mostly over its outline, and holds still.
+      const over=target && overTarget(h,target,auto.down?.6:0);
+      if(over && stir<(auto.down?9:1.3)) auto.dwell+=dt; else auto.dwell=Math.max(0,auto.dwell-dt*2);
+      if(auto.dwell>.45) auto.down=true;
+      if(!over) { auto.down=false; auto.dwell=0; }
+      // A load is carried only just above the height it will sit at, so that
+      // where it looks to be on screen is where it is: hung high, a load over
+      // the outline cannot be told from one a few tiles north of it.
+      let goal=w.load?Math.max(floor,target.z+sections[w.load.i].height+SLING)+.45:TRAVEL;
+      if(auto.down) {
+        goal=w.load?target.z+sections[w.load.i].height+SLING:floor;
+        // A gentle pull, so that the last few tenths settle into place.
+        // The last stretch is a steady glide, quick when far and gentle when near.
+        if(!ix && !iy && away>.01) {
+          const move=Math.min(away,(.8+away*.7)*dt), k=move/away;
+          c.x+=(target.x-h.x)*k; c.y+=(target.y-h.y)*k;
+        }
+        for(let n=0;n<2;n++) { c.swing[n]*=1-Math.min(1,dt*3); c.spin[n]*=1-Math.min(1,dt*3); }
+      }
+      goal=Math.max(goal,floor);
+      const gap=goal-c.z, rate=Math.min(3.4,.5+Math.abs(gap)*2.2);
+      c.z+=Math.sign(gap)*Math.min(Math.abs(gap),rate*dt);
+      if(w.load && c.z<floor) c.z=floor;
+      else if(!w.load && w.phase!=="ready") for(let k=0;k<w.placed;k++) {
+        const o=sections[k], p=seat(k);
+        if(Math.abs(c.x-p.x)<o.length/2 && Math.abs(c.y-p.y)<o.beam/2) c.z=Math.max(c.z,p.z+o.height+.5);
+      }
+      c.z=clamp(c.z,.5,rails.height-.9);
+      // Down and in place: take hold, or let go.
+      if(auto.down && !input.x && !input.y) {
+        if(!w.load && canHook()) hook();
+        else if(w.load && fit().ready) { auto.hold+=dt; if(auto.hold>.25) hook(); }
+        else auto.hold=0;
+      }
+      // The load swings behind the trolley and settles.
+      const length=Math.max(2,rails.height-c.z);
+      for(let a=0;a<2;a++) {
+        const push=a?c.vy-oy:c.vx-ox;
+        c.spin[a]-=push*(w.load?.28:.16);
+        c.spin[a]+=(-c.swing[a]*16/length-c.spin[a]*2.6)*dt;
+        c.swing[a]=clamp(c.swing[a]+c.spin[a]*dt,-1.4,1.4);
+      }
+    }
+
+    function release(i) {
+      if(w.phase!=="complete" || w.lines[i]) return false;
+      w.lines[i]=true;
+      if(w.lines.every(Boolean)) {
+        w.phase="launching"; w.t=0;
+        say("She's away!");
+      } else say("One line off. Now the other.");
+      return true;
+    }
+
+    function burst(x,y,z,hue) {
+      const sparks=[];
+      for(let i=0;i<46;i++) {
+        const a=i*2.399, e=Math.acos(1-2*(i+.5)/46), v=2.6+noise(i,hue,3)*1.5;
+        sparks.push([Math.cos(a)*Math.sin(e)*v,Math.sin(a)*Math.sin(e)*v,Math.cos(e)*v]);
+      }
+      w.fireworks.push({x,y,z,hue,age:0,sparks});
+    }
+
+    function step(dt,input) {
+      w.noteAge+=dt;
+      if(w.phase!=="quiet") w.t+=dt;
+      if(w.operating && !w.wreck) drive(dt,input);
+      if(w.wreck) {
+        w.wreck.age+=dt;
+        if(w.wreck.age>1.3 && !w.wreck.splashed) {
+          w.wreck.splashed=true;
+          for(const y of [-127,-123]) w.splashes.push({x:rails.east+5,y,age:0});
+        }
+      }
+      for(const d of w.debris) d.age+=dt;
+      // Falling sections: down under gravity, then a splash and under, or a crash on the quay.
+      for(const f of w.falling) {
+        f.age+=dt;
+        if(!f.landed) {
+          f.vz-=14*dt; f.z+=f.vz*dt; f.a+=f.spin*dt; f.tilt=Math.min(.5,f.tilt+dt*.35);
+          if(f.z<=0) {
+            f.z=0; f.landed=wet(f.x,f.y)?"water":"ground"; f.age=0;
+            if(f.landed==="water") w.splashes.push({x:f.x,y:f.y,age:0},{x:f.x-2,y:f.y+.5,age:0},{x:f.x+2,y:f.y-.5,age:0});
+            else w.debris.push({x:f.x,y:f.y,z:0,age:0,wide:sections[f.i].length});
+          }
+        }
+      }
+      w.falling=w.falling.filter(f=>!f.landed || (f.landed==="water" && f.age<3.2));
+      w.debris=w.debris.filter(d=>d.age<4);
+      if(w.sink) {
+        w.sink.age+=dt;
+        if(w.sink.age>=SINKT) {
+          w.sink=null; w.placed=0; w.load=null; w.settle=null; w.lines=[false,false]; w.phase="making"; w.t=0;
+          w.auto={dwell:0,down:false,hold:0}; w.crane.z=TRAVEL; w.waiting=null;
+        }
+      } else if(w.phase==="making" && w.t>=MAKE) { w.phase="rolling"; w.t=0; }
+      else if(w.phase==="rolling" && w.t>=ROLL) {
+        w.phase="ready"; w.t=0;
+        // Sections arrive a little off square, for the crane driver to fix.
+        w.waiting={x:pad.x,y:pad.y,a:w.placed===2?Math.PI/2:0};
+        say("The "+sections[w.placed].short+" is on the pad.");
+      } else if(w.phase==="setting" && w.t>=SET) {
+        const i=w.settle.i;
+        w.placed=i+1; w.phase="welding"; w.t=0;
+        const p=seat(i);
+        if(i===0) w.splashes.push({x:p.x,y:p.y,age:0});
+        say(i===0?"Splash! The hull is afloat.":"Seated. The welders are on it.");
+      } else if(w.phase==="welding" && w.t>=WELD) {
+        if(w.placed===sections.length) {
+          w.phase="complete"; w.t=0; w.operating=false;
+          say("She is built! Cast off both mooring lines on the quay.");
+        } else { w.phase="making"; w.t=0; }
+      } else if(w.phase==="launching") {
+        const k=ease(clamp((w.t-1.6)/(LAUNCH-2.4)));
+        w.ship.x=berth.x+(anchorage.x-berth.x)*k;
+        w.ship.y=berth.y+(anchorage.y-berth.y)*k;
+        // She leaves the ways and meets the water: a heave of spray and rings.
+        if(w.t-dt<1.7 && w.t>=1.7) w.splashes.push({x:w.ship.x,y:w.ship.y,age:0,size:2.1},{x:w.ship.x-6,y:w.ship.y-1,age:-.25,size:1.5},{x:w.ship.x+6,y:w.ship.y-1,age:-.4,size:1.5});
+        const before=Math.floor((w.t-dt)/.7), now=Math.floor(w.t/.7);
+        if(now!==before && w.t<LAUNCH-1.5 && now>0)
+          burst(w.ship.x-9+noise(now,5)*18,w.ship.y-3+noise(now,6)*6,9+noise(now,7)*4,now%5);
+        if(w.t>=LAUNCH) { w.phase="afloat"; w.t=0; w.launched=true; say("Board her from the gangway."); }
+      }
+      // Once she is built the crane rolls clear of the berth by itself.
+      if(["complete","launching","afloat"].includes(w.phase)) {
+        const c=w.crane, k=Math.min(1,dt*1.2);
+        c.target=null;
+        c.x+=(booth.x+8-c.x)*k; c.y+=(reach.y1-c.y)*k; c.z+=(10-c.z)*k;
+      }
+      for(const f of w.fireworks) f.age+=dt;
+      w.fireworks=w.fireworks.filter(f=>f.age<1.9);
+      for(const s of w.splashes) s.age+=dt;
+      w.splashes=w.splashes.filter(s=>s.age<2.2);
+    }
+
+    // The section being made, carried or waiting.
+    Object.defineProperty(w,"section",{get:()=>sections[Math.min(w.placed,sections.length-1)]});
+    return Object.assign(w,{reset,wake,step,hook,canHook,fit,release,hookAt,loadBase,say,seat,blast,smash});
+  }
+
+  // ---- fixed scenery, baked with the city -----------------------------------
+  function hall(mesh,o) {
+    const {x,y,w,d}=o, cx=x+w/2, cy=y+d/2, east=x+w;
+    const P=(a,b,z,l,s,h,k)=>box(mesh,a,b,z,l,s,h,k);
+    const wall=mat([176,184,188],{texture:"stucco",coastal:true}), brick=mat([160,98,76],{texture:"brick",coastal:true});
+    const roof=mat([74,96,122],{texture:"stucco",coastal:true}), frame=mat([66,74,84]);
+    P(cx,cy,.04,w-.2,d-.2,5.6,wall);
+    P(cx,cy,.04,w-.1,d-.1,1.1,brick);
+    // Saw-tooth roof with a skylight in each tooth.
+    for(let i=0;i<4;i++) {
+      const u0=x+.1+i*(w-.2)/4, u1=u0+(w-.2)/4, n=y+.1, s=y+d-.1;
+      surface(mesh,[[u0,n,5.64],[u1,n,7.3],[u1,s,7.3],[u0,s,5.64]],roof);
+      surface(mesh,[[u1,s,5.64],[u1,n,5.64],[u1,n,7.3],[u1,s,7.3]],glass);
+      surface(mesh,[[u0,s,5.64],[u1,s,5.64],[u1,s,7.3],[u1,s,7.3]],wall);
+    }
+    // Tall windows along the south and east walls.
+    for(let u=x+.9;u<east-.8;u+=1.5) { P(u,y+d-.08,1.6,.9,.07,2.9,glass); P(u,y+d-.05,3,.95,.06,.1,frame); }
+    for(let v=y+.9;v<y+d-.6;v+=1.5) if(Math.abs(v-door.y)>3.9) { P(east-.08,v,1.6,.07,.9,2.9,glass); P(east-.05,v,3,.06,.95,.1,frame); }
+    // The great door in the east wall; the leaves themselves move (yard-view.js).
+    P(east-.1,door.y,.05,.1,6.6,4.7,black);
+    P(east-.02,door.y,4.75,.18,7,.35,yellow);
+    for(const s of [-1,1]) {
+      P(east-.02,door.y+s*3.45,.05,.18,.35,4.7,yellow);
+      for(let z=.2;z<4.4;z+=.8) P(east+.09,door.y+s*3.45,z,.03,.36,.38,black);
+    }
+    // Chimneys, vents and the yard's name.
+    for(const v of [y+2.2,y+4.2]) { lathe(mesh,x+1.6,v,5.6,[[0,.5],[3.6,.38]],10,brick); lathe(mesh,x+1.6,v,9.2,[[0,.46],[.25,.46]],10,black); }
+    for(let i=0;i<3;i++) P(x+3.4+i*2,y+d-2,6.5,.8,.8,.7,steel);
+    const letters=[["111","100","111","001","111"],["101","101","110","101","101"],["101","101","101","101","010"],
+      ["111","100","110","100","111"],["110","101","110","101","101"]];
+    P(cx,y+d-.04,4.75,5.6,.06,.85,navy);
+    letters.forEach((shape,i)=>shape.forEach((row,j)=>[...row].forEach((bit,k)=>{
+      if(bit==="1") P(cx+(i-2)*1.05+(k-1)*.24,y+d+.01,5.45-j*.14,.23,.05,.13,white);
+    })));
+  }
+  // Rails, legs, the loading pad, the cart track, the driver's booth and quay gear.
+  // The crane's two runway girders and their columns. Drawn on their own so that
+  // they can come down (yard-view.js) when TNT reaches them.
+  function railMesh(side) {
+    const mesh=[], x=side<0?rails.west:rails.east, P=(a,b,z,l,s,h,k)=>box(mesh,a,b,z,l,s,h,k);
+    P(x,(rails.north+rails.south)/2,rails.height-.55,.55,rails.south-rails.north+1,.55,yellow);
+    P(x,(rails.north+rails.south)/2,rails.height,.18,rails.south-rails.north+1,.14,dark);
+    for(const y of rails.posts) {
+      for(const s of [-.28,.28]) P(x+s,y,.2,.18,.5,rails.height-.75,yellow);
+      for(let z=1.4;z<rails.height-1.5;z+=1.9) P(x,y,z,.6,.12,.12,yellow);
+      P(x,y,rails.height-.75,1,.8,.2,dark);
+    }
+    for(const y of [rails.north-.5,rails.south+.5]) P(x,y,rails.height+.14,.5,.25,.35,red);
+    return mesh;
+  }
+
+  function yardFloor(mesh) {
+    const P=(a,b,z,l,s,h,k)=>box(mesh,a,b,z,l,s,h,k);
+    const concrete=mat([164,160,150],{texture:"pavers",coastal:true}), pile=mat([128,122,112],{texture:"ashlar",coastal:true});
+    for(const x of [rails.west,rails.east]) for(const y of rails.posts) P(x,y,-.3,1.1,1.1,.5,pile);
+    // Loading pad with hazard edges.
+    for(let i=0;i<12;i++) for(const s of [-1,1]) {
+      P(pad.x-4.4+i*.8,pad.y+s*3.6,.05,.4,.25,.02,i%2?yellow:black);
+      if(i<9) P(pad.x+s*4.6,pad.y-3.2+i*.8,.05,.25,.4,.02,i%2?yellow:black);
+    }
+    for(const s of [-1,1]) {
+      P((door.x+pad.x)/2,pad.y+s*1.5,.05,pad.x-door.x+1,.16,.04,steel);
+      for(let x=door.x;x<pad.x+.6;x+=.7) P(x,pad.y+s*1.5,.03,.22,.6,.03,teak);
+    }
+    // Driver's booth: a post, a console with levers and a roof. It stands east
+    // of the driver so that it never hides them.
+    const bx=booth.x+1.2, by=booth.y;
+    P(bx,by,.05,.75,1.1,.85,navy); P(bx-.1,by,.9,.65,1,.1,steel);
+    for(const [v,k] of [[-.3,red],[0,black],[.3,black]]) { P(bx-.15,by+v,1,.07,.07,.42,dark); P(bx-.15,by+v,1.4,.15,.15,.13,k); }
+    P(bx+.55,by,.05,.12,.12,2.7,yellow); P(bx+.1,by,2.7,1.5,1.6,.12,yellow); P(bx+.55,by,2.82,.2,.2,.2,orange);
+    // Quay edge: bollards for the two lines, fenders and the gangway foot.
+    for(const l of lines) { lathe(mesh,l.x,l.y-.15,.05,[[0,.34],[.18,.22],[.62,.2],[.74,.32],[.82,.1]],10,black); }
+    for(let x=38;x<=51;x+=2.6) lathe(mesh,x,-118.05,-.2,[[0,.34],[.55,.34]],8,black);
+    P(gangway.x,gangway.y-.2,.05,1.6,.5,.2,teak);
+    for(const s of [-.75,.75]) { P(gangway.x+s,gangway.y-.1,.05,.1,.1,1,white); }
+  }
+
+  return {create,sections,posed,ship,seat,hall,yardFloor,railMesh,berth,pad,door,booth,lines,gangway,anchorage,rails,reach,
+    SLING,SINKT,MAKE,ROLL,WELD,SET,LAUNCH,mat,clamp,ease,deckCrane,craneJoints,craneMount,craneStowed};
+})();

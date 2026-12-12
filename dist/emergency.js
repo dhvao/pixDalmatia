@@ -40,7 +40,8 @@ const Emergency=(()=>{
     for(const station of Stations.stations) for(const [vehicle,x,y,angle] of station.bays) {
       const size={police:{length:2.24,width:1},ambulance:{length:3.25,width:1.18},fire:{length:3.82,width:1.24}}[vehicle];
       units.push({unit:true,id:units.length,vehicle,...size,station:station.id,bay:{x,y,angle},x,y,angle,
-        state:"parked",lights:false,speed:0,roadSpeed:0,path:null,s:0,shift:0,stuck:0,replan:0,incident:null,fire:null,timer:0,aim:angle});
+        state:"parked",lights:false,speed:0,
+        condition:100,impactTime:0,impactSide:1,smokeClock:0,wreckAge:0,wrecked:false,roadSpeed:0,path:null,s:0,shift:0,stuck:0,replan:0,incident:null,fire:null,timer:0,aim:angle});
     }
   }
 
@@ -394,7 +395,7 @@ const Emergency=(()=>{
     return null;
   }
   function patrol(area) {
-    const cars=units.filter(u=>u.vehicle==="police");
+    const cars=units.filter(u=>u.vehicle==="police" && !u.wrecked);
     if(clock<nextPatrol || !cars.length || cars.some(u=>u.beat)) return;
     const n=patrols++, unit=cars[n%cars.length];
     nextPatrol=clock+20;
@@ -610,7 +611,12 @@ const Emergency=(()=>{
     unit.aim=Math.atan2(scene.y-unit.y,scene.x-unit.x);
   }
 
+  // A wrecked unit is out of the job: it lets go of its fire and stays put.
+  function knockOut(unit) {
+    Object.assign(unit,{state:"wrecked",lights:false,speed:0,roadSpeed:0,path:null,fire:null,goal:null,beat:null,incident:null});
+  }
   function stepUnit(unit,dt,area,player,eye) {
+    if(unit.wrecked) { if(unit.state!=="wrecked") knockOut(unit); unit.wreckAge+=dt; return; }
     const incident=unit.incident;
     if(unit.state==="alarm" || unit.state==="drive") {
       // Called off on the way.
@@ -674,6 +680,20 @@ const Emergency=(()=>{
       vx:WIND.x*(.28+Math.random()*.2),vy:WIND.y*(.28+Math.random()*.2),r0:.18,r1:(.45+heat*.5)*size,rise:(1.4+heat*1.5)*(grass?.6:1),
       age:0,delay:0,life:steam?1.5:grass?2:2.6+heat*.9,seed:Math.floor(Math.random()*65536),
       tint:steam?[214,222,226]:[168,162,150],thin:heat<.6 || grass});
+  }
+
+  // Water from the air: cools every fire within reach of where it lands.
+  function douse(area,x,y,radius,amount,steam=true) {
+    let hit=false;
+    for(const fire of fires) {
+      if(fire.area!==area || fire.delay>0 || fire.heat<=0) continue;
+      const d=Math.hypot(fire.x-x,fire.y-y);
+      if(d>radius+.8) continue;
+      fire.heat-=amount*(1-d/(radius+.8)*.55);
+      hit=true;
+    }
+    if(hit && steam && Math.random()<.35) smoke(area,x,y,.6,.5,true);
+    return hit;
   }
 
   // Returns the damage to the hero from standing in a fire this step.
@@ -872,6 +892,6 @@ const Emergency=(()=>{
     }
   }
 
-  return {reset,report,step,glyphs,model,units,incidents,fires,embers,spraying};
+  return {reset,report,step,glyphs,model,units,incidents,fires,embers,spraying,douse};
 })();
 Emergency.reset();

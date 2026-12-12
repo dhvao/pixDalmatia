@@ -148,9 +148,14 @@ const Traffic=(()=>{
       ["rover",24.5,-15.3],["hatch",71.5,-13.5],["wagon",112.5,-9.5],
       ["pickup",84.5,-85.5],["coupe",219.5,-43.8]
     ].map(([vehicle,x,y])=>({vehicle,...civilian[vehicle],x,y}));
+    // The tank waits in the bunker (bunker.js) until its lift brings it up.
+    parking.push({vehicle:"tank",...Bunker.spec,x:Bunker.bay.x,y:Bunker.bay.y,angle:Bunker.bay.angle,stowed:true});
     const vehicles=parking.map(spec=>({...spec,drivable:true}));
     let car=vehicles[0], radius;
-    const ground=(x,y)=>groundOpen(area,x,y);
+    // A tank goes anywhere a person can walk, over rubble, and through trees,
+    // lamp posts and small props, which it flattens (game.js).
+    const ground=(x,y)=>car.tank ? area.walkable(x,y) || Demolition.crushable(area,x,y) : groundOpen(area,x,y);
+    const ignores=v=>car.tank && (v.wrecked || v.stowed);
     function select(vehicle) {
       car=vehicle;
       radius=Math.hypot(car.length,car.width)/2;
@@ -158,14 +163,14 @@ const Traffic=(()=>{
     }
     function reset() {
       vehicles.forEach((v,i)=>Object.assign(v,parking[i],healthy(),{
-        angle:0,speed:0,occupied:false,route:[],avoidWait:0,bump:null,
+        angle:parking[i].angle ?? 0,speed:0,occupied:false,route:[],avoidWait:0,bump:null,
         finish:{paint:parking[i].paint,wheels:"alloy",stripe:false,rack:false}
       }));
       select(vehicles[0]);
     }
     function fits(p,traffic) {
       if(blockedBody(p,ground)) return false;
-      return !traffic.some(v=>v!==car && overlap(p,v));
+      return !traffic.some(v=>v!==car && !ignores(v) && overlap(p,v));
     }
     // The solid tiles under a body that does not fit: what the bumper hit.
     function blockedTiles(p) {
@@ -174,7 +179,7 @@ const Traffic=(()=>{
       return tiles;
     }
     function bump(next,speed,traffic) {
-      const other=traffic.find(v=>v!==car && overlap(next,v));
+      const other=traffic.find(v=>v!==car && !ignores(v) && overlap(next,v));
       const tiles=blockedTiles(next);
       if (!other && !tiles.length) return;
       const dir=Math.sign(speed), ahead=dir*car.length/2;
@@ -197,7 +202,7 @@ const Traffic=(()=>{
       let nearest=null, distance=2.35;
       for (const vehicle of candidates) {
         const d=Math.hypot(player.x-vehicle.x,player.y-vehicle.y);
-        if (!vehicle.wrecked && d<distance && area.canTravel(player,vehicle)) {
+        if (!vehicle.wrecked && !vehicle.stowed && d<(vehicle.tank?3.2:distance) && area.canTravel(player,vehicle)) {
           nearest=vehicle;
           distance=d;
         }
@@ -305,7 +310,7 @@ const Traffic=(()=>{
       if(gap<.025) {car.route.shift(); if(!car.route.length) car.speed=0;return;}
       const desired=Math.atan2(dy,dx), error=headingError(car.angle,desired);
       const turn=Math.max(-5.6*dt,Math.min(5.6*dt,error));
-      const speed=Math.min(9.5,Math.max(1.3,Math.sqrt(30*gap)),Math.max(0,car.speed)+17*dt);
+      const speed=Math.min(car.tank?5.2:9.5,Math.max(1.3,Math.sqrt(30*gap)),Math.max(0,car.speed)+(car.tank?7:17)*dt);
       const travel=Math.abs(error)>.001?0:Math.min(speed*dt,gap);
       car.avoidWait=Math.max(0,car.avoidWait-dt);
       // Look past the bumper while there is still room to turn around a
@@ -344,6 +349,7 @@ const Traffic=(()=>{
         Object.assign(player,{x:car.x,y:car.y,angle:car.angle-Math.PI/2});
         return;
       }
+      if(car.tank) { tankStep(dt,player,throttle,steer,traffic); return; }
       const forward=touch && steer ? 6 : 9.5;
       const target=throttle*(throttle>=0 ? forward : touch ? 3.6 : 4.5);
       const rate=car.speed*throttle<0?26:throttle?17:16;
@@ -353,6 +359,29 @@ const Traffic=(()=>{
         const length=travel/n, turn=length*steer*(touch?.76:.64), heading=car.angle+turn/2;
         const next={...car,x:car.x+Math.cos(heading)*length,y:car.y+Math.sin(heading)*length,angle:car.angle+turn};
         if(!fits(next,traffic)) {bump(next,car.speed,traffic);car.speed=0;break;}
+        Object.assign(car,next);
+      }
+      Object.assign(player,{x:car.x,y:car.y,angle:car.angle-Math.PI/2});
+    }
+    // Tracks: slower than a car, heavier to get going, and it turns on the spot.
+    function tankStep(dt,player,throttle,steer,traffic) {
+      const target=throttle*(throttle>=0?5.2:2.6), rate=car.speed*throttle<0?12:throttle?6.5:9;
+      car.speed+=Math.sign(target-car.speed)*Math.min(Math.abs(target-car.speed),rate*dt);
+      const back=car.speed<-.2?-1:1, spin=steer*dt*(Math.abs(car.speed)>.4?1.35:1.75)*back;
+      const travel=car.speed*dt, n=Math.max(1,Math.ceil(Math.max(Math.abs(travel)/.12,Math.abs(spin)*radius/.12)));
+      for(let i=0;i<n;i++) {
+        const heading=car.angle+spin/n/2;
+        const next={...car,x:car.x+Math.cos(heading)*travel/n,y:car.y+Math.sin(heading)*travel/n,angle:car.angle+spin/n};
+        if(!fits(next,traffic)) {
+          bump(next,car.speed || .5,traffic);
+          // A blocked turn still lets the hull roll straight on, and the other way round.
+          const straight={...car,x:next.x,y:next.y};
+          const turned={...car,angle:next.angle};
+          if(travel && fits(straight,traffic)) Object.assign(car,straight);
+          else if(spin && fits(turned,traffic)) Object.assign(car,turned);
+          else car.speed*=.3;
+          break;
+        }
         Object.assign(car,next);
       }
       Object.assign(player,{x:car.x,y:car.y,angle:car.angle-Math.PI/2});
@@ -370,6 +399,8 @@ const Traffic=(()=>{
   }
   function damage(v,amount,impactSide) {
     if (v.wrecked || !Number.isFinite(v.condition)) return false;
+    // Armour: a tank feels a tenth of it, but always a little.
+    if (v.armour) amount=Math.max(amount>0?1:0,Math.round(amount*v.armour));
     v.impactTime=.55;
     v.impactSide=impactSide;
     v.condition=Math.max(0,v.condition-amount);
@@ -478,7 +509,10 @@ const Traffic=(()=>{
         if (v.wrecked) return;
         const course=tracks[i], start=v.distance;
         const blockedSince=v.held==="blocked"?v.stuck:0;
-        const others=obstacles.filter(o=>o!==v);
+        // Every test below looks at most ~9 tiles ahead, so only neighbours matter;
+        // a car that has to be moved on is placed against the whole list.
+        const everyone=obstacles.filter(o=>o!==v);
+        const others=everyone.filter(o=>Math.abs(o.x-v.x)<26 && Math.abs(o.y-v.y)<26);
         const paused=Math.min(dt,v.wait);
         v.wait-=paused;
         const brake=8;
@@ -547,7 +581,7 @@ const Traffic=(()=>{
         v.held=v.roadSpeed>.1?null:red?"signal":
           blocker && (blocker.held==="signal" || blocker.held==="queue")?"queue":blocker?"blocked":halt<Infinity?"queue":null;
         v.stuck=v.roadSpeed<.1 && v.held && v.held!=="signal"?(v.stuck ?? 0)+dt:0;
-        if(v.stuck>14 && (!to || Math.hypot(v.x-to.x,v.y-to.y)>30)) { moveOn(v,i,others,to); return; }
+        if(v.stuck>14 && (!to || Math.hypot(v.x-to.x,v.y-to.y)>30)) { moveOn(v,i,everyone,to); return; }
         const sideways=Math.max(-travel*.7,Math.min(travel*.7,want-v.shift));
         const steps=Math.max(1,Math.ceil((travel+(from?Math.hypot(to.x-from.x,to.y-from.y):0))/.12));
         const shift=v.shift;
@@ -571,7 +605,7 @@ const Traffic=(()=>{
           if(!onStreet({...v,...pose})) {
             v.roadSpeed=0; v.held="blocked"; v.stuck=blockedSince+dt;
             if(advanced===0 && v.stuck>14 && (!to || Math.hypot(v.x-to.x,v.y-to.y)>30)) {
-              moveOn(v,i,others,to);
+              moveOn(v,i,everyone,to);
               return;
             }
             break;
@@ -837,6 +871,7 @@ const Traffic=(()=>{
   }
   const beacon=mat([97,217,255]), soot=mat([48,45,44]), steel=mat([97,85,77]);
   function model(v,now=0,calm=false) {
+    if (v.tank) return Bunker.tankModel(v,now,calm);
     if (v.wrecked) {
       const mesh=[], c=Math.cos(v.angle), s=Math.sin(v.angle);
       function piece(x,y,z,w,d,h,material,turn=0) {
@@ -847,6 +882,8 @@ const Traffic=(()=>{
       piece(v.length*.29,0,.43,v.length*.29,v.width*.72,.15,steel,.16);
       for (const x of [-.32,.33]) for (const side of [-1,1])
         piece(v.length*x,v.width*.41*side,.06,.37,.20,.27,tyre,side*.12);
+      // Run over by the tank: squashed flat.
+      if (v.crushed) return mesh.map(face=>({...face,vertices:face.vertices.map(([x,y,z])=>[x,y,.03+z*.28])}));
       return mesh;
     }
     const mesh=intactModel(v,calm?0:now);

@@ -36,11 +36,11 @@ const Demolition=(()=>{
   const BREAK_SPEED=3;  // tiles/s at which a car snaps a lamp post or a thin tree
   const fuseTime=5, radius=3.5, maxCharges=24, maxParticles=2600, bagSize=12;
   const kinds={
-    pancake:"fireStation dalmaHouse solinHome solinFlats portAuthority marmontFront parkVilla balconyBlock whiteBlock bulataDormers bulataBrown bulataPrima bulataCorner hajdukBlock greySlab brodaricaGreen brodaricaStriped brodaricaRose brodaricaSlate brodaricaEnd house wallHouse familyHouse bolBlock cornerFlats stairTowerFlats terraceFlats brickCourt newBuild faculty "+
+    pancake:"fireStation dalmaHouse solinHome solinFlats portAuthority marmontFront parkVilla balconyBlock whiteBlock bulataDormers bulataBrown bulataPrima bulataCorner greatHall hajdukBlock greySlab brodaricaGreen brodaricaStriped brodaricaRose brodaricaSlate brodaricaEnd house wallHouse familyHouse bolBlock cornerFlats stairTowerFlats terraceFlats brickCourt newBuild faculty "+
       "campusFaculties campusResidence splitPrima konzum schoolBlock cubeBlock bacviceRedHouse bacviceResidence bacviceOffices bacviceVilla washingtonBlock osManus hrtSplit drzicevaShops stoneMill drzicevaTower tusculum springHouse airportHangar wharfStore "+
       "palace frontage nama savingsBank popovicHouse radoHouse hotelDubrovnik",
     topple:"marmontLamp pointTower spinutTower campanile clock arnirTower harbourLight summitMast column cementWorks hrtBlueTree "+
-      "yardGantry skverJib airportTower stoneGate ilicaTower maryColumn streetLamp lanternPost waypost cityClock squareLamp",
+      "yardGantry skverJib portCrane airportTower stoneGate ilicaTower maryColumn kerbLamp streetLamp lanternPost waypost cityClock squareLamp",
     sectional:"drystone galleryBlock tallSlab splitSlab kineskiZid splitCruiser splitLoggias steppedSlab campusFesb campusLibrary jokerMall "+
       "skverHall hospital arcadeWing wall salonaWall stoneWall dryStoneWall parapet courtWall rampart aqueduct "+
       "airportFootbridge airportFence bacviceWall",
@@ -59,18 +59,18 @@ const Demolition=(()=>{
     sink:"portLiner portCatamaran ferry boat",
     bastion:"gripeFortress",
     landmark:"northArena klisFortress basilicaRuin smallStadium runway airportTerminal skverHull campusGarage "+
-      "salonaArena banPlinth hotelMarjan plinth sphinxDais mandusevac footbridge portTerminal portBeacon cementBench",
+      "salonaArena banPlinth hotelMarjan plinth sphinxDais mandusevac footbridge portTerminal portBeacon cementBench bunkerPost",
     none:"troutFarm vineRows clayCourt hotelParkPool coastRocks vegBeds bocceCourt portCarPark coachStation marmontPaving bacviceBathers bacvicePicigin bacviceSunbathers bacviceWalkers bacviceShore bacviceQuay gardenBeds lavender beachTowels rosette crossing roadDash railBed karst ridgeFace seaRock wreck cat "+
-      "gull parkingLot apronGuides boardingMark parkingBays skverSlipway resnikField portLane portQuayEdge portRamp"
+      "gull parkingLot apronGuides boardingMark parkingBays skverSlipway yardWorks resnikField portLane portQuayEdge portRamp bunkerPad"
   };
   const kindOfType=new Map();
   for (const [kind,list] of Object.entries(kinds)) for (const type of list.split(" ")) kindOfType.set(type,kind);
   // Ground paint and animals never hold a tile against rubble.
   const decals=new Set(("troutFarm vineRows vegBeds bocceCourt bacviceBathers bacvicePicigin bacviceSunbathers bacviceWalkers bacviceShore bacviceQuay gardenBeds lavender beachTowels rosette crossing roadDash railBed cat gull parkingLot apronGuides "+
-    "boardingMark parkingBays skverSlipway resnikField portLane portQuayEdge portRamp portCarPark coachStation").split(" "));
+    "boardingMark parkingBays skverSlipway yardWorks resnikField portLane portQuayEdge portRamp portCarPark coachStation").split(" "));
   const parkedVehicle=type=>["parkedCar","portParkedCar","portParkedCoach"].includes(type);
   function craneFoundation(o,x,y) {
-    if(["skverJib","yardGantry","mallCrane"].includes(o.type)) return true;
+    if(["skverJib","portCrane","yardGantry","mallCrane"].includes(o.type)) return true;
     if(o.type!=="hotelMarjan") return false;
     const {x:cx,y:cy}=Dalmatia.craneAt(o);
     return Math.hypot(x+.5-cx,y+.5-cy)<1.8;
@@ -2208,7 +2208,62 @@ const Demolition=(()=>{
   }
   // The 4×4 hit solid tiles at `speed` tiles/s. Crashes crack, never
   // collapse. Returns the same {cracked,windows} as `blast`.
+  // What a tank rolls straight over: trees, lamp posts, small props and light
+  // stands. Anything heavier stops it until it has been knocked down.
+  function crushable(area,x,y) {
+    const s=stateOf(area), list=occupancyOf(s).get(y*100003+x);
+    if (!list) return false;
+    let any=false;
+    for (const index of list) {
+      const info=infoOf(s,index);
+      if (info.kind==="none" || (info.status!=="standing" && info.status!=="falling")) continue;
+      if (craneFoundation(info.o,x,y)) return false;
+      const st=statsOf(s,info);
+      const slender=(info.kind==="topple" && st.hp<=26+7*st.H+1e-6) || info.kind==="tree" || info.kind==="prop" || info.kind==="light";
+      // A tree or post already going over is no obstacle either: the tank keeps rolling.
+      if (!slender) return false;
+      any=true;
+    }
+    return any;
+  }
+  // A tank ramming: everything it drives into comes down, except landmarks
+  // and the old fortress walls, which only crack.
+  function ram(area,tiles,at) {
+    const s=stateOf(area), out=changes(), collapses=[];
+    const occupancy=occupancyOf(s), seen=new Set(), from={x:at.from?.x ?? at.x,y:at.from?.y ?? at.y};
+    for (const [x,y] of tiles) for (const index of occupancy.get(y*100003+x) ?? []) {
+      if (seen.has(index)) continue;
+      seen.add(index);
+      const info=infoOf(s,index);
+      if (info.kind==="none" || info.status!=="standing" || craneFoundation(info.o,x,y)) continue;
+      const st=statsOf(s,info), b=st.base;
+      if (["landmark","bastion","sink"].includes(info.kind)) {
+        const cap=280, capped=info.damage>=cap;
+        if (!capped) info.damage=Math.min(cap,info.damage+20);
+        crackChange(s,info,addImpact(s,info,at.x,at.y,.35+Math.random()*.4,20,{room:!capped}),!capped && setLevel(s,info),out);
+        s.version++;
+        continue;
+      }
+      if (info.kind==="sectional") {
+        // The bays nearest the hull go; the rest of a long wall stands.
+        const near=info.bays.list.filter(bay=>!bay.fallen).map(bay=>{
+          const r=info.bays.axis?[b.x0,bay.from,b.x1,bay.to]:[bay.from,b.y0,bay.to,b.y1];
+          return {bay,d:rectDistance(at.x,at.y,...r)};
+        }).sort((p,q)=>p.d-q.d);
+        const falling=near.filter((p,i)=>i===0 || p.d<1.6).map(p=>{ p.bay.damage=p.bay.hp; return p.bay.k; });
+        if (falling.length) collapses.push({index,bays:falling,from});
+        s.version++;
+        continue;
+      }
+      info.damage=st.hp;
+      info.status="falling";
+      collapses.push({index,from});
+      s.version++;
+    }
+    return report(out,{collapses});
+  }
   function crash(area,tiles,speed,at) {
+    if (at?.ram) return ram(area,tiles,at);
     const s=stateOf(area), out=changes(), collapses=[];
     if (speed<2.5) return report(out);
     const occupancy=occupancyOf(s), seen=new Set();
@@ -2265,11 +2320,33 @@ const Demolition=(()=>{
     return s.occupancy=map;
   }
   // Check the swept cabin against solid map scenery at the current floor height.
+  // Which bays of a long object have come down, and does it still stand?
+  function bayState(area,index) {
+    const s=stateOf(area), info=infoOf(s,index);
+    statsOf(s,info);
+    return {standing:info.status==="standing",
+      fallen:(info.bays?.list ?? []).filter(b=>b.fallen || info.status!=="standing").map(b=>[b.from,b.to])};
+  }
+  // A tower crane's jib reaches far beyond its footprint. Aircraft meet it there.
+  function jibContact(s,x,y,z,clearance) {
+    s.jibs ??= s.objects.map((o,index)=>o.type==="portCrane"?index:-1).filter(i=>i>=0);
+    for(const index of s.jibs) {
+      const info=infoOf(s,index);
+      if(info.status!=="standing") continue;
+      const st=statsOf(s,info);
+      if(z<15 || z>st.H || rectDistance(x,y,st.x0,st.y0,st.x1,st.y1)>clearance) continue;
+      const o=info.o;
+      return {index,x:clamp(x,o.x,o.x+o.w),y:clamp(y,o.y,o.y+o.d),z:Math.max(.3,Math.min(st.H,z+.43)),airframe:true};
+    }
+    return null;
+  }
   function airContact(area,from,to,underPad=false) {
     const s=stateOf(area), occupancy=occupancyOf(s), clearance=.5;
     const samples=Math.max(1,Math.ceil(Math.hypot(to.x-from.x,to.y-from.y,to.z-from.z)/.22));
     for(let i=1;i<=samples;i++) {
       const f=i/samples, x=from.x+(to.x-from.x)*f, y=from.y+(to.y-from.y)*f, z=from.z+(to.z-from.z)*f;
+      const jib=jibContact(s,x,y,z,clearance);
+      if(jib) return jib;
       for(let py=Math.floor(y-clearance);py<=Math.floor(y+clearance);py++)
         for(let px=Math.floor(x-clearance);px<=Math.floor(x+clearance);px++)
           for(const index of occupancy.get(py*100003+px) ?? []) {
@@ -3314,7 +3391,7 @@ const Demolition=(()=>{
   }
 
   const known=type=>kindOfType.has(type);
-  return {soft,kinds,kindOf,known,fuseTime,floatFuse,wetAt,radius,bagSize,attach,stateOf,infoOf,statsOf,plan,pose,posed,sinkPoint,splash,sunkAt,rumble,ruinRise,riseOf,blast,crash,rubbleTiles,blocksVehicles,parkedVehicle,strikeTop,ruinShape,groundHeight,
-    airContact,hitByHelicopter,crush,inZone,scorchBox,shader,place,toss,charges,particles,clouds,collapses,begin,step,finish,flush,reset,damaged,explode,puff,vehicleSmoke,glyphs,
+  return {soft,crushable,kinds,kindOf,known,fuseTime,floatFuse,wetAt,radius,bagSize,attach,stateOf,infoOf,statsOf,plan,pose,posed,sinkPoint,splash,sunkAt,rumble,ruinRise,riseOf,blast,crash,rubbleTiles,blocksVehicles,parkedVehicle,strikeTop,ruinShape,groundHeight,
+    airContact,bayState,hitByHelicopter,crush,inZone,scorchBox,shader,place,toss,charges,particles,clouds,collapses,begin,step,finish,flush,reset,damaged,explode,puff,vehicleSmoke,glyphs,
     model,depots,get calm(){return calm;},set calm(v){calm=v;}};
 })();

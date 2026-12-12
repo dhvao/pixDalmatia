@@ -35,10 +35,12 @@ To measure camera performance, close the other browser suites and run `python3 t
 
 | Check | Expected result |
 | --- | --- |
+| Run `python3 tests/canadair.py` | Light an island fire, watch the water bomber taxi, take off, scoop, drop on it and land again, and check the fire is cooled. |
+| Run `python3 tests/hvar.py` | Sail from Mandrač to Stari Grad, Sućuraj and Palmižana, go ashore at each, board again, and check that the island is one named shore. |
 | Run `python3 tests/sailing.py` | Board at Mandrač, transfer offshore, dock and reboard at Hvar, then return to the small boat at its original coordinates. The suite runs at desktop and phone sizes. |
 | Run `node tools/check-content.cjs` | The liner docks at the Outer Mole, cannot land at Gull Islet’s narrow jetty and can wait over the wreck without an attack. The crane produces valid meshes at two different angles. |
 | Visit **Hotel Marjan · Zapadna obala** at 50% zoom | The mast stays on its footing while the arm slews and the hook rises and falls. With the browser’s reduced-motion preference enabled, the moving assembly holds still. |
-| Visit **Brodosplit · Škver shipyard** at 40% zoom | Walk from the entrance to **Škver fitting quay** for the view of both gantries and the jib crane. The gantry feet and hulls block movement. |
+| Visit **Brodosplit · Škver shipyard**, stand at the crane post and press **F** | The hall makes a section, a cart rolls it to the pad, and the crane moves, lowers, turns and hooks it. Seven sections build the ship; casting off both lines launches her with fireworks, and she can be boarded and sailed. The hall, crane columns and booth console block movement. |
 | Visit **Hotel Marjan · Zapadna obala** from Matejuška | Kerum is seated until you approach his chair. The content check covers sightlines, throws, dodging, defeat and restart. |
 
 ## Flight checks

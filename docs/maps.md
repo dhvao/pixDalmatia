@@ -82,8 +82,8 @@ The design takes the palace’s four gates and crossing streets, the Peristil an
 | Kampus Garage | (216,−48) | Drive into the open workshop north of the library to repair or customise a civilian car. |
 | Kampus West | (186,−12) | The planted court has a stepped lecture terrace, sawtooth glasshouse and sundial basin. The crossing at (201,−23) leads toward the library. |
 | Mertojak | (245,28) | The neighbourhood park has a garden and sports court. |
-| Brodosplit · Škver | (34,−98) | Twin gantries span the slipways and hulls. A lattice jib reaches over the east quay beside the assembly hall. |
-| Škver fitting quay | (36,−115) | Zoom out for a view of all three cranes from the north end of the main pier. |
+| Brodosplit · Škver | (34,−98) | The great hall, the loading pad and a travelling crane whose rails run out over the building berth. A lattice jib stands at the east side. |
+| Škver fitting quay | (36,−115) | The quay beside the berth, with the mooring bollards and the gangway. |
 | Solin and Salona | (135,−182), (126,−212) | The approach from Kopilica turns along the head of the bay. An open passage leads into the amphitheatre ruins. |
 | Gospin otok | (167,−200) | The Jadro splits around the island church of Our Lady. Footbridges cross both channels. Jure stands by the church wall asking for a cigarette. |
 | Vranjic | (118,−115) | A stone village and the bell tower of Sv. Martin on the peninsula at the river mouth. |
@@ -106,7 +106,7 @@ The regional chart spans x −96 through 264 and y −284 through 164. Distances
 
 The airport sits west of the Kaštela settlements, across the bay from Poljud. Its game layout follows the diagonal runway, the apron behind the glass terminal and the footbridge to the bus and parking area. The itinerary around the bay uses the villages' real east-to-west order. [Split Airport technical information](https://www.split-airport.hr/hr/tehnicke-informacije/) · [Terminal architects' description](https://uha.hr/gio-preglednik/?prijavnica=25) · [Kaštela Tourist Board](https://kastela-info.hr/en)
 
-North of Poljud, Škver compresses Brodosplit’s parallel slipways and workshops into two construction berths and a fitting quay. From the map pin, follow the paved yard north between the hulls. Zoom out to see the full span of the green-and-white crane structures. [Brodosplit shipbuilding facilities](https://www.brodosplit.hr/en/portfolio/shipbuilding/) · [Shipyard aerial](https://www.brodosplit.hr/en/brodosplit/about-us/)
+North of Poljud, Škver compresses Brodosplit’s halls and berths into one working yard: sections leave the hall, and the crane assembles them afloat. [Brodosplit shipbuilding facilities](https://www.brodosplit.hr/en/portfolio/shipbuilding/) · [Shipyard aerial](https://www.brodosplit.hr/en/brodosplit/about-us/)
 
 The old-town façades use the rounded corner and ironwork of Nakić Palace, the tall seafront elevation of Bajamonti Palace, and the sculpted details of the sulphur baths. [Study of the Split palaces](https://www.mdpi.com/2073-445X/13/1/26) · [Sulphur baths façade](https://www.dalmacijadanas.hr/ovo-ce-rastuziti-mnoge-legendarne-splitske-toplice-u-centru-grada-zauvijek-zatvaraju-svoja-vrata/)
 
@@ -120,7 +120,7 @@ The Spinut housing uses the staggered slabs, deeply recessed balconies, sliding 
 
 The playable bus follows a short fictional loop. Its yellow body and dark window band follow Split’s city fleet. [Promet Split fleet photograph](https://www.promet-split.hr/Portals/0/adam/Documents/LWlnUTorbk63n6QsdHGWdQ/Files/Prijedlog%20plana%20poslovanja%20za%202020g%20.pdf)
 
-St Nicholas Island, Gull Islet and Red Shoal are fictional sailing destinations. Hvar is a miniature interpretation of the island.
+St Nicholas Island, Gull Islet and Red Shoal are fictional sailing destinations. Hvar is a compressed interpretation of the island.
 
 The Hotel Marjan landmark depicts the construction stage shown in the January 2026 report. [Dalmacija Danas photo report](https://www.dalmacijadanas.hr/nema-sale-prasi-se-i-vikendom-toranj-hotela-marjan-sve-visi-hoce-li-uspjeti-otvoriti-vrata-ove-godine/)
 
@@ -152,6 +152,10 @@ The **Zagreb** toolbar shortcut lands at **Trg bana Jelačića** (22,35). Zagreb
 Two blue trams loop around the blocks south of the square. Choose **Praška · Tram Quarter** to reach the central street and its courtyards, or **Petrinjska · East Courtyards** to reach the blocks past the eastern turn.
 
 From the cathedral, walk south to **Kaptol · Return to Split** and choose **Return to Split**. The cloud transition brings you back to the same public terminal approach in Split. [Extend the starter map](../templates/split-authoring.md#extending-zagreb)
+
+## Hvar island
+
+Hvar lies about 130 tiles south of Split, beyond a wide channel. It is about 210 tiles long: Hvar Town at the west end (Pjaca, cathedral and campanile, loggia and clock tower, Arsenal, Fortica on its hill, the Franciscan monastery and Benedictine convent, hotels Palace, Adriana and Riva Marina), then Stari Grad at the head of its bay (Tvrdalj, the windmill), the Greek plain of walled fields, Vrboska with its canal and fortified church, Jelsa with its square and park, and Sućuraj with its lighthouse. Sveti Nikola is the tallest hill. Villages are scattered houses on doorstep lanes (`village` in `dist/hvar.js`). Off the south coast lie the Pakleni islands (Palmižana has a landing) and, far out, Vis. Press **W** (Rift Step) and click the map to jump to any island.
 
 ## Split to Hvar
 

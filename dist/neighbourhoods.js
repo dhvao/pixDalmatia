@@ -585,6 +585,7 @@ const Neighbourhoods=(()=>{
     CityPlan.build({fill,place,tile,lane,clear});
     Kastela.build({fill,place,tile,lane});
     Solin.build({fill,place,tile,lane,terrace,clear});
+    Bunker.build({fill,place,tile});
     finishRoads();
     busStops(place,tile);
   }

@@ -8,8 +8,8 @@ const vm = require("node:vm");
 const root = path.resolve(process.argv[2] || path.join(__dirname, ".."));
 const read = name => fs.readFileSync(path.join(root, "dist", name), "utf8");
 const context = vm.createContext({ Math });
-for (const name of ["world.js","stretch.js","items.js","combat.js","dalmatia.js","grgur.js","sphinx.js","kerum.js","sailing.js","kastela.js",
-  "regional-art.js","details.js","east-split.js","koteks.js","bacvice.js","brodarica.js","gaje-bulata.js","marmontova.js","port.js","cementara.js","solin.js","trenerka.js","traffic.js","city-plan.js","poljud.js","neighbourhoods.js","priko.js","graffiti.js","stations.js","split.js","air-response.js","emergency.js","jelacic.js","zagreb.js","aviation.js","demolition.js","blackhole.js","news.js","air-patrol.js"])
+for (const name of ["world.js","stretch.js","items.js","combat.js","dalmatia.js","grgur.js","sphinx.js","kerum.js","works.js","hvar.js","sailing.js","kastela.js",
+  "regional-art.js","details.js","east-split.js","koteks.js","bacvice.js","brodarica.js","gaje-bulata.js","marmontova.js","port.js","cementara.js","solin.js","trenerka.js","bunker.js","traffic.js","city-plan.js","poljud.js","neighbourhoods.js","priko.js","graffiti.js","stations.js","split.js","air-response.js","emergency.js","jelacic.js","zagreb.js","house.js","aviation.js","demolition.js","blackhole.js","news.js","air-patrol.js","canadair.js"])
   vm.runInContext(read(name), context, {filename:name});
 const [c,world,city,sailing] = vm.runInContext("[Combat, World, Split, Sailing]",context);
 // A legal diagonal requires two open side cells, so cardinal flood fill suffices.
@@ -39,7 +39,7 @@ function checkMesh(mesh,label) {
 // Rows beyond the bay are written as authored; Y moves them with the map.
 const Y=vm.runInContext("Stretch",context).y;
 const cityTiles=reachableFromStart(city);
-if (!process.argv[2]) assert(city.width===361 && city.height===449,"The east coast and Kaštela must fit the default map");
+if (!process.argv[2]) assert(city.width===361 && city.height===449+130+vm.runInContext('Hvar.DY',context),"The east coast and Kaštela must fit the default map");
 for (const [x,y,code] of [[0,-51,"h"],[3,-39,"h"],[5,-45,"r"],[2,-84,"g"],
   [-30,-22,"e"],[163,59,"a"]]) {
   assert.equal(city.tile(x,y),code,"Unexpected Split landmark surface at "+x+","+y);
@@ -54,7 +54,11 @@ for(let y=76;y<=82;y++) {
   assert.match(city.rows[y-city.north].slice(153-city.west,191-city.west),/^~+$/,
     "The water in front of Bačvice must stay open");
 }
-const islands=sailing.ports.slice(1).map(p=>reachableFromStart(city,p.land));
+// Several ports can share one shore (Hvar has five): count each landmass once.
+const islands=[...new Map(sailing.ports.slice(1).map(p=>{
+  const tiles=reachableFromStart(city,p.land);
+  return [Math.min(...tiles),tiles];
+})).values()];
 const allLand=new Set([...cityTiles,...islands.flatMap(tiles=>[...tiles])]);
 assert.equal(allLand.size,islands.reduce((count,tiles)=>count+tiles.size,cityTiles.size),"Island shores must be separate");
 // A road has one continuous four-tile carriageway, including its junctions.
@@ -84,10 +88,9 @@ const newLandmarks=new Set(["nakicPalace","sulphurBaths","bajamontiPalace","fran
 const regionalLandmarks=new Set(["airportTerminal","airportFootbridge","boardingMark","runway","parkedJet","resnikLookout","resnikDepot",
   "resnikField","kastelaVines","kastelaYard","pottedCitrus",
   "portTerminal","portCanopy","portRamp","portLiner","portCatamaran","portBeacon",
-  "vitturi","kastilac","stoneParish","salonaArena","yardGantry","skverJib","skverHull","skverSlipway","skverHall","hvarArsenal",
+  "vitturi","kastilac","stoneParish","salonaArena","greatHall","yardWorks","skverJib","portCrane","hvarArsenal",
   "fermai","lavcevic","lavcevicAnnex","cubeBlock","smallMallFrame","mallCrane","mallHoarding","mallMaterials",
   "banovina","pomorskaPrivreda","branimirFrontage","ambasador","mejeVilla","zvoncacIsland"]);
-const gantryHeights=[];
 function checkStreetSetback(faces,type) {
   assert(faces.length>0,type+" has no geometry");
   const points=faces.flatMap(face=>face.vertices);
@@ -101,7 +104,6 @@ regional.draw=(mesh,o)=>{
   const start=mesh.length, handled=drawRegional(mesh,o);
   if(regionalLandmarks.delete(o.type)) checkMesh(mesh.slice(start),o.type);
   if(handled && streetBuildings.has(o.type)) checkStreetSetback(mesh.slice(start),o.type);
-  if(o.type==="yardGantry") gantryHeights.push(Math.max(...mesh.slice(start).flatMap(face=>face.vertices.map(v=>v[2]))));
   return handled;
 };
 for(const landmark of newLandmarks) streetBuildings.add(landmark);
@@ -208,19 +210,17 @@ for(const ship of city.objects.filter(o=>o.type==="portLiner" || o.type==="portC
     assert(city.mooredHulls.has(y*city.width+x),"A moored passenger ship blocks sailing through its hull");
   }
 }
-assert(gantryHeights.length>=2 && Math.min(...gantryHeights)>12 && Math.max(...gantryHeights)>15,
-  "Škver needs two tall gantries");
 art.draw=draw;
 regional.draw=drawRegional;
 const jib=art.craneJib(city.crane,0),turned=art.craneJib(city.crane,4);
 checkMesh(jib,"Crane jib");checkMesh(turned,"Turning crane jib");
 assert.notDeepEqual(jib[0].vertices,turned[0].vertices);
 
-// The entrance and main pier connect to Poljud. Gantry feet and ship hulls
-// share the ordinary scenery collision grid, and the basin stays open water.
+// The yard connects to Poljud. The hall and the crane's columns are solid, the
+// quay is open and the great ship's berth stays open water.
 assert(city.route({x:2.5,y:-62.5},34,-98));
-assert(city.route({x:34.5,y:-97.5},39,-109));
-for(const [x,y,code] of [[20,-108,"c"],[49,-112,"c"],[42,-110,"c"],[34,-113,"~"],[39,-109,"j"]])
+assert(city.route({x:34.5,y:-97.5},44,-117));
+for(const [x,y,code] of [[25,-108,"h"],[32,-113,"c"],[55,-113,"c"],[40,-101,"c"],[44,-124,"~"],[44,-107,"j"],[44,-118,"j"]])
   assert.equal(city.tile(x,y),code,"Unexpected Škver footprint at "+x+","+y);
 
 for (const [x,y] of [[45,12],[45,45],[24,24],[66,24],[44,40]]) {
@@ -274,7 +274,8 @@ for (const site of city.sites) {
   const [x,y]=site.approach;
   assert.equal(city.roomAt(x+.5,y+.5).name,site.name);
   if(site.sea) {assert.equal(city.tile(x,y),"~");continue;}
-  const origin=site.port?.land || city.start;
+  const home=sailing.portForLand({x:x+.5,y:y+.5});
+  const origin=site.port?.land || (home===sailing.ports[0]?city.start:home.land);
   const route=city.route(origin,x,y);
   assert(route,"No route to "+site.name);
   let prev=origin;
@@ -321,6 +322,8 @@ for (const [j,row] of city.rows.entries()) {
   const goal={x:garage.approach[0]+.5,y:garage.approach[1]+.5};
   for (const v of drive.vehicles) {
     assert(drive.fits(v,[]),v.name+" has a clear parking bay");
+    // The tank only comes out once the bunker's lift has brought it up.
+    if (v.tank) { assert(v.stowed && !drive.nearby({x:v.x+1,y:v.y},v),"The tank waits stowed in its bunker"); v.stowed=false; }
     const driver={x:v.x,y:v.y};
     assert(drive.enter(driver,v) && drive.car===v);
     checkMesh(traffic.model(v),v.name);
@@ -499,14 +502,15 @@ for (const [j,row] of city.rows.entries()) {
     assert(Math.hypot(a.x-b.x,a.y-b.y)>2 || Math.abs(a.distance-b.distance)>2,
       "Tram "+i+" must keep running");
   }
-  const flight=air.trip(true,false), grounded=air.pose(3.3), airborne=air.pose(4.7);
+  const flight=air.trip(true,false), grounded=air.pose(5.4), airborne=air.pose(8);
   assert.equal(city.tile(Math.floor(grounded.x),Math.floor(grounded.y)),"u");
   assert.equal(grounded.z,0);
   assert(airborne.z>1 && Math.hypot(airborne.x-grounded.x,airborne.y-grounded.y)>10);
   const mesh=[];
-  regional.plane(mesh,airborne.x,airborne.y,airborne.angle,airborne.z);
+  regional.plane(mesh,airborne.x,airborne.y,airborne.angle,airborne.z,airborne.pitch);
   checkMesh(mesh,"Departing jet");
-  assert(mesh.every(face=>face.vertices.every(p=>p[2]>=airborne.z)));
+  assert(airborne.pitch>0 && airborne.pitch<=.35);
+  assert(mesh.every(face=>face.vertices.every(p=>p[2]>=airborne.z-1.2)));
   assert.equal(air.cover({...flight,elapsed:flight.handoff}),1);
   assert.equal(air.cover({...flight,elapsed:flight.duration}),0);
   assert(air.trip(true,true).duration<flight.duration && !air.trip(true,true).animate);
@@ -827,29 +831,42 @@ const player={...city.start,angle:0};
 for (const hat of Object.keys(world.headwear)) for (const angle of [0,1.57,3.14,4.71]) {
   checkMesh(world.avatar({...player,angle,appearance:{hat,cloak:"madder",light:"iris"}},.4,true,{cast:.8,dash:.4}),hat);
 }
-// Brodosplit can complete a launch and a piloted boat can flood on a shoal.
+// Škver: the great ship can be built by driving the crane, then launched and sailed.
 {
-  const trip=sailing.create(city);
-  for (const [index,station] of sailing.stations.entries()) {
-    assert(city.route(city.start,Math.floor(station.x),Math.floor(station.y)),station.name+" is reachable");
-    assert(trip.workAt(station) && !trip.workAt(station),"A yard job cannot start twice");
-    trip.yardStep(station.duration+.1);
-    assert.equal(trip.yard.stage,index+1);
+  const Works=vm.runInContext("Works",context), w=Works.create(), still={x:0,y:0,lift:0,turn:0};
+  for(const p of [Works.booth,Works.gangway,...Works.lines])
+    assert(city.route(city.start,Math.floor(p.x),Math.floor(p.y)),"Škver work spot "+p.x+","+p.y+" is reachable");
+  checkMesh(Works.sections.flatMap((_,i)=>Works.posed(i,0,0,0)),"great ship sections");
+  const run=(until,input=()=>still)=>{
+    for(let n=0;n<6000;n++) { if(until()) return; w.step(1/60,input()); }
+    assert.fail("The shipyard stalled while "+w.phase+" after "+w.placed+" sections");
+  };
+  // A driver that only uses the same controls as the player: WASD, nothing else.
+  // Like a player: steer while far off, let go when close and wait.
+  const toward=v=>Math.abs(v)<.35?0:Math.max(-1,Math.min(1,v*.7));
+  const steerTo=(point,until)=>run(until,()=>{
+    const h=w.hookAt();
+    return {x:toward(point.x-h.x),y:toward(point.y-h.y)};
+  });
+  w.wake(); w.operating=true;
+  for(let i=0;i<Works.sections.length;i++) {
+    run(()=>w.phase==="ready");
+    steerTo(w.waiting,()=>w.phase==="carried");
+    assert(w.load,"The crane lifts section "+i+" by itself");
+    steerTo(w.seat(i),()=>w.phase==="setting");
+    run(()=>w.placed===i+1);
   }
-  assert(trip.workboat.launched && trip.board(sailing.stations[2],trip.workboat));
-  checkMesh(sailing.boatModel(trip.workboat,0),"Brodosplit pilot boat");
-  const pilot=trip.workboat, player={x:9.5,y:Y(-126.5)};
-  assert(trip.reefs.some(r=>r.x===4.5 && r.y===Y(-126.5)));
-  for (let attempts=0;attempts<6 && !pilot.sink;attempts++) {
-    Object.assign(pilot,player,{angle:Math.PI/2,impact:0});
-    assert(trip.helmTo({x:4.5,y:Y(-126.5)}));
-    for (let i=0;i<150 && pilot.course.length;i++) trip.step(.04,{});
-  }
-  assert(pilot.hull===0 && pilot.sink>0 && !trip.land(player),"The pilot boat floods after repeated impacts");
-  for (let i=0;i<24;i++) assert(!trip.step(.04,player),"A wreck takes time to sink");
-  checkMesh(sailing.boatModel(pilot,0),"Listing pilot boat");
-  trip.reset();
-  assert(!pilot.launched && pilot.hull===100 && !pilot.sink);
+  run(()=>w.phase==="complete");
+  assert(w.release(0) && !w.release(0) && w.release(1),"Both mooring lines cast off once");
+  run(()=>w.launched);
+  const trip=sailing.create(city), great=trip.great;
+  Object.assign(great,Works.anchorage,{launched:true,port:sailing.greatPort});
+  const player={...Works.gangway};
+  assert(trip.board(player,great) && trip.active===great,"The great ship boards from the gangway");
+  checkMesh(sailing.boatModel(great,0),"great ship");
+  assert(trip.setCourse({x:20.5,y:-150.5}),"She can set a course for open water");
+  for(let i=0;i<900 && great.course.length;i++) trip.step(1/30,player);
+  assert(great.x<26 && great.hull===100,"She gets there unharmed: "+great.x+","+great.y+" hull "+great.hull);
 }
 // HRT is the only service aircraft. Fire engines handle fire calls.
 {

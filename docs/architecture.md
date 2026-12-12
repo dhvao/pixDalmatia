@@ -40,7 +40,7 @@ The shoreline survey tries eight orientations at each walkable coastal tile. It 
 
 ## Brodosplit
 
-`Kastela.shipyard` stamps the two slipways, fitting quay and entrance north of Poljud. `RegionalArt.draw` builds the gantry girders, luffing jib, hulls and assembly hall. Only the gantry feet occupy solid tiles, leaving the space below the truss available to walk or drive where there is clearance. The public chart point is (34,−98).
+`Kastela.shipyard` stamps the quay, the great hall, the crane columns and the entrance north of Poljud. `Works` (`works.js`) holds the yard's rules and models: the production cycle, the crane and its swinging load, the fit test, the mooring lines, the launch and its fireworks, and the seven ship sections. It touches no DOM, so `tools/check-content.cjs` builds the whole ship through the same inputs a player has. `YardView` (`yard-view.js`) draws everything that moves, culled against the baked scenery. `game.js` handles the keys, buttons, camera and prompts. The launched ship is the `great` vessel in `sailing.js`. The public chart point is (34,−98).
 
 ## Flight and changing areas
 

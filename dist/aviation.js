@@ -4,36 +4,57 @@ const Aviation=(()=>{
   const {departures,departureJet,runway}=Kastela;
   const clamp=(n)=>Math.max(0,Math.min(1,n));
   const smooth=n=>clamp(n)**2*(3-2*clamp(n));
-  const taxiEnd=2.67, liftOff=4.25, cloudsIn=4.51;
+  const taxiStart=.45, taxiEnd=5.0, rollTime=1.58, liftOff=taxiEnd+rollTime, cloudsIn=liftOff+.26;
+  const S=Stretch.y;
 
   function runwayPoint(offset) {
     return {x:runway.x+offset*Math.cos(runway.angle),y:runway.y+offset*Math.sin(runway.angle)};
   }
-  const taxiStops=[
-    {...departureJet,time:.45},
-    {x:-60,y:Stretch.y(-171.75),angle:-.82,time:1.10},
-    {x:-52,y:Stretch.y(-172.15),angle:-.08,time:1.58},
-    {...runwayPoint(18),angle:runway.angle-Math.PI,time:taxiEnd}
-  ];
+  // Out of the stand, along the connector, round the hairpin onto the runway,
+  // then the roll toward its west end. Drawn as one smooth curve.
+  const ROLL_FROM=12.5, toward=runway.angle-Math.PI;
+  const taxiPoints=[departureJet,{x:-60,y:S(-171.75)},{x:-52,y:S(-172.6)},{x:-49.4,y:S(-177.6)},{x:-48.5,y:S(-181)},
+    {x:-47.6,y:S(-185)},{x:-46.4,y:S(-188.2)},{x:-46.8,y:S(-190)},{x:-49,y:S(-189.6)},runwayPoint(ROLL_FROM)];
+  const taxiRoute=(()=>{
+    const P=[taxiPoints[0],...taxiPoints,taxiPoints.at(-1)], dense=[];
+    for(let i=1;i<P.length-2;i++) for(let k=0;k<12;k++) {
+      const t=k/12, t2=t*t, t3=t2*t;
+      const f=(a,b,c,d)=>.5*((2*b)+(-a+c)*t+(2*a-5*b+4*c-d)*t2+(-a+3*b-3*c+d)*t3);
+      dense.push({x:f(P[i-1].x,P[i].x,P[i+1].x,P[i+2].x),y:f(P[i-1].y,P[i].y,P[i+1].y,P[i+2].y)});
+    }
+    dense.push(taxiPoints.at(-1));
+    const sum=[0];
+    for(let i=1;i<dense.length;i++) sum.push(sum[i-1]+Math.hypot(dense[i].x-dense[i-1].x,dense[i].y-dense[i-1].y));
+    return {dense,sum,length:sum.at(-1)};
+  })();
+  function onRoute(s) {
+    const {dense,sum}=taxiRoute;
+    let i=1; while(i<sum.length-1 && sum[i]<s) i++;
+    const t=clamp((s-sum[i-1])/Math.max(.001,sum[i]-sum[i-1]));
+    const a=dense[i-1], b=dense[i], far=dense[Math.min(dense.length-1,i+3)];
+    return {x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t,angle:Math.atan2(far.y-a.y,far.x-a.x)};
+  }
+  const turn=(from,to,t)=>from+Math.atan2(Math.sin(to-from),Math.cos(to-from))*t;
 
   function pose(time) {
     if(time<taxiEnd) {
-      const next=taxiStops.findIndex(stop=>stop.time>time);
-      if(next===0) return {...departureJet};
-      const from=taxiStops[next-1], to=taxiStops[next];
-      const t=smooth((time-from.time)/(to.time-from.time));
-      return {x:from.x+(to.x-from.x)*t,y:from.y+(to.y-from.y)*t,
-        angle:from.angle+(to.angle-from.angle)*t,z:0};
+      if(time<=taxiStart) return {...departureJet,pitch:0};
+      // Eases off the stand, and arrives at the runway already rolling.
+      const T=taxiEnd-taxiStart, u=(time-taxiStart)/T, v1=2.8;
+      const s=taxiRoute.length*(-2*u**3+3*u**2)+v1*T*(u**3-u**2);
+      const p=onRoute(Math.max(0,s));
+      // The nose comes round gently from the way the aircraft was parked.
+      return {x:p.x,y:p.y,angle:turn(departureJet.angle,p.angle,smooth(s/7)),z:0,pitch:0};
     }
-    const t=time-taxiEnd, rollTime=liftOff-taxiEnd;
-    const roll=Math.min(t,rollTime), climb=Math.max(0,t-rollTime);
+    const t=time-taxiEnd, roll=Math.min(t,rollTime), climb=Math.max(0,t-rollTime);
     const delta=2.8*roll+12.4*roll*roll+41.9*climb;
-    return {...runwayPoint(18-delta),angle:runway.angle-Math.PI,z:climb*(3+climb*4)};
+    const rotate=smooth((t-(rollTime-.7))/.7)*.1+Math.atan2(3+8*climb,42)*smooth(climb/.7);
+    return {...runwayPoint(ROLL_FROM-delta),angle:toward,z:climb*(3+climb*4),pitch:Math.min(.34,rotate)};
   }
 
   function trip(outbound,reduced) {
     const animate=outbound && !reduced;
-    const handoff=animate?5.62:reduced?.38:1.05;
+    const handoff=animate?cloudsIn+1.11:reduced?.38:1.05;
     return {outbound,animate,elapsed:0,swapped:false,handoff,
       coverFrom:animate?cloudsIn:0,duration:handoff+(reduced?.36:.85)};
   }

@@ -9,10 +9,13 @@ const AirPatrol=(()=>{
   const turns=[-.63,2.05,.78,-2.52];
   const clamp=(value,lo,hi)=>Math.max(lo,Math.min(hi,value));
 
-  function dispatch(area) {
+  // `hunt`: three runs at the tank, and a hit is fatal (game.js). A hunt
+  // replaces a patrol that is already in the air.
+  function dispatch(area,hunt=false) {
     const patrol=patrols.get(area);
-    if(patrol) { patrol.queued++; return; }
-    patrols.set(area,{pass:0,queued:0,wait:2.8,run:null});
+    if(patrol && !hunt) { patrol.queued++; return; }
+    if(patrol?.hunt) { patrol.passes+=3; return; }
+    patrols.set(area,{pass:0,queued:patrol?.queued ?? 0,wait:hunt?4:2.8,run:null,hunt,passes:hunt?3:turns.length});
   }
 
   function step(dt,area,player,eligible,onImpact) {
@@ -23,7 +26,7 @@ const AirPatrol=(()=>{
       patrol.wait-=dt;
       if(patrol.wait<=0) {
         patrol.run={x:player.x,y:player.y,time:0,pass:patrol.pass,
-          angle:turns[patrol.pass],jet:patrol.pass%2,applied:false};
+          angle:turns[patrol.pass%turns.length],jet:patrol.pass%2,applied:false,lethal:patrol.hunt};
       }
       return;
     }
@@ -37,8 +40,9 @@ const AirPatrol=(()=>{
     patrol.run=null;
     patrol.pass++;
     patrol.wait=interval;
-    if(patrol.pass<turns.length) return;
+    if(patrol.pass<patrol.passes) return;
     if(patrol.queued) {
+      patrol.hunt=false; patrol.passes=turns.length;
       patrol.queued--;
       patrol.pass=0;
       patrol.wait=9;

@@ -29,7 +29,7 @@ An **area** is an object like `Split` or `Zagreb` with: `width height west north
 
 ## Combat and encounters
 
-- Spells (`Combat.abilities` in `combat.js`): **Q Starbolt** (ranged, 1 s cooldown), **W Rift Step** (teleport instantly to the pointer anywhere in the area, 5 s; brief invulnerability and foes lose their wind-up), **E Veilstep** (dash and evade, 3.5 s).
+- Spells (`Combat.abilities` in `combat.js`): **Q Starbolt** (ranged, 1 s cooldown), **W Rift Step** (teleport instantly to the pointer anywhere in the area, including across the sea to the islands, 5 s; brief invulnerability and foes lose their wind-up), **E Veilstep** (dash and evade, 3.5 s).
 - `Combat.create(player,area)` owns health, projectiles and hits. `cast(id,target)`, `step(dt)`, `enterArea(area,encounter)`.
 - Each area provides `encounter.create(area,player,helpers)` returning enemies and a `stepEnemy`. Split combines Grgur (`grgur.js`), the sphinx (`sphinx.js`) and Kerum (`kerum.js`); Zagreb has Ban Jelačić (`jelacic.js`).
 - `Combat.stationaryThrower` is the shared logic for a seated or standing figure that wakes, aims at where you were and throws (Grgur's book, Kerum's pršut). A new thrower can reuse it: give it a position, a sight check and a projectile mesh.
@@ -79,14 +79,10 @@ All four parts live in `demolition.js` (sinking, splash, floating charges), `sai
 - **Moored hulls sink.** Every `portLiner`, `portCatamaran`, `ferry` and `boat` whose middle is on water is the `sink` kind (a hull on a slipway or beach is `none`). Hit points come from `toughness.sink`: a small boat or ferry goes with one charge close by, a liner with two at her side. A thrown stick strikes a moored hull (`hullTops` in `game.js`) instead of flying through it and bursts at deck height.
 - **How she goes down.** `planSink` hides the whole object and moves it as one rigid body (`sinkFrame`, `sinkMove`): a jolt, a list towards the side the blast came from, a slow settle by the damaged end, a dive, then rest on the bottom. Keys are in `sinkKeys` (time, roll, pitch, share of the final depth); small hulls roll further and go faster. `posed` cuts every face at the waterline (`aboveWater`), so nothing under the sea is ever drawn; `buildLayers` uses it for every collapse. While she sinks there are fires and black smoke on deck that ride the hull down and hiss to steam when the sea takes them (`deckFire`), spray where the water cuts the hull (`sinkSpray`) and three wave rings (`beginSink`).
 - **Afterwards.** The ruin is the last frame above the water (a big ship leaves her funnel and mast tips, a small boat nothing), floating debris and lifebelts. `sunkAt` records the spot: bubbles boil up and thin out over a minute (`glyphs`) and an oil slick spreads (`Sailing.waves.slick`). `freeHull` takes the hull's tiles out of `area.mooredHulls`, except under the stub, and rebuilds the boat clearance table (`voyage.refresh`), so boats sail over the wreck. **Restart** puts the tiles back (`restoreHulls`) and the scene is restored like any other damage.
-- **Boats you can take out** (the small boat at Mandrač, the pilot boat, the Spinut marina boats and the cruise liner at her berth) take damage from any blast in reach of their hull (`voyage.blast`; the liner's hull counts half). One that loses its hull is scuttled where it lies (`scuttle`, `drift`; the existing sinking pose in `boatModel`) and cannot be boarded until Restart. If it is the boat under the hero, `abandonShip` puts the hero on the nearest mainland shore (15 damage) and the boat goes down; if the liner sinks while the hero has left her at a quay, the small boat goes back to Mandrač.
+- **Boats you can take out** (the small boat at Mandrač, the explorer ship built at Škver, the Spinut marina boats and the cruise liner at her berth) take damage from any blast in reach of their hull (`voyage.blast`; the liner's hull counts half). One that loses its hull is scuttled where it lies (`scuttle`, `drift`; the existing sinking pose in `boatModel`) and cannot be boarded until Restart. If it is the boat under the hero, `abandonShip` puts the hero on the nearest mainland shore (15 damage) and the boat goes down; if the liner sinks while the hero has left her at a quay, the small boat goes back to Mandrač.
 - **TNT in the sea.** A stick can be thrown onto open water, and also from a boat (**T**, or the TNT button, which stays usable at the helm). It floats, rocking, with its fuse fizzing for `floatFuse` (2 s) and rings spreading round it, then goes off: a pale flash under the surface, a shock ring, a white column of spray that climbs and falls back (`waterColumn`), droplets (`splash`, particle kind `spray`, gone when they land), and foam and swell rings. It damages hulls and boats in reach like any blast but leaves no scorch mark, paints no tiles and calls no police.
 - **Waves** (`Sailing.waves`) are never baked: `step` ages them and `draw` paints them on the sea after `Dalmatia.drawSea` and before the terrain pages, so land, quays and moored hulls cover them. They are dashes snapped to the 6×4 cells of the sea pattern: a lit wave face over a dark trough, white for foam. `ring` (swell and foam rings, elliptical for a long hull), `wake` (called each step for the boat at the helm: a V of samples that spread sideways, churn behind the screw, small ripples, a bow wave), `slick`. Counts are capped (36 rings, 150 wake samples, 24 slicks); drawing them costs well under a millisecond a frame.
 - **Reduced motion:** a docked ship is replaced by her wreck at once, a sea blast shows a still ring and puff, wave rings show one still ring briefly, and the wake does not spread or churn.
-
-## Running the liner aground
-
-`sailing.js` marks water within two tiles of any shore as shallow. Steered by hand into it, the cruise liner grounds: she stops, heels and sand clouds the water. Orders towards the shoal are ignored. An order leading away starts her working free; after 2.4 seconds she backs out along the way she came (`wake`). While you are at her helm the shallows show pale along the coast. Click routes already keep her well off. The smaller boats are unaffected.
 
 ## Demolition: TNT and crashes
 
@@ -107,6 +103,16 @@ All four parts live in `demolition.js` (sinking, splash, floating charges), `sai
 
 Poljud is the one `domino` kind. A charge counts by its distance from the stand, not from the middle of the footprint; two or three close to it bring the whole ring down. `planDomino` cuts the bowl into forty slabs by angle. The slab nearest the blast tips about the radial line at its leading edge, strikes the next, and the wave runs both ways until the two chains meet. `Poljud.section` gives each slab a broken concrete face. The pitch, track, goals and dugouts stay, and the stands become walkable rubble.
 
+## The bunker and the tank
+
+`bunker.js` (global `Bunker`) puts a pair of blast doors in the grass of the meadow below the Kaštela ridge, with a console and two beacons beside them. Press **F** at the console (or **Pull the bunker lever**): the lever drops, the bolts slide back, the doors swing up on their rams and a lift brings the tank up the shaft (`Bunker.step`, phases `sealed`, `unlock`, `opening`, `rising`, `ready`). Once the tank has driven more than 5.5 tiles away the lift goes down and the doors shut for good (`lowering`, `closing`, `spent`). While the doors are open the shaft is drawn by the actor `bunkerSite`, and cells of baked ground over the opening (`overHole`) do not hide it.
+
+The tank is a drive vehicle (`traffic.js`, `tank:true`) that stays `stowed` until the lift is up. It turns on the spot, tops out at 5.2 tiles a second, and takes a tenth of any damage (`armour`). It goes anywhere a person can walk, and also over trees, lamp posts and small props (`Demolition.crushable`), which fall as the hull rolls over them (`stepTank`). Running into a building rams it down (`Demolition.crash` with `ram`): everything except landmarks and fortress walls falls, and a long wall loses the bays nearest the hull. A car it hits is wrecked, and the tank takes no damage. While the hero is inside, blasts and wrecks do not hurt them.
+
+The turret follows the pointer. **Right-click**, **T** or **Fire** shoots a shell (`fireCannon`, reload 1.2 s) that flies about 20 tiles along the gun and goes off like one stick of TNT at the first thing it meets (`stepShells`, `chargeStrikes`, `detonate`). A dashed line and a ring (`gunSight`) show where it will land.
+
+Every five vehicles or buildings destroyed from the tank (by ramming or by its gun; trees, lamps and small props do not count) scramble the fighter jets (`tankKill`, `AirPatrol.dispatch(area,true)`): three strike runs at the tank, each marked with a circle 3.6 s ahead. A hit is fatal, armour or not (`lethal`), so keep driving.
+
 ## Police, fire and ambulance
 
 `emergency.js` (global `Emergency`) holds the state; `game.js` reports events to it and draws it. Only Split has stations.
@@ -124,6 +130,14 @@ Routes are found by `search`, an A* over tile *and heading* (eight headings). A 
 `air-response.js` flies the HRT helicopter from the studios beside OŠ Manuš to film a high-rise collapse, the Poljud collapse, or severe structural damage at Spaladium Arena or Stadion pokraj Jadra. Ground engines respond to fires.
 
 At the HRT entrance, press **F** or select **Take HRT helicopter** while it is on the roof. Use **WASD** or the arrows to fly and turn, **R** to climb, and **C** to descend. On mobile, hold **Climb** to lift off, then slide the same finger onto the stick and drag toward where you want to fly. Slide to **Descend** to land or release to hover. Land on open ground or on the HRT pad, then use **Get out of helicopter** or press **F**. A crash can damage the facade where the cabin hit. Tall buildings fracture around that level, then the upper floors tilt and the shaft buckles toward the ground.
+
+### The water bomber
+
+A yellow Canadair CL-215 stands on its own stand beside the airport apron. Fires on the islands (Hvar and the others) have no fire engines, so when an island fire has burned for a few seconds and is big enough (`target` in `canadair.js`) the aircraft taxis out along the connector, takes off toward the west end of the runway, flies to the nearest straight lane of open sea (`scanSome` finds them, `pickLane` avoids boats), skims it to fill its tanks, flies to the fire at a height that clears every roof (`heights`, `roofAhead`) and opens its belly doors over it. The water falls as parcels (`stepWater`); each one cools fires within two tiles through `Emergency.douse`. It makes up to four runs, then lands from the east end and taxis back to its stand. Fires on the mainland never call it. It waits while a Zagreb flight is under way. **Restart** parks it again.
+
+### Wrecked crews
+
+Emergency vehicles carry the same `condition` as traffic, so a charge, a crash or a tank shell can wreck them, at the station or on a job. A wrecked unit (`knockOut`) drops its incident and its fire, turns its lights off and stays where it is as a smoking wreck; dispatch picks only parked or returning units, so another crew is sent if one is free. **Restart** brings every unit back.
 
 ### Fires
 

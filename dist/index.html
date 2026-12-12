@@ -15,6 +15,8 @@
   <script defer src="grgur.js"></script>
   <script defer src="sphinx.js"></script>
   <script defer src="kerum.js"></script>
+  <script defer src="works.js"></script>
+  <script defer src="hvar.js"></script>
   <script defer src="sailing.js"></script>
   <script defer src="kastela.js"></script>
   <script defer src="regional-art.js"></script>
@@ -29,6 +31,7 @@
   <script defer src="cementara.js"></script>
   <script defer src="solin.js"></script>
   <script defer src="trenerka.js"></script>
+  <script defer src="bunker.js"></script>
   <script defer src="traffic.js"></script>
   <script defer src="city-plan.js"></script>
   <script defer src="poljud.js"></script>
@@ -41,6 +44,8 @@
   <script defer src="emergency.js"></script>
   <script defer src="jelacic.js"></script>
   <script defer src="zagreb.js"></script>
+  <script defer src="house.js"></script>
+  <script defer src="lamps.js"></script>
   <script defer src="map-clouds.js"></script>
   <script defer src="aviation.js"></script>
   <script defer src="combat.js"></script>
@@ -48,8 +53,10 @@
   <script defer src="blackhole.js"></script>
   <script defer src="news.js"></script>
   <script defer src="air-patrol.js"></script>
+  <script defer src="canadair.js"></script>
   <script defer src="wardrobe.js"></script>
   <script defer src="runover.js"></script>
+  <script defer src="yard-view.js"></script>
   <script defer src="game.js"></script>
 </head>
 <body>
@@ -87,9 +94,13 @@
         <div class="chart-position"><span id="room-name">Pjaca</span><span id="coordinates" class="coordinates">18, 24</span></div>
       </section>
 
-      <section id="yard-task" class="work-task" aria-label="Brodosplit shipyard" hidden>
-        <b>Build a pilot boat</b><p id="yard-hint"></p>
-        <button type="button" id="yard-action"></button>
+      <section id="yard-task" class="work-task" aria-label="Škver shipyard" hidden>
+        <b>Škver · the explorer</b><p id="yard-hint" role="status"></p><p id="crane-readout"></p>
+        <div id="crane-controls" hidden>
+          <div class="crane-pad"><button type="button" data-crane="north" aria-label="Crane north (W)" title="North (W)">▲ <kbd>W</kbd></button><button type="button" data-crane="west" aria-label="Crane west (A)" title="West (A)">◀ <kbd>A</kbd></button><button type="button" data-crane="south" aria-label="Crane south (S)" title="South (S)">▼ <kbd>S</kbd></button><button type="button" data-crane="east" aria-label="Crane east (D)" title="East (D)">▶ <kbd>D</kbd></button></div>
+          <div class="crane-row"><button type="button" id="crane-leave">Leave <kbd>F</kbd></button></div>
+        </div>
+        <button type="button" id="yard-action" hidden></button>
       </section>
       <section id="cement-task" class="work-task" aria-label="Cementara repair" hidden>
         <b>Cementara Sv. Kajo</b><p id="cement-hint" role="status"></p>
@@ -98,6 +109,8 @@
       <button type="button" id="boat-action" title="Board or go ashore (F)" hidden>Board ship</button>
       <button type="button" id="garage-action" aria-haspopup="dialog" aria-controls="garage" title="Open Kampus Garage (G)" hidden>Kampus Garage</button>
       <button type="button" id="flight-action" hidden>Board flight to Zagreb</button>
+      <button type="button" id="door-action" hidden>Go inside (F)</button>
+      <button type="button" id="bunker-action" hidden>Pull the bunker lever (F)</button>
       <button type="button" id="heli-action" hidden>Take HRT helicopter</button>
       <button type="button" id="challenge-action" hidden>Challenge Ban Jelačić</button>
       <button type="button" id="give-action" hidden>Give a cigarette (F)</button>
@@ -246,6 +259,13 @@
             <button type="button" data-drive="gas" aria-label="Accelerate"><span aria-hidden="true">▲</span><small>Gas</small></button>
           </div>
         </div></div>
+      <div id="crane-deck" hidden>
+        <div id="crane-joystick" role="group" aria-label="Crane stick. Push the way you want the hook to travel, and let go to stop.">
+          <i class="stick-up" aria-hidden="true">▲</i><i class="stick-down" aria-hidden="true">▼</i><i class="stick-left" aria-hidden="true">◀</i><i class="stick-right" aria-hidden="true">▶</i>
+          <span class="joystick-knob" aria-hidden="true"></span>
+        </div>
+        <button type="button" id="crane-exit" aria-label="Leave the crane">✕</button>
+      </div>
       <div class="tools"><div id="zoom-value" class="zoom" title="Scroll to zoom">ZOOM 100%</div>
       <div class="toolbar">
         <button id="reset" aria-label="Restart" title="Restart" class="tool-button" type="button"><span aria-hidden="true">↺</span><span>Restart</span></button>

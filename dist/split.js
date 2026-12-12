@@ -9,6 +9,10 @@ const Split = (() => {
   const grid=Array.from({length:height},()=>Array(width).fill("~"));
   const groundCodes="pskqjgaborveuif~";
   const surfaces=grid.map(row=>row.slice());
+  // Open sea added south of the old edge for Hvar, the Pakleni islands and Vis.
+  const seaSouth=130+Hvar.DY;
+  for(let i=0;i<seaSouth;i++) { grid.push(Array(width).fill("~")); surfaces.push(Array(width).fill("~")); }
+  height+=seaSouth;
   // `landing` is where each throwing boss steps down to when it wakes: off its
   // plinth or chair, but not onto the tile where the hero stands to face it.
   const monument={x:43.5,y:6.5,approach:{x:43.5,y:8.5},landing:{x:43.5,y:7.6}};
@@ -294,7 +298,8 @@ const Split = (() => {
     {x:Math.floor(start.x),y:Math.floor(start.y)});
   sites.push(...CityPlan.sites,...EastSplit.sites,...Neighbourhoods.sites);
   sites.push(...RegionalArt.portSites);
-  sites.push(...Solin.sites,...Kastela.sites);
+  sites.push(...Hvar.sites);
+  sites.push(...Solin.sites,...Kastela.sites,...Bunker.sites);
   Sailing.stamp(fill,place,(x,y)=>grid[y-north]?.[x-west]);
   RegionalArt.touchups({place,tile:(x,y)=>grid[y-north]?.[x-west]});
   for (const port of Sailing.ports) sites.push({name:port.name,port,approach:[Math.floor(port.land.x),Math.floor(port.land.y)],labelOffset:[0,-3]});
@@ -354,7 +359,10 @@ const Split = (() => {
     for(const p of Sailing.ports) if(Math.hypot(x-p.land.x,y-p.land.y)<1.5) return {name:p.name};
     if(y>=83) {
       const port=Sailing.portForLand({x,y});
-      if(!isWater && port!==Sailing.ports[0]) return {name:port.name};
+      if(!isWater && port!==Sailing.ports[0]) {
+        const site=sites.find(s=>s.bounds && x>=s.bounds[0] && x<s.bounds[2] && y>=s.bounds[1] && y<s.bounds[3]);
+        return {name:site?.name || port.name};
+      }
       if(isWater) {
         const d=Math.hypot(x-Sailing.wreck.x,y-Sailing.wreck.y);
         return {name:d<6?Sailing.wreck.name:d<17?"Red Shoal":"Adriatic Sea"};
@@ -403,7 +411,7 @@ const Split = (() => {
       const from=mesh.length;
       if(!RegionalArt.draw(mesh,item) && !EastSplit.draw(mesh,item) && !Koteks.draw(mesh,item) && !Bacvice.draw(mesh,item) &&
         !Brodarica.draw(mesh,item) && !GajeBulata.draw(mesh,item) && !Marmontova.draw(mesh,item) && !PortSplit.draw(mesh,item) &&
-        !Solin.draw(mesh,item) && !Priko.draw(mesh,item) && !Stations.draw(mesh,item) && !Details.draw(mesh,item)) Dalmatia.draw(mesh,item);
+        !Hvar.draw(mesh,item) && !Solin.draw(mesh,item) && !Priko.draw(mesh,item) && !Stations.draw(mesh,item) && !Details.draw(mesh,item) && !Bunker.draw(mesh,item)) Dalmatia.draw(mesh,item);
       item.faces=[from,mesh.length];
     }
     Graffiti.paint(mesh,objects);

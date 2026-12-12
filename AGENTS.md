@@ -21,16 +21,17 @@ The hand-edited game lives in `dist/`. Split is the starting world and Kaptol is
 | Priko vode, the Solin neighbourhood below the town: houses, chapel, church, mills, gardens, its streets | `dist/priko.js` |
 | How loop traffic passes obstacles, yields to sirens and keeps its spacing | `step` in `dist/traffic.js` |
 | Spray-can tags on buildings: which buildings, words, doodles, colours | `dist/graffiti.js` |
-| Where the cruise liner runs aground and how she gets off | `grounding` and `workFree` in `dist/sailing.js` |
 | The width of Kaštela Bay | `dist/stretch.js`. Rows north of y = −119 are moved 60 further when the map is built |
 | Marina Spinut and its four boats | `dist/sailing.js` |
+| The Canadair CL-215 water bomber: stand on the airport apron, taxi, takeoff, sea scoop, drop on island fires, landing | `dist/canadair.js` (`Canadair.step` from `stepEmergency` in `game.js`; `Emergency.douse` cools the fire) |
+| Hvar: the island's coast, hills, Hvar Town, Stari Grad, Vrboska, Jelsa, Sućuraj, the Pakleni islands and Vis | `dist/hvar.js`. The island is authored with its harbour at y 105 and moved `Hvar.DY` tiles south when stamped. `village()` scatters houses, `Hvar.types` lists its art |
 | Cats, gulls, bins, courts, car parks, playgrounds, Mediterranean planting | `dist/details.js` |
 | More Zagreb | [Kaptol exercise](templates/split-block-brief.md#first-kaptol-exercise) and [Zagreb terrain guide](templates/split-authoring.md#extending-zagreb), then `dist/zagreb.js` |
 | Architecture or harbour art | `dist/dalmatia.js` contains the geometry kit. [Map and terrain notes](docs/maps.md) list the landmarks. |
 | Sailing, islands and wreck | `dist/sailing.js` owns the ports, ship navigation, hull and octopus poses. `dist/dalmatia.js` draws the chapels and wreck. |
 | Boarding, takeoff or clouds | `dist/aviation.js` owns the timeline. `dist/kastela.js` supplies the terminal gate and runway. `dist/game.js` switches areas. [Flight checks](docs/testing.md#flight-checks) cover both directions. |
 | Encounters | `dist/grgur.js` animates the bishop, `dist/sphinx.js` the Peristil sphinx, and `dist/kerum.js` the seated character at Hotel Marjan. `dist/combat.js` owns hits, recovery and projectiles. |
-| Brodosplit | `shipyard` in `dist/kastela.js` stamps the quay, slips and crane feet. `dist/regional-art.js` draws the cranes, hulls and hall. |
+| Brodosplit | `shipyard` in `dist/kastela.js` stamps the ground. `dist/works.js` has the rules and models of the hall, crane and ship; `dist/yard-view.js` draws what moves. |
 | The flag on Marjan, the saucer, the black hole | `dist/blackhole.js` and the [mechanics page](docs/guide/mechanics.md#the-telegrin-flag-the-saucer-and-the-black-hole) |
 | Playable character | `World.avatar` and the appearance catalogs in `dist/world.js`, then `dist/wardrobe.js`. [Character notes](docs/characters.md) |
 | Mouse, keyboard, camera, picking or HUD | `dist/game.js` and [architecture](docs/architecture.md) |

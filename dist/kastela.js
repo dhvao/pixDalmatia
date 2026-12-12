@@ -13,7 +13,7 @@ const Kastela=(()=>{
   const departures={x:-53.5,y:-149.5};
   const runway={x:-60,y:-177,length:76,width:5.8,angle:Math.atan2(-.62,.78)};
   const departureJet={x:-64,y:-167,angle:.16,z:0};
-  const brodosplit={name:"Brodosplit",title:"Brodosplit · Škver shipyard",mapLabel:"Pilot boat workshop",activity:"service",
+  const brodosplit={name:"Brodosplit",title:"Brodosplit · Škver shipyard",mapLabel:"Shipbuilding",activity:"service",
     approach:[34,-98],bounds:[19,-119,63,-93],mapOverview:true};
   const sites=[
     {name:"Split Airport",title:"Split Airport · SPU Departures",mapLabel:"Flight to Zagreb",activity:"travel",
@@ -155,33 +155,30 @@ const Kastela=(()=>{
     shipyard({fill,place});
   }
 
+  // Škver: the great hall on the west, the crane's loading pad beside its door,
+  // and the quay where the ship is built afloat (works.js).
   function shipyard({fill,place}) {
-    fill(20,-105,39,10,"k");
+    fill(20,-105,43,10,"k");
     fill(22,-95,39,2,"v");
-    fill(20,-114,13,9,"j");
-    fill(24,-110,11,5,"j");
-    fill(36,-118,15,13,"j");
-    fill(55,-111,7,9,"j");
-    fill(32,-104,4,10,"q");
+    fill(20,-118,43,13,"j");
+    // A bigger yard: a wider east apron for the tower cranes. Nothing is authored
+    // north of row -119, where the bay is stretched (stretch.js).
+    fill(62,-118,5,18,"j");
+    fill(67,-118,10,10,"j");
+    fill(10,-118,10,8,"j");
+    fill(32,-104,5,10,"q");
 
-    // Longways rails and cradles frame the two construction slips.
-    place("skverSlipway",23,-114,9,16,null);
-    place("skverSlipway",38,-118,11,19,null);
-    place("skverHull",24,-111,6,13,"c");
-    place("skverHull",41,-116,6,14,"c",1);
-    for(const [x,y,w,d,v] of [[20,-108,13,5,0],[36,-112,15,6,1]]) {
-      place("yardGantry",x,y,w,d,null,v);
-      for(const px of [x,x+w-2]) for(const py of [y,y+d-2]) fill(px,py,2,2,"c");
-    }
+    place("greatHall",20,-114,12,15,"h");
+    place("yardWorks",32,-118,24,18,null);
+    for(const x of [32,55]) for(const y of Works.rails.posts) if(y>-118) fill(x,Math.floor(y),1,1,"c");
+    fill(40,-101,1,1,"c");
+
     place("skverJib",57,-110,3,3,"c");
-
-    place("skverHall",47,-100,12,5,"h");
-    place("wharfStore",20,-99,4,3,"h");
-    place("skverSteel",30,-100,2,2,"m");
-    place("skverSteel",51,-105,3,2,"m");
-    place("ferry",51,-115,11,3,null);
-    for(const [x,y] of [[22,-113],[32,-113],[37,-117],[49,-117],[54,-105],[61,-110]])
-      place("bollard",x,y,1,1,"m");
+    for(const [x,y] of [[14,-118],[26,-118],[63,-118],[73,-118],[47,-98]]) place("portCrane",x,y,3,3,"c");
+    place("wharfStore",58,-100,4,3,"h");
+    place("skverSteel",58,-104,2,2,"m");
+    place("skverSteel",57,-116,3,2,"m");
+    for(const [x,y] of [[31,-117],[60,-117],[61,-108],[65,-104]]) place("bollard",x,y,1,1,"m");
     place("waypost",32,-96,1,1,"m",1);
     place("bench",36,-97,2,1,"m");
   }
@@ -221,6 +218,7 @@ const Kastela=(()=>{
     for(let j=-205;j<=-161;j++) for(let i=-94;i<=-29;i++)
       if(tile(i,j)==="g") fill(i,j,1,1,"i");
     fill(-72,-174,36,14,"f");
+    fill(-46,-181,8,7,"f");                    // a stand for the water bomber, beside the other aircraft
     // Angled taxi connector from the apron to the middle of the runway.
     for(let j=-191;j<=-167;j++) for(let i=-54;i<=-42;i++) {
       const t=Math.max(0,Math.min(1,(j+.5+189)/22));
