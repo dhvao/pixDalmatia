@@ -3,9 +3,9 @@
 // All distances use dungeon tiles and all timers use simulation seconds.
 const Combat = (() => {
   const abilities = {
-    bolt: { key: "Q", name: "Starbolt", cooldown: 1, role: "Ranged", description: "Fire at your target or the nearest visible enemy." },
-    teleport: { key: "W", name: "Rift Step", cooldown: 5, role: "Teleport", description: "Teleport instantly to the pointer, anywhere on the map. Foes lose you for a moment." },
-    dash: { key: "E", name: "Veilstep", cooldown: 3.5, role: "Evade", description: "Dash toward the pointer or along your path. Evade incoming damage." },
+    bolt: { key: "Q", name: "Attack", cooldown: 1, role: "Ranged", description: "Fire at your target or the nearest visible enemy." },
+    teleport: { key: "W", name: "Teleport", cooldown: 5, role: "Teleport", description: "Teleport instantly to the pointer, anywhere on the map. Foes lose you for a moment." },
+    dash: { key: "E", name: "Run", cooldown: 3.5, role: "Evade", description: "Dash toward the pointer or along your path. Evade incoming damage." },
     // game.js places the charge (demolition.js runs the fuse); the bag holds the count.
     tnt: { key: "T", name: "TNT", cooldown: .45, role: "Throw", description: "Throw a stick at the pointer. It explodes on whatever it hits." }
   };

@@ -333,7 +333,7 @@ def restart_restores(page, pristine, zagreb_pristine):
     assert page.evaluate("Zagreb.tile(42,6)!=='x'")
     assert page.locator("#timer-tnt").inner_text() == "12 left"
     assert hp(page) == 100
-    page.locator("#teleport-zagreb").click()
+    page.evaluate("demolition.goZagreb()")
     page.wait_for_function("demolition.area==='Zagreb'")
     assert page.evaluate("demolition.hash()") == zagreb_pristine
     page.locator("#reset").click()
@@ -344,7 +344,7 @@ def restart_restores(page, pristine, zagreb_pristine):
     page.evaluate("demolition.drop()")
     page.wait_for_function("demolition.charges().length===1")
     page.wait_for_function("document.querySelector('#timer-tnt').textContent==='12 left'")
-    page.locator("#teleport-zagreb").click()
+    page.evaluate("demolition.goZagreb()")
     page.wait_for_function("demolition.area==='Zagreb'")
     assert page.locator("#timer-tnt").inner_text() == "12 left"
     page.locator("#reset").click()

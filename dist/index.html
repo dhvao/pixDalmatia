@@ -62,7 +62,7 @@
 <body>
   <div class="game">
     <main class="stage outdoors coastal">
-      <canvas id="dungeon" tabindex="0" aria-label="Walk through Split. Select the ground to move or a foe to attack. Q casts Starbolt, W casts Rift Step, E casts Veilstep, and T aims TNT, thrown with a click."
+      <canvas id="dungeon" tabindex="0" aria-label="Walk through Split. Select the ground to move or a foe to attack. Q attacks, W teleports, E runs, and T aims TNT, thrown with a click."
               title="Select the ground to walk or a foe to attack"></canvas>
       <div id="player-label" class="player-label" aria-hidden="true">YOU</div>
       <button id="departure-sign" type="button" title="Go to the marked boarding point" hidden><span aria-hidden="true">✈</span> Zagreb departures</button>
@@ -218,9 +218,9 @@
       </section>
 
       <div class="skillbar" role="group" aria-label="Abilities">
-        <button class="skill bolt" id="skill-bolt" type="button" title="Starbolt · Shoot the selected or nearest visible foe"><i class="skill-mark" aria-hidden="true"></i><kbd>Q</kbd><span>Starbolt<small id="timer-bolt">Ready</small></span></button>
-        <button class="skill teleport" id="skill-teleport" type="button" title="Rift Step · Teleport to the pointer"><i class="skill-mark" aria-hidden="true"></i><kbd>W</kbd><span>Rift Step<small id="timer-teleport">Ready</small></span></button>
-        <button class="skill dash" id="skill-dash" type="button" title="Veilstep · Dash toward the pointer or along your path and evade damage"><i class="skill-mark" aria-hidden="true"></i><kbd>E</kbd><span>Veilstep<small id="timer-dash">Ready</small></span></button>
+        <button class="skill bolt" id="skill-bolt" type="button" title="Attack · Shoot the selected or nearest visible foe"><i class="skill-mark" aria-hidden="true"></i><kbd>Q</kbd><span>Attack<small id="timer-bolt">Ready</small></span></button>
+        <button class="skill teleport" id="skill-teleport" type="button" title="Teleport · Jump to the pointer"><i class="skill-mark" aria-hidden="true"></i><kbd>W</kbd><span>Teleport<small id="timer-teleport">Ready</small></span></button>
+        <button class="skill dash" id="skill-dash" type="button" title="Run · Dash toward the pointer or along your path and evade damage"><i class="skill-mark" aria-hidden="true"></i><kbd>E</kbd><span>Run<small id="timer-dash">Ready</small></span></button>
         <button class="skill tnt" id="skill-tnt" type="button" title="TNT · Press, then pick a spot inside the circle. T does the same"><i class="skill-mark" aria-hidden="true"></i><kbd>T</kbd><span>TNT<small id="timer-tnt">12 left</small></span></button>
       </div>
       <div id="heli-controls" role="group" aria-label="Helicopter controls" hidden>
@@ -272,7 +272,6 @@
         <button id="fullscreen" title="Fullscreen" class="tool-button" type="button" aria-pressed="false"><span class="fullscreen-icon" aria-hidden="true"></span><span>Fullscreen</span></button>
         <button id="inventory-toggle" class="tool-button" type="button" aria-label="Bag" aria-expanded="false" aria-controls="inventory" title="Bag (I)"><span aria-hidden="true">▣</span><b id="inventory-count" class="inventory-count" hidden>0</b><span>Bag</span></button>
         <button id="news-toggle" class="tool-button" type="button" aria-label="News" aria-haspopup="dialog" aria-expanded="false" aria-controls="news" title="News (N)"><span class="news-icon" aria-hidden="true"></span><b id="news-count" class="inventory-count" hidden>0</b><span>News</span></button>
-        <button id="teleport-zagreb" class="tool-button" type="button" aria-label="Teleport to Zagreb" title="Visit Ban Jelačić Square">Zagreb</button>
       </div></div>
     </footer>
       <div id="complete" class="complete" role="dialog" aria-modal="true" aria-labelledby="complete-title" hidden>

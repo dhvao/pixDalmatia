@@ -129,8 +129,6 @@ button:focus-visible,select:focus-visible,#dungeon:focus-visible {outline:2px so
 .zoom {font:10px var(--mono);color:var(--muted);white-space:nowrap}
 .toolbar {gap:5px}
 .tool-button {min-height:36px;padding:4px 7px;color:var(--ivory);background:none;border:1px solid #64726b;display:flex;align-items:center;gap:5px;font:12px var(--serif)}
-#teleport-zagreb {width:auto}
-#teleport-zagreb:disabled {opacity:.55;cursor:default}
 .tool-button:first-child span:first-child {font:17px/1 var(--mono)}
 .fullscreen-icon {width:12px;height:12px;border:1px dashed var(--brass)}
 noscript {position:absolute;top:45%;background:var(--paper);color:var(--ink);padding:1em}
@@ -193,8 +191,6 @@ noscript {position:absolute;top:45%;background:var(--paper);color:var(--ink);pad
   .skill.tnt small {font-size:10px}
   .skill kbd {display:none}
   #hero-name,#hp-text,#character-status {display:none}
-  #teleport-zagreb {font-size:0;min-width:34px}
-  #teleport-zagreb::before {content:"✈";font-size:16px}
   .map-panel {width:124px;right:9px;bottom:8px;padding:4px 5px 2px}
   #map-toggle {font-size:14px}
   #camera-lock {font-size:10px;min-height:23px}
@@ -500,3 +496,5 @@ noscript {position:absolute;top:45%;background:var(--paper);color:var(--ink);pad
 .stage.craning .map-panel {display:none}
 
 #crane-deck {display:none}
+
+#garage[data-tank] .garage-options {display:none}

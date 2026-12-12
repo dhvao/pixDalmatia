@@ -450,7 +450,7 @@ for (const [j,row] of city.rows.entries()) {
   advance(()=>boss.wind?.attack==="stomp");
   assert(duel.cast("dash",{x:24,y:35.6}));
   advance(()=>!boss.wind);
-  assert.equal(duel.state.hp,100,"Veilstep should clear the stomp radius");
+  assert.equal(duel.state.hp,100,"Run should clear the stomp radius");
   Object.assign(duelist,{x:22.5,y:38.5});
   advance(()=>boss.wind?.attack==="charge");
   advance(()=>boss.charge);

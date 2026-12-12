@@ -92,7 +92,7 @@ Open [the local game](http://127.0.0.1:8000).
 | Plan a walk | Expand the current map, choose a destination and **Walk here**, or click a walkable tile. |
 | Scout | Move the mouse to a window edge, middle-drag or touch-drag. Right-click the minimap to scout. Press **Space** to follow the hero again. |
 | Step and zoom | Arrow keys step in screen-relative directions. The wheel zooms from 40% to 110% on desktop. On a phone, use **−** and **+** below the minimap to zoom from 20% to 110%. |
-| Cast | **Q** Starbolt, **W** Rift Step, **E** Veilstep. The footer buttons also cast. |
+| Cast | **Q** Attack, **W** Teleport, **E** Run. The footer buttons also cast. |
 | TNT | Press **T** or the **TNT** button, aim the arc with the mouse and click to throw; the button shows how far you can throw, then you click or tap inside the circle. It explodes on whatever it hits. You start with 12, and the crates at Brodosplit and the Sv. Kajo cement works refill the bag. |
 | Crash | Drive the 4×4 into a building at speed to crack it. Crashes never bring anything down; Restart repairs everything. |
 

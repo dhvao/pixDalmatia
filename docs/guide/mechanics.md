@@ -24,12 +24,12 @@ An **area** is an object like `Split` or `Zagreb` with: `width height west north
 - The hero's feet are a 0.48 × 0.48 square (`halfWidth=.24` in `World.walking`).
 - `canTravel(from,to)` sweeps that square along a straight segment and fails if any tile it touches is not walkable. A one-tile lane is wide enough; a diagonal squeeze between two solid corners is not.
 - `standingPoint(point)` nudges a click that lands near a wall so both boots fit.
-- `route(from,x,y)` is the tile path finder (it uses the same clearance). Clicks, map orders (**Walk here**) and Veilstep use it.
+- `route(from,x,y)` is the tile path finder (it uses the same clearance). Clicks, map orders (**Walk here**) and Run use it.
 - Solid tiles block walking; `sightGrid` in `split.js` lets statues see over low plinths.
 
 ## Combat and encounters
 
-- Spells (`Combat.abilities` in `combat.js`): **Q Starbolt** (ranged, 1 s cooldown), **W Rift Step** (teleport instantly to the pointer anywhere in the area, including across the sea to the islands, 5 s; brief invulnerability and foes lose their wind-up), **E Veilstep** (dash and evade, 3.5 s).
+- Spells (`Combat.abilities` in `combat.js`): **Q Attack** (ranged, 1 s cooldown), **W Teleport** (teleport instantly to the pointer anywhere in the area, including across the sea to the islands, 5 s; brief invulnerability and foes lose their wind-up), **E Run** (dash and evade, 3.5 s).
 - `Combat.create(player,area)` owns health, projectiles and hits. `cast(id,target)`, `step(dt)`, `enterArea(area,encounter)`.
 - Each area provides `encounter.create(area,player,helpers)` returning enemies and a `stepEnemy`. Split combines Grgur (`grgur.js`), the sphinx (`sphinx.js`) and Kerum (`kerum.js`); Zagreb has Ban Jelačić (`jelacic.js`).
 - `Combat.stationaryThrower` is the shared logic for a seated or standing figure that wakes, aims at where you were and throws (Grgur's book, Kerum's pršut). A new thrower can reuse it: give it a position, a sight check and a projectile mesh.

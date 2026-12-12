@@ -570,7 +570,7 @@ const Hvar=(()=>{
           gable(mesh,x+w/2,y+d/2,h+.15,w-.5,d-.5,.95,roofB,true,body);
           B(w-1.1,1.1,h+.2,.6,.6,.9,body); pyramid(mesh,x+w-1.1,y+1.1,h+1.05,.8,.8,.45,roofB);
         }
-        windows(mesh,x+w/2,y+d-.15,w-1,d-.3,.75,floors,fh,Math.max(3,Math.floor(w/1.4)),v===0?shutter:shutterB);
+        windows(mesh,x+w/2,y+d/2,w-.9,d-.3,.75,floors,fh,Math.max(3,Math.floor(w/1.4)),v===0?shutter:shutterB);
         // Striped window awnings, one to a window on the upper floors.
         const cols=Math.max(3,Math.floor((w-1)/1.4));
         for(let f=1;f<floors;f++) for(let i=0;i<cols;i++) {

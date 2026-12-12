@@ -26,8 +26,8 @@ def exercise(page):
         page.get_by_role("button",name="Board ship").click()
         page.wait_for_function("vessel.afloat")
     # Both ends of the long island are one region, and its towns carry their names.
-    assert page.evaluate("""()=>Sailing.portForLand({x:-34,y:118})===Sailing.portForLand({x:246,y:165}) &&
-        Split.roomAt(-34.5,118.5).name==='Hvar Town' && Split.roomAt(108.5,152.5).name==='Stari Grad · Tvrdalj'""")
+    assert page.evaluate("""()=>Sailing.portForLand({x:-34,y:198})===Sailing.portForLand({x:112,y:238}) &&
+        Split.roomAt(-34.5,198.5).name==='Hvar Town' && Split.roomAt(40.5,215.5).name==='Stari Grad · Tvrdalj'""")
     assert not errors,errors
 
 

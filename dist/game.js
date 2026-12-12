@@ -28,7 +28,6 @@
   const maximumZoom=1.1;
   const startingZoom=1;
   const fullscreen = document.querySelector("#fullscreen");
-  const teleportZagreb = document.querySelector("#teleport-zagreb");
   const complete = document.querySelector("#complete");
   const stage=canvas.closest("main"), controls=document.querySelector("#controls");
   const replay = document.querySelector("#replay");
@@ -2774,7 +2773,11 @@
     const [west,north,east,south]=CityPlan.garage.bay;
     const c=Math.abs(Math.cos(car.angle)), s=Math.abs(Math.sin(car.angle));
     const x=(c*car.length+s*car.width)/2, y=(s*car.length+c*car.width)/2;
-    return car.x-x>=west && car.y-y>=north && car.x+x<=east && car.y+y<=south;
+    if(car.x-x>=west && car.y-y>=north && car.x+x<=east && car.y+y<=south) return true;
+    // A long hull, a tank especially, can barely be steered square into the bay
+    // (a thumb on a phone certainly cannot): being well inside it is enough, and
+    // opening the garage sets the vehicle straight (see openGarage).
+    return car.x>=west+.8 && car.x<=east-.8 && car.y>=north+.8 && car.y<=south-.8;
   }
   function garageFinish() {
     const fields=garageForm.elements;
@@ -2809,9 +2812,16 @@
     if(garage.open || !inGarage()) return;
     clearDriveInput();
     car.speed=0; car.route=[]; marker=null;
-    const fields=garageForm.elements, {paint,wheels,stripe,rack}=car.finish;
+    {
+      // Square the vehicle up in the middle of the bay, nose to the back wall.
+      const [west,north,east,south]=CityPlan.garage.bay;
+      Object.assign(car,{x:(west+east)/2,y:(north+south)/2,angle:-Math.PI/2});
+    }
+    const fields=garageForm.elements, {paint="olive",wheels="alloy",stripe=false,rack=false}=car.finish ?? {};
     fields.paint.value=paint; fields.wheels.value=wheels;
     fields.stripe.checked=stripe; fields.rack.checked=rack;
+    // A tank is only ever olive drab: its bay is for repairs, not paint.
+    garage.toggleAttribute("data-tank",Boolean(car.tank));
     document.querySelector("#garage-vehicle").textContent=car.name;
     garageStatus.textContent="";
     garageAngle=.52;
@@ -2841,7 +2851,7 @@
   garageForm.addEventListener("submit",event=>{
     event.preventDefault();
     if(!inGarage()) return;
-    car.finish=garageFinish();
+    if(!car.tank) car.finish=garageFinish();
     garage.close();
   });
   garageRepair.addEventListener("click",()=>{
@@ -3705,14 +3715,12 @@
     }
     const hideGarage=!inGarage();
     if (garageAction.hidden!==hideGarage) garageAction.hidden=hideGarage;
-    teleportZagreb.hidden=!inSplit;
     const hideBunker=!canUseBunker();
     if(bunkerAction.hidden!==hideBunker) bunkerAction.hidden=hideBunker;
     const hideDoor=!canUseDoor();
     if(doorAction.hidden!==hideDoor) doorAction.hidden=hideDoor;
     const doorLabel=area===House?"Go outside (F)":"Go inside (F)";
     if(doorAction.textContent!==doorLabel) doorAction.textContent=doorLabel;
-    teleportZagreb.disabled=riding || Boolean(flight);
     driveControls.hidden=!car.occupied;
     if(craneDeck.hidden===works.operating) craneDeck.hidden=!works.operating;
     if(car.occupied) {
@@ -3955,7 +3963,7 @@
 
   function labelWalkingCanvas() {
     canvas.setAttribute("aria-label",area.mapName.replace(/ map$/,"")+
-      ". Select the ground to walk. Q casts Starbolt, W casts Rift Step, E casts Veilstep, and T throws TNT.");
+      ". Select the ground to walk. Q attacks, W teleports, E runs, and T throws TNT.");
   }
 
   // The house door, from either side. A cracked or fallen house stays shut.
@@ -4029,13 +4037,6 @@
 
   flightAction.addEventListener("click",beginFlight);
   heliAction.addEventListener("click",useHelicopter);
-  teleportZagreb.addEventListener("click",()=>{
-    if(area!==Split || finished || flight || ship.afloat || car.occupied || AirResponse.piloted) return;
-    boarding=false;
-    sailAfterBoard=null;
-    walkAfterLanding=null;
-    enterArea(Zagreb,Zagreb.squareEntrance);
-  });
   departureSign.addEventListener("click",()=>{
     if(area!==Split || flight || finished || !moveTo(Aviation.departures)) return;
     setCameraLocked(true);
@@ -5150,7 +5151,7 @@
       const control=pilotKeys[event.code];
       if(control) { event.preventDefault(); pilotInputs.set(event.code,control); return; }
     }
-    if (!finished && event.code==="Space" && !event.target.closest(".map-panel button,#edit-character,#departure-sign,#flight-action,#door-action,#challenge-action,#teleport-zagreb,#garage-action,#garage-entrance") &&
+    if (!finished && event.code==="Space" && !event.target.closest(".map-panel button,#edit-character,#departure-sign,#flight-action,#door-action,#challenge-action,#garage-action,#garage-entrance") &&
       !event.altKey && !event.ctrlKey && !event.metaKey) {
       event.preventDefault();
       cancelGesture();
@@ -5279,6 +5280,7 @@
   window.demolition={
     stats:demolitionStats,
     get area() { return area===Split?"Split":"Zagreb"; },
+    goZagreb() { boarding=false; sailAfterBoard=null; walkAfterLanding=null; enterArea(Zagreb,Zagreb.squareEntrance); },
     find(type,nth=0) {
       const list=(area.objects ?? []).map((o,i)=>o.type===type?i:-1).filter(i=>i>=0);
       return list[nth] ?? -1;
