@@ -165,6 +165,7 @@ def crash_cracks(page):
     button.wait_for(state="visible")
     page.wait_for_function("!document.querySelector('#drive-tnt').disabled")
     assert page.locator("#drive-tnt-count").inner_text() == str(bag)
+    page.evaluate("Object.assign(rover,{x:169.5,y:55.2,angle:-Math.PI/2,speed:0,route:[]})")
     button.click()
     page.wait_for_function("demolition.charges().length===1")
     spot = page.evaluate("[demolition.charges()[0], {x:rover.x,y:rover.y,a:rover.angle}]")

@@ -4035,6 +4035,18 @@
     }
   }
 
+  // A quick second tap on a phone must never zoom the page (iOS Safari ignores
+  // user-scalable and, on some versions, touch-action), nor pinch it.
+  {
+    let lastTap=0;
+    document.addEventListener("touchend",event=>{
+      const now=performance.now();
+      if(now-lastTap<350 && !event.target.closest("input,textarea,select,label,button")) event.preventDefault();
+      lastTap=now;
+    },{passive:false});
+    for(const name of ["gesturestart","gesturechange","gestureend"]) document.addEventListener(name,event=>event.preventDefault());
+    document.addEventListener("dblclick",event=>{ if(!event.target.closest("input,textarea")) event.preventDefault(); });
+  }
   flightAction.addEventListener("click",beginFlight);
   heliAction.addEventListener("click",useHelicopter);
   departureSign.addEventListener("click",()=>{

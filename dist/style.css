@@ -7,7 +7,9 @@
 }
 /* manipulation: no double-tap zoom on phones (panning and pinch still work). Surfaces that
    handle their own gestures set touch-action:none below. */
-* {box-sizing:border-box;touch-action:manipulation}
+* {box-sizing:border-box;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+body {-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+input,textarea {-webkit-user-select:text;user-select:text}
 body {margin:0;background:var(--deep);color:var(--ivory);font-family:var(--mono)}
 button,select {font:inherit}
 button {cursor:pointer}
