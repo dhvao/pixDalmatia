@@ -1,6 +1,6 @@
 # Split street plan
 
-New games and restarts begin at the Pjaca (18,24). The 605 × 659 Split grid includes 96,867 connected mainland tiles and 6,078 island tiles. Zagreb has a separate 47 × 52 grid. +X runs east and +Y runs south on both maps. The expanded map opens near the player and lists activities and places for the current area. The full map labels regional landmarks. Nearby and Old Town views show local destinations and activities.
+New games and restarts begin at the Pjaca (18,24). The 605 × 659 Split grid includes 96,855 connected mainland tiles and 6,078 island tiles. Zagreb has a separate 47 × 52 grid. +X runs east and +Y runs south on both maps. The expanded map opens near the player and lists activities and places for the current area. The full map labels regional landmarks. Nearby and Old Town views show local destinations and activities.
 
 The design takes the palace’s four gates and crossing streets, the Peristil and the octagonal cathedral from the historic centre. The play map shortens the routes between the Pjaca, Pazar and Riva. Building footprints, housing blocks, piers and boats are composed for the game’s scale. [Visit Split’s palace guide](https://visitsplit.com/en/448/diocletian-palace) · [Cathedral of Saint Domnius](https://visitsplit.com/en/527/cathedral-of-saint-domnius)
 
@@ -144,6 +144,10 @@ The Grgur Ninski encounter uses the plaza outside the Golden Gate. From the city
 ![Earlier view of the area east of the palace](split-east.jpg)
 
 The modern palace models follow the two-tier Silver Gate, granite Peristyle arcades, the pediment and aedicules of the Protiron, the Vestibule’s open oculus and the carved portal of Jupiter’s temple. [Split Tourist Board’s palace guide](https://visitsplit.com/en/448/diocletian-palace) · [Historic and contemporary photographs](https://commons.wikimedia.org/wiki/Diocletian%27s_Palace_%28Split%29)
+
+In modern Split, the sphinx sits on the cathedral side of the Peristil, across the paving from the café steps. The lane west leads to Jupiter’s temple, and the route south passes the Vestibule and the souvenir stalls in the cellar passage to the Bronze Gate. Visit the Ethnographic Museum and the ruins of the imperial dining hall on the southeast side. [Split Tourist Board’s sphinx guide](https://visitsplit.com/en/3989/guardians-of-emperors-greatness) · [Vestibule](https://visitsplit.com/en/525/vestibule) · [Palace substructures](https://visitsplit.com/en/529/the-substructures)
+
+In Roman Split, the Cardo runs from the Golden Gate between the guard and service courts. On the far side of the Decumanus, the western sacred precinct holds Jupiter’s temple and two small shrines, with the octagonal mausoleum across the Peristil. The southern range has a mosaic-lined Vestibule, a cutaway of the western baths, and an eastern dining hall. The map compresses the architecture and represents the lower sea-gate passage on the same playable level. The people are fictional figures placed according to how each area was used. [Croatian Conservation Institute’s palace guide](https://www.hrz.hr/images/stories/publikacije/knjige/prirucnik_dioklecijanova_palaca_en.pdf#page=8) · [Palace floor plan](https://hrcak.srce.hr/file/497225#page=9)
 
 ![Earlier gameplay views of the bell tower and Peristil, Golden Gate, Pjaca and Riva](split-preview.jpg)
 

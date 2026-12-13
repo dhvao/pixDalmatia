@@ -17,7 +17,7 @@ const Split = (() => {
   // `landing` is where each throwing boss steps down to when it wakes: off its
   // plinth or chair, but not onto the tile where the hero stands to face it.
   const monument={x:43.5,y:6.5,approach:{x:43.5,y:8.5},landing:{x:43.5,y:7.6}};
-  const sphinx={x:43.5,y:28,approach:{x:44.5,y:30.5},landing:{x:43.5,y:30.5}};
+  const sphinx={x:47,y:33,approach:{x:44.5,y:30.5},landing:{x:47,y:35.5}};
   const {x:hotelX,y:hotelY}=Marjan.hotel;
   const kerum={x:hotelX+2.5,y:hotelY+4.5,approach:{x:hotelX+4.5,y:hotelY+5.5},landing:{x:hotelX+3.5,y:hotelY+4.6}};
   const enemyTypes={grgur:Grgur,sphinx:Sphinx,kerum:Kerum,jure:Trenerka};
@@ -59,13 +59,14 @@ const Split = (() => {
     {name:"Željezna vrata",title:"Željezna vrata · Iron Gate",approach:[24,24],bounds:[23,22,27,27],labelOffset:[30,-2]},
     {name:"Srebrna vrata",title:"Srebrna vrata · Silver Gate",approach:[66,24],bounds:[64,22,68,27],labelOffset:[0,-2]},
     {name:"Mjedena vrata",title:"Mjedena vrata · Bronze Gate",approach:[45,45],bounds:[42,45,48,47],labelOffset:[33,16]},
-    {name:"Peristil",title:"Peristil · Peristyle and Sphinx",approach:[44,30],labelOffset:[27,8]},
-    {name:"Sv. Duje",title:"Sv. Duje · Cathedral and Bell Tower of St Domnius",approach:[51,34],labelOffset:[27,8]},
-    {name:"Jupiterov hram",title:"Jupiterov hram · Temple of Jupiter",approach:[36,33],labelOffset:[3,16]},
-    {name:"Vestibul",title:"Vestibul · Vestibule",approach:[44,40],labelOffset:[-24,16]},
+    {name:"Peristil",title:"Peristil · Peristyle and Sphinx",approach:[44,30],bounds:[41,26,49,36],labelOffset:[27,8]},
+    {name:"Sv. Duje",title:"Sv. Duje · Cathedral and Bell Tower of St Domnius",approach:[51,34],bounds:[49,26,59,37],labelOffset:[27,8]},
+    {name:"Jupiterov hram",title:"Jupiterov hram · Temple of Jupiter",approach:[36,33],bounds:[31,31,41,35],labelOffset:[3,16]},
+    {name:"Vestibul",title:"Vestibul · Vestibule",approach:[44,40],bounds:[42,38,48,43],labelOffset:[-24,16]},
     {name:"Podrumi",title:"Podrumi · Palace Cellars",approach:[45,43],bounds:[41,43,49,45],labelOffset:[24,4]},
     {name:"Papalićeva palača",title:"Papalićeva palača · Split City Museum",approach:[54,21],bounds:[50,15,59,23],labelOffset:[0,-4]},
     {name:"Etnografski muzej",title:"Etnografski muzej · Ethnographic Museum",approach:[54,38],bounds:[51,37,60,42],labelOffset:[48,8]},
+    {name:"Triklinij",title:"Triklinij · Imperial Dining Hall Remains",approach:[59,35],bounds:[59,35,65,37],labelOffset:[34,11]},
     {name:"Pazar",title:"Pazar · Green Market",approach:[83,24],bounds:[69,8,88,26],labelOffset:[0,16]},
     {name:"Riva",approach:[43,50],labelOffset:[0,16]},
     {name:"Mandrač",approach:[12,50],bounds:[1,50,30,60],labelOffset:[0,16]},
@@ -139,7 +140,7 @@ const Split = (() => {
     [18,9,5,6,15],
     [12,26,3,5,40],[12,42,3,3,47],
     [26,14,8,6,53],[35,14,7,5,54],[29,21,12,2,55],[60,14,5,8,56],[27,26,11,4,62],
-    [28,37,10,5,67],[59,36,6,6,69]
+    [28,37,10,5,67],[60,38,5,4,69]
   ]) terrace(x,y,l,d,seed);
 
   // Trg Gaje Bulata (art in gaje-bulata.js), by the real compass: the theatre
@@ -179,11 +180,15 @@ const Split = (() => {
   place("marmontFront",7,36,2,4,"h",2); place("marmontFront",7,40,2,4,"h",3);
   for (const [x,y] of [[51,2],[61,2],[64,3],[51,8],[62,8]]) place("olive",x,y,2,2,"t");
   place("fountain",58,4,2,2,"c"); place("bench",53,5,2,1,"m");
-  place("house",36,30,4,3,"h",13);
+  place("peristilPalazzi",36,29,3,4,"h");
+  place("peristilPalazzi",38,26,2,3,"h",1);
   place("courtWall",36,34,3,1,"w");
   place("papalic",50,15,8,5,"c");
-  fill(51,37,8,2,"q");
-  place("arnir",52,39,5,3,"c");
+  fill(49,37,10,2,"q");
+  fill(49,26,11,11,"q");
+  place("vestibulHouse",49,39,2,4,"h");
+  place("ethnographicCourt",52,39,5,3,"c");
+  place("tricliniumRemains",60,35,5,2,"c");
 
   // Rectangular palace enceinte with four corner towers and open axial gates.
   for (const y of [12,45]) {
@@ -224,7 +229,8 @@ const Split = (() => {
     place("cellarVault",41,y,8,1,null);
     for (const x of [41,48]) fill(x,y,1,1,"c");
   }
-  place("sphinxDais",42,27,3,2,"c");
+  place("sphinxDais",46,32,2,2,"c",1);
+  for(const x of [42,47]) place("cellarSouvenirs",x,44,1,1,"m",x===47?1:0);
   // The way into Roman Split (rift.js): turn the Palace Key here.
   place("palaceKeyhole",44,32,1,1,"c");
   place("milesi",12,31,8,3,"h");
@@ -409,14 +415,22 @@ const Split = (() => {
     Kerum.chair(mesh,kerum);
     return mesh;
   }
+  const palacePeople=[
+    [41.55,28.8,-1.15,"cafe",0],[41.54,31.45,-1.05,"cafe",1],
+    [46.4,34.9,-2.5,"guide",0],[45.45,35.18,-1.3,"visitor",1],
+    [51.5,34.55,.85,"visitor",2],[52.5,35.15,2.9,"visitor",3],
+    [36.7,33.5,1.4,"visitor",0],[44.7,40.2,2.8,"singer",1],[45.65,41.4,-.75,"singer",2],
+    [42.59,43.5,-.75,"vendor",1],[47.52,43.5,.7,"vendor",2],
+    [52.5,21.55,-2.2,"visitor",4],[57.8,37.55,1.3,"visitor",0]
+  ].map(([x,y,angle,palaceRole,variant])=>({x,y,angle,palaceRole,variant,citizen:true,fall:.46}));
   const crane=Dalmatia.craneAt(objects.find(o=>o.type==="hotelMarjan"));
-  return {crane,width,height,west,north,rows,objects,setTiles,restoreTiles,mooredHulls,tile,walkable,canTravel,standingPoint,route,roomAt,start,sites,mapColors,build,get drawSea(){return Dalmatia.drawSea;},
+  return {crane,width,height,west,north,rows,objects,setTiles,restoreTiles,mooredHulls,tile,walkable,canTravel,standingPoint,route,roomAt,start,sites,palacePeople,mapColors,build,get drawSea(){return Dalmatia.drawSea;},
     monument,sphinx,kerum,encounter,enemyModel:(actor,now)=>enemyTypes[actor.kind].model(actor,now),
     projectileModel:shot=>shot.type==="pickup"?Items.groundModel(shot):
       (shot.type==="prsut"?Kerum:Grgur).projectile(shot),
     // Low plinths and the chair block movement while leaving sightlines open.
     sightGrid:{walkable:(x,y)=>walkable(x,y) || (Math.abs(x-Math.floor(monument.x))<2 && y===Math.floor(monument.y)) ||
-      (Math.abs(x-Math.floor(sphinx.x))<2 && (y===sphinx.y-1 || y===sphinx.y)) ||
+      (x>=sphinx.x-1 && x<sphinx.x + 1 && y>=sphinx.y-1 && y<=sphinx.y) ||
       (x===Math.floor(kerum.x) && y===Math.floor(kerum.y)) ||
       (x===Math.floor(Solin.jure.x) && y===Math.floor(Solin.jure.y))},
     sunShadows:mesh=>Dalmatia.sunShadows(mesh,width,height,west,north),

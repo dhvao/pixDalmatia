@@ -42,6 +42,9 @@ const RomanSplit=(()=>{
   // the arena and another to the decumanus, so no court is a dead end.
   set(26,28,9,14,"q"); set(35,33,1,3,"q"); set(30,26,3,2,"s");
   set(54,27,11,15,"q"); set(53,32,1,3,"q"); set(57,26,3,1,"s");
+  set(42,40,6,5,"s");
+  set(39,40,3,2,"q"); set(48,40,1,2,"q");
+  set(26,42,17,3,"q"); set(48,42,17,3,"q");
   // Two garden courts in the northern quarter, between cardo and decumanus.
   set(28,15,11,5,"q"); set(39,16,4,2,"s"); set(31,20,3,2,"s");
   set(51,15,11,5,"q"); set(47,16,4,2,"s"); set(56,20,3,2,"s");
@@ -69,11 +72,35 @@ const RomanSplit=(()=>{
   }
   decor("romanProtiron",40,39,10,1);
   for(const x of [40,42,47,49]) set(x,39,1,1,"c");
-  place("temple",28,32,5,5);
+  place("temple",27,32,5,5);
+  decor("romanTemplePorch",32,32,2,5);
+  set(32,33,1,3,"c");
+  place("romanShrine",27,28,2,2);
+  place("romanShrine",31,28,2,2,1);
+  decor("rosette",33,33,2,2,1);
   place("mausoleum",56,30,7,7);
+  decor("rosette",54,33,2,2,1);
+  // Service and guard ranges, with sheltered walks facing the courts.
+  for(const [x,y,w,v] of [[28,13,11,0],[51,13,11,1],[27,20,4,0],[34,20,5,0],[51,20,5,1],[59,20,4,1]])
+    place("romanRange",x,y,w,2,v);
+  decor("rosette",32,15,3,3);
+  decor("rosette",54,15,3,3);
+  place("fountain",33,16,2,2);
+
+  // The play map folds the lower passage and imperial rooms into one level.
+  decor("vestibule",42,40,6,5,1);
+  decor("rosette",43,41,4,3);
+  for(const x of [42,47]) set(x,41,1,3,"c");
+  for(const y of [40,44]) for(const x of [43,46]) set(x,y,1,1,"c");
+  place("romanBaths",30,42,9,3);
+  place("romanDining",55,40,8,4);
+  for(const [x,w] of [[26,4],[49,5],[63,2]]) {
+    decor("romanGallery",x,44,w,1);
+    for(let u=0;u<w;u++) set(x+u,44,1,1,"c");
+  }
   decor("rosette",43,5,5,5);
   place("plinth",38,5,1,1); place("plinth",51,5,1,1);
-  for(const [x,y,v] of [[37,9,0],[51,9,1],[16,19,2],[16,28,0],[69,19,1],[69,28,2],[27,28,0],[60,39,1],[36,46,2],[51,46,0]])
+  for(const [x,y,v] of [[37,9,0],[51,9,1],[16,19,2],[16,28,0],[69,19,1],[69,28,2],[36,46,2],[51,46,0]])
     place("stall",x,y,3,2,v);
   place("olive",29,16,2,2); place("olive",59,16,2,2);
   place("fountain",18,37,2,2); place("fountain",71,39,2,2);
@@ -142,14 +169,27 @@ const RomanSplit=(()=>{
     court("Golden Gate forecourt","Golden Gate · Northern forecourt",[45,9],[34,3,57,12]),
     court("West court","Iron Gate · West court, towards the Pjaca",[19,24],[14,19,23,30]),
     court("East market","Silver Gate · East market, towards the Pazar",[71,24],[68,19,75,31]),
-    court("Jupiter’s court","Temple of Jupiter · West court",[27,38],[26,28,36,42]),
+    court("Guard quarters","North-west court · Guard quarters",[38,16],[27,13,42,22]),
+    court("Service court","North-east court · Palace stores",[51,16],[49,13,63,22]),
+    court("Jupiter’s court","Temple of Jupiter · West court",[34,34],[26,28,36,42]),
     court("Mausoleum court","Mausoleum of Diocletian · East court",[55,39],[54,27,65,42]),
+    court("Imperial Vestibule","Vestibule · Imperial residence",[44,42],[42,40,48,45]),
+    court("Western baths","Thermae · Imperial baths",[40,43],[26,42,42,45]),
+    court("Imperial dining hall","Triclinium · Imperial dining hall",[54,43],[48,42,65,45]),
     court("Bronze Gate landing","Bronze Gate · Landing",[45,49],[34,46,57,53])
   ];
   const realm={name:"Roman Split"};
   function roomAt(x,y) {
     return sites.find(({bounds:[l,t,r,b]})=>x>=l && x<r && y>=t && y<b) ?? realm;
   }
+
+  const palacePeople=[
+    [43.3,14.5,.2,"guard",0],[46.7,14.5,-.3,"guard",1],
+    [37.5,16.5,1,"guard",2],[56.5,18.5,.65,"porter",0],
+    [58.5,16.5,2.5,"porter",1],[34.6,34.5,Math.PI/2,"attendant",0],
+    [54.65,34.6,-Math.PI/2,"attendant",1],[41.4,43.1,-.7,"porter",2],
+    [54.2,43.55,-1.2,"attendant",2],[50.4,46.6,.85,"guard",1]
+  ].map(([x,y,angle,palaceRole,variant])=>({x,y,angle,palaceRole,variant,citizen:true,fall:.46}));
 
   const flames=braziers.map(([x,y])=>({x:x+.5,y:y+.5}));
 
@@ -259,8 +299,82 @@ const RomanSplit=(()=>{
     lathe(mesh,cx,cy,2.35,[[0,3.05],[.15,3.05],[.52,2.3]],8,tiles[1],eight);
     lathe(mesh,cx,cy,3.57,[[0,2.52],[.16,2.52],[1.35,.16]],8,tiles[0],eight);
     lathe(mesh,cx,cy,4.9,[[0,.12],[.16,.24],[.36,.2],[.48,.05]],8,gold);
-    box(mesh,cx+2.12,cy,.47,.3,1.1,1.55,shade);
-    box(mesh,cx+2.2,cy,2.02,.34,1.5,.2,coping);
+    // The entrance faces west towards the Peristil.
+    box(mesh,cx-2.10,cy,.47,.21,1.16,1.60,shade);
+    box(mesh,cx-2.24,cy,2.05,.34,1.54,.18,coping);
+    for(const dy of [-.65,.65]) box(mesh,cx-2.23,cy+dy,.47,.25,.18,1.61,coping);
+    for(let i=0;i<3;i++) box(mesh,cx-3.12+i*.16,cy,.05,.68,1.62,.15*(i+1),coping);
+  }
+  function romanTemplePorch(mesh,{x,y}) {
+    const cy=y+2.5;
+    box(mesh,x+.7,cy,.05,2.1,3.4,.56,stone);
+    for(let i=0;i<3;i++) box(mesh,x+1.73-i*.23,cy,.05,.30,3.4,.18*(i+1),coping);
+    for(const dy of [-1.36,-.45,.45,1.36])
+      lathe(mesh,x+.35,cy+dy,.61,[[0,.15],[.15,.12],[2.36,.10],[2.53,.17]],8,coping);
+    box(mesh,x+.16,cy,3.14,1.08,3.45,.26,coping);
+    for(const side of [-1,1]) {
+      const edge=cy+side*1.67;
+      const face=[[x-.38,edge,3.40],[x+.7,edge,3.40],[x+.7,cy,4.22],[x-.38,cy,4.22]];
+      surface(mesh,side<0?face.reverse():face,tiles[2]);
+    }
+    surface(mesh,[[x+.7,cy-1.67,3.4],[x+.7,cy+1.67,3.4],[x+.7,cy,4.22],[x+.7,cy,4.22]],stone);
+  }
+  function romanShrine(mesh,{x,y,variant}) {
+    const cx=x+1,cy=y+1;
+    lathe(mesh,cx,cy,.05,[[0,.94],[.14,.94],[.16,.84],[.28,.81]],16,coping);
+    lathe(mesh,cx,cy,.33,[[0,.44],[1.12,.44]],12,stone);
+    for(let i=0;i<8;i++) {
+      const a=i*Math.PI/4;
+      lathe(mesh,cx+.64*Math.cos(a),cy+.64*Math.sin(a),.33,
+        [[0,.10],[.1,.072],[1.13,.062],[1.21,.104]],7,variant?porphyry:coping);
+    }
+    lathe(mesh,cx,cy,1.54,[[0,.77],[.15,.77],[.18,.82],[.32,.80],[.61,.57],[.81,.06]],16,tiles[variant]);
+    lathe(mesh,cx,cy,2.35,[[0,.12],[.14,.08],[.21,.025]],8,bronze);
+  }
+  function romanRange(mesh,{x,y,w,d,variant}) {
+    const cx=x+w/2,cy=y+d/2;
+    box(mesh,cx,y+.53,.05,w-.12,.98,1.82,plaster[variant]);
+    box(mesh,cx,cy,.05,w,d,.12,footing);
+    for(let u=.55;u<w;u+=1.18) {
+      lathe(mesh,x+u,y+d-.28,.13,[[0,.15],[.12,.095],[1.6,.077],[1.72,.14]],7,coping);
+      box(mesh,x+u,cy,1.91,.09,d,.14,footing);
+    }
+    box(mesh,cx,y+d-.28,1.84,w,.35,.16,stone);
+    surface(mesh,[[x,y,2.40],[x+w,y,2.40],[x+w,y+d,2.05],[x,y+d,2.05]],tiles[variant]);
+  }
+  function romanBaths(mesh,{x,y,w,d}) {
+    const cx=x+w/2,cy=y+d/2;
+    box(mesh,cx,cy,.05,w-.10,d-.12,.16,coping);
+    box(mesh,cx,y+.12,.21,w,.24,1.4,stone);
+    for(const u of [.12,3.1,6,w-.12]) box(mesh,x+u,cy,.21,.24,d,1.13,stone);
+    for(const u of [1.62,4.55]) {
+      box(mesh,x+u,cy,.22,2.22,1.82,.07,water);
+      for(const side of [-1,1]) box(mesh,x+u+side*1.14,cy,.21,.14,2.02,.27,coping);
+      for(const side of [-1,1]) box(mesh,x+u,cy+side*.98,.21,2.41,.17,.27,coping);
+      for(let i=0;i<3;i++) box(mesh,x+u-.9+i*.22,cy,.28,.22,1.34,.03*(3-i),stone);
+    }
+    for(let i=0;i<3;i++) for(let j=0;j<3;j++)
+      box(mesh,x+6.55+i*.71,y+.68+j*.71,.22,.68,.68,.016,(i+j)%2?porphyry:coping);
+  }
+  function romanDining(mesh,{x,y,w,d}) {
+    const cx=x+w/2,cy=y+d/2;
+    box(mesh,cx,cy,.05,w-.2,d,.22,footing);
+    for(const side of [-1,1]) {
+      const px=cx+side*2.58;
+      lathe(mesh,px,cy,.27,[[0,1.23],[1.34,1.23],[1.45,1.33]],12,stone);
+      lathe(mesh,px,cy,1.72,[[0,1.35],[.10,1.35],[.67,.12]],12,tiles[2]);
+    }
+    lathe(mesh,cx,cy,.27,[[0,2.04],[2.18,2.04],[2.30,2.11]],8,stone,Math.PI/8);
+    lathe(mesh,cx,cy,2.57,[[0,2.13],[.10,2.14],[.58,1.77],[1,1.18],[1.25,.47],[1.32,.05]],8,tiles[0],Math.PI/8);
+    box(mesh,cx,y+d-.1,.27,1.16,.16,1.57,shade);
+    for(const u of [-.72,.72]) lathe(mesh,cx+u,y+d-.04,.27,[[0,.14],[.10,.093],[1.54,.079],[1.67,.14]],8,porphyry);
+    box(mesh,cx,y+d-.04,1.94,1.77,.25,.14,coping);
+  }
+  function romanGallery(mesh,{x,y,w}) {
+    box(mesh,x+w/2,y+.76,1.87,w,.32,.18,stone);
+    box(mesh,x+w/2,y+.55,2.06,w,1.1,.14,tiles[1]);
+    for(let u=.4;u<w;u+=1.05)
+      lathe(mesh,x+u,y+.76,.05,[[0,.14],[.13,.10],[1.76,.087],[1.83,.14]],8,coping);
   }
   function romanColonnade(mesh,{x,y,d}) {
     for(const row of [y,y+3]) Dalmatia.draw(mesh,{type:"column",x,y:row,w:1,d:1,variant:0});
@@ -294,6 +408,7 @@ const RomanSplit=(()=>{
     box(mesh,x+.5,front+.02,.98,.66,.05,.08,gold);
   }
   const art={palaceWall,sealWall:palaceWall,romanTower,domus,mausoleum,romanColonnade,romanProtiron,brazier,
+    romanTemplePorch,romanShrine,romanRange,romanBaths,romanDining,romanGallery,
     romanGate:(mesh,o)=>Dalmatia.draw(mesh,{...o,type:"gate"})};
   function build() {
     const mesh=[];
@@ -310,7 +425,7 @@ const RomanSplit=(()=>{
   const mapColors={p:"#d9bd87",q:"#ecd3a0",s:"#e2c48c",k:"#bba076",h:"#98603f",m:"#6e5a47",x:"#b59a78",
     c:"#a88455","~":"#34717f"," ":"#1a1524"};
   return {width,height,west,north,rows,props,objects:props,setTiles,restoreTiles,block,
-    tile,walkable,canTravel,standingPoint,route,roomAt,sites,build,
+    tile,walkable,canTravel,standingPoint,route,roomAt,sites,palacePeople,build,
     start:{x:44.5,y:30.5},perimeter,sealed:true,
     // Bolts and sight lines pass through the ground the monster stands on.
     sightGrid:{walkable:(x,y)=>"pqskx".includes(tile(x,y))},

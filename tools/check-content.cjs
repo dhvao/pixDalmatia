@@ -920,6 +920,12 @@ for (const {label,look} of Object.values(world.presets)) {
   let seed=29;
   const trip=sailing.create(city,{rand:()=>((seed=Math.imul(seed,1664525)+1013904223|0)>>>0)/2**32});
   const {fleet}=trip.locals, states=new Set(), ports=new Set();
+  const designs=new Map(fleet.map(boat=>[boat.kind,boat]));
+  assert.equal(designs.size,4,"The roaming fleet should have four hull shapes");
+  for(const boat of designs.values()) {
+    assert(boat.design.length>2.45 && boat.design.length<3.5,"Local hulls should stay between the old skiffs and player boats");
+    checkMesh(sailing.boatModel(boat,0,true),"local "+boat.kind);
+  }
   assert.deepEqual([...new Set(fleet.map(b=>b.home.port))],[0,1,2],"Local berths in ACI, Zenta and Hvar");
   for(let tick=0;tick<16000;tick++) {
     trip.locals.step(.05,()=>false);
@@ -1490,6 +1496,11 @@ for (const {label,look} of Object.values(world.presets)) {
     fighting.cast("teleport",far);
     assert(realm.standingPoint(hero),"Teleport left the realm towards "+far.x+","+far.y);
     assert(hero.x>x0 && hero.x<x1 && hero.y>y0 && hero.y<y1);
+  }
+  for(const area of [city,realm]) for(const person of area.palacePeople) {
+    assert(area.walkable(Math.floor(person.x),Math.floor(person.y)),
+      person.palaceRole+" stands inside a palace obstacle");
+    checkMesh(art.palacePerson(person),person.palaceRole);
   }
   checkMesh(realm.build(),"Roman Split");
   checkMesh(items.groundModel({item:"palaceKey",x:44.5,y:30.5}),"Dropped Palace Key");

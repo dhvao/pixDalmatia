@@ -37,27 +37,27 @@ const Demolition=(()=>{
   const fuseTime=5, radius=3.5, maxCharges=24, maxParticles=2600, bagSize=30;
   const kinds={
     pancake:"school schoolWing schoolGym vrzovHouse kapetanija dominicanChurch dominicanCloister dalmacijavino portTerminal splitBakery radunicaHouse radunicaTall turistPalace pazarKiosk karstWall stoneHouse villa obalaRow insula workshopHouse villa bathHouse horreum boatShed rampart houseWall rostra tomb aqueductArch basilica ludus forge kiln oven glassFurnace arenaWall arenaSeats theatreSeats theatreStage "+
-      "domus fireStation dalmaHouse solinHome solinFlats portAuthority marmontFront parkVilla balconyBlock whiteBlock bulataDormers bulataBrown bulataPrima bulataCorner greatHall hajdukBlock greySlab brodaricaGreen brodaricaStriped brodaricaRose brodaricaSlate brodaricaEnd house wallHouse familyHouse bolBlock cornerFlats stairTowerFlats terraceFlats brickCourt newBuild faculty "+
+      "domus peristilPalazzi vestibulHouse romanRange fireStation dalmaHouse solinHome solinFlats portAuthority marmontFront parkVilla balconyBlock whiteBlock bulataDormers bulataBrown bulataPrima bulataCorner greatHall hajdukBlock greySlab brodaricaGreen brodaricaStriped brodaricaRose brodaricaSlate brodaricaEnd house wallHouse familyHouse bolBlock cornerFlats stairTowerFlats terraceFlats brickCourt newBuild faculty "+
       "campusFaculties campusResidence splitPrima konzum schoolBlock cubeBlock bacviceRedHouse bacviceResidence bacviceOffices bacviceVilla washingtonBlock osManus hrtSplit drzicevaShops stoneMill drzicevaTower tusculum springHouse airportHangar wharfStore "+
       "palace frontage nama savingsBank popovicHouse radoHouse hotelDubrovnik",
     topple:"travelLift marjanCross wallTower watchTower lighthouse statue emperorStatue equestrian lampPost treadCrane "+
       "marmontLamp pointTower spinutTower campanile clock arnirTower harbourLight summitMast column cementWorks hrtBlueTree "+
       "yardGantry skverJib portCrane airportTower stoneGate ilicaTower maryColumn kerbLamp streetLamp lanternPost waypost cityClock squareLamp",
-    sectional:"officeSlab cityHall mhas vilaDalmacija medils institute archMuseum mestrovicPalace crikvine palaceWall romanColonnade romanProtiron romanGate drystone galleryBlock tallSlab splitSlab kineskiZid splitCruiser splitLoggias steppedSlab campusFesb campusLibrary jokerMall "+
+    sectional:"officeSlab cityHall mhas vilaDalmacija medils institute archMuseum mestrovicPalace crikvine palaceWall romanGallery romanColonnade romanProtiron romanGate drystone galleryBlock tallSlab splitSlab kineskiZid splitCruiser splitLoggias steppedSlab campusFesb campusLibrary jokerMall "+
       "skverHall hospital arcadeWing wall salonaWall stoneWall dryStoneWall parapet courtWall rampart aqueduct "+
       "airportFootbridge airportFence bacviceWall",
     tower:"jadranTower dalmatiaTower westgateTower",
     shell:"varosChurch smallChurch cliffChapel capitol tholos macellum nymphaeum springHouse portaGemina portaHerculea gateArch archSergii arenaGate "+
-      "romanTower mausoleum policeStation hotelPark solinChurch solinChapel jadroMills koteksHall koteksTerraces cathedral temple vestibule protiron colonnade loggia gate tower guard venetianTower bastion nakicPalace "+
+      "romanTower romanShrine romanBaths romanDining romanTemplePorch ethnographicCourt mausoleum policeStation hotelPark solinChurch solinChapel jadroMills koteksHall koteksTerraces cathedral temple vestibule protiron colonnade loggia gate tower guard venetianTower bastion nakicPalace "+
       "bajamontiPalace papalic milesi sulphurBaths theatre fineArtsMuseum sculptureGallery synagogue franeChurch bulataBastion "+
       "islandChapel arnir cellarVault fishHall sustipanPavilion campusLectureTerrace modernChurch gospaOtok "+
       "bacvicePavilion vranjicChurch salonaTower portaCaesarea stoneParish kastilac vitturi cambiTower hvarArsenal markoChurch",
     light:"pazarStall pazarTents clayCourt villaPool beachTerrace jadranBar jadranLoungers jadranCafe jadranPalm beachBar cabins lapidarium jadranPool zooCages teraca weatherStation harbourOffice marinaClub weaponRack potShelf breadTable workTable fishStall forumStall clothLines smithy pottery bakery glassworks winePress dyeWorks fullery masonYard quarry "+
-      "konobaTerrace busStation campusGlasshouse produceHall platformHall solarPavilion beachCanopy lido pergola cafe stall fishCounter "+
+      "konobaTerrace busStation campusGlasshouse produceHall platformHall solarPavilion beachCanopy lido pergola cafe stall cellarSouvenirs fishCounter "+
       "flowerStand parasol bacviceUmbrellas busShelter washline loom ropeRack press sportCourt slipway footCage playground coachShelter "+
       "marketKiosk cafeTable tramShelter dolacStand tennisClub centreCourt resnikLookout kastelaVines kastelaYard portCanopy",
     tree:"pazarPlane forest oak vine shrub willow poplar planeTree tamarisk olive palm pine streetTree cypress oleander agave",
-    prop:"donkeyStatue lazaretRuin shoreRocks jadranLadder bronzeStatue stecci cradleBoat sconce amphorae cargo altar palus anvil quench potterWheel millstone dyeVat treadTub treadVat stoneBlock columnDrum tuft flowers rock boulder forumFountain bathPool brazier solinMemorial ivyCar stoneWell bacviceBench bench bikeRack bollard stonePlanter parkedCar portParkedCar portParkedCoach fountain campusSundial netBasket gardenFigure marulic antiquity "+
+    prop:"donkeyStatue lazaretRuin shoreRocks jadranLadder bronzeStatue stecci cradleBoat sconce amphorae cargo altar palus anvil quench potterWheel millstone dyeVat treadTub treadVat stoneBlock columnDrum tuft flowers rock boulder forumFountain bathPool brazier solinMemorial tricliniumRemains ivyCar stoneWell bacviceBench bench bikeRack bollard stonePlanter parkedCar portParkedCar portParkedCoach fountain campusSundial netBasket gardenFigure marulic antiquity "+
       "palmTub bins scooter basketCourt bridgeRail skverSteel parkedJet baggageTrain kaptolFountain pottedCitrus",
     domino:"poljud",
     sink:"buoys mooredBoat yacht researchShip portLiner portCatamaran ferry boat",

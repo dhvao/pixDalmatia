@@ -50,7 +50,13 @@ const Sailing=(()=>{
   const wreck={x:79.5,y:127.5,name:"Wreck of the Sirena"};
   const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
   const clamp=t=>Math.max(0,Math.min(1,t));
-  const localHull={length:2.45,width:.9};
+  // Workboats and day boats sit between the old skiffs and the boats at Spinut.
+  const localDesigns=[
+    {kind:"gajeta",length:3.17,width:1.41,scale:.87,paint:[50,116,108],trim:[232,190,90],speed:4.7},
+    {kind:"speedboat",length:3.13,width:1.21,scale:.87,paint:[218,107,44],trim:[244,229,187],speed:6.2},
+    {kind:"yacht",length:3.21,width:1.18,scale:.82,paint:[56,78,131],trim:[211,234,227],speed:5.2},
+    {kind:"catamaran",length:3.31,width:1.57,scale:.87,paint:[126,73,124],trim:[233,216,237],speed:5.5}
+  ];
 
   // The outer edge of the bathing water, tucked in beside each beach.
   function swimBoundaries(objects,water) {
@@ -276,36 +282,55 @@ const Sailing=(()=>{
   function coastalTraffic(area,water,otherVessels,rand) {
     const point=([x,y])=>({x,y});
     const coastalPorts=[
-      {mouth:[-16,107], slips:[96,102].flatMap(y=>[-41.5,-39.5,-33.5,-31.5].flatMap(x=>[-1,1].map(side=>{
-        const aisle=y+.5+side*2.75;
-        const exit=x<-38?[[-44.5,aisle],[-44.5,89.5],[-28.5,89.5]]:[[-28.5,aisle],[-28.5,92.5]];
-        return [[x,y+.5+side*1.6],[x,aisle],...exit,[-20.5,92.5]];
-      })))},
-      {mouth:[208,94], slips:[214,221,228,234].flatMap(x=>[-1,1].map(side=>
-        [[x+.5+side*1.55,73.5],[x+.5+side*1.55,78.5],[211.5,78.5],[211.5,82],[208,83.5]]))},
-      {mouth:[-34,172], slips:[-44.5,-40.5,-28.5,-24.5].map(x=>[[x,183.5],[x,178.5]])}
+      {mouth:[-16,107], slips:[
+        [[-41.4,93.5],[-44.5,93.5],[-44.5,90],[-28.5,90],[-20.5,92.5]],
+        [[-41.4,99.3],[-44.5,99.3],[-44.5,90],[-28.5,90],[-20.5,92.5]],
+        [[-34.5,93.2],[-28.5,93.2],[-20.5,92.5]],
+        [[-31.5,104.3],[-28.4,104.3],[-28.4,91.5],[-20.5,92.5]],
+        [[-31.7,87.7],[-27,87.7],[-20.5,92.5]]
+      ]},
+      {mouth:[208,94], slips:[212.5,217,224.8,231.3].map(x=>
+        [[x,72.5],[x,77.5],[212.5,77.5],[212.5,80.4],[208,83.5]])},
+      {mouth:[-34,172], slips:[-44.5,-40.5,-36.5,-28.5,-24.5].map(x=>[[x,183],[x,178.5]])}
     ];
     const offshore=[[-15,129],[21,146],[86,145],[128,126],[176,108],[-34,157]].map(p=>({...point(p),atSea:true}));
     const harborEntries=[0,4,5];
     const berths=coastalPorts.flatMap((harbor,port)=>harbor.slips.map(slip=>{
-      const inward=[...slip,harbor.mouth].map(point);
+      const inward=[...slip,harbor.mouth]
+        .filter(([x,y],i,points)=>i===0 || x!==points[i-1][0] || y!==points[i-1][1]).map(point);
       const home=inward.shift();
       return {home,out:inward,port,angle:Math.atan2(home.y-inward[0].y,home.x-inward[0].x)};
     }));
     const random=items=>items[Math.floor(rand()*items.length)];
-    const clear=(a,b)=>{
-      const count=Math.max(1,Math.ceil(distance(a,b)*3));
-      for(let i=0;i<=count;i++) {
-        const x=a.x+(b.x-a.x)*i/count,y=a.y+(b.y-a.y)*i/count;
-        if(!water(Math.floor(x),Math.floor(y))) return false;
+    function hullInWater(x,y,angle,{length,width}) {
+      const c=Math.cos(angle),s=Math.sin(angle);
+      for(const [u,v] of [[0,0],[-.48,0],[.48,0],[-.34,-.46],[-.34,.46],[.34,-.46],[.34,.46]]) {
+        if(!water(Math.floor(x+u*length*c-v*width*s),Math.floor(y+u*length*s+v*width*c))) return false;
       }
       return true;
-    };
+    }
+    const widest=localDesigns.at(-1);
+    function channelClear(a,b) {
+      const len=distance(a,b),steps=Math.max(1,Math.ceil(len*2)),angle=Math.atan2(b.y-a.y,b.x-a.x);
+      for(let i=0;i<=steps;i++) {
+        const t=i/steps;
+        if(!hullInWater(a.x+(b.x-a.x)*t,a.y+(b.y-a.y)*t,angle,widest)) return false;
+      }
+      return true;
+    }
+
     const connected=berths.filter(berth=>{
       const points=[berth.home,...berth.out,offshore[harborEntries[berth.port]]];
-      return points.slice(1).every((p,i)=>clear(points[i],p));
+      return points.slice(1).every((p,i)=>channelClear(points[i],p));
     });
-    const fleet=connected.filter((_,i)=>i%4!==2).map((home,id)=>({id,home,variant:7+id*13,local:true,maritime:true,hp:1}));
+    const fleet=[];
+    for(const home of connected) {
+      if(home===connected.findLast(b=>b.port===home.port)) continue;
+      // Keep turning space around the occupied berths.
+      if(fleet.some(b=>distance(b.home.home,home.home)<3.6)) continue;
+      const id=fleet.length, design=localDesigns[id%localDesigns.length];
+      fleet.push({id,home,design,kind:design.kind,local:true,maritime:true,hp:1});
+    }
     const locks=new Map();
     let dispatch=0;
     function reset() {
@@ -320,10 +345,10 @@ const Sailing=(()=>{
     }
 
     const leg=(a,p)=>{
-      const d=distance(a,p), offset=Math.min(1.6,d/8);
+      const d=distance(a,p), offset=Math.min(4,d/7);
       if(!offset) return [p];
       const mid={x:(a.x+p.x)/2-(p.y-a.y)*offset/d,y:(a.y+p.y)/2+(p.x-a.x)*offset/d,atSea:true};
-      return clear(a,mid) && clear(mid,p)?[mid,p]:[p];
+      return channelClear(a,mid) && channelClear(mid,p)?[mid,p]:[p];
     };
     function offshoreRoute(from,to) {
       const route=[];
@@ -333,25 +358,33 @@ const Sailing=(()=>{
       if(to===5 && from!==5) route.push(...leg(offshore[0],offshore[5]));
       return route;
     }
+    // Inbound boats wait off the outbound line until the corresponding port is free.
+    function holdingPoint(entry,berth) {
+      const i=harborEntries.indexOf(entry), mark=offshore[entry], mouth=point(coastalPorts[i].mouth);
+      const len=distance(mark,mouth), shift=4.5+connected.filter(b=>b.port===i).indexOf(berth)*3.8;
+      return {x:mark.x+(mouth.y-mark.y)*shift/len,y:mark.y-(mouth.x-mark.x)*shift/len};
+    }
     function depart(b) {
       const {berth}=b, start=harborEntries[berth.port];
       const vacant=connected.filter(d=>!d.owner && d.port!==berth.port);
       const visiting=vacant.length && rand()<.45;
       const goal=visiting?random(vacant):berth;
-      const fish=!visiting && rand()<.62;
+      const fish=!visiting && rand()<(b.kind==="gajeta"?.86:.49);
       const via=visiting?harborEntries[goal.port]:random(start===4?[2,3]:[1,2]);
       const previous=berth.out.at(-1);
       const sailing=[...leg(previous,offshore[start]),...offshoreRoute(start,via)];
       const returning=visiting?[]:offshoreRoute(via,start);
+      if(visiting) sailing.push(holdingPoint(via,goal));
+      else returning.push(holdingPoint(start,goal));
       if(fish) {
         const bearing=b.id*2.4, range=3+rand()*5, mark=offshore[via];
         const spot={x:mark.x+Math.cos(bearing)*range,y:mark.y+Math.sin(bearing)*range};
-        if(clear(mark,spot)) { sailing.push(spot); returning.unshift(mark); }
+        if(channelClear(mark,spot)) { sailing.push(spot); returning.unshift(mark); }
       }
       goal.owner=b;
       locks.set(berth.port,b);
       Object.assign(b,{state:"departing",course:berth.out.slice(),sailing,returning,goal,fish,
-        cruiseSpeed:4.2+rand()*2.6,delay:0});
+        cruiseSpeed:b.design.speed+rand()*.8,delay:0});
     }
     function arrive(b) {
       const {goal}=b;
@@ -385,8 +418,8 @@ const Sailing=(()=>{
       const dx=x-o.x,dy=y-o.y;
       if(!o.cruise && !o.great && !o.marina && !o.local) return Math.hypot(dx,dy);
       const c=Math.cos(o.angle),s=Math.sin(o.angle);
-      const length=o.great?8.6:o.cruise?5.2:o.local?localHull.length/2:1.8;
-      const beam=o.great?3:o.cruise?1.5:o.local?localHull.width/2:.75;
+      const length=o.great?8.6:o.cruise?5.2:o.local?o.design.length/2:1.8;
+      const beam=o.great?3:o.cruise?1.5:o.local?o.design.width/2:.75;
       const along=dx*c+dy*s, across=dy*c-dx*s;
       return o.local?Math.hypot(Math.max(0,Math.abs(along)-length),Math.max(0,Math.abs(across)-beam)):
         Math.hypot(Math.max(0,Math.abs(along)-beam),Math.max(0,Math.abs(across)-length));
@@ -415,42 +448,61 @@ const Sailing=(()=>{
         }
         const goal=b.course[0];
         if(!goal) { b.speed=0; continue; }
-        const gap=distance(b,goal), heading=Math.atan2(goal.y-b.y,goal.x-b.x);
-        const harbor=b.state==="departing" || b.state==="docking";
-        // Boats on opposite tracks turn past an offshore mark on their own side.
-        if(goal.atSea && gap<3.2) {
+        const gap=distance(b,goal);
+        if(gap<.045) {
           b.course.shift();
           if(!b.course.length) nextLeg(b);
           continue;
         }
-        const backing=b.state==="departing" && goal===b.berth.out[0];
-        const speed=harbor?2.25:b.cruiseSpeed, travel=Math.min(gap,speed*dt);
-        const nearby=(harbor?occupied:atSea).filter(o=>o!==b && !o.sink &&
-          Math.abs(o.x-b.x)<(o.great?12:8) && Math.abs(o.y-b.y)<(o.great?12:8));
-        let courseAngle=heading, nx=b.x, ny=b.y, advanced=false;
-        for(const offset of harbor?[0]:[0,.65,-.65,1.3,-1.3,1.8,-1.8]) {
-          courseAngle=heading+offset;
-          nx=b.x+Math.cos(courseAngle)*travel;
-          ny=b.y+Math.sin(courseAngle)*travel;
-          if(!water(Math.floor(nx),Math.floor(ny)) || nearby.some(o=>{
-            const next=hullGap(o,nx,ny);
-            return next<(o.local?1.25:1.1) && next<hullGap(o,b.x,b.y)-.00001;
+        const heading=Math.atan2(goal.y-b.y,goal.x-b.x);
+        const harbor=b.state==="departing" || b.state==="docking";
+        // Track the meeting lanes closely and slow down at refuge and harbour marks.
+        if(goal.atSea && gap<.7) {
+          b.course.shift();
+          if(!b.course.length) nextLeg(b);
+          continue;
+        }
+        const backing=b.state==="departing" && goal===b.berth.out[0], reverse=backing?Math.PI:0;
+        const nearby=atSea.filter(o=>o!==b && !o.sink &&
+          Math.abs(o.x-b.x)<(o.great?15:10) && Math.abs(o.y-b.y)<(o.great?15:10));
+        const moving=nearby.some(o=>hullGap(o,b.x,b.y)<4);
+        const speed=harbor?Math.min(2.1,1.1+gap):Math.min(b.cruiseSpeed,(moving?2.25:3.4)+gap*.6);
+        const travel=Math.min(gap,speed*dt);
+        let courseAngle=heading, advanced=false;
+        for(const offset of harbor?[0]:[0,-.42,-.83,.52,1.05,-1.4,1.62]) {
+          const angle=heading+offset, c=Math.cos(angle),s=Math.sin(angle);
+          const nextX=b.x+c*travel,nextY=b.y+s*travel;
+          const turnTo=angle+reverse-b.angle;
+          const turn=Math.atan2(Math.sin(turnTo),Math.cos(turnTo));
+          const nextAngle=b.angle+Math.sign(turn)*Math.min(Math.abs(turn),dt*(harbor?3:2.15));
+          const safe=hullInWater(nextX,nextY,nextAngle,b.design);
+          if(!safe || Math.abs(turn)>1.05) {
+            if(!offset && hullInWater(b.x,b.y,nextAngle,b.design)) b.angle=nextAngle;
+            continue;
+          }
+          const look=Math.min(gap,harbor?.6:1.55);
+          if(!harbor && !hullInWater(b.x+c*look,b.y+s*look,angle,b.design)) continue;
+          const hull={x:nextX,y:nextY,angle:nextAngle,...b.design};
+          if(nearby.some(o=>{
+            const length=o.local?o.design.length:o.great?17.2:o.cruise?10.4:o.marina?3.7:3.5;
+            const width=o.local?o.design.width:o.great?6:o.cruise?3:o.marina?1.55:1.4;
+            const target={x:o.x,y:o.y,length,width,angle:o.angle+(o.local?0:Math.PI/2)};
+            if(Traffic.overlap(hull,target) && !Traffic.overlap({...hull,x:b.x,y:b.y,angle:b.angle},target)) return true;
+            const now=hullGap(o,b.x,b.y), ahead=hullGap(o,b.x+c*look,b.y+s*look);
+            return !harbor && ahead<1.65 && ahead<now-.01;
           })) continue;
+          courseAngle=angle;
+          Object.assign(b,{x:nextX,y:nextY,angle:nextAngle});
           advanced=true;
           break;
         }
         if(!advanced) { b.speed=0; continue; }
-        const desire=courseAngle+(backing?Math.PI:0)-b.angle;
-        const turn=Math.atan2(Math.sin(desire),Math.cos(desire));
-        b.angle+=Math.sign(turn)*Math.min(Math.abs(turn),dt*(harbor?3:2.4));
-        if(harbor && Math.abs(turn)>1.2) { b.speed=0; continue; }
         b.speed=speed;
-        b.x=nx; b.y=ny;
         if(travel===gap && courseAngle===heading) {
           b.course.shift();
           if(!b.course.length) nextLeg(b);
         }
-        if(visible(b)) waves.wake(area,b,dt,{length:.8,beam:.36});
+        if(visible(b)) waves.wake(area,b,dt,{length:b.design.length*.45,beam:b.design.width*.43});
       }
     }
     reset();
@@ -710,7 +762,7 @@ const Sailing=(()=>{
         width:boat.great?6:boat.cruise?3:boat.marina?1.45:1.05,angle:boat.angle+Math.PI/2};
       for(const v of smallBoats) {
         if(v===boat || v.sink || v.attack || Math.abs(hull.x-v.x)>11 || Math.abs(hull.y-v.y)>11) continue;
-        const target=v.local?{x:v.x,y:v.y,angle:v.angle,...localHull}:{x:v.x,y:v.y,length:v.marina?3.7:3,
+        const target=v.local?{x:v.x,y:v.y,angle:v.angle,length:v.design.length,width:v.design.width}:{x:v.x,y:v.y,length:v.marina?3.7:3,
           width:v.marina?1.45:1.05,angle:v.angle+Math.PI/2};
         if(!Traffic.overlap(hull,target)) continue;
         // A boat left alongside can move away freely even if the hulls touch.
@@ -1018,10 +1070,12 @@ const Sailing=(()=>{
 
   // The four marina boats. `u` runs across the hull and `v` towards the bow.
   function marinaBoat(b,t) {
-    const mesh=[],c=Math.cos(b.angle),s=Math.sin(b.angle);
-    const rock=.03*Math.sin(t*1.9+b.home.land.y+b.home.water.y);
-    const pos=(u,v,z)=>[b.x+u*c-v*s,b.y+u*s+v*c,z+rock];
-    const block=(u,v,z,w,len,h,m)=>World.box(mesh,...pos(u,v,z),w,len,h,m,1,b.angle);
+    const angle=b.local?b.angle-Math.PI/2:b.angle, scale=b.design?.scale ?? 1;
+    const mesh=[],c=Math.cos(angle),s=Math.sin(angle);
+    const phase=b.local?b.id:b.home.land.y+b.home.water.y;
+    const rock=.03*Math.sin(t*1.9+phase);
+    const pos=(u,v,z)=>[b.x+(u*c-v*s)*scale,b.y+(u*s+v*c)*scale,z*scale+rock];
+    const block=(u,v,z,w,len,h,m)=>World.box(mesh,...pos(u,v,z),w*scale,len*scale,h*scale,m,1,angle);
     function poly(points,m) {
       const [a,q,r,d=a]=points.map(p=>pos(...p));
       World.surface(mesh,[a,q,r,d],m); World.surface(mesh,[a,d,r,q],m);
@@ -1038,8 +1092,8 @@ const Sailing=(()=>{
         poly([[offset,0,z0],[offset+u*last,v,z0],[offset+x*last,y,z0]],deckMat);
       }
     }
-    const white=mat([240,238,230]), navy=mat([34,64,112]), glass=mat([70,118,138]), teak=mat([176,128,82]);
-    const black=mat([38,42,46]), grey=mat([150,160,166]), scarlet=mat([204,52,44]), azure=mat([44,122,170]);
+    const white=mat(b.design?.trim ?? [240,238,230]), navy=mat(b.design?.paint ?? [34,64,112]), glass=mat([70,118,138]), teak=mat([176,128,82]);
+    const black=mat([38,42,46]), grey=mat([150,160,166]), scarlet=mat(b.kind==="speedboat" && b.local?b.design.paint:[204,52,44]), azure=mat(b.design?.paint ?? [44,122,170]);
     const net=mat([92,120,100]), brown=mat([118,76,48]), cream=mat([232,214,176]), canvas={color:[250,246,232],texture:"fine",coastal:true};
     function mast(u,v,z,h,r) { tube(mesh,pos(u,v,z),pos(u,v,z+h),r,r*.7,grey,6); }
     if(b.kind==="catamaran") {
@@ -1052,8 +1106,14 @@ const Sailing=(()=>{
       block(0,.24,.74,1.1,.03,.24,glass);
       block(0,-.62,1.1,1.44,1.5,.09,white);
       block(0,-1.05,1.19,.8,.55,.2,cream);
-      mast(0,.2,1.19,2.7,.05);
-      poly([[0,.12,3.75],[0,.12,1.5],[0,-1.1,1.55]],canvas);
+      if(b.local) {
+        block(0,-.54,1.2,1.52,1.64,.11,navy);
+        mast(.32,-.82,1.30,.64,.03);
+        block(.32,-.82,1.92,.18,.18,.10,scarlet);
+      } else {
+        mast(0,.2,1.19,2.7,.05);
+        poly([[0,.12,3.75],[0,.12,1.5],[0,-1.1,1.55]],canvas);
+      }
       for(const u of [-.66,.66]) block(u,-1.62,.56,.3,.18,.12,teak);
     } else if(b.kind==="speedboat") {
       const hull=[[0,1.95],[.5,1.05],[.68,0],[.64,-1.55],[-.64,-1.55],[-.68,0],[-.5,1.05]];
@@ -1076,6 +1136,7 @@ const Sailing=(()=>{
       mast(0,.42,.9,3.9,.06);
       tube(mesh,pos(0,.42,1.35),pos(0,-1.35,1.35),.04,.04,grey,6);
       poly([[0,.36,4.72],[0,.36,1.42],[0,-1.28,1.42]],canvas);
+      if(b.local) poly([[0,.364,2.14],[0,-.923,2.14],[0,-.723,2.54],[0,.364,2.54]],navy);
       poly([[0,.52,4.3],[0,2.02,.74],[0,.62,.98]],canvas);
       poly([[0,.42,4.8],[0,.42,4.56],[0,-.05,4.68]],scarlet);
     } else {
@@ -1094,21 +1155,12 @@ const Sailing=(()=>{
     return mesh;
   }
   function boatModel(b,t,calm) {
-    let mesh;
-    if(b.local) {
-      mesh=[];
-      MarjanArt.draw(mesh,{type:"mooredBoat",x:b.x-1.3,y:b.y-.6,w:2.6,d:1.2,variant:b.variant,heading:b.angle});
-      if(b.state==="fishing") {
-        const c=Math.cos(b.angle),s=Math.sin(b.angle),x=b.x-.35*c,y=b.y-.35*s;
-        World.box(mesh,x,y,.37,.19,.22,.3,wood,1,b.angle);
-        World.box(mesh,x,y,.67,.15,.15,.14,linen,1,b.angle);
-        World.lathe(mesh,x-1.05*s,y+1.05*c,-.03,[[0,.05],[.09,.06],[.15,.02]],5,coral);
-      }
-      if(!calm && !b.sink) {
-        const bob=Math.sin(t*1.8+b.id)*.045;
-        for(const face of mesh) face.vertices=face.vertices.map(([x,y,z])=>[x,y,z+bob]);
-      }
-    } else mesh=b.marina?marinaBoat(b,calm?0:t):b.cruise?Sailing.liner(b,t):b.great?Works.ship(Works.sections.length,b.x,b.y,b.angle-Math.PI/2,[],b.crane):Sailing.vessel(b,t);
+    const mesh=b.local || b.marina ? marinaBoat(b,calm?0:t) :
+      b.cruise?Sailing.liner(b,t):b.great?Works.ship(Works.sections.length,b.x,b.y,b.angle-Math.PI/2,[],b.crane):Sailing.vessel(b,t);
+    if(b.local && b.state==="fishing") {
+      const c=Math.cos(b.angle),s=Math.sin(b.angle);
+      World.lathe(mesh,b.x-1.15*s,b.y+1.15*c,-.03,[[0,.05],[.09,.06],[.15,.02]],5,coral);
+    }
     if (!b.sink && !b.impact && !b.aground) return mesh;
     const progress=clamp(b.sink/3.45);
     // Aground she heels over, and rolls while the engines work her.

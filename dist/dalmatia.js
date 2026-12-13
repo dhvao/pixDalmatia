@@ -713,7 +713,7 @@ const Dalmatia = (() => {
     roof(mesh,x-1.49,y+1.93,.54,1.40,.66,.19,palaceTrim);
   }
 
-  function vestibule(mesh,x,y) {
+  function vestibule(mesh,x,y,imperial) {
     // The circular brick interior sits inside a squared mass of Roman stone.
     // Leave the oculus open and align both doorways with the axial walk.
     const n=32;
@@ -722,6 +722,7 @@ const Dalmatia = (() => {
       const a=i*2*Math.PI/n, c=Math.cos(a), s=Math.sin(a), scale=1/Math.max(Math.abs(c),Math.abs(s));
       return [x+2.88*c*scale,y+2.38*s*scale,z];
     };
+    const mosaic=[mat([51,94,120]),mat([171,114,51]),mat([223,178,75])];
     const dome=[[2.50,2.87],[2.41,3.28],[2.24,3.65],[1.98,4.02],[1.61,4.32],[1.28,4.51]];
     for (let i=0;i<n;i++) {
       const j=i+1, a=(i+.5)*2*Math.PI/n, opening=Math.abs(Math.cos(a))<.39;
@@ -729,12 +730,16 @@ const Dalmatia = (() => {
       surface(mesh,[square(i,base),square(j,base),square(j,3.05),square(i,3.05)],palaceStone);
       surface(mesh,[square(i,3.05),square(j,3.05),ring(j,2.50,2.87),ring(i,2.50,2.87)],palaceTrim);
       surface(mesh,[ring(j,2.50,base),ring(i,2.50,base),ring(i,2.50,2.87),ring(j,2.50,2.87)],palaceStone);
+      if(imperial && !opening) {
+        const inset=mat([133,81,69]);
+        surface(mesh,[ring(j,2.48,2.56),ring(i,2.48,2.56),ring(i,2.48,2.76),ring(j,2.48,2.76)],inset);
+      }
       for (let k=1;k<dome.length;k++) {
         const [r0,z0]=dome[k-1], [r1,z1]=dome[k];
         const brick=k%2?oldBrick:brickRim;
         surface(mesh,[ring(i,r0,z0),ring(j,r0,z0),ring(j,r1,z1),ring(i,r1,z1)],brick);
         surface(mesh,[ring(j,r0-.12,z0-.09),ring(i,r0-.12,z0-.09),
-          ring(i,r1-.12,z1-.09),ring(j,r1-.12,z1-.09)],brick);
+          ring(i,r1-.12,z1-.09),ring(j,r1-.12,z1-.09)],imperial?mosaic[(i+2*k)%8<5?0:k%2+1]:brick);
       }
       surface(mesh,[ring(i,1.28,4.51),ring(j,1.28,4.51),
         ring(j,1.16,4.42),ring(i,1.16,4.42)],brickRim);
@@ -743,6 +748,102 @@ const Dalmatia = (() => {
       const front=y+side*2.39;
       arch(mesh,x,front,1.61,.66,.16,.18,0,palaceTrim);
       for (const dx of [-.75,.75]) box(mesh,x+dx,front,.05,.22,.22,1.56,palaceTrim);
+    }
+  }
+
+  function palacePerson(actor) {
+    const {x,y,angle,palaceRole:role,variant}=actor, mesh=[];
+    const c=Math.cos(angle),s=Math.sin(angle);
+    const point=(u,v,z)=>[x+u*c-v*s,y+u*s+v*c,z];
+    const B=(u,v,z,w,d,h,m)=>box(mesh,...point(u,v,z),w,d,h,m,1,angle);
+    const skin=[mat([223,167,119]),mat([185,123,86]),mat([153,102,71])][variant%3];
+    const cloth=[mat([170,61,51]),mat([81,121,147]),mat([227,203,151]),mat([84,132,111]),mat([199,149,78])][variant];
+    const guard=role==="guard", ancient=guard || role==="attendant" || role==="porter";
+    const seated=role==="cafe", base=seated?.34:.05, hip=seated?.57:.83;
+    const shirt=role==="singer"?chalk:guard?iron:cloth;
+    for(const u of [-.115,.115]) {
+      B(u,seated?.23:0,.05,.15,.26,.09,iron);
+      B(u,seated?.22:0,.14,.115,.12,base+.68-.14-(seated?.18:0),ancient?skin:patinaBronze);
+      if(seated) B(u,.13,.56,.13,.29,.14,patinaBronze);
+    }
+    B(0,0,hip,.42,.235,ancient?.53:.46,shirt);
+    if(ancient) {
+      B(0,0,hip-.11,.43,.24,.13,timber);
+      B(0,0,hip+.13,.43,.25,.06,bronze);
+    }
+    B(0,0,hip+.45,.14,.13,.12,skin);
+    const head=point(0,0,hip+.54);
+    lathe(mesh,...head,[[0,.095],[.06,.131],[.21,.127],[.25,.075]],9,skin,angle);
+    lathe(mesh,...point(0,-.03,hip+.68),[[0,.133],[.09,.137],[.13,.09]],9,guard?bronze:timber,angle);
+    for(const side of [-1,1]) {
+      B(side*.25,.02,hip+.17,.105,.12,.25,shirt);
+      B(side*.25,.10,hip+.16,.095,.20,.09,skin);
+    }
+    if(guard) {
+      B(-.33,.09,.08,.046,.046,1.96,timber);
+      B(-.33,.09,2.04,.10,.045,.18,iron);
+      B(.27,.19,.67,.32,.09,.55,cloth);
+      B(.27,.25,.91,.13,.06,.12,bronze);
+    } else if(role==="porter") {
+      B(0,.25,hip+.09,.42,.28,.26,timber);
+      B(0,.25,hip+.33,.45,.30,.05,bronze);
+    } else if(role==="guide" || role==="singer") {
+      B(0,.20,hip+.22,.30,.07,.21,role==="guide"?cloth:iron);
+      B(0,.25,hip+.31,.26,.026,.10,chalk);
+    } else if(seated) {
+      B(0,-.04,.21,.46,.37,.14,palaceStone);
+      B(.24,.18,hip+.21,.095,.092,.09,chalk);
+    } else if(role==="visitor") B(.19,.14,hip+.18,.22,.1,.14,timber);
+    return mesh;
+  }
+
+  function palaceBuilding(mesh,{x,y,w,d,variant:v,type}) {
+    const cx=x+w/2,cy=y+d/2;
+    if(type==="tricliniumRemains") {
+      for(const dx of [-1.1,1.1]) lathe(mesh,cx+dx,cy,.05,
+        [[0,.87],[.16,.87],[.18,.72],[.33,.72]],12,palaceStone);
+      for(const dx of [-1.67,0,1.63]) box(mesh,cx+dx,y+.25,.05,.69,.45,.65,oldBrick);
+      for(let i=0;i<5;i++) box(mesh,x+.5+i,cy+.63,.05,.82,.45,.23,palaceTrim);
+      return;
+    }
+    const museum=type==="ethnographicCourt";
+    const levels=museum?2:3, high=levels*1.17;
+    const stone=v?palaceTrim:palaceStone, face=x+w+.015;
+    box(mesh,cx,cy,.05,w-.07,d-.07,high,stone);
+    box(mesh,cx,cy,.05,w,d,.19,travertine);
+    for(let level=1;level<levels;level++) {
+      const z=level*1.17+.29;
+      for(let dy=.53;dy<d-.20;dy+=1.04) {
+        box(mesh,face,y+dy,z,.055,.48,.62,palaceTrim);
+        box(mesh,face+.04,y+dy,z+.045,.046,.34,.52,shutters[1]);
+        box(mesh,face+.06,y+dy,z-.04,.17,.51,.09,travertine);
+      }
+      box(mesh,cx,y+d+.02,z,.52,.055,.64,palaceTrim);
+      box(mesh,cx,y+d+.05,z+.045,.36,.04,.52,shutters[1]);
+    }
+    for(let dy=.53;dy<d-.20;dy+=1.04) {
+      box(mesh,face,y+dy,.10,.07,.52,.87,voidInk);
+      arch(mesh,face,y+dy,.80,.27,.10,.10,Math.PI/2,palaceTrim);
+    }
+    box(mesh,cx,y+d+.02,.10,.63,.065,.94,voidInk);
+    arch(mesh,cx,y+d+.02,.89,.33,.11,.14,0,palaceTrim);
+    box(mesh,cx,cy,high+.05,w+.12,d+.13,.13,palaceTrim);
+    roof(mesh,cx,cy,high+.18,w+.13,d+.18,.48,roofs[v?1:2]);
+    if(museum) {
+      box(mesh,cx,y+d+.10,1.22,1.25,.055,.25,patinaBronze);
+      box(mesh,cx,y+d+.14,1.34,.84,.025,.036,chalk);
+    }
+  }
+
+  function cellarSouvenirs(mesh,{x,y,variant:v}) {
+    const cx=x+.5,cy=y+.5;
+    for(const dx of [-.32,.32]) box(mesh,cx+dx,cy,.05,.08,.55,.78,timber);
+    box(mesh,cx,cy,.81,.88,.74,.08,timber);
+    box(mesh,cx,cy,.89,.83,.70,.04,v?canvasCloth[0]:canvasCloth[1]);
+    for(const dx of [-.26,0,.26]) {
+      lathe(mesh,cx+dx,cy+.18,.92,[[0,.072],[.09,.108],[.17,.077],[.22,.042],[.25,.058]],8,
+        dx?oldBrick:patinaBronze);
+      box(mesh,cx+dx,cy-.21,.93,.20,.15,.06,palaceTrim);
     }
   }
 
@@ -2160,6 +2261,8 @@ const Dalmatia = (() => {
       }
       return;
     }
+    if (["peristilPalazzi","vestibulHouse","ethnographicCourt","tricliniumRemains"].includes(type)) { palaceBuilding(mesh,o); return; }
+    if (type==="cellarSouvenirs") { cellarSouvenirs(mesh,o); return; }
     if (type==="wallHouse") { wallHouse(mesh,o); return; }
     if (type==="milesi") { fruitSquarePalace(mesh,o); return; }
     if (type==="venetianTower") { venetianTower(mesh,cx,cy); return; }
@@ -2192,7 +2295,7 @@ const Dalmatia = (() => {
       if (v===1) baptisteryDetails(mesh,cx,cy);
       return;
     }
-    if (type==="vestibule") { vestibule(mesh,cx,cy); return; }
+    if (type==="vestibule") { vestibule(mesh,cx,cy,v===1); return; }
     if (type==="boat") { boat(mesh,o); return; }
     if (type==="palm") { palm(mesh,cx,cy); return; }
     if (type==="tower" || type==="guard") {
@@ -2275,6 +2378,12 @@ const Dalmatia = (() => {
       // A deep, dark block under an overhanging lip, so the edge reads from
       // above and the sphinx's paws are plainly over it. Larger than its tiles.
       const foot=mat([104,82,70],"ashlar"), lip=mat([164,132,108],"ashlar");
+      if(v===1) {
+        block(0,-.02,.03,1.65,2.04,.10,foot);
+        block(0,-.02,.13,1.48,1.90,.21,voidInk);
+        block(0,-.02,.34,1.74,2.12,.105,lip);
+        return;
+      }
       block(0,-.02,.03,2.16,2.64,.10,foot);
       block(0,-.02,.13,1.90,2.40,.21,voidInk);
       block(0,-.02,.34,2.22,2.70,.105,lip);
@@ -2381,5 +2490,5 @@ const Dalmatia = (() => {
     ctx.fillRect(x*k,y*k,width*k,height*k);
     ctx.restore();
   }
-  return {ground,hinterland,draw,drawSea,sunShadows,craneAt,craneJib};
+  return {ground,hinterland,draw,palacePerson,drawSea,sunShadows,craneAt,craneJib};
 })();
