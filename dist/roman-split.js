@@ -183,13 +183,6 @@ const RomanSplit=(()=>{
     return sites.find(({bounds:[l,t,r,b]})=>x>=l && x<r && y>=t && y<b) ?? realm;
   }
 
-  const palacePeople=[
-    [43.3,14.5,.2,"guard",0],[46.7,14.5,-.3,"guard",1],
-    [37.5,16.5,1,"guard",2],[56.5,18.5,.65,"porter",0],
-    [58.5,16.5,2.5,"porter",1],[34.6,34.5,Math.PI/2,"attendant",0],
-    [54.65,34.6,-Math.PI/2,"attendant",1],[41.4,43.1,-.7,"porter",2],
-    [54.2,43.55,-1.2,"attendant",2],[50.4,46.6,.85,"guard",1]
-  ].map(([x,y,angle,palaceRole,variant])=>({x,y,angle,palaceRole,variant,citizen:true,fall:.46}));
 
   const flames=braziers.map(([x,y])=>({x:x+.5,y:y+.5}));
 
@@ -425,7 +418,7 @@ const RomanSplit=(()=>{
   const mapColors={p:"#d9bd87",q:"#ecd3a0",s:"#e2c48c",k:"#bba076",h:"#98603f",m:"#6e5a47",x:"#b59a78",
     c:"#a88455","~":"#34717f"," ":"#1a1524"};
   return {width,height,west,north,rows,props,objects:props,setTiles,restoreTiles,block,
-    tile,walkable,canTravel,standingPoint,route,roomAt,sites,palacePeople,build,
+    tile,walkable,canTravel,standingPoint,route,roomAt,sites,build,
     start:{x:44.5,y:30.5},perimeter,sealed:true,
     // Bolts and sight lines pass through the ground the monster stands on.
     sightGrid:{walkable:(x,y)=>"pqskx".includes(tile(x,y))},

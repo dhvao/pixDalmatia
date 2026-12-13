@@ -2932,7 +2932,7 @@
       actor.cementMachine ? Cementara.machineModel(cement.installed,cementElapsed) :
       actor.tram ? area.tramModel(actor) : crane ? Dalmatia.craneJib(actor,now) : actor.signal ? Traffic.signalModel(actor) : actor.unit ? Emergency.model(actor,now) : actor.vehicle ? Traffic.model(actor,now,motionPreference.matches) : actor.shoal ? Sailing.shoalModel(actor) : actor.maritime ? Sailing.boatModel(actor,now,motionPreference.matches) : isPlayer ? World.avatar(player,now,path.length>0,pose) :
       isProjectile ? (actor.prop ? Demolition.model(actor,now) : area.projectileModel(actor)) :
-      statue ? (statue==="grgur"?Grgur:Sphinx).model(actor,now,motionPreference.matches) : actor.palaceRole ? Dalmatia.palacePerson(actor) : actor.citizen ? area.actorModel(actor,now) : area.enemyModel(actor,now));
+      statue ? (statue==="grgur"?Grgur:Sphinx).model(actor,now,motionPreference.matches) : actor.citizen ? area.actorModel(actor,now) : area.enemyModel(actor,now));
     const ox = footX-anchorX, oy = footY-anchorY;
     const vehicleSurface=actor.tram ? tramSurfaces[actor.id] : actor.vehicle ? actor : null;
     // A resting monument has a fixed pose, position and scenery depth.
@@ -3801,7 +3801,6 @@
     for (const charge of Demolition.charges) if (charge.area===area && onScreen(charge)) actors.push(charge);
     for (const depot of Demolition.depots(area)) if (onScreen(depot)) actors.push(depot);
     actors.push(...patrolJets);
-    for(const person of area.palacePeople ?? []) if(onScreen(person)) actors.push(person);
     if(area===Split) {
       for(const vehicle of roadObstacles()) if(onScreen(vehicle) && !vehicle.stowed) actors.push(vehicle);
       for(const signal of traffic.signals) if(onScreen(signal)) actors.push(signal);

@@ -1497,11 +1497,6 @@ for (const {label,look} of Object.values(world.presets)) {
     assert(realm.standingPoint(hero),"Teleport left the realm towards "+far.x+","+far.y);
     assert(hero.x>x0 && hero.x<x1 && hero.y>y0 && hero.y<y1);
   }
-  for(const area of [city,realm]) for(const person of area.palacePeople) {
-    assert(area.walkable(Math.floor(person.x),Math.floor(person.y)),
-      person.palaceRole+" stands inside a palace obstacle");
-    checkMesh(art.palacePerson(person),person.palaceRole);
-  }
   checkMesh(realm.build(),"Roman Split");
   checkMesh(items.groundModel({item:"palaceKey",x:44.5,y:30.5}),"Dropped Palace Key");
 

@@ -751,52 +751,6 @@ const Dalmatia = (() => {
     }
   }
 
-  function palacePerson(actor) {
-    const {x,y,angle,palaceRole:role,variant}=actor, mesh=[];
-    const c=Math.cos(angle),s=Math.sin(angle);
-    const point=(u,v,z)=>[x+u*c-v*s,y+u*s+v*c,z];
-    const B=(u,v,z,w,d,h,m)=>box(mesh,...point(u,v,z),w,d,h,m,1,angle);
-    const skin=[mat([223,167,119]),mat([185,123,86]),mat([153,102,71])][variant%3];
-    const cloth=[mat([170,61,51]),mat([81,121,147]),mat([227,203,151]),mat([84,132,111]),mat([199,149,78])][variant];
-    const guard=role==="guard", ancient=guard || role==="attendant" || role==="porter";
-    const seated=role==="cafe", base=seated?.34:.05, hip=seated?.57:.83;
-    const shirt=role==="singer"?chalk:guard?iron:cloth;
-    for(const u of [-.115,.115]) {
-      B(u,seated?.23:0,.05,.15,.26,.09,iron);
-      B(u,seated?.22:0,.14,.115,.12,base+.68-.14-(seated?.18:0),ancient?skin:patinaBronze);
-      if(seated) B(u,.13,.56,.13,.29,.14,patinaBronze);
-    }
-    B(0,0,hip,.42,.235,ancient?.53:.46,shirt);
-    if(ancient) {
-      B(0,0,hip-.11,.43,.24,.13,timber);
-      B(0,0,hip+.13,.43,.25,.06,bronze);
-    }
-    B(0,0,hip+.45,.14,.13,.12,skin);
-    const head=point(0,0,hip+.54);
-    lathe(mesh,...head,[[0,.095],[.06,.131],[.21,.127],[.25,.075]],9,skin,angle);
-    lathe(mesh,...point(0,-.03,hip+.68),[[0,.133],[.09,.137],[.13,.09]],9,guard?bronze:timber,angle);
-    for(const side of [-1,1]) {
-      B(side*.25,.02,hip+.17,.105,.12,.25,shirt);
-      B(side*.25,.10,hip+.16,.095,.20,.09,skin);
-    }
-    if(guard) {
-      B(-.33,.09,.08,.046,.046,1.96,timber);
-      B(-.33,.09,2.04,.10,.045,.18,iron);
-      B(.27,.19,.67,.32,.09,.55,cloth);
-      B(.27,.25,.91,.13,.06,.12,bronze);
-    } else if(role==="porter") {
-      B(0,.25,hip+.09,.42,.28,.26,timber);
-      B(0,.25,hip+.33,.45,.30,.05,bronze);
-    } else if(role==="guide" || role==="singer") {
-      B(0,.20,hip+.22,.30,.07,.21,role==="guide"?cloth:iron);
-      B(0,.25,hip+.31,.26,.026,.10,chalk);
-    } else if(seated) {
-      B(0,-.04,.21,.46,.37,.14,palaceStone);
-      B(.24,.18,hip+.21,.095,.092,.09,chalk);
-    } else if(role==="visitor") B(.19,.14,hip+.18,.22,.1,.14,timber);
-    return mesh;
-  }
-
   function palaceBuilding(mesh,{x,y,w,d,variant:v,type}) {
     const cx=x+w/2,cy=y+d/2;
     if(type==="tricliniumRemains") {
@@ -2490,5 +2444,5 @@ const Dalmatia = (() => {
     ctx.fillRect(x*k,y*k,width*k,height*k);
     ctx.restore();
   }
-  return {ground,hinterland,draw,palacePerson,drawSea,sunShadows,craneAt,craneJib};
+  return {ground,hinterland,draw,drawSea,sunShadows,craneAt,craneJib};
 })();

@@ -415,16 +415,8 @@ const Split = (() => {
     Kerum.chair(mesh,kerum);
     return mesh;
   }
-  const palacePeople=[
-    [41.55,28.8,-1.15,"cafe",0],[41.54,31.45,-1.05,"cafe",1],
-    [46.4,34.9,-2.5,"guide",0],[45.45,35.18,-1.3,"visitor",1],
-    [51.5,34.55,.85,"visitor",2],[52.5,35.15,2.9,"visitor",3],
-    [36.7,33.5,1.4,"visitor",0],[44.7,40.2,2.8,"singer",1],[45.65,41.4,-.75,"singer",2],
-    [42.59,43.5,-.75,"vendor",1],[47.52,43.5,.7,"vendor",2],
-    [52.5,21.55,-2.2,"visitor",4],[57.8,37.55,1.3,"visitor",0]
-  ].map(([x,y,angle,palaceRole,variant])=>({x,y,angle,palaceRole,variant,citizen:true,fall:.46}));
   const crane=Dalmatia.craneAt(objects.find(o=>o.type==="hotelMarjan"));
-  return {crane,width,height,west,north,rows,objects,setTiles,restoreTiles,mooredHulls,tile,walkable,canTravel,standingPoint,route,roomAt,start,sites,palacePeople,mapColors,build,get drawSea(){return Dalmatia.drawSea;},
+  return {crane,width,height,west,north,rows,objects,setTiles,restoreTiles,mooredHulls,tile,walkable,canTravel,standingPoint,route,roomAt,start,sites,mapColors,build,get drawSea(){return Dalmatia.drawSea;},
     monument,sphinx,kerum,encounter,enemyModel:(actor,now)=>enemyTypes[actor.kind].model(actor,now),
     projectileModel:shot=>shot.type==="pickup"?Items.groundModel(shot):
       (shot.type==="prsut"?Kerum:Grgur).projectile(shot),
