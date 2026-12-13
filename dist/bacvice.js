@@ -258,11 +258,11 @@ const Bacvice=(()=>{
   function bacviceSunbathers(mesh,o) {
     for(let i=0;i<o.w;i++) {
       if(noise(o.x+i,o.y,67)<.2) continue;
-      towel(mesh,o.x+i+.5,o.y+.55+(noise(o.x+i,o.y,68)-.5)*.35,o.x+i*5+o.y);
+      towel(mesh,o.x+i+.5,o.y+.55+(noise(o.x+i,o.y,68)-.5)*.35,Math.abs(o.x+i*5+o.y));
     }
   }
   function bacviceWalkers(mesh,o) {
-    for(let i=0;i<o.w;i+=2) standing(mesh,o.x+i+.3+noise(o.x+i,o.y,71),o.y+.2+noise(o.x+i,o.y,72)*.6,.05,o.x+i+o.y,false);
+    for(let i=0;i<o.w;i+=2) standing(mesh,o.x+i+.3+noise(o.x+i,o.y,71),o.y+.2+noise(o.x+i,o.y,72)*.6,.05,Math.abs(o.x+i+o.y),false);
   }
   // Pale sandbanks, lines of foam and loose pebbles along whatever beach lies in
   // the rectangle. The sea itself is painted by the renderer.

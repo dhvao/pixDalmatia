@@ -1,6 +1,8 @@
 """Walk the coast road and the historic center through the shipped browser controls."""
+import time
+
 from playwright.sync_api import sync_playwright
-from browser_input import ENTRY, PROBE, reached, skip_intro
+from browser_input import ENTRY, PROBE, reached
 from sailing import chart_point
 
 
@@ -10,6 +12,14 @@ def walk_to(page,x,y):
                            arg=[x,y],timeout=65000)
 
 
+def stays_asleep(page,name):
+    """The statues are inert: no wake, no intro card, no attack, however long you stand there."""
+    time.sleep(2.5)
+    assert page.evaluate(f"()=>{name}.dormant && !{name}.alert && {name}.hp==={name}.maxHp")
+    assert page.locator("#boss-intro").is_hidden()
+    assert page.evaluate("()=>document.querySelector('#hp-bar').value===100")
+
+
 def visit_sphinx(page):
     page.evaluate("""()=>{
         const draw=Sphinx.model;
@@ -17,17 +27,10 @@ def visit_sphinx(page):
     }""")
     walk_to(page,40,24)
     page.wait_for_function("()=>window.sphinx?.dormant")
+    # Selecting it still walks over for a look.
     page.mouse.click(*page.evaluate("()=>floorPixel(sphinx.x,sphinx.y,1.05)"))
-    page.wait_for_function("()=>sphinx.alert")
-    skip_intro(page,"Peristil Sphinx")
     reached(page,44.5,30.5)
-    page.wait_for_function("()=>sphinx.wind")
-    # During the warning the head and body hold still. Select the shoulder.
-    point=page.evaluate("""()=>floorPixel(sphinx.x-.37*Math.sin(sphinx.angle),
-        sphinx.y+.37*Math.cos(sphinx.angle),1.12)""")
-    page.mouse.click(*point)
-    page.wait_for_function("()=>sphinx.hp<sphinx.maxHp")
-    page.wait_for_function("()=>sphinx.hp===0",timeout=18000)
+    stays_asleep(page,"sphinx")
 
 
 def visit_statue(page):
@@ -40,20 +43,10 @@ def visit_statue(page):
     walk_to(page,45,13)
     walk_to(page,46,11)
     page.wait_for_function("()=>window.statue?.dormant")
-    assert page.evaluate("()=>booksDrawn===0")
-    # Click the robed body, once to approach the sleeping monument, then to fight.
-    def click_robe():
-        point=page.evaluate("()=>floorPixel(statue.x,statue.y,2.25)")
-        page.mouse.click(*point)
-    click_robe()
-    page.wait_for_function("()=>statue.alert && !statue.dormant")
-    skip_intro(page,"Grgur Ninski")
+    page.mouse.click(*page.evaluate("()=>floorPixel(statue.x,statue.y,2.25)"))
     reached(page,43.5,8.5)
-    page.wait_for_function("()=>booksDrawn>0")
-    page.wait_for_function("()=>document.querySelector('#hp-bar').value<100")
-    click_robe()
-    page.wait_for_function("()=>statue.hp<statue.maxHp")
-    page.wait_for_function("()=>statue.hp===0",timeout=18000)
+    stays_asleep(page,"statue")
+    assert page.evaluate("()=>booksDrawn===0")
 
 
 def exercise(page):
@@ -107,6 +100,6 @@ if __name__=="__main__":
         for w,h in [(1440,900),(390,844)]:
             page=browser.new_page(viewport={"width":w,"height":h})
             exercise(page)
-            print(f"Firefox {w}×{h}: Split spawn, old town, both living statues, eastern districts and restart passed")
+            print(f"Firefox {w}×{h}: Split spawn, old town, both sleeping statues, eastern districts and restart passed")
             page.close()
         browser.close()

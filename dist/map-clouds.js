@@ -6,7 +6,7 @@ const MapClouds = (() => {
   function cloudPattern() {
     const tile=document.createElement("canvas");
     const width=tile.width=480, height=tile.height=300;
-    const ctx=tile.getContext("2d"), {noise}=World;
+    const ctx=tile.getContext("2d",{willReadFrequently:true}), {noise}=World;
     ctx.fillStyle="#b6cbd2";
     ctx.fillRect(0,0,width,height);
     for(let i=0;i<32;i++) {
@@ -52,7 +52,7 @@ const MapClouds = (() => {
 
     if(!layer) {
       layer=document.createElement("canvas");
-      brush=layer.getContext("2d");
+      brush=layer.getContext("2d",{willReadFrequently:true});
       clouds=cloudPattern();
     }
     const cols=Math.ceil(width/2), rows=Math.ceil(height/2);

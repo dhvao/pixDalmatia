@@ -64,7 +64,7 @@ const Lamps=(()=>{
     if(image) return image;
     image=document.createElement("canvas");
     image.width=image.height=64;
-    const g=image.getContext("2d"), fill=g.createRadialGradient(32,32,0,32,32,32);
+    const g=image.getContext("2d",{willReadFrequently:true}), fill=g.createRadialGradient(32,32,0,32,32,32);
     fill.addColorStop(0,`rgba(${key},1)`);
     fill.addColorStop(.25,`rgba(${key},.45)`);
     fill.addColorStop(.6,`rgba(${key},.13)`);

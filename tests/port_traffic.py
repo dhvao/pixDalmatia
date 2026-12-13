@@ -23,7 +23,7 @@ def exercise(page):
         if(vessel && sheet.width===84*6 && sheet.height===77*8) boatSurfaces.set(vessel,sheet);
         paint(sheet,...args);
       };
-      Object.assign(hero,{x:-22.5,y:-49.5});
+      Object.assign(hero,{x:-118.5,y:-32.5});
     }""")
     for _ in range(4):
         page.get_by_role("button", name="Zoom game out").click()

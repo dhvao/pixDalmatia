@@ -25,6 +25,7 @@ def exercise(page, reduced=False):
     page.goto(ENTRY)
     page.evaluate(PROBE)
     page.wait_for_function("!!window.hero")
+    page.evaluate("Kastela.flights.open=true")
     split_view = camera_view(page)
     assert not page.locator("#flight-action").is_visible()
     page.evaluate("""()=>{

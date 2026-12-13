@@ -7,9 +7,13 @@ const vm = require("node:vm");
 
 const root = path.resolve(process.argv[2] || path.join(__dirname, ".."));
 const read = name => fs.readFileSync(path.join(root, "dist", name), "utf8");
+// Every 2D canvas stays in main memory. Left to choose, Firefox moves some to the
+// graphics card and then copies them back and forth, several frames' time each.
+for (const file of fs.readdirSync(path.join(root, "dist")).filter(f=>f.endsWith(".js")))
+  assert.ok(!/getContext\(\s*["']2d["']\s*\)/.test(read(file)), `${file}: 2D contexts need {willReadFrequently:true}`);
 const context = vm.createContext({ Math });
-for (const name of ["world.js","stretch.js","items.js","combat.js","dalmatia.js","grgur.js","sphinx.js","kerum.js","works.js","hvar.js","sailing.js","kastela.js",
-  "regional-art.js","details.js","east-split.js","koteks.js","bacvice.js","brodarica.js","gaje-bulata.js","marmontova.js","port.js","cementara.js","solin.js","trenerka.js","bunker.js","traffic.js","city-plan.js","poljud.js","neighbourhoods.js","priko.js","graffiti.js","stations.js","split.js","air-response.js","emergency.js","jelacic.js","zagreb.js","house.js","aviation.js","demolition.js","blackhole.js","news.js","air-patrol.js","canadair.js"])
+for (const name of ["world.js","hero.js","stretch.js","items.js","starting-kit.js","combat.js","dalmatia.js","grgur.js","sphinx.js","kerum.js","works.js","hvar.js","sailing.js","kastela.js",
+  "regional-art.js","details.js","east-split.js","koteks.js","bacvice.js","brodarica.js","gaje-bulata.js","marmontova.js","port.js","cementara.js","solin.js","trenerka.js","bunker.js","traffic.js","marjan-data.js","marjan-art.js","marjan.js","city-plan.js","poljud.js","neighbourhoods.js","priko.js","graffiti.js","stations.js","split.js","air-response.js","emergency.js","jelacic.js","zagreb.js","house.js","roman-split.js","rift.js","devourer.js","devourer-fight.js","boss.js","encounter.js","pula-kit.js","pula-plan.js","pula-clouds.js","pula-arena.js","pula-city.js","pula.js","pula-life.js","split-life.js","crossing.js","star-machine.js","pula-stage.js","scenery.js","aviation.js","demolition.js","blackhole.js","news.js","air-patrol.js","canadair.js"])
   vm.runInContext(read(name), context, {filename:name});
 const [c,world,city,sailing] = vm.runInContext("[Combat, World, Split, Sailing]",context);
 // A legal diagonal requires two open side cells, so cardinal flood fill suffices.
@@ -33,15 +37,15 @@ function checkMesh(mesh,label) {
     assert.equal(face.vertices.length,4,label+" face must have four vertices");
     assert(face.vertices.every(v=>v.length===3 && v.every(Number.isFinite)),label+" invalid vertex");
     assert(face.material?.color.length===3 && Number.isFinite(face.light),label+" invalid material or light");
-    assert(["stone","brick","cliff","water","fine","grass","earth","brook","ashlar","pavers","adriatic","stucco","pantile"].includes(face.material.texture),label+" unknown texture");
+    assert(["stone","brick","cliff","water","fine","grass","earth","brook","ashlar","pavers","adriatic","stucco","pantile","meadow","rock"].includes(face.material.texture),label+" unknown texture");
   }
 }
 // Rows beyond the bay are written as authored; Y moves them with the map.
 const Y=vm.runInContext("Stretch",context).y;
 const cityTiles=reachableFromStart(city);
-if (!process.argv[2]) assert(city.width===377 && city.height===449+130+vm.runInContext('Hvar.DY',context),"The east coast and Kaštela must fit the default map");
+if (!process.argv[2]) assert(city.width===605 && city.height===449+130+vm.runInContext('Hvar.DY',context),"The east coast and Kaštela must fit the default map");
 for (const [x,y,code] of [[0,-51,"h"],[3,-39,"h"],[5,-45,"r"],[2,-84,"g"],
-  [-30,-22,"e"],[163,59,"a"]]) {
+  [-176,-19,"e"],[163,59,"a"]]) {
   assert.equal(city.tile(x,y),code,"Unexpected Split landmark surface at "+x+","+y);
 }
 assert(city.canTravel({x:2.5,y:-62.5},{x:2.5,y:-74.5}),"Poljud south tunnel must lead onto the pitch");
@@ -82,15 +86,15 @@ const streetBuildings=new Set(["house","poljud","spinutTower","kineskiZid","nort
   "terraceFlats","brickCourt","cornerFlats","stairTowerFlats","konzum","schoolBlock","cubeBlock","bacviceRedHouse","bacviceResidence","bacviceOffices","bacviceVilla","bacvicePavilion","washingtonBlock","osManus","hrtSplit","drzicevaTower","drzicevaShops",
   "platformHall","lido","bastion","rampart","produceHall","islandChapel","loggia","fermai","lavcevic","lavcevicAnnex","smallMallFrame",
   "banovina","pomorskaPrivreda","branimirFrontage","ambasador","mejeVilla","zvoncacIsland"]);
-const newLandmarks=new Set(["nakicPalace","sulphurBaths","bajamontiPalace","franeChurch","dominicChurch",
-  "synagogue","fineArtsMuseum","sculptureGallery","sustipanPavilion","campusLibrary","campusFaculties","campusFesb","campusResidence","splitCruiser","splitSlab",
+const newLandmarks=new Set(["nakicPalace","sulphurBaths","bajamontiPalace","dominicChurch",
+  "synagogue","fineArtsMuseum","sustipanPavilion","campusLibrary","campusFaculties","campusFesb","campusResidence","splitCruiser","splitSlab",
   "splitLoggias","splitPrima","solarPavilion","campusLectureTerrace","campusGlasshouse","campusSundial"]);
 const regionalLandmarks=new Set(["airportTerminal","airportFootbridge","boardingMark","runway","parkedJet","resnikLookout","resnikDepot",
   "resnikField","kastelaVines","kastelaYard","pottedCitrus",
   "portTerminal","portCanopy","portRamp","portLiner","portCatamaran","portBeacon",
   "vitturi","kastilac","stoneParish","salonaArena","greatHall","yardWorks","skverJib","portCrane","hvarArsenal",
   "fermai","lavcevic","lavcevicAnnex","cubeBlock","smallMallFrame","mallCrane","mallHoarding","mallMaterials",
-  "banovina","pomorskaPrivreda","branimirFrontage","ambasador","mejeVilla","zvoncacIsland"]);
+  "branimirFrontage","ambasador","zvoncacIsland"]);
 function checkStreetSetback(faces,type) {
   assert(faces.length>0,type+" has no geometry");
   const points=faces.flatMap(face=>face.vertices);
@@ -117,7 +121,7 @@ art.draw=(mesh,o)=>{
 // East Split, Solin and the street details live in their own art modules.
 // Every type they define must be placed at least once and draw valid faces,
 // and buildings must not hang over a carriageway.
-const artModules=["EastSplit","Solin","Details","Brodarica"].map(name=>[name,vm.runInContext(name,context)]);
+const artModules=["EastSplit","Solin","Details","Brodarica","MarjanArt"].map(name=>[name,vm.runInContext(name,context)]);
 const unplaced=new Set(artModules.flatMap(([,module])=>module.types));
 const onRoad=new Set(["bridgeRail","footbridge","cat","gull","parkingLot"]);
 const solidTypes=new Set(["pointTower","galleryBlock","steppedSlab","bolBlock","familyHouse","newBuild",
@@ -170,10 +174,10 @@ assert.equal(newLandmarks.size,0,"A new landmark was not placed");
 assert.equal(regionalLandmarks.size,0,"A regional landmark was not placed");
 assert.equal(city.objects.filter(o=>o.type==="mallCrane").length,2,"Small Mall needs two tower cranes");
 assert.equal(city.objects.filter(o=>o.type==="hotelMarjan").length,1,"There is one Hotel Marjan construction site");
-assert.equal(city.tile(-37,45),"c","The Zvončac roundabout has a solid centre island");
-for(const [x,y] of [[-37,41],[-33,45],[-37,49],[-41,45]])
+assert.equal(city.tile(-62,91),"c","The Zvončac roundabout has a solid centre island");
+for(const [x,y] of [[-62,87],[-58,91],[-62,95],[-66,91]])
   assert.equal(city.tile(x,y),"r","The Zvončac roundabout has a continuous carriageway");
-assert(city.route({x:-11.5,y:48.5},-44,37),"The waterfront connects Hotel Marjan and Meje");
+assert(city.route({x:-38.5,y:59.5},-82,83),"The waterfront connects Hotel Marjan and Meje");
 {
   const [plant,items]=vm.runInContext("[Cementara,Items]",context);
   const repair=plant.create(), bag=items.empty();
@@ -264,10 +268,6 @@ for (const [a,b] of [
   assert(c.visible(a,b,city) && !city.canTravel(a,b) && !city.canTravel(b,a));
   // The one-tile opening between two Peristil columns remains wide enough.
   assert(city.canTravel({x:39.5,y:29.5},{x:41.5,y:29.5}));
-  const dashPlayer={...from,angle:0}, fight=c.create(dashPlayer,city);
-  assert(fight.cast("dash",tree));
-  for (let frame=0;frame<20;frame++) fight.step(1/60);
-  assert(dashPlayer.x>from.x && dashPlayer.x<=beside.x && city.canTravel(from,dashPlayer));
 }
 for (const [x,y] of [[42,12],[47,45],[24,22],[66,26]]) assert(!city.walkable(x,y),"Open gate pier");
 for (const site of city.sites) {
@@ -448,9 +448,9 @@ for (const [j,row] of city.rows.entries()) {
   checkMesh(rider.model(boss),"Mounted boss off the pedestal");
   Object.assign(duelist,{x:20.5,y:35.6});
   advance(()=>boss.wind?.attack==="stomp");
-  assert(duel.cast("dash",{x:24,y:35.6}));
+  Object.assign(duelist,{x:24,y:35.6});
   advance(()=>!boss.wind);
-  assert.equal(duel.state.hp,100,"Run should clear the stomp radius");
+  assert.equal(duel.state.hp,100,"Stepping out of the stomp radius should clear it");
   Object.assign(duelist,{x:22.5,y:38.5});
   advance(()=>boss.wind?.attack==="charge");
   advance(()=>boss.charge);
@@ -563,6 +563,22 @@ for (const [j,row] of city.rows.entries()) {
   assert(Math.hypot(driver.x-goal.x,driver.y-goal.y)<.03);
   assert(!drive.fits({...drive.car,angle:Math.PI/2},[]),"The bumper must not swing through a wall");
 }
+// For now the two palace statues stay asleep in modern Split: no wake, no throw.
+{
+  for(const kind of ["grgur","sphinx"]) {
+    assert(city.encounter.inert.has(kind),kind+" must be inert");
+    const at=kind==="grgur"?city.monument:city.sphinx.approach;
+    const visitor={x:at.x,y:at.y+2.5,angle:0}, visit=c.create(visitor,city);
+    visit.enterArea(city,city.encounter);
+    const statue=visit.state.enemies.find(e=>e.kind===kind);
+    for(let i=0;i<600;i++) visit.step(1/60);
+    assert(statue.dormant && statue.inert && !visit.canBolt(statue),kind+" woke");
+    assert(!visit.state.shots.length && visit.state.hp===100 && visit.state.intro!==statue,kind+" attacked");
+  }
+}
+// Their fights are kept for later, so the checks below wake them again.
+const asleep=[...city.encounter.inert];
+city.encounter.inert.clear();
 // The statue wakes only on a visible approach and commits each throw to one aim point.
 {
   const {x,y}=city.monument;
@@ -606,7 +622,7 @@ for (const [j,row] of city.rows.entries()) {
 }
 // The chair is outside the hotel, with sightlines across the public waterfront.
 {
-  const visitor={x:-8.5,y:49.5,angle:0}, visit=c.create(visitor,city);
+  const visitor={x:city.kerum.x+5,y:city.kerum.y+1,angle:0}, visit=c.create(visitor,city);
   visit.enterArea(city,city.encounter);
   const kerum=visit.state.enemies.find(e=>e.kind==="kerum");
   const advance=seconds=>{for(let i=0;i<Math.ceil(seconds*60);i++) visit.step(1/60);};
@@ -618,7 +634,7 @@ for (const [j,row] of city.rows.entries()) {
   assert(city.standingPoint(kerum.approach) && city.route(city.start,Math.floor(kerum.approach.x),Math.floor(kerum.approach.y)));
   advance(1);
   assert(kerum.dormant && !visit.canBolt(kerum));
-  Object.assign(visitor,{x:-17.5,y:47.5});
+  Object.assign(visitor,{x:kerum.x-3,y:kerum.y-2});
   assert(city.standingPoint(visitor) && Math.hypot(kerum.x-visitor.x,kerum.y-visitor.y)<4.25);
   advance(1);
   assert(kerum.dormant,"Kerum must stay seated and idle out of sight");
@@ -635,7 +651,7 @@ for (const [j,row] of city.rows.entries()) {
   assert.equal(visit.state.hp,100,"Sidestepping the marked throw must avoid damage");
   Object.assign(visitor,kerum.approach);
   until(()=>visit.state.hp<100,5,"Pršut must damage a stationary visitor");
-  Object.assign(visitor,{x:-2.5,y:52.5});
+  Object.assign(visitor,{x:kerum.x+11,y:kerum.y+4});
   const gapBefore=Math.hypot(kerum.x-visitor.x,kerum.y-visitor.y);
   for(let i=0;i<180;i++) { visit.state.hp=100; visit.step(1/60); }
   assert(!kerum.dormant && kerum.alert,"Kerum must stay awake once he is up");
@@ -748,6 +764,7 @@ for (const [j,row] of city.rows.entries()) {
   visit.reset(); visit.enterArea(city,city.encounter);
   assert(visit.state.enemies.every(e=>e.dormant && e.hp===e.maxHp));
 }
+for(const kind of asleep) city.encounter.inert.add(kind);
 // Board the same hull, visit both islands, return, and enter the wreck's kill radius.
 {
   const player={...city.start}, trip=sailing.create(city), boat=trip.boat;
@@ -761,7 +778,7 @@ for (const [j,row] of city.rows.entries()) {
     assert.equal(trip.nearbyPort(),port);assert(trip.land(player));assert.equal(boat.port,port);
     assert(trip.board(player));
   }
-  for(const [x,y] of [[-49,32],[-84,11],[39,98]]) {
+  for(const [x,y] of [[-170,85],[-262,45],[39,98]]) {
     const destination={x:x+.5,y:y+.5};
     assert(trip.sailToLand(destination),"Unreachable shore at "+x+","+y);
     for(let i=0;i<6000 && boat.course.length;i++) assert(!trip.step(1/60,player));
@@ -828,8 +845,17 @@ for (const [j,row] of city.rows.entries()) {
   trip.reset();assert.equal(trip.cruise.berth,split);
 }
 const player={...city.start,angle:0};
-for (const hat of Object.keys(world.headwear)) for (const angle of [0,1.57,3.14,4.71]) {
-  checkMesh(world.avatar({...player,angle,appearance:{hat,cloak:"madder",light:"iris"}},.4,true,{cast:.8,dash:.4}),hat);
+// Every choice in the editor, from four sides, walking and at rest, and in the beam pose.
+for (const [field,{options}] of Object.entries(world.looks)) for (const value of Object.keys(options)) {
+  const appearance={...world.looksDefaults,hat:"none",cloak:"madder",light:"iris",[field]:value};
+  for (const angle of [0,1.57,3.14,4.71]) {
+    checkMesh(world.avatar({...player,angle,appearance},.4,true,{}),field+" "+value);
+    checkMesh(world.avatar({...player,angle,appearance},.4,false,{cast:.8,beam:.6,thrust:1}),field+" "+value+" beam");
+  }
+}
+for (const {label,look} of Object.values(world.presets)) {
+  for (const [field,value] of Object.entries(look)) assert(Object.hasOwn(world.looks[field].options,value),label+" has an unknown "+field);
+  checkMesh(world.avatar({...player,appearance:look},.4,true,{}),label);
 }
 // Škver: the great ship can be built by driving the crane, then launched and sailed.
 {
@@ -1222,7 +1248,7 @@ for (const hat of Object.keys(world.headwear)) for (const angle of [0,1.57,3.14,
   demolition.reset();
   assert(!demolition.damaged(city));
   const visit=c.create({...city.start,angle:0},city);
-  assert.equal(visit.state.items.tnt,12,"The hero starts with twelve charges");
+  assert.equal(visit.state.items.tnt,30,"The hero starts with thirty charges");
 }
 // Koteks and the Hajduk-crest block east of Tvrđava Gripe, across the avenue (dist/koteks.js).
 {
@@ -1256,8 +1282,8 @@ for (const hat of Object.keys(world.headwear)) for (const angle of [0,1.57,3.14,
   // The flag stands where the event says, on ground the hero can reach.
   const mast=city.objects.find(o=>o.type==="summitMast");
   assert(mast && mast.x+.5===hole.centre.x && mast.y+.5===hole.centre.y,"The black hole is centred on the summit mast");
-  assert(city.walkable(-48,9),"The Telegrin approach must be walkable");
-  assert(hole.nearFlag(-47.5,9.5),"Standing on the Telegrin approach sets it off");
+  assert(city.walkable(-108,42),"The Telegrin approach must be walkable");
+  assert(hole.nearFlag(-107.5,42.5),"Standing on the Telegrin approach sets it off");
   // The timeline runs in order and the countdown is five seconds.
   assert(T.arrive<T.release && T.release<T.land && T.land<T.gone && Math.abs(T.ignite-T.land-5)<1e-9 &&
     T.ignite<T.holdAt && T.holdAt<T.collapseAt && T.collapseAt<T.burst && T.burst<T.done,"The black hole timeline is out of order");
@@ -1270,7 +1296,7 @@ for (const hat of Object.keys(world.headwear)) for (const angle of [0,1.57,3.14,
   assert(state.tiles.every(t=>city.tile(t.x,t.y)!=="~"),"The black hole may only cover land");
   assert(hole.rMax>=14 && hole.rMax<=18,"The circle can be walked out of during the countdown: "+hole.rMax);
   // A hero who sets it off and runs straight away gets clear, on foot, with time to spare.
-  const exits=[[-47.5,9.5],[-47.5,7.5]];
+  const exits=[[-107.5,42.5],[-107.5,40.5]];
   for (const [sx,sy] of exits) {
     const seen=new Map([[Math.floor(sy)*city.width+Math.floor(sx),0]]), queue=[{x:Math.floor(sx),y:Math.floor(sy),d:0}];
     let best=Infinity;
@@ -1328,6 +1354,361 @@ for (const hat of Object.keys(world.headwear)) for (const angle of [0,1.57,3.14,
   hole.reset(state);
   assert(!state.started && state.phase==="idle" && !state.craterOn && state.targets.every(t=>!t.taken),"Restart puts the flag back");
   assert(!state.dead && !state.absorbed && !hole.doomed(state),"Restart frees the hero");
+}
+// The Palace Key, the keyhole and Roman Split.
+{
+  const [kit,items,realm,rift,cargo]=vm.runInContext("[StartingKit, Items, RomanSplit, Rift, Combat]",context);
+  assert(items.catalog.palaceKey?.name==="Palace Key","The key needs its own catalog entry");
+  assert.equal(items.empty().palaceKey,0,"An empty bag has no key: the grant is separate");
+  const bag=items.empty(); kit.grant(bag); kit.grant(bag);
+  assert.equal(bag.palaceKey,1,"A run starts with exactly one Palace Key");
+
+  const k=rift.keyhole, kx=Math.floor(k.x), ky=Math.floor(k.y);
+  assert(!city.walkable(kx,ky) && !realm.walkable(kx,ky),"The keyhole is a solid stone in both maps");
+  let approaches=0;
+  for(let y=ky-2;y<=ky+2;y++) for(let x=kx-2;x<=kx+2;x++) {
+    const spot={x:x+.5,y:y+.5};
+    if(!rift.near(spot) || !city.standingPoint(spot)) continue;
+    approaches++;
+    assert(realm.standingPoint(spot),"Turning the key at "+x+","+y+" would put the hero in a wall");
+  }
+  assert(approaches>=4,"The keyhole needs open ground round it");
+
+  // Every open tile of the realm joins up, and every one lies inside the seal.
+  const open=reachableFromStart(realm);
+  let tiles=0;
+  const {x0,y0,x1,y1}=realm.perimeter;
+  for(let y=realm.north;y<realm.north+realm.height;y++) for(let x=realm.west;x<realm.west+realm.width;x++) {
+    if(!realm.walkable(x,y)) continue;
+    tiles++;
+    assert(x>=x0 && x+1<=x1 && y>=y0 && y+1<=y1,"Open ground outside the perimeter at "+x+","+y);
+  }
+  assert.equal(open.size,tiles,"Unreachable ground in Roman Split");
+  assert(tiles>900,"The realm is too cramped");
+  for(const site of realm.sites) {
+    const [x,y]=site.approach;
+    assert(realm.walkable(x,y),site.name+" approach is blocked");
+    assert.equal(realm.roomAt(x+.5,y+.5).name,site.name);
+  }
+  // Teleporting stays in the realm.
+  const hero={...realm.start,angle:0}, fighting=cargo.create(hero,realm);
+  kit.grant(fighting.state.items);
+  assert(fighting.cast("teleport",{x:hero.x+3,y:hero.y}) && hero.x>realm.start.x+2,"Teleport must work inside the realm");
+  for(const far of [{x:5,y:27},{x:90,y:27},{x:44.5,y:-20},{x:44.5,y:90}]) {
+    Object.assign(hero,realm.start); fighting.state.cooldown.teleport=0;
+    fighting.cast("teleport",far);
+    assert(realm.standingPoint(hero),"Teleport left the realm towards "+far.x+","+far.y);
+    assert(hero.x>x0 && hero.x<x1 && hero.y>y0 && hero.y<y1);
+  }
+  checkMesh(realm.build(),"Roman Split");
+  checkMesh(items.groundModel({item:"palaceKey",x:44.5,y:30.5}),"Dropped Palace Key");
+
+  // The change runs gather → race → done, and back glide → contract → done.
+  for(const calm of [false,true]) for(const [make,first,second] of [[rift.enter,"gather","race"],[rift.unlock,"glide","contract"]]) {
+    const state=make(calm); state.max=30;
+    const ended=[], radii=[];
+    assert.equal(state.phase,first);
+    for(let i=0;i<600 && state.phase!=="done";i++) {
+      const done=rift.step(state,1/60);
+      if(done) ended.push(done);
+      if(state.phase===second) radii.push(rift.radius(state));
+    }
+    assert.deepEqual([...ended],[first,second]);
+    const grows=second==="race";
+    assert(radii.every((r,i)=>!i || (grows?r>=radii[i-1]:r<=radii[i-1])),"The ring must "+(grows?"grow":"close"));
+  }
+}
+// The Devourer's attacks: each warns before it lands and can be escaped.
+{
+  const [monster,fighting,realm]=vm.runInContext("[Devourer, DevourerFight, RomanSplit]",context);
+  const rules=fighting.rules;
+  const stage=(at,only)=>{
+    const duel=fighting.create(monster.spot,monster.facing), hero={...at,angle:0}, events=[], hurts=[];
+    const env={player:hero,area:realm,statues:monster.statues(),
+      hurt:(amount,cause)=>{ hurts.push([amount,cause]); return true; },
+      burn:()=>events.push("burn"),event:name=>events.push(name)};
+    const run=(seconds,each)=>{ for(let t=0;t<seconds;t+=1/30) { each?.(); duel.step(1/30,env); } };
+    if(only) { duel.state.rest=0; for(const id of Object.keys(duel.state.cooldown)) duel.state.cooldown[id]=id===only?0:999; }
+    return {duel,hero,events,hurts,run};
+  };
+  const near={x:monster.spot.x+4,y:monster.spot.y+5};
+  {
+    const {duel,hurts,run}=stage(near);
+    run(rules.grace+.1);
+    assert(duel.threats().rush?.lanes.length===9 && !hurts.length);
+    run(rules.rush.warn+rules.rush.travel);
+    assert.equal(hurts.length,1);
+    assert.equal(hurts[0][1],"nineLives");
+  }
+  for(const attack of ["pounce","cradle"]) for(const dodge of [false,true]) {
+    const {duel,hero,hurts,run}=stage(near,attack);
+    const r=rules[attack];
+    run(.2);
+    const pack=duel.threats().pack;
+    assert(pack.marks.length && !hurts.length);
+    assert.equal(duel.pose().away.size,pack.cats.length);
+    run(r.warn+2*r.gap+1.7,()=>{ if(dodge) hero.x+=3.8/30; });
+    assert.equal(hurts.length,dodge?0:attack==="pounce"?3:2,attack+" damage");
+    assert(!duel.threats().pack && !duel.pose().away);
+  }
+  for(const distance of [2,6,10]) {
+    const {duel,hero,hurts,run}=stage(near,"seal");
+    run(.1);
+    assert(duel.threats().seal && !hurts.length);
+    hero.x=monster.spot.x+distance; hero.y=monster.spot.y;
+    run(rules.seal.warn);
+    assert.equal(hurts.length,distance===6?1:0);
+  }
+  {
+    const {duel,events,hurts,run}=stage(near,"beam");
+    run(.1);
+    assert.equal(duel.state.act?.type,"beam");
+    assert(duel.threats().beam.charging && !hurts.length,"The beam is shown before it fires");
+    run(rules.beam.charge+rules.beam.sweep);
+    assert(events.includes("burn") && hurts.length===1 && hurts[0][1]==="soulBeam","The sweep cuts walls and hits once");
+  }
+  {
+    // Behind it is out of the sweep.
+    const {duel,hero,hurts,run}=stage(near,"beam");
+    run(.1);
+    const a=duel.state.act.aim+Math.PI;
+    hero.x=duel.state.x+Math.cos(a)*5; hero.y=duel.state.y+Math.sin(a)*5;
+    run(rules.beam.charge+rules.beam.sweep);
+    assert(!hurts.length,"The beam must miss behind it");
+  }
+  {
+    const {duel,events,hurts,run}=stage(near,"meteor");
+    run(rules.meteor.cast*.3+.2);
+    assert(duel.state.meteors.length && !hurts.length,"A ring warns before a soul lands");
+    run(rules.meteor.cast+rules.meteor.delay);
+    assert(events.includes("meteor") && hurts.some(([,c])=>c==="soulRain"),"A hero who stands still is hit");
+    run(1); assert.equal(duel.state.meteors.length,0);
+  }
+  {
+    // Stepping out of each ring as it opens is enough.
+    const {duel,hero,hurts,run}=stage(near,"meteor");
+    run(4,()=>{
+      for(const m of duel.state.meteors) {
+        const dx=hero.x-m.x, dy=hero.y-m.y, d=Math.hypot(dx,dy);
+        if(m.age<m.delay && d<m.radius+.2) { hero.x+=(d?dx/d:1)*3.8/30; hero.y+=(d?dy/d:0)*3.8/30; break; }
+      }
+    });
+    assert(!hurts.length,"A hero who steps out of the rings escapes: "+hurts.length);
+  }
+  {
+    const {duel,hero,events,hurts,run}=stage(near,"vortex");
+    const before=Math.hypot(hero.x-monster.spot.x,hero.y-monster.spot.y);
+    run(rules.vortex.open-.1); assert(duel.threats().vortex && !hurts.length && hero.x===near.x,"The pull is shown before it starts");
+    run(rules.vortex.pull+.2);
+    assert(hurts.some(([,c])=>c==="devoured") && events.includes("bite"),"A hero who stands still is swallowed");
+    assert(Math.hypot(hero.x-duel.state.x,hero.y-duel.state.y)>before-1,"It spits the hero back out");
+    assert(realm.canTravel(hero,hero),"Spat into a wall");
+  }
+  {
+    // Walking away beats the pull.
+    const {duel,hero,hurts,run}=stage(near,"vortex");
+    run(rules.vortex.open+rules.vortex.pull,()=>{ const d=Math.hypot(hero.x-duel.state.x,hero.y-duel.state.y);
+      const to={x:hero.x+(hero.x-duel.state.x)/d*3.8/30,y:hero.y+(hero.y-duel.state.y)/d*3.8/30};
+      if(realm.canTravel(hero,to)) Object.assign(hero,to); });
+    assert(!hurts.length,"Walking must beat the pull");
+  }
+  {
+    // It follows, stops short of the hero and stays inside the realm.
+    const {duel,hero,run}=stage({x:monster.spot.x-12,y:monster.spot.y+2},"none");
+    run(20);
+    const d=Math.hypot(duel.state.x-hero.x,duel.state.y-hero.y);
+    assert(d<Math.hypot(monster.spot.x-hero.x,monster.spot.y-hero.y)-1,"It does not follow: "+d);
+    assert(d>=rules.keep-.05,"It drifts onto the hero");
+    assert("pqsx".includes(realm.tile(Math.floor(duel.state.x),Math.floor(duel.state.y))));
+    duel.reset(); assert(duel.state.x===monster.spot.x && !duel.state.meteors.length);
+  }
+  for(const [name,act] of [["at rest",{}],["jaws open",{maw:1,lean:.6}],["hurling",{raise:1}],["swallowing",{maw:1,spread:1}],["drifting",{pace:1,gait:1}]])
+    checkMesh(monster.model(monster.pose(99),3,{act}).mesh,"Devourer "+name);
+}
+
+// The beam charges before it hurts, deals its full damage once along its line,
+// shields the hero while it lasts and then waits fifteen seconds.
+{
+  const hero={...city.start,angle:0}, fight=c.create(hero,city), rules=c.beamRules;
+  const foe=(x,y)=>({x,y,hp:1000,maxHp:1000,dormant:false,recovery:0});
+  const ahead=foe(hero.x+5,hero.y), behind=foe(hero.x-5,hero.y), aside=foe(hero.x,hero.y+5);
+  fight.enterArea(city,{create:()=>({enemies:[ahead,behind,aside],stepEnemy(){}})});
+  for (const e of fight.state.enemies) e.introduced=true;
+  const run=seconds=>{ for (let t=0;t<seconds-1e-9;t+=1/60) fight.step(1/60); };
+  assert(fight.cast("beam",ahead));
+  assert(!fight.cast("teleport",{x:hero.x+3,y:hero.y}) && !fight.cast("bolt"),"The beam takes both hands");
+  run(rules.rise+rules.charge-.05);
+  assert(ahead.hp===1000 && fight.state.beam.lift>.99,"Nothing is hurt while it charges");
+  fight.hurtPlayer(50,"test");
+  assert.equal(fight.state.hp,100,"The hero is shielded in the air");
+  run(rules.fire+rules.fall+.1);
+  assert(!fight.state.beam,"The beam ends");
+  assert.equal(1000-ahead.hp,rules.damage*Math.round(rules.fire/rules.tick));
+  assert(behind.hp===1000 && aside.hp===1000,"Only what lies along the beam is hit");
+  run(15-rules.rise-rules.charge-rules.fire-rules.fall-.5);
+  assert(!fight.cast("beam",ahead),"It is not ready before fifteen seconds");
+  run(1);
+  assert(fight.cast("beam",ahead));
+  // Steered onto the foe at the side, it swings round and catches it.
+  run(rules.rise+rules.charge);
+  fight.aimBeam(aside);
+  run(rules.fire);
+  assert(aside.hp<1000,"The beam can be steered");
+}
+
+// The slam is aimed once, warns before it lands, and leaves it open if it misses.
+{
+  const [monster,fighting,realm]=vm.runInContext("[Devourer, DevourerFight, RomanSplit]",context);
+  const slam=fighting.rules.slam;
+  const swing=dodge=>{
+    const duel=fighting.create(monster.spot,monster.facing), hero={x:monster.spot.x+3,y:monster.spot.y+3,angle:0}, hurts=[];
+    const env={player:hero,area:realm,statues:monster.statues(),event:()=>{},burn:()=>{},
+      hurt:(amount,cause)=>{ hurts.push([amount,cause]); return true; }};
+    const run=seconds=>{ for(let t=0;t<seconds;t+=1/30) duel.step(1/30,env); };
+    duel.state.rest=0;
+    for(const id of Object.keys(duel.state.cooldown)) duel.state.cooldown[id]=id==="slam"?0:999;
+    run(.1);
+    assert(duel.threats().slam && !hurts.length && !duel.exposed,"The slam is shown before it lands");
+    if(dodge) {
+      const a=duel.state.act.aim+Math.PI/2;
+      hero.x=duel.state.x+Math.cos(a)*5; hero.y=duel.state.y+Math.sin(a)*5;
+    }
+    run(slam.windup);
+    return {duel,hurts,run};
+  };
+  const hit=swing(false);
+  assert(hit.hurts.length===1 && hit.hurts[0][1]==="soulSlam" && !hit.duel.exposed,"Standing still is struck once");
+  const miss=swing(true);
+  assert(!miss.hurts.length && miss.duel.exposed,"Stepping aside leaves it open");
+  miss.run(slam.hit+slam.opening);
+  assert(!miss.duel.exposed,"The opening closes");
+}
+// The fight's health: 30% is a stop it cannot be carried past, once, and the
+// move to the Arena keeps what is left.
+{
+  const [Encounter,Boss]=vm.runInContext("[Encounter, Boss]",context);
+  const bout=Encounter.create(Boss), {state,proxy}=bout;
+  assert.equal(bout.take(50),0,"Nothing lands before it has risen");
+  bout.begin(); state.present=true;
+  const hit=amount=>{ const real=bout.take(amount); proxy.hp-=real; return real; };
+  assert.equal(hit(10000),state.max-bout.threshold());
+  assert(state.crossDue && state.hp===bout.threshold() && hit(50)===0,"It waits at 30% for the move");
+  bout.cross();
+  assert(state.stage==="arena" && state.crossed && !state.crossDue && state.hp===bout.threshold());
+  state.exposed=true;
+  assert.equal(hit(10),10*Boss.openingBonus,"An opening is worth striking");
+  state.exposed=false; hit(10000);
+  assert.equal(state.hp,0);
+  bout.reset();
+  assert(state.hp===state.max && !state.crossed && state.stage==="realm" && state.status==="idle");
+}
+// Ancient Pula: one walkable city, the sand alone while the gate is barred, and
+// every solid and moving shape well formed.
+{
+  const [pula,plan]=vm.runInContext("[Pula, PulaPlan]",context);
+  const machine={x:plan.machine.x,y:plan.machine.y-3};
+  const cells=reachableFromStart(pula);
+  let open=0;
+  for(let y=0;y<pula.height;y++) for(let x=0;x<pula.width;x++) if(pula.walkable(x,y)) open++;
+  assert.equal(cells.size,open,"Every open tile of Pula can be walked to from the sand");
+  assert(open>8000,"Pula is a large city: "+open);
+  assert(cells.has(Math.floor(machine.y)*pula.width+Math.floor(machine.x)),"The star machine can be reached");
+  for(const site of pula.sites) assert(cells.has(site.approach[1]*pula.width+site.approach[0]),"Cannot walk to "+site.name);
+  pula.mood.locked=true; pula.mood.doorOpen=0;
+  const sand=reachableFromStart(pula);
+  for(const cell of sand) assert.equal(pula.tile(cell%pula.width,Math.floor(cell/pula.width)),"a","The barred gate lets the hero out");
+  pula.mood.locked=false; pula.mood.doorOpen=1;
+  checkMesh(pula.build(),"Pula");
+  for(const [index,piece] of pula.pieces().entries()) for(let frame=0;frame<(piece.frames ?? 1);frame++) {
+    const mesh=piece.build(frame,piece.frames ?? 1);
+    if(mesh.length) checkMesh(mesh,"Pula moving piece "+index+" frame "+frame);
+  }
+}
+
+// The Devourer's entrance, its model and the two statues. Then every building in
+// Roman Split is flattened at once: the seal must hold, no open ground may be
+// lost, modern Split must not change and a restore must put it all back.
+{
+  const [dio,demolition,realm,grgur,sphinx]=vm.runInContext("[Devourer, Demolition, RomanSplit, Grgur, Sphinx]",context);
+  const beats=dio.beats;
+  let lastForm=0;
+  for(let t=0;t<=beats.end+1;t+=.2) {
+    const pose=dio.pose(t);
+    assert(pose.form>=lastForm && pose.form<=1 && pose.gloom>=0 && pose.gloom<=.6,"Odd entrance at "+t);
+    lastForm=pose.form;
+    const {mesh}=dio.model(pose,t,{});
+    if(t<=beats.form) assert.equal(mesh.length,0,"No body before the cats pile up, at "+t);
+    else if(mesh.length) checkMesh(mesh,"Devourer at "+t.toFixed(1));
+    for(const face of mesh) for(const [x,y,z] of face.vertices) assert(z>-.001,"Something shows below the paving at "+t);
+  }
+  assert.equal(dio.pose(beats.end).form,1,"It must finish formed");
+  assert.equal(dio.pose(beats.eyes-.1).eyes,0);
+  const top=Math.max(...dio.model(dio.pose(beats.end),1,{}).mesh.flatMap(f=>f.vertices.map(v=>v[2])));
+  assert(top>3.5 && top<5,"The stacked cats should stand taller than the hero: "+top);
+  assert(beats.end>=5 && beats.end<=6);
+  const pack=dio.gatherCats();
+  const counts=[.5,1,1.5,2,2.2].map(t=>dio.runners(pack,t).length);
+  assert(counts[0]>0 && counts[2]>=counts[1]*2 && counts[3]>=counts[2]*2 && counts[4]===pack.length);
+  assert.equal(dio.runners(pack,beats.burst).length,0);
+
+  const statues=dio.statues(), [bishop,cat]=statues;
+  for(const s of statues) assert(!("hp" in s),"A realm statue must not be a target");
+  const draw=()=>{ checkMesh(grgur.model(bishop,1),"Realm Grgur"); checkMesh(sphinx.model(cat,1),"Realm Sphinx"); };
+  dio.stepStatues(statues,beats.grip-.1); assert(bishop.dormant && cat.dormant && !bishop.grip && !cat.paw); draw();
+  dio.stepStatues(statues,beats.step); assert(bishop.grip===1 && bishop.leave===0,"The fingers close before he steps down");
+  assert(cat.paw===1 && cat.head===0,"The paw slides before the head lifts"); draw();
+  dio.stepStatues(statues,beats.end); assert(bishop.leave===1 && cat.head===1 && cat.alert);
+  assert(realm.walkable(Math.floor(bishop.x),Math.floor(bishop.y)),"Grgur steps down onto open ground"); draw();
+
+  const open=()=>reachableFromStart(realm);
+  const before=open();
+  realm.block(dio.footprint);
+  assert.equal(open().size,before.size-dio.footprint.filter(([x,y])=>before.has(y*realm.width+x)).length,
+    "Formed, it must block its own tiles and cut nothing else off");
+  assert(realm.standingPoint(dio.mark),"The hero is thrown to open ground");
+  for(const site of realm.sites) assert(realm.route(dio.mark,...site.approach),"No way to "+site.name+" round it");
+  realm.block([]);
+
+  const mesh=realm.build(), splitDamaged=demolition.damaged(city), splitRows=city.rows.join("");
+  demolition.clear(realm);
+  demolition.attach(realm,index=>{
+    const [from,to]=realm.objects[index].faces;
+    return mesh.slice(from,to).map((f,i)=>Object.assign(f,{index:from+i,owner:index}));
+  });
+  const land=(area,collapse)=>{
+    demolition.plan(area,collapse.index,{from:collapse.from,bays:collapse.bays});
+    const plan=demolition.plan(area,collapse.index,{from:collapse.from,bays:collapse.bays});
+    for(const [x,y] of demolition.rubbleTiles(plan)) area.setTiles(x,y,1,1,"x");
+  };
+  for(let pass=0;pass<6;pass++) for(const o of realm.objects) {
+    const result=demolition.blast(realm,o.x+o.w/2,o.y+o.d/2);
+    for(const order of result.collapses) land(realm,order);
+  }
+  const state=demolition.stateOf(realm);
+  let fallen=0;
+  realm.objects.forEach((o,index)=>{
+    const info=demolition.infoOf(state,index);
+    if(info.status!=="standing" || info.bays?.list.some(b=>b.fallen)) fallen++;
+    if(["sealWall","palaceKeyhole","plinth","bishopPlinth","sphinxDais"].includes(o.type))
+      assert(info.status==="standing" && !info.bays,o.type+" must not fall");
+  });
+  assert(fallen>150,"Most of the palace should come down, not "+fallen);
+  const after=open();
+  for(const tile of before) assert(after.has(tile),"Rubble cut off ground that was open");
+  assert(after.size>before.size+500,"Rubble should open new ground");
+  const {x0,y0,x1,y1}=realm.perimeter;
+  for(const key of after) {
+    // Keys are y*width+x, and the realm's eastern columns run past its width.
+    let x=((key%realm.width)+realm.width)%realm.width, y=Math.floor(key/realm.width);
+    if(x<x0-1) { x+=realm.width; y--; }
+    assert(x>=x0 && x+1<=x1 && y>=y0 && y+1<=y1,"A breach opened the realm boundary at "+x+","+y);
+  }
+  for(let x=13;x<=75;x++) assert(!realm.walkable(x,1) && !realm.walkable(x,53),"The seal fell at column "+x);
+  for(let y=1;y<=53;y++) assert(!realm.walkable(13,y) && !realm.walkable(75,y),"The seal fell at row "+y);
+  assert.equal(demolition.damaged(city),splitDamaged,"Roman damage reached modern Split");
+  assert.equal(city.rows.join(""),splitRows,"Roman rubble changed modern Split's ground");
+  demolition.clear(realm); realm.restoreTiles();
+  assert.equal(open().size,before.size,"A fresh encounter must put every wall back");
 }
 const html=read("index.html");
 for (const id of Object.keys(c.abilities)) {

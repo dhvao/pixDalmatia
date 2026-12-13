@@ -144,7 +144,7 @@ const YardView=(()=>{
       if(!r) return null;
       const image=document.createElement("canvas");
       image.width=r.width*2; image.height=r.height*2;
-      const g=image.getContext("2d");
+      const g=image.getContext("2d",{willReadFrequently:true});
       g.scale(2,2);
       paintFigure(g,r.grid,r.pixels,0,0,undefined,true,false,{});
       return {...r,image,depth:r.pixels.depth.slice(),glyphs:r.pixels.glyphs.slice()};
@@ -565,10 +565,10 @@ const YardView=(()=>{
         ctx.beginPath(); ctx.ellipse(u,v+unit*.15,unit*(.55+.12*pulse),unit*(.3+.07*pulse),0,0,Math.PI*2); ctx.stroke();
         ctx.globalAlpha=1;
         const label=near?"F · cast off":close?"cast off the line":"line "+(i+1);
-        ctx.font=`bold ${Math.round(unit*.3)}px "DejaVu Sans Mono", Consolas, monospace`;
+        ctx.font=`600 ${Math.round(unit*.3)}px Spectral, Georgia, serif`;
         const wide=ctx.measureText(label).width+unit*.4, y=v-unit*1.5-(calm?0:Math.abs(Math.sin(time*3+i))*unit*.12);
-        ctx.fillStyle="rgba(16,32,44,.92)"; ctx.fillRect(u-wide/2,y-unit*.24,wide,unit*.48);
-        ctx.strokeStyle=color; ctx.lineWidth=2; ctx.strokeRect(u-wide/2,y-unit*.24,wide,unit*.48);
+        ctx.fillStyle="#12313af2"; ctx.beginPath(); ctx.roundRect(u-wide/2,y-unit*.24,wide,unit*.48,unit*.08); ctx.fill();
+        ctx.strokeStyle=color; ctx.lineWidth=2; ctx.stroke();
         ctx.fillStyle=color; ctx.fillText(label,u,y+1);
         ctx.beginPath(); ctx.moveTo(u,y+unit*.24); ctx.lineTo(u,v-unit*.1); ctx.strokeStyle=color; ctx.stroke();
       });

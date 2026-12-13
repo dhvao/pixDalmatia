@@ -3,12 +3,27 @@
 // All distances use dungeon tiles and all timers use simulation seconds.
 const Combat = (() => {
   const abilities = {
-    bolt: { key: "Q", name: "Attack", cooldown: 1, role: "Ranged", description: "Fire at your target or the nearest visible enemy." },
+    bolt: { key: "Q", name: "Attack", cooldown: .8, role: "Melee", description: "Two quick energy slashes, then a ground slam that staggers." },
     teleport: { key: "W", name: "Teleport", cooldown: 5, role: "Teleport", description: "Teleport instantly to the pointer, anywhere on the map. Foes lose you for a moment." },
-    dash: { key: "E", name: "Run", cooldown: 3.5, role: "Evade", description: "Dash toward the pointer or along your path. Evade incoming damage." },
+    beam: { key: "E", name: "Beam", cooldown: 15, role: "Energy", description: "Rise, gather a white ball of light and pour it out as a beam you can steer." },
     // game.js places the charge (demolition.js runs the fuse); the bag holds the count.
     tnt: { key: "T", name: "TNT", cooldown: .45, role: "Throw", description: "Throw a stick at the pointer. It explodes on whatever it hits." }
   };
+  // The attack is a chain of three, in order. `half` is how far a blow reaches to
+  // either side of the aim, in radians; `cooldown` is the wait before the next.
+  const chain = [
+    { damage: 12, half: 1.25, cooldown: .26, stagger: 0 },
+    { damage: 12, half: 1.25, cooldown: .3, stagger: 0 },
+    { damage: 30, half: Math.PI, cooldown: .8, stagger: .6 }
+  ];
+  const reach = 3;       // tiles from the hero to the edge of a foe
+  const chainWait = .7;  // once ready, how long the chain waits before starting over
+  // The beam: seconds for each stage, then damage every `tick` to whatever lies
+  // within `width` tiles of its line. While firing it swings at `turn` radians a
+  // second. `height` is how far off the ground the hero floats.
+  const beamRules = { rise: .45, charge: .85, fire: 2, fall: .4, tick: .2, damage: 18,
+    length: 8, width: .6, turn: 2.8, height: 1.4 };
+  const ease = v => { const t=Math.max(0,Math.min(1,v)); return t*t*(3-2*t); };
   const dist = (a,b) => Math.hypot(a.x-b.x,a.y-b.y);
   const point = a => ({x:a.x,y:a.y});
   function direction(a,b) {
@@ -107,9 +122,9 @@ const Combat = (() => {
       visits.clear();
       encounter=null;
       Object.assign(state, {
-        hp:100, fatalHit:null, quiet:0, hurt:0, castTime:0, dash:null, target:null,
-        cooldown:{bolt:0,teleport:0,dash:0,tnt:0}, shots:[], effects:[], kills:0,
-        enemies:[], items:{...Items.empty(),tnt:12}, pickups:[], intro:null
+        hp:100, fatalHit:null, quiet:0, hurt:0, castTime:0, beam:null, target:null,
+        cooldown:{bolt:0,teleport:0,beam:0,tnt:0}, chain:{step:0,left:0}, shots:[], effects:[], kills:0,
+        enemies:[], items:{...Items.empty(),tnt:30}, pickups:[], intro:null
       });
     }
     function enterArea(next,encounters) {
@@ -119,9 +134,8 @@ const Combat = (() => {
       }
       encounter=visits.get(next);
       state.enemies=encounter?.enemies ?? [];
-      state.pickups=state.pickups.filter(p=>p.area===next);
       state.target=null;
-      state.dash=null;
+      state.beam=null;
       state.shots=[];
       state.effects=[];
       state.castTime=0;
@@ -155,7 +169,7 @@ const Combat = (() => {
       state.effects.push({type,...point(where),age:0,duration,...extra});
     }
     function hurtPlayer(amount,source) {
-      if (state.dash || state.blink>0 || state.hp<=0) return;
+      if (state.beam || state.blink>0 || state.hp<=0) return;
       state.hp=Math.max(0,state.hp-amount);
       if (!state.hp) state.fatalHit=source;
       state.hurt=.24;
@@ -164,6 +178,8 @@ const Combat = (() => {
     }
     function hurtEnemy(enemy,amount,stagger=0) {
       if (enemy.hp<=0) return;
+      // A boss fight may hold some of a blow back, or double it (encounter.js).
+      if (enemy.take) { amount=enemy.take(amount); if (!amount) return; }
       enemy.hp=Math.max(0,enemy.hp-amount);
       enemy.hurt=.18;
       enemy.alert=true;
@@ -181,22 +197,60 @@ const Combat = (() => {
       }
     }
     function canBolt(enemy) {
-      return enemy && !enemy.dormant && enemy.hp>0 && dist(player,enemy)<=7 && inSight(player,enemy);
+      return enemy && !enemy.dormant && enemy.hp>0 && dist(player,enemy)-(enemy.reach ?? 0)<=reach && inSight(player,enemy);
     }
     function launch(from,toward,hostile,type) {
       const dir=direction(from,toward);
       state.shots.push({...point(from),dir,hostile,type,aimDistance:dist(from,toward),remaining:7.4,speed:hostile?4.5:12});
     }
+    // Blows wear down whatever stands in their way (game.js breaks the masonry).
+    function strikeWalls(aim,half) {
+      const grid=area.sightGrid || area, hit=new Set();
+      const angles=half<Math.PI ? [aim] : Array.from({length:8},(_,i)=>aim+i*Math.PI/4);
+      for (const a of angles) {
+        let prev=point(player);
+        for (let r=.25;r<=reach;r+=.25) {
+          const next={x:player.x+Math.cos(a)*r,y:player.y+Math.sin(a)*r};
+          if (!canCross(prev,next,grid)) {
+            const tile=Math.floor(next.x)+","+Math.floor(next.y);
+            if (!hit.has(tile)) { hit.add(tile); state.onWall?.(next); }
+            break;
+          }
+          prev=next;
+        }
+      }
+    }
+    function strike(toward) {
+      if (state.chain.left<=0) state.chain.step=0;
+      const number=state.chain.step, blow=chain[number];
+      const d=direction(player,toward), aim=Math.atan2(d.y,d.x);
+      player.angle=Math.atan2(-d.x,d.y);
+      for (const e of state.enemies) {
+        if (!canBolt(e)) continue;
+        const off=Math.atan2(e.y-player.y,e.x-player.x)-aim;
+        // A foe right on top of the hero is caught whichever way the blow swings.
+        const beside=dist(player,e)-(e.reach ?? 0)<=.8;
+        if (!beside && Math.abs(Math.atan2(Math.sin(off),Math.cos(off)))>blow.half) continue;
+        hurtEnemy(e,blow.damage,blow.stagger);
+        effect("impact",e,.22);
+      }
+      strikeWalls(aim,blow.half);
+      if (blow.stagger) {
+        effect("quake",player,.6,{radius:reach});
+        state.onSlam?.(point(player));
+      } else effect("slash",player,.24,{aim,radius:reach,half:blow.half,way:number?-1:1});
+      state.chain.step=(number+1)%chain.length;
+      state.chain.left=blow.cooldown+chainWait;
+      return blow.cooldown;
+    }
     function cast(id,aim) {
-      if (state.hp<=0 || state.cooldown[id]>0 || state.dash) return false;
+      if (state.hp<=0 || state.cooldown[id]>0 || state.beam) return false;
       const forward={x:player.x-Math.sin(player.angle),y:player.y+Math.cos(player.angle)};
+      let cooldown=abilities[id]?.cooldown;
       if (id==="bolt") {
         const target=canBolt(state.target) ? state.target :
           state.enemies.filter(canBolt).sort((a,b)=>dist(a,player)-dist(b,player))[0];
-        const toward=target || aim || forward;
-        const d=direction(player,toward);
-        player.angle=Math.atan2(-d.x,d.y);
-        launch(player,toward,false);
+        cooldown=strike(target || aim || forward);
       } else if (id==="teleport") {
         // Land on the open ground nearest the pointer, anywhere in the area.
         const dir=direction(player,aim || forward);
@@ -214,16 +268,57 @@ const Combat = (() => {
         for (const e of state.enemies) { e.wind=null; e.pounce=null; e.charge=null; }
         state.blink=.3;
         effect("arrive",spot,.55,{from});
-      } else if (id==="dash") {
-        const dir=direction(player,aim || forward);
-        const first={x:player.x+dir.x*.18,y:player.y+dir.y*.18};
-        if (!area.canTravel(player,first)) return false;
-        player.angle=Math.atan2(-dir.x,dir.y);
-        state.dash={dir,left:.26,trail:0};
+      } else if (id==="beam") {
+        // Without a pointer it opens on the nearest foe, which may then be steered.
+        const foe=state.enemies.filter(e=>e.hp>0 && !e.dormant && dist(player,e)<=beamRules.length)
+          .sort((a,b)=>dist(a,player)-dist(b,player))[0];
+        const d=direction(player,aim || foe || forward), angle=Math.atan2(d.y,d.x);
+        player.angle=Math.atan2(-d.x,d.y);
+        state.beam={t:0,angle,want:angle,lift:0,thrust:0,ticks:0};
+        state.target=null;
       } else return false;
-      state.cooldown[id]=abilities[id].cooldown;
+      state.cooldown[id]=cooldown;
       state.castTime=.38;
       return true;
+    }
+    // Point the beam at a spot; it swings round to it.
+    function aimBeam(at) {
+      if (state.beam && dist(player,at)>.4) state.beam.want=Math.atan2(at.y-player.y,at.x-player.x);
+    }
+    // One beat of damage: everything along the line, straight through walls.
+    function burn(angle) {
+      const c=Math.cos(angle), s=Math.sin(angle);
+      for (const e of state.enemies) {
+        if (e.hp<=0 || e.dormant) continue;
+        const x=e.x-player.x, y=e.y-player.y, radius=e.hitRadius ?? .46;
+        const along=x*c+y*s;
+        if (along>0 && along<=beamRules.length+radius && Math.abs(x*s-y*c)<=beamRules.width+radius)
+          hurtEnemy(e,beamRules.damage);
+      }
+      // Three lines of spots across its width, for game.js to break what is there.
+      const spots=[];
+      for (let r=1;r<=beamRules.length;r+=.5) for (const side of [-.45,0,.45])
+        spots.push({x:player.x+c*r-s*side,y:player.y+s*r+c*side});
+      state.onBeam?.(spots);
+    }
+    function stepBeam(dt) {
+      const beam=state.beam, rules=beamRules;
+      beam.t+=dt;
+      const start=rules.rise+rules.charge, end=start+rules.fire;
+      const down=ease((beam.t-end)/rules.fall);
+      beam.lift=ease(beam.t/rules.rise)*(1-down);
+      beam.thrust=ease((beam.t-start+.12)/.12)*(1-down);
+      // It turns freely while gathering and heavily once it is firing.
+      const off=beam.want-beam.angle, turn=Math.atan2(Math.sin(off),Math.cos(off));
+      const most=(beam.t<start?12:rules.turn)*dt;
+      if (beam.t<end) beam.angle+=Math.max(-most,Math.min(most,turn));
+      player.angle=Math.atan2(-Math.cos(beam.angle),Math.sin(beam.angle));
+      const beats=Math.round(rules.fire/rules.tick);
+      while (beam.ticks<beats && beam.t>=start+beam.ticks*rules.tick) {
+        beam.ticks++;
+        burn(beam.angle);
+      }
+      if (beam.t>=end+rules.fall) state.beam=null;
     }
     function stepShots(dt) {
       state.shots=state.shots.filter(shot=>{
@@ -231,15 +326,14 @@ const Combat = (() => {
         while (travel>.00001) {
           const length=Math.min(.12,travel);
           const next={x:shot.x+shot.dir.x*length,y:shot.y+shot.dir.y*length};
-          if (!canCross(shot,next,area.sightGrid || area)) { effect("impact",shot,.22); return false; }
+          if (!canCross(shot,next,area.sightGrid || area)) {
+            effect("impact",shot,.22);
+            return false;
+          }
           Object.assign(shot,next);
           travel-=length; shot.remaining-=length;
           if (shot.hostile && dist(shot,player)<.38 && inSight(shot,player)) {
             hurtPlayer(12,shot.type); effect("impact",shot,.22); return false;
-          }
-          if (!shot.hostile) {
-            const hit=state.enemies.find(e=>e.hp>0 && !e.dormant && dist(shot,e)<(e.hitRadius ?? .46) && inSight(shot,e));
-            if (hit) { hurtEnemy(hit,22); effect("impact",shot,.22); return false; }
           }
         }
         return shot.remaining>.00001;
@@ -260,14 +354,9 @@ const Combat = (() => {
       for (const id of Object.keys(abilities)) state.cooldown[id]=Math.max(0,state.cooldown[id]-dt);
       state.hurt=Math.max(0,state.hurt-dt);
       state.castTime=Math.max(0,state.castTime-dt);
+      state.chain.left=Math.max(0,state.chain.left-dt);
       state.blink=Math.max(0,(state.blink||0)-dt);
-      if (state.dash) {
-        const dash=state.dash;
-        dash.trail-=dt;
-        if (dash.trail<=0) { effect("echo",player,.23); dash.trail=.045; }
-        if (!slide(player,dash.dir,Math.min(dt,dash.left)*11)) dash.left=0;
-        dash.left-=dt;
-      }
+      if (state.beam) stepBeam(dt);
       for (const fx of state.effects) {
         fx.age+=dt;
       }
@@ -287,13 +376,12 @@ const Combat = (() => {
         effect("pickup",player,1.6,{item:p.item});
         return false;
       });
-      if (state.dash?.left<=0) state.dash=null;
       state.quiet=state.enemies.some(e=>e.hp && e.alert) ? 0 : state.quiet+dt;
       if (state.hp>0 && state.quiet>5) state.hp=Math.min(100,state.hp+dt*3);
     }
     reset();
     // hurtPlayer, hurtEnemy and effect are shared with TNT blasts (game.js).
-    return {state,reset,cast,step,canBolt,canChallenge,challenge,canGive,give,enterArea,hurtPlayer,hurtEnemy,effect};
+    return {state,reset,cast,step,aimBeam,canBolt,canChallenge,challenge,canGive,give,enterArea,hurtPlayer,hurtEnemy,effect};
   }
-  return {create,abilities,visible,stationaryThrower};
+  return {create,abilities,beamRules,visible,stationaryThrower};
 })();

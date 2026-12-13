@@ -10,13 +10,16 @@ const Kastela=(()=>{
     {name:"Kaštel Gomilica",x:80,shore:-131},
     {name:"Kaštel Sućurac",x:101,shore:-126}
   ];
+  // Zagreb is locked for now: the airport stands as a building site and nobody
+  // flies out. Everything behind it is kept; `open:true` brings it all back.
+  const flights={open:false, soon:"Airport under construction. New destinations are coming soon!"};
   const departures={x:-53.5,y:-149.5};
   const runway={x:-60,y:-177,length:76,width:5.8,angle:Math.atan2(-.62,.78)};
   const departureJet={x:-64,y:-167,angle:.16,z:0};
   const brodosplit={name:"Brodosplit",title:"Brodosplit · Škver shipyard",mapLabel:"Shipbuilding",activity:"service",
     approach:[34,-98],bounds:[19,-119,63,-93],mapOverview:true};
   const sites=[
-    {name:"Split Airport",title:"Split Airport · SPU Departures",mapLabel:"Flight to Zagreb",activity:"travel",
+    {name:"Split Airport",title:"Split Airport · SPU Departures",mapLabel:flights.open?"Flight to Zagreb":"Under construction",activity:"travel",
       approach:[Math.floor(departures.x),Math.floor(departures.y)],bounds:[-69,-154,-39,-146]},
     {name:"Airport coach station",title:"Airport coach station · Resnik",approach:[-46,-141],bounds:[-56,-143,-39,-136]},
     {name:"Runway viewpoint",title:"Runway viewpoint · 05/23",approach:[-83,-148],bounds:[-89,-151,-77,-144]},
@@ -297,5 +300,5 @@ const Kastela=(()=>{
       return x>=116?"Solin":villages.reduce((a,b)=>Math.abs(x-a.x)<Math.abs(x-b.x)?a:b).name;
     }
   }
-  return {departures,runway,departureJet,brodosplit,sites,streets,traffic,terrain,build,district};
+  return {flights,departures,runway,departureJet,brodosplit,sites,streets,traffic,terrain,build,district};
 })();

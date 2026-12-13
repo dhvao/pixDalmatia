@@ -88,8 +88,9 @@ def chart_checks(page, start, move_x, move_y):
     activities=page.locator('#city-destination optgroup[label="Activities"] > option').all_text_contents()
     for name in ["Kampus Garage","Jure","Small boat","Cruise ship",
                  "Škver crane","Brodosplit TNT refill","Cementara Sv. Kajo TNT refill",
-                 "Peristil Sphinx","Kerum","Parked Coupé"]:
+                 "Kerum","Parked Coupé"]:
         assert name in activities
+    assert "Peristil Sphinx" not in activities, "A sleeping statue is not a danger"
     center=page.locator("#minimap").bounding_box()
     x,y=center["x"]+center["width"]/2,center["y"]+center["height"]/2
     expanded=page.evaluate("chartView")
@@ -268,12 +269,10 @@ def exercise(page):
     page.wait_for_function("()=>paintedPlayer.x>19.0")
     page.evaluate("()=>order(18.2,25.8)")
     reached(page,18.2,25.8)
-    # Go around the fountain, then buffer the newest destination during a dash.
+    # Go around the fountain, then take the newest of two orders.
     page.evaluate("()=>order(15.5,29.5)")
     reached(page,15.5,29.5)
     page.evaluate("""() => {
-      document.dispatchEvent(new KeyboardEvent('keydown',{key:'e',bubbles:true}));
-      if (!document.querySelector('#skill-dash').disabled) throw Error('Dash did not cast');
       order(18.4,25.4); order(19.35,26.7);
     }""")
     reached(page,19.35,26.7)

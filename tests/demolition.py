@@ -51,12 +51,12 @@ def thrown_charges(page, phone):
         page.wait_for_function(gone, timeout=2500)
         assert hp(page) == 100 and scorches(page) == 1
     page.locator("#skill-tnt").click()
-    assert page.locator("#timer-tnt").inner_text() == ("12 left" if phone else "11 left"), "the button only arms"
+    assert page.locator("#timer-tnt").inner_text() == ("30 left" if phone else "29 left"), "the button only arms"
     page.mouse.click(*page.evaluate("()=>floorPixel(36.5,50.5)"))
     page.wait_for_function(flying, timeout=3000)
     page.wait_for_function(gone, timeout=2500)
     page.locator("#reset").click()
-    page.wait_for_function("document.querySelector('#timer-tnt').textContent==='12 left'")
+    page.wait_for_function("document.querySelector('#timer-tnt').textContent==='30 left'")
     page.wait_for_timeout(300)
 
 
@@ -78,7 +78,7 @@ def drop_and_time_fuse(page):
 
 def tnt_drop_fuse_and_scorch(page, phone):
     pristine = page.evaluate("demolition.hash()")
-    assert page.locator("#timer-tnt").inner_text() == "12 left"
+    assert page.locator("#timer-tnt").inner_text() == "30 left"
     assert page.locator("#skill-tnt").is_visible()
     assert hp(page) == 100
 
@@ -86,7 +86,7 @@ def tnt_drop_fuse_and_scorch(page, phone):
     stand(page, 33.5, 49.5)
     ground = page.evaluate("demolition.cell(33.5,49.5,.05)")
     drop_and_time_fuse(page)
-    assert page.locator("#timer-tnt").inner_text() == "11 left"
+    assert page.locator("#timer-tnt").inner_text() == "29 left"
     charge = page.evaluate("demolition.charges()[0]")
     assert abs(charge["x"] - 33.5) < .01 and abs(charge["y"] - 49.5) < .01, charge
     stand(page, 39.5, 50.5)
@@ -113,7 +113,7 @@ def tnt_drop_fuse_and_scorch(page, phone):
     # A second one: standing a tile from the charge hurts.
     stand(page, 30.5, 49.5)
     drop_and_time_fuse(page)
-    assert page.locator("#timer-tnt").inner_text() == "10 left"
+    assert page.locator("#timer-tnt").inner_text() == "28 left"
     charge = page.evaluate("demolition.charges()[0]")
     assert abs(charge["x"] - 30.5) < .01 and abs(charge["y"] - 49.5) < .01, charge
     stand(page, 31.5, 49.5)
@@ -292,6 +292,7 @@ def cafe_splinters(page):
 
 def fly_and_back(page):
     """A real flight to Zagreb and back keeps the damage in both cities."""
+    page.evaluate("Kastela.flights.open=true")
     after_split = page.evaluate("demolition.hash()")
     stand(page, -57.5, -209.5)
     page.get_by_role("button", name="Zagreb departures").click()
@@ -334,22 +335,22 @@ def restart_restores(page, pristine, zagreb_pristine):
     assert scorches(page) == 0
     assert page.evaluate("Split.tile(160,-19)==='h' && Split.tile(80,-75)==='m'")
     assert page.evaluate("Zagreb.tile(42,6)!=='x'")
-    assert page.locator("#timer-tnt").inner_text() == "12 left"
+    assert page.locator("#timer-tnt").inner_text() == "30 left"
     assert hp(page) == 100
     page.evaluate("demolition.goZagreb()")
     page.wait_for_function("demolition.area==='Zagreb'")
     assert page.evaluate("demolition.hash()") == zagreb_pristine
     page.locator("#reset").click()
     page.wait_for_function("demolition.area==='Split'")
-    # The bag never holds more than twelve: a charge still burning when you
+    # The bag never holds more than thirty: a charge still burning when you
     # leave goes back in, but not past a refill from the crate.
     stand(page, 38.5, -99.5)
     page.evaluate("demolition.drop()")
     page.wait_for_function("demolition.charges().length===1")
-    page.wait_for_function("document.querySelector('#timer-tnt').textContent==='12 left'")
+    page.wait_for_function("document.querySelector('#timer-tnt').textContent==='30 left'")
     page.evaluate("demolition.goZagreb()")
     page.wait_for_function("demolition.area==='Zagreb'")
-    assert page.locator("#timer-tnt").inner_text() == "12 left"
+    assert page.locator("#timer-tnt").inner_text() == "30 left"
     page.locator("#reset").click()
     page.wait_for_function("demolition.area==='Split' && Split.tile(92,16)==='h'")
 

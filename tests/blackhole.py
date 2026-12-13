@@ -3,9 +3,9 @@ dying inside it, getting out, the collapse and the crater, and Restart."""
 from playwright.sync_api import sync_playwright
 from browser_input import ENTRY, PROBE
 
-APPROACH = (-47.5, 9.5)   # Telegrin's walkable approach, about 3.6 tiles from the mast
-SAFE = (-14.5, 16.5)      # beyond the farthest the horizon reaches, down the east trail
-SEA = (-52.5, -18.5)      # water inside the circle: it must never be touched
+APPROACH = (-107.5, 42.5)  # Telegrin's walkable approach, about 3.6 tiles from the mast
+SAFE = (-74.5, 49.5)      # beyond the farthest the horizon reaches, down the east trail
+SEA = (-110.5, 100.5)     # water off Meje: it must never be touched
 
 
 def place(page, x, y):
@@ -43,7 +43,7 @@ def trigger(page):
 
 def beacon_and_saucer(page):
     assert state(page, "phase") == "idle" and not state(page, "started")
-    place(page, -64.5, 22.5)
+    place(page, -124.5, 55.5)
     page.wait_for_timeout(300)
     assert "Telegrin" not in page.evaluate("document.querySelector('#objective-text').textContent"), "The beacon needs no caption"
     assert not state(page, "started"), "The flag must wait until the hero walks up to it"
@@ -56,7 +56,7 @@ def beacon_and_saucer(page):
     seek(page, T["arrive"] + .3)
     ship = state(page, "ship")
     assert high["z"] > ship["z"] + 8, "The saucer should drop out of the sky"
-    assert abs(ship["z"] - 4.6) < .6 and abs(ship["x"] + 46.5) < .3 and abs(ship["y"] - 6.5) < .3, ship
+    assert abs(ship["z"] - 4.6) < .6 and abs(ship["x"] + 106.5) < .3 and abs(ship["y"] - 39.5) < .3, ship
     says(page, "saucer", "coming down")
     # It throws the ball at the flag and leaves; nothing of it remains.
     seek(page, T["release"] + .4)
@@ -64,7 +64,7 @@ def beacon_and_saucer(page):
     assert flying and flying["flying"], "The ball is in the air"
     seek(page, T["land"] + .5)
     orb = state(page, "orb")
-    assert orb and not orb["flying"] and abs(orb["x"] + 49.6) < .3 and abs(orb["y"] - 8.4) < .3, orb
+    assert orb and not orb["flying"] and abs(orb["x"] + 109.6) < .3 and abs(orb["y"] - 41.4) < .3, orb
     says(page, "goes off in")
     seek(page, T["gone"] + .2)
     assert state(page, "ship") is None, "The saucer flies away and is gone"
@@ -91,7 +91,7 @@ def swallowed(page, pristine):
     x0 = page.evaluate("hero.x")
     seek(page, T["burst"] - .1)
     assert state(page, "absorbed") and hp(page) > 0, "Drawn in to the middle, still alive while it grows"
-    assert abs(page.evaluate("hero.x") - x0) > 1 or abs(page.evaluate("hero.y") - 9.5) > 1, "The hero was carried to the middle"
+    assert abs(page.evaluate("hero.x") - x0) > 1 or abs(page.evaluate("hero.y") - 42.5) > 1, "The hero was carried to the middle"
     seek(page, T["burst"] + .2)
     assert state(page, "phase") == "after" and hp(page) > 0, "Alive through the collapse and the blast"
     assert not state(page, "won")
@@ -110,7 +110,7 @@ def escape_and_crater(page, pristine):
     trigger(page)
     T = clock(page)
     seek(page, T["ignite"] + .2)
-    cells = [[-45.5, 12.5], [-42.5, 5.5], [-56.5, 11.5], [-50.5, 16.5], [-59.5, 7.5]]
+    cells = [[-105.5, 45.5], [-102.5, 38.5], [-116.5, 44.5], [-110.5, 49.5], [-119.5, 40.5]]
     before = page.evaluate("c=>c.map(([x,y])=>blackhole.cell(x,y,.05).color)", cells)
     sea = page.evaluate("([x,y])=>blackhole.cell(x,y,0).color", SEA)
     place(page, *SAFE)
@@ -144,7 +144,7 @@ def escape_and_crater(page, pristine):
     assert page.evaluate("demolition.rubble()") > 0, "Ruins are left on the ridge"
     assert page.evaluate("demolition.hash()") != pristine
     # The crater can be walked across and the hero is not hurt by it.
-    place(page, -50.5, 11.5)
+    place(page, -110.5, 44.5)
     page.wait_for_timeout(400)
     assert hp(page) == 100 and state(page, "phase") == "after"
     page.locator("#reset").click()

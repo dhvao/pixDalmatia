@@ -24,14 +24,15 @@ An **area** is an object like `Split` or `Zagreb` with: `width height west north
 - The hero's feet are a 0.48 × 0.48 square (`halfWidth=.24` in `World.walking`).
 - `canTravel(from,to)` sweeps that square along a straight segment and fails if any tile it touches is not walkable. A one-tile lane is wide enough; a diagonal squeeze between two solid corners is not.
 - `standingPoint(point)` nudges a click that lands near a wall so both boots fit.
-- `route(from,x,y)` is the tile path finder (it uses the same clearance). Clicks, map orders (**Walk here**) and Run use it.
+- `route(from,x,y)` is the tile path finder (it uses the same clearance). Clicks and map orders (**Walk here**) use it.
 - Solid tiles block walking; `sightGrid` in `split.js` lets statues see over low plinths.
 
 ## Combat and encounters
 
-- Spells (`Combat.abilities` in `combat.js`): **Q Attack** (ranged, 1 s cooldown), **W Teleport** (teleport instantly to the pointer anywhere in the area, including across the sea to the islands, 5 s; brief invulnerability and foes lose their wind-up), **E Run** (dash and evade, 3.5 s).
+- Spells (`Combat.abilities` in `combat.js`): **Q Attack** (a three-blow chain within 3 tiles: two slashes of 12 damage, then a slam of 30 all round that staggers; `chain` in `combat.js`. Waiting 0.7 s after a blow is ready starts it over), **W Teleport** (teleport instantly to the pointer anywhere in the area, including across the sea to the islands, 5 s; brief invulnerability and foes lose their wind-up), **E Beam** (15 s: the hero floats up, gathers a white ball for 0.85 s and fires for 2 s, 18 damage every 0.2 s to every foe on an 8-tile line, through walls, and 28 to each building, tree or prop it crosses (`battle.onBeam` in `game.js`, `Demolition.chip`), 14 to vehicles; the Arena is spared while the fight is on; the hero is shielded and rooted throughout and the beam follows the pointer, a finger (touch or drag anywhere on the street) or the arrows. Numbers are `beamRules` in `combat.js`, the light is `beam.js`, the arm pose is `pose.beam` in `World.avatar`).
 - `Combat.create(player,area)` owns health, projectiles and hits. `cast(id,target)`, `step(dt)`, `enterArea(area,encounter)`.
 - Each area provides `encounter.create(area,player,helpers)` returning enemies and a `stepEnemy`. Split combines Grgur (`grgur.js`), the sphinx (`sphinx.js`) and Kerum (`kerum.js`); Zagreb has Ban Jelačić (`jelacic.js`).
+- Kinds listed in `Split.encounter.inert` (Grgur and the sphinx) are built and drawn but never wake, attack or show on the map as danger. Remove a kind from the set to bring its fight back; `tools/check-content.cjs` still tests both fights with the set cleared.
 - `Combat.stationaryThrower` is the shared logic for a seated or standing figure that wakes, aims at where you were and throws (Grgur's book, Kerum's pršut). A new thrower can reuse it: give it a position, a sight check and a projectile mesh.
 - An encounter figure's mesh comes from its `model(enemy,now)`; the static base (plinth, chair) is part of the city mesh.
 
@@ -40,7 +41,7 @@ There are no human crowds in the city. Statues, Kerum and the bosses are encount
 ### Bosses: waking, the intro card and the chase
 
 - **Every boss shows its name above its head**, all the time while it is alive and on screen. Awake bosses add a six-segment health bar and a warning tag (`!`, `Stomp`, `Charge`) while they wind up. This is `combatLabels` in `game.js`; the label height is the enemy's `labelHeight`.
-- **Waking.** Grgur, Kerum and the sphinx wake when the hero comes within about 4 tiles in plain sight. Ban Jelačić wakes from the **Challenge** button (`enemy.challenge:true`, `approach`).
+- **Waking.** Grgur and the sphinx (when not inert) and Kerum wake when the hero comes within about 4 tiles in plain sight. Ban Jelačić wakes from the **Challenge** button (`enemy.challenge:true`, `approach`).
 - **Intro card.** In `Combat.step`, the frame an enemy goes from `dormant` to awake it is marked `introduced` and stored in `state.intro`. `game.js` sees it, pauses the whole game (the same early return the character editor uses) and shows `#boss-intro`: a pixel portrait made from the boss's own mesh (`bossPortrait`), its name and its `kind.catchphrase`. **Space**, **Enter**, **Escape** or the button skip it and the fight starts. Reduced motion turns off the pop-in animation.
 - **No giving up.** Once awake a boss never goes back to rest: it follows the hero until one of them dies. Only **Restart** (or a fresh visit after restart) puts it back. Grgur and Kerum use `Combat.stationaryThrower`: they step down from the plinth or chair to their `approach` tile (`e.leave` goes 0 → 1; the art uses it to drop Grgur off the plinth and stand Kerum up), then walk into range with the path finder (`kind.speed` tiles per second), wind up and throw at the spot the hero stood on. The sphinx and Ban Jelačić have their own hunt loops without the old leash.
 
@@ -52,6 +53,63 @@ Catchphrases live on each boss's `kind`: `Grgur.kinds.grgur`, `Sphinx.kind`, `Ke
 - **Items.** `Combat` keeps `state.items` (one count per id in `Items.catalog`, reset on Restart) and `state.pickups` (items lying in an area). An encounter drops one with `helpers.drop(id,{x,y})`; Split's encounter does this when Kerum dies. Walking within 0.75 tiles picks it up and shows a `+ Name` tag.
 - **Giving.** `fight.canGive(enemy)` is true near a dormant, unfriendly figure whose `wants` item the hero carries. The **Give … (F)** button or **F** calls `fight.give`, which takes one item and calls the encounter's `receive(enemy,id)`. Jure turns `friendly`, lights the cigarette and thanks you.
 - **Bag.** The **Bag** button in the toolbar (or **I**) opens `#inventory`, which lists every catalogued item with a count above zero, with its pixel icon and description. The badge on the button shows the total.
+
+## The Palace Key and Roman Split
+
+- **The key.** `Items.catalog.palaceKey` is the item. `StartingKit.grant` puts one in the bag at load and on Restart; to make the key a quest reward, remove it from `starting-kit.js` and drop it with `Combat`'s pickups instead. Turning it does not use it up.
+- **The keyhole.** A solid stone at tile (44, 32), placed in both `split.js` and `roman-split.js`; its position and reach are `Rift.keyhole` and `Rift.reach`. Move all three together.
+- **Two maps, one footprint.** `RomanSplit` uses the same tile coordinates as `Split`, so `crossRift` in `game.js` swaps the area under the hero without moving hero or camera. Any spot within reach of the keyhole that is walkable in `Split` must be walkable in `RomanSplit`; the content checker asserts it.
+- **The change.** `Rift.enter`: cats gather in modern Split and form Anubis. At the burst beat, the ring spreads from his feet. `game.js` keeps a picture of the old view and shows it outside the ring. Time stands still, the camera is held and controls are inert. `Rift.unlock` glides back to the keyhole and closes the ring, returning the hero to the exact spot they left. With reduced motion both are a short crossfade. A resized screen finishes the change at once.
+- **Sealed.** Nothing outside the perimeter is walkable, so walking, Teleport and map travel cannot leave. `canFly`, doors, boats, vehicles and the other modern systems only work in their own areas. Besides the fight's move to Pula, `unlockRealm()` is the one way out, and only the `?debug` button calls it.
+- **Beyond the wall.** `Rift.silhouette` cuts a dim copy of the baked modern city once, as the key turns; `Rift.beyond` paints it under the realm with drifting haze.
+- **No sound yet.** The game has no audio, so the change and the entrance are visual only.
+
+### The monster and the two statues
+
+Anubis forms from the palace cats and opens with Nine Lives (`devourer.js`, `devourer-fight.js`). `game.js` owns the input lock, the camera and the drawing.
+
+- **Swapping it.** `dist/boss.js` is the only place that names the art and moves modules. A replacement needs `art` (spot, facing, `pose`, `model`, `beats`, the statue helpers, `warnings`, `attacks`, `ground`, `wisps`, grit) and `moves` (`create` → `{state, reset, place, step, pose, threats, exposed}`, and `footprint`). The contract is written at the top of `boss.js`. Travel, camera, gate, Pula and the star machine need no change.
+- **Health and targeting.** `encounter.js` holds one target, `bout.proxy`, that attacks and TNT hit. It reads the position from the moves every time. A missed slam doubles damage (`Boss.openingBonus`) until the opening closes.
+- **Statues.** Grgur and the sphinx are actors with `statue:"grgur"|"sphinx"`; they do not attack.
+- **Reduced motion.** A short fade to the standing pose: no climb, shakes, camera glide or lightning.
+
+### The move to Pula
+
+At `Boss.crossAt` (30%) no blow carries further, and the fight moves once to the Arena with the same health, hero health and bag.
+
+- **Crossing** (`crossing.js`): a warm glare, the view breaks into shards, the passage through the three rings, then a ring opens on the Arena and the monster drops into it. Skip, Space, Enter and Escape cut it short. With reduced motion it is a fade.
+- **Fight.** The view is held on the sand (on a narrow screen it follows the hero within it), zoom is locked and the gate is barred (`Pula.mood.locked`).
+- **Victory.** Souls leave it, the gate doors swing open, the view eases back to the player's own zoom and the city is free to walk. There is no flyover.
+- **The star machine** (`star-machine.js`) stands on the mole. **F** or **Turn the crank** spins the rings until they align and the glass shows the Peristil. It returns to Roman Split if a fight is still open there, otherwise to modern Split beside the keyhole. Leaving the realm by the debug button ends its fight.
+- **Falling** anywhere on the way ends the run, as elsewhere. **Restart** clears everything.
+- **Pula can be broken** (below). Boats cannot be sailed there, and vehicles and doors do not work.
+
+### The city of Pula
+
+- **One plan.** `pula-plan.js` holds the geography as data: coast, islets and beaches, the cloud line, the hill, wall and gates, roads, squares, harbour, every object and the Arena's ellipse. Tiles, art, animals and cloud are all read from it, so move a thing there and everything follows. North is −y (up on the map, up and right on screen).
+- **Turned and raised things.** An object may carry `angle` (turned about its middle) and `z` (stood on a terrace). `PulaKit.within` applies both to the geometry drawn inside it, so draw Pula art with `PulaKit.box`, `surface` and `lathe`, not `World`'s. `PulaPlan.footprint` gives the tiles a turned object covers.
+- **The hill.** `PulaPlan.elevation(x,y)` is the ground height: three terraces of 1.1, joined by the stairs in `hill.stairs`. It lifts figures, marks on the ground, the camera and pointer picking (`floorAt` in `game.js`). The terrace faces are wall tiles except at the stairs. Houses are placed only where the ground under them is level.
+- **The camera** sees faces turned to +x and +y, and a wall running towards it (direction about (.63, .78)) is seen edge-on: do not put a gate in such a stretch. Anything up to about 11 tiles up-screen of the Arena wall is hidden behind it.
+- **The edge of the world.** `PulaPlan.clearing` outlines the ground in clear air and `PulaPlan.veil(x,y)` says how many tiles into the cloud a point is, over land or sea. `pula-clouds.js` paints mist and billows from it, `pula.js` stops walking a little way in, and anything that moves (boats included) must stay at veil 0. Land carries on under the cloud, so roads and woods can run into it. `area.panBounds` stops the scouting view in the cloud.
+- **The water's edge.** `PulaPlan.shores` holds every outline in even steps with an outward direction and a beach width (0 to 1) at each. Shallows, rock, sand and foam are bands between neighbouring points, so they cannot gap. Add a beach by adding `[x,y,radius]` to `beaches`; boulders, trees and tufts keep off it.
+- **Boats** are two scenery pieces, a still hull and a stirring sail, that share a `shift(time)`: `scenery.js` glides the finished picture, so the swell is smooth at full frame rate.
+- **No people in the city**; the crowd and host in the Arena are the only ones. The only animals are cats, which wander between two points along a path found with `Pula.route`.
+
+### Breaking Pula
+
+- **Everything built or growing is an object** in `Pula.objects` with its own face range, classed by type in `demolition.js`. Only the star machine, the way home, is a landmark. Terraces, stairs, quays, piers and paving are ground and stay.
+- **Sections.** The Arena is 16 sectors of seats and 16 of outer wall plus the gate (`PulaArena.objects`); each theatre is four stretches of seats and three of stage. Their floors are drawn with the ground.
+- **Turned and raised things** (`angle`, `z`) are measured, cracked and collapsed in a frame of their own by `demolition.js`, then carried back into the world. A new object needs no work for this, only a `kind`.
+- **Tiles.** `pula.js` gives each object its `cells`, the tiles that turn to rubble (`x`, walkable). `setTiles` only rewrites blocked tiles, and reopens a sealed pocket the rubble leads into. `restoreTiles` puts everything back.
+- **Moving things** (boats, awnings, washing, banners, crane loads, sleeping cats) are not in the baked scene. `PulaLife.blast` breaks them and each may have an `owner` whose fall takes it along, as do crowd, torches, smoke and fountains (`Pula.standing`). A struck boat plays a sinking loop built only when first seen (`lazy` pieces in `scenery.js`). Cats are never hurt: they run.
+- **In the fight** TNT breaks the Arena and its crowd goes with their stand, but the hero stays held to the sand. Bolts and the monster's blows do not wear the Arena down.
+- **Fresh each time.** `rebuildPula()` in `game.js` runs on every turn of the key, and Restart does the same. `scenery.refresh` redraws the moving layers where a ruin lands. `area.drowns` drops wreckage that would lie on the sea; `area.tntCrates` are the TNT refills.
+
+### Breaking the palace
+
+- `demolition.js` classes each Roman type by how it falls. `sealWall` is a landmark: it cracks and never falls. TNT uses the normal fuse; an attack that reaches a blocked tile calls `Demolition.chip` through `battle.onWall`.
+- `RomanSplit.setTiles` refuses to write on or beyond the outer wall, or on water, so no breach can open the seal.
+- `freshRealm()` in `game.js` runs on every entry: `Demolition.clear(RomanSplit)`, `restoreTiles` and a fresh bake. Damage is kept per area, so modern Split is never touched.
 
 ## Traffic and the 4×4
 
@@ -203,7 +261,7 @@ To change the look of the transition clouds, edit the colours and wisp count in 
 
 ## Character and wardrobe
 
-- `World.avatar(player,time,moving,pose)` builds the hero mesh; catalogs `World.headwear`, `World.cloaks`, `World.lights`.
+- `World.avatar(player,time,moving,pose)` in `hero.js` builds the hero mesh. `World.looks` lists every choice (field, label, options) and `World.presets` the ready-made looks. The editor builds its buttons from these lists, so a new option needs only its entry and its shapes.
 - `Wardrobe.mount` runs the editor; the appearance is saved under the browser storage key `pixDalmatia.character.v1`.
 - See [Character notes](../characters.md) and `templates/player-brass-courier.patch` for adding a selectable body.
 

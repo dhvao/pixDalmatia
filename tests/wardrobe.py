@@ -15,8 +15,10 @@ def exercise(page):
     def open_editor():
         button.click()
         assert editor.is_visible()
+    def tab(name):
+        editor.get_by_role("tab",name=name,exact=True).click()
     def choose(label):
-        editor.get_by_text(label,exact=True).click()
+        editor.locator(f'.choice-grid label[title="{label}"]').first.click()
     def pixels(selector):
         return page.locator(selector).evaluate("c=>c.toDataURL()")
 
@@ -24,6 +26,7 @@ def exercise(page):
     page.keyboard.press("Space")
     assert editor.is_visible()
     preview=pixels("#wardrobe-preview")
+    tab("Head")
     choose("Pilgrim hood")
     assert pixels("#wardrobe-preview")!=preview
     editor.get_by_role("button",name="Turn preview right").click()
@@ -40,11 +43,13 @@ def exercise(page):
     assert editor.is_visible() and not name.evaluate("i=>i.validity.valid")
     name.fill("")
     name.press_sequentially("Eve Q West")
-    assert name.input_value()=="Eve Q West" and page.locator("#timer-dash").inner_text()=="Evade"
+    assert name.input_value()=="Eve Q West" and page.locator("#timer-beam").inner_text()=="Energy"
     name.fill("  Šimun od Splita  ")
+    tab("Head")
     choose("Travel hat")
-    choose("Madder")
     choose("Honey")
+    tab("Outfit")
+    choose("Madder")
     changed=pixels("#wardrobe-preview")
     editor.get_by_role("button",name="Turn preview left").click()
     assert pixels("#wardrobe-preview")!=changed
@@ -55,7 +60,16 @@ def exercise(page):
     for element in ["#hero-name","#player-label"]:
         assert page.locator(element).text_content()=="Šimun od Splita"
     saved=page.evaluate("key=>JSON.parse(localStorage.getItem(key))",KEY)
-    assert saved==dict(name="Šimun od Splita",hat="brim",cloak="madder",light="honey")
+    expected=page.evaluate("()=>({...World.looksDefaults,name:'Šimun od Splita',hat:'brim',cloak:'madder',light:'honey'})")
+    assert saved==expected,saved
+    # A ready-made look is put on whole and keeps the name; the close button drops it.
+    open_editor()
+    tab("Looks")
+    editor.get_by_role("button",name="Legionary").click()
+    assert editor.locator('input[name=hat][value=galea]').is_checked()
+    assert editor.get_by_label("Name",exact=True).input_value()==saved["name"]
+    editor.get_by_role("button",name="Close character editor").click()
+    assert page.evaluate("key=>JSON.parse(localStorage.getItem(key))",KEY)==saved
     page.reload()
     assert page.locator("#hero-name").inner_text()==saved["name"]
     page.evaluate(PROBE)

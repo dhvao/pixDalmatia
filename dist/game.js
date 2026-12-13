@@ -2,7 +2,7 @@
 
 (() => {
   const canvas = document.querySelector("#dungeon");
-  const ctx = canvas.getContext("2d");
+  const ctx = canvas.getContext("2d",{willReadFrequently:true});
   const minimap = document.querySelector("#minimap");
   const mapPanel = document.querySelector(".map-panel");
   const mapToggle = document.querySelector("#map-toggle");
@@ -16,7 +16,7 @@
   const minimapScale=8;
   const oldTown={west:0,north:0,width:84,height:58};
   const destinations=document.querySelector("#city-destination");
-  const mapContext = minimap.getContext("2d");
+  const mapContext = minimap.getContext("2d",{willReadFrequently:true});
   const objective = document.querySelector("#objective-text");
   const status = document.querySelector("#character-status");
   const coordinates = document.querySelector("#coordinates");
@@ -145,6 +145,7 @@
   const octopusGrid={columns:175,rows:110,cellX:3.9,cellY:3.9};
   const fight = Combat.create(player,Split);
   const battle = fight.state;
+  StartingKit.grant(battle.items);
   const skillButtons = Object.fromEntries(Object.keys(Combat.abilities).map(id => [id,{
     button: document.querySelector("#skill-"+id), timer: document.querySelector("#timer-"+id)
   }]));
@@ -169,6 +170,8 @@
     brook: "..-~~=~-",
     ashlar: ".,:-=+#", stucco: "....,:;", pavers: ".,:;-+",
     pantile: ",:;~==+", adriatic: "..---~~~=",
+    // Ancient Pula's summer meadow and its shore rock.
+    meadow: ".,''`:;v\"", rock: ".,:-=+*#",
 
     fine: ".:-+=*#%@"
   };
@@ -176,7 +179,6 @@
   let viewport;
   let still;
   let path = [];
-  let pendingMove = null;
   const paintedActors = [];
   let marker = null;
   let hovered = null;
@@ -192,9 +194,11 @@
   const world = { cellX: 4.5, cellY: 6.0 };
   const overlay=new Map();
   const hero = { columns: 52, rows: 52, cellX: 2.35, cellY: 3.25 };
+  const catGrid={...hero,columns:24,rows:22};
   const actorBuffers=new Map();
-  const monumentGrid={...hero,columns:104,rows:136,cellX:1.8,cellY:2.45};
+  const monumentGrid={...hero,columns:104,rows:152,cellX:1.8,cellY:2.45};
   let restingFigures=new WeakMap();
+  const keptFigures=new WeakMap();
   let left, top;
 
   function project(x,y,z=0) {
@@ -271,6 +275,11 @@
       lighting=faceLight*(.965+grain*.07);
       glyph=".,:-=+"[Math.min(5,Math.floor((.35*grain+.62*Math.max(0,faceLight))*5))];
     }
+    // Long hair: fine flecks, with the lie of the coat showing through.
+    if (material.fur) {
+      lighting=faceLight*(.9+grain*.2);
+      glyph=grain>.62 ? material.fur : ".,':;`"[Math.floor(grain*9.6)];
+    }
     if (material.coastal) {
       const shadow=sampleSunShadow ? sampleSunShadow(x,y,z) : 0;
       lighting=(.32+faceLight*.76)*(.96+grain*.065)*(1-.36*shadow);
@@ -289,7 +298,20 @@
         if (wave>1.11) glyph="~";
       }
     }
-    if (texture==="grass" || texture==="brook") {
+    if (texture==="meadow") {
+      // Drifts of dry grass and of deep green, and a flower here and there.
+      const drift=Math.sin(x*.71+1.8*Math.sin(y*.33))+Math.sin(y*.93-x*.29+1.3*Math.cos(x*.23));
+      const clump=Math.sin(x*3.1+y*1.2)*Math.sin(y*2.7-x*.8);
+      lighting*=1+drift*.045+clump*.07;
+      if (drift>.85) { r+=drift*17-8; g+=8; b-=6; }
+      else if (drift<-.9) { r-=10; b+=4; }
+      if (grain>.988) { glyph="*"; r+=70; g+=52; b+=drift>0?-10:60; }
+    } else if (texture==="rock") {
+      const strata=Math.sin((z*2.6+x*.55-y*.4)*5+Math.sin(x*1.7+y*2.3)*1.6);
+      lighting*=1+strata*.11;
+      if (strata<-.82) glyph=upward?":":"-";
+      else if (grain>.83) glyph=upward?"^":"/";
+    } else if (texture==="grass" || texture==="brook") {
       const wave=Math.sin(x*2.8+y*1.6)+.55*Math.cos(y*3.3-x*.78);
       lighting*=1+wave*(texture==="grass"?.095:.12);
       if (texture==="brook" && wave>1.18) glyph="~";
@@ -419,6 +441,7 @@
     restingFigures=new WeakMap();
     paintedActors.length=0;
     terrainPages.clear();
+    forgetGround();
     mapCache=null;
     restoreScene();
     scheduleBake();
@@ -551,7 +574,7 @@
   function terrainPage(col0,row0,cols,rows) {
     const page=document.createElement("canvas");
     page.width=cols*stampW; page.height=rows*stampH;
-    const g=page.getContext("2d"), image=g.createImageData(page.width,page.height);
+    const g=page.getContext("2d",{willReadFrequently:true}), image=g.createImageData(page.width,page.height);
     const rgba=new Uint32Array(image.data.buffer);
     for (let row=0;row<rows;row++) for (let col=0;col<cols;col++) {
       const i=(row0+row)*world.columns+col0+col;
@@ -575,7 +598,7 @@
     const r0=Math.max(0,Math.min(world.rows-rows,Math.round(v/world.cellY-rows/2)));
     const photo=document.createElement("canvas");
     photo.width=576; photo.height=300;
-    const g=photo.getContext("2d");
+    const g=photo.getContext("2d",{willReadFrequently:true});
     g.fillStyle=area.background || "#28404a";
     g.fillRect(0,0,photo.width,photo.height);
     g.imageSmoothingEnabled=false;
@@ -589,7 +612,7 @@
       });
       const layer=document.createElement("canvas");
       layer.width=cols; layer.height=rows;
-      const brush=layer.getContext("2d"), image=brush.createImageData(cols,rows);
+      const brush=layer.getContext("2d",{willReadFrequently:true}), image=brush.createImageData(cols,rows);
       for(let i=0;i<pixels.glyphs.length;i++) {
         if(!pixels.glyphs[i]) continue;
         const rgb=pixels.colors[i], p=i*4;
@@ -617,53 +640,147 @@
   // She is part of the map: walkable deck, solid to boats.
   liner.stamp(Split); voyage.refresh();
   // How high the walking surface stands: heaped rubble, or the liner's deck.
-  const groundAt=(a,x,y)=>Math.max(Demolition.groundHeight(a,x,y),a===Split?liner.height(x,y):0);
-  function drawTerrain() {
-    const w=pageColumns*world.cellX, h=pageRows*world.cellY;
+  // Built-up floors: the liner's decks in Split, the terraced hill of ancient Pula.
+  const floorAt=(a,x,y)=>a===Split?liner.height(x,y):a.elevation?.(x,y) ?? 0;
+  const groundAt=(a,x,y)=>Math.max(Demolition.groundHeight(a,x,y),floorAt(a,x,y));
+  // The ground is kept at screen resolution (ground.js). `arenaShade` is how far
+  // the world outside Pula's Arena is darkened, and it is painted into the ground.
+  const ground=Ground.create(), pageSea=new Map();
+  const realmOpen=(x,y)=>"pqsx".includes(RomanSplit.tile(x,y));
+  // Has the monster risen for good? Then its cracks are part of the floor.
+  const scarred=()=>area===RomanSplit && risen && !reveal && bout.state.stage==="realm" && Boolean(Boss.art.scars);
+  let arenaShade=0;
+  function forgetGround() { ground.reset(); pageSea.clear(); }
+  // Cells changed: repaint them, and look again for sea showing through.
+  function groundChanged({c0,r0,c1,r1}) {
     const pagesAcross=Math.ceil(world.columns/pageColumns);
-    const x0=Math.max(0,Math.floor(-viewport.dx/viewport.scale/w));
-    const y0=Math.max(0,Math.floor(-viewport.dy/viewport.scale/h));
-    const x1=Math.min(pagesAcross,Math.ceil((viewport.width-viewport.dx)/viewport.scale/w));
-    const y1=Math.min(Math.ceil(world.rows/pageRows),Math.ceil((viewport.height-viewport.dy)/viewport.scale/h));
+    for(let py=Math.floor(r0/pageRows);py<=Math.floor(r1/pageRows);py++)
+      for(let px=Math.floor(c0/pageColumns);px<=Math.floor(c1/pageColumns);px++) pageSea.delete(py*pagesAcross+px);
+    if(!viewport) return;
+    const k=viewport.dpr*viewport.scale;
+    ground.invalidate(Math.floor(c0*world.cellX*k)-2,Math.floor(r0*world.cellY*k)-2,
+      Math.ceil((c1+1)*world.cellX*k)+2,Math.ceil((r1+1)*world.cellY*k)+2);
+  }
+  // The screen in ground pixels, and the pages that cover it and its margin.
+  function groundView() {
+    const k=viewport.dpr*viewport.scale;
+    const x=-Math.round(viewport.dpr*viewport.dx), y=-Math.round(viewport.dpr*viewport.dy);
+    const {width,height}=canvas, m=ground.margin;
+    const w=pageColumns*world.cellX*k, h=pageRows*world.cellY*k;
+    return {k,x,y,width,height,w,h,
+      x0:Math.floor((x-m)/w),y0:Math.floor((y-m)/h),x1:Math.ceil((x+width+m)/w),y1:Math.ceil((y+height+m)/h)};
+  }
+  function prepareGround(view) {
+    const pagesAcross=Math.ceil(world.columns/pageColumns), pagesDown=Math.ceil(world.rows/pageRows);
+    const x0=Math.max(0,view.x0), y0=Math.max(0,view.y0), x1=Math.min(pagesAcross,view.x1), y1=Math.min(pagesDown,view.y1);
     // The pages in view, and one page around them for figures at the edge, must be baked.
     ensureBaked((x0-1)*pageColumns,(y0-1)*pageRows,(x1+1)*pageColumns-1,(y1+1)*pageRows-1);
-    // Adjacent cached pages must meet on the same device-pixel boundary,
-    // including at fractional zoom levels and while the camera is moving.
-    const align=(value,offset)=>(Math.round((value*viewport.scale+offset)*viewport.dpr)/viewport.dpr-offset)/viewport.scale;
-    const missing=[];
-    for (let py=y0;py<y1;py++) for (let px=x0;px<x1;px++)
-      if (!terrainPages.has(py*pagesAcross+px)) missing.push([px,py]);
+    const missing=[], cx=view.x+view.width/2, cy=view.y+view.height/2;
+    for (let py=y0;py<y1;py++) for (let px=x0;px<x1;px++) {
+      const key=py*pagesAcross+px, page=terrainPages.get(key);
+      if (!page) { missing.push([px,py,Math.hypot((px+.5)*view.w-cx,(py+.5)*view.h-cy)]); continue; }
+      // Re-insert so the least recently drawn pages are the ones evicted.
+      terrainPages.delete(key); terrainPages.set(key,page);
+    }
     // A rapid drag, zoom or map jump can expose hundreds of pages in a single
     // frame. A stand-in is hard to tell from the real page, so the budget is small.
-    if (missing.length) {
-      let spent=0;
-      for (const [px,py] of missing) {
-        if (spent>=2) break;
-        const began=performance.now(), col=px*pageColumns, row=py*pageRows;
-        terrainPages.set(py*pagesAcross+px,terrainPage(col,row,Math.min(pageColumns,world.columns-col),Math.min(pageRows,world.rows-row)));
-        spent+=performance.now()-began;
-      }
-    }
-    for (let py=y0;py<y1;py++) for (let px=x0;px<x1;px++) {
-      const key=py*pagesAcross+px, col=px*pageColumns, row=py*pageRows;
+    missing.sort((a,b)=>a[2]-b[2]);
+    let spent=0;
+    for (const [px,py] of missing) {
+      if (spent>=2 && !hurry) break;
+      const began=performance.now(), col=px*pageColumns, row=py*pageRows;
       const cols=Math.min(pageColumns,world.columns-col), rows=Math.min(pageRows,world.rows-row);
-      const x=align(px*w,viewport.dx), y=align(py*h,viewport.dy);
-      const dw=align(px*w+cols*world.cellX,viewport.dx)-x;
-      const dh=align(py*h+rows*world.cellY,viewport.dy)-y;
-      const page=terrainPages.get(key);
-      if (!page) {
-        ctx.imageSmoothingEnabled=false;
-        ctx.drawImage(terrainOverview,col,row,cols,rows,x,y,dw,dh);
-        ctx.imageSmoothingEnabled=true;
-        continue;
-      }
-      // Re-insert so the least recently drawn pages are the ones evicted.
-      terrainPages.delete(key);
-      terrainPages.set(key,page);
-      ctx.drawImage(page,x,y,dw,dh);
+      terrainPages.set(py*pagesAcross+px,terrainPage(col,row,cols,rows));
+      groundChanged({c0:col,r0:row,c1:col+cols-1,r1:row+rows-1});
+      spent+=performance.now()-began;
     }
-    const limit=Math.max(160,(x1-x0+6)*(y1-y0+6));
+    if(area!==Pula) hurry=false;
+    const limit=Math.max(160,(x1-x0+4)*(y1-y0+4));
     while (terrainPages.size>limit) terrainPages.delete(terrainPages.keys().next().value);
+  }
+  // Does the sea show anywhere on this page? Beneath solid cloud it does not.
+  function seaOnPage(px,py) {
+    const pagesAcross=Math.ceil(world.columns/pageColumns);
+    const col=px*pageColumns, row=py*pageRows;
+    if(px<0 || py<0 || col>=world.columns || row>=world.rows) return !area.seaHidden;
+    const key=py*pagesAcross+px;
+    let sea=pageSea.get(key);
+    if(sea!==undefined) return sea;
+    sea=false;
+    for(let r=row;r<row+pageRows && !sea;r++) for(let c=col;c<col+pageColumns;c++) {
+      if(c<world.columns && r<world.rows && still.glyphs[r*world.columns+c]) continue;
+      if(area.seaHidden) {
+        const u=((c+.5)*world.cellX+left)/unit, v=((r+.5)*world.cellY+top)/unit/slope;
+        if(area.seaHidden(u*axisX+v*axisY,-u*axisY+v*axisX)) continue;
+      }
+      sea=true; break;
+    }
+    pageSea.set(key,sea);
+    return sea;
+  }
+  // The stretches of the view where water can be seen, or null where none can.
+  function seaPath(view) {
+    const w=pageColumns*world.cellX, h=pageRows*world.cellY, path=new Path2D();
+    const end=Math.ceil((view.x+view.width)/view.w);
+    let any=false;
+    for(let py=Math.floor(view.y/view.h);py<Math.ceil((view.y+view.height)/view.h);py++) {
+      let from=null;
+      for(let px=Math.floor(view.x/view.w);px<=end;px++) {
+        const sea=px<end && seaOnPage(px,py);
+        if(sea && from===null) from=px;
+        if(!sea && from!==null) { path.rect(from*w-.5,py*h-.5,(px-from)*w+1,h+1); from=null; any=true; }
+      }
+    }
+    return any ? path : null;
+  }
+  // Paint one stretch of the ground; `g` shows ground pixels from (gx,gy).
+  function paintGround(g,gx,gy,x0,y0,x1,y1,view) {
+    const {k,w,h}=view, pagesAcross=Math.ceil(world.columns/pageColumns);
+    const px1=Math.min(pagesAcross,Math.ceil(x1/w)), py1=Math.min(Math.ceil(world.rows/pageRows),Math.ceil(y1/h));
+    for (let py=Math.max(0,Math.floor(y0/h));py<py1;py++) for (let px=Math.max(0,Math.floor(x0/w));px<px1;px++) {
+      const col=px*pageColumns, row=py*pageRows;
+      const cols=Math.min(pageColumns,world.columns-col), rows=Math.min(pageRows,world.rows-row);
+      // Adjacent pages must meet on the same pixel, at any zoom.
+      const ax=Math.round(px*w), ay=Math.round(py*h);
+      const bx=Math.round((col+cols)*world.cellX*k), by=Math.round((row+rows)*world.cellY*k);
+      const page=terrainPages.get(py*pagesAcross+px);
+      if (page) { g.imageSmoothingEnabled=true; g.drawImage(page,ax-gx,ay-gy,bx-ax,by-ay); }
+      else { g.imageSmoothingEnabled=false; g.drawImage(terrainOverview,col,row,cols,rows,ax-gx,ay-gy,bx-ax,by-ay); }
+    }
+    if(area!==Pula && area!==RomanSplit) return;
+    g.imageSmoothingEnabled=true;
+    g.setTransform(k,0,0,k,-gx,-gy);
+    const rect={x:x0/k,y:y0/k,w:(x1-x0)/k,h:(y1-y0)/k};
+    if(area===RomanSplit) {
+      Rift.wash(g,RomanSplit,project,rect);
+      if(view.scarred) Boss.art.scars(g,{project,unit,open:realmOpen},colossusPose());
+      return;
+    }
+    PulaClouds.bank(g,project(0,0,0),rect);
+    if(view.shade>.01) {
+      // Four thin veils, each starting a little further out: a soft edge.
+      const {arena}=PulaPlan, [u,v]=project(arena.x,arena.y,0);
+      g.fillStyle=`rgba(12,8,28,${.22*view.shade})`;
+      for(let i=0;i<4;i++) {
+        const veil=new Path2D();
+        veil.rect(rect.x,rect.y,rect.w,rect.h);
+        veil.ellipse(u,v-unit*4.2,unit*(26.8+i*.8),unit*(20+i*.8),0,0,Math.PI*2);
+        g.fill(veil,"evenodd");
+      }
+    }
+  }
+  // A picture kept at screen resolution, its corner at (u,v) of the drawing:
+  // set on a whole pixel and copied, not resampled. `k` is the scale it was made at.
+  function copyKept(image,u,v,k) {
+    const m=ctx.getTransform();
+    if(Math.abs(m.a-k)>1e-6) { ctx.drawImage(image,u,v,image.width/k,image.height/k); return; }
+    ctx.setTransform(1,0,0,1,Math.round(m.e+u*m.a),Math.round(m.f+v*m.d));
+    ctx.drawImage(image,0,0);
+    ctx.setTransform(m);
+  }
+  function drawGround(view) {
+    view.key=`${view.k}|${view.shade}|${view.scarred}`;
+    ground.draw(ctx,view,(g,gx,gy,x0,y0,x1,y1)=>paintGround(g,gx,gy,x0,y0,x1,y1,view));
   }
 
   // ---------------------------------------------------------------------------
@@ -890,6 +1007,7 @@
   function queueRepaint(rect) {
     if (rect && rect.c1>=rect.c0) pendingRepaints.push({...rect});
   }
+  let staleScenery=null;
   function flushRepaints() {
     const list=pendingRepaints.splice(0);
     for (let merged=true;merged;) {
@@ -901,9 +1019,11 @@
       }
     }
     for (const rect of list) repaintScene(rect);
+    if(staleScenery && area.pieces) { scenery.refresh(area,staleScenery); staleScenery=null; }
   }
   function patchOverview({c0,r0,c1,r1}) {
-    const g=terrainOverview.getContext("2d"), w=c1-c0+1, h=r1-r0+1;
+    groundChanged({c0,r0,c1,r1});
+    const g=terrainOverview.getContext("2d",{willReadFrequently:true}), w=c1-c0+1, h=r1-r0+1;
     const image=g.createImageData(w,h), tone=area.paperTone;
     for (let r=0;r<h;r++) for (let c=0;c<w;c++) {
       const i=(r0+r)*world.columns+c0+c;
@@ -919,7 +1039,7 @@
   // Rubble tiles: walkable, drivable and drawn on the map.
   function setRubble(tiles) {
     if (!tiles.length || !area.setTiles) return;
-    const g=mapCache?.getContext("2d");
+    const g=mapCache?.getContext("2d",{willReadFrequently:true});
     if (g) g.fillStyle=area.mapColors.x;
     for (const [x,y] of tiles) {
       area.setTiles(x,y,1,1,"x");
@@ -974,6 +1094,7 @@
     const rect=facesRect(ruin);
     if (receivers) grow(rect,receivers.c0,receivers.r0,receivers.c1,receivers.r1);
     queueRepaint(rect);
+    if(area.pieces) staleScenery=staleScenery ? grow(staleScenery,rect.c0,rect.r0,rect.c1,rect.r1) : {...rect};
     setRubble(Demolition.rubbleTiles(collapse));
     if (collapse.kind==="sink") freeHull(collapse);
     recordRuin(collapse);
@@ -1007,7 +1128,8 @@
   }
 
   function recordRuin({index,kind,H,source,centre}) {
-    if(!source) return;
+    // Nothing that happens inside the sealed realm reaches the papers or the jets.
+    if(!source || area.sealed) return;
     // Gripe makes the front page at its first breach, and never brings the jets.
     if(kind!=="bastion" && Demolition.infoOf(Demolition.stateOf(area),index).status!=="ruined") return;
     if(Demolition.collapses.some(c=>c.area===area && c.index===index && !c.done)) return;
@@ -1100,8 +1222,20 @@
   // stays under the pointer while the camera follows the hero.
   let aimMouse=null;
   // Aiming at the liner's deck means the deck, not the sea hidden behind it.
+  // On a terraced hill, take the highest ground the pointer is really over.
+  function terraceAt(x,y) {
+    if(area.elevation) for(let z=3.3;z>0;z-=.22) {
+      const point=unproject(x,y,z+.05);
+      if(Math.abs(area.elevation(point.x,point.y)-z)<.14) return point;
+    }
+    return null;
+  }
+  const groundHit=(x,y)=>terraceAt(x,y) ?? unproject(x,y);
+  // The beam runs above the ground: aim it where it will be seen to cross.
+  const beamSpot=(x,y)=>unproject(x,y,(area.elevation ? area.elevation(player.x,player.y) : 0)+1.2);
+  const beamLift=()=>(battle.beam?.lift ?? 0)*Combat.beamRules.height;
   const aimAt=(x,y)=>{
-    return area===Split && liner.under(z=>unproject(x,y,z)) || unproject(x,y);
+    return area===Split && liner.under(z=>unproject(x,y,z)) || groundHit(x,y);
   };
   const withinReach=point=>{
     const from=thrower(), run=Math.hypot(point.x-from.x,point.y-from.y);
@@ -1115,11 +1249,12 @@
     const run=Math.hypot(to.x-from.x,to.y-from.y), peak=.7+run*.2, steps=Math.max(24,Math.ceil(run*8));
     const charge={flight:{from:{x:from.x,y:from.y}},own:car.occupied?car:null};
     const points=[], deckLift=area===Split?liner.height(from.x,from.y):0;
+    const liftAt=(x,y)=>area.elevation?.(x,y) ?? deckLift;
     let end={x:from.x,y:from.y,z:.9};
     for (let i=0;i<=steps;i++) {
       const t=i/steps;
       end={x:from.x+(to.x-from.x)*t,y:from.y+(to.y-from.y)*t,z:.9*(1-t)+peak*4*t*(1-t)};
-      points.push(project(end.x,end.y,end.z+deckLift));
+      points.push(project(end.x,end.y,end.z+liftAt(end.x,end.y)));
       if (i && i<steps && chargeStrikes(end.x,end.y,end.z,charge)) break;
     }
     const stroke=(path,width,style)=>{
@@ -1130,7 +1265,8 @@
     const ring=[];
     for (let i=0;i<=32;i++) {
       const a=i*Math.PI/16;
-      ring.push(project(end.x+Math.cos(a)*.6,end.y+Math.sin(a)*.6,end.z+.05+deckLift));
+      const u=end.x+Math.cos(a)*.6, v=end.y+Math.sin(a)*.6;
+      ring.push(project(u,v,end.z+.05+liftAt(end.x,end.y)));
     }
     ctx.save();
     stroke(points,7,"rgba(40,16,8,.8)"); stroke(ring,7,"rgba(40,16,8,.8)");
@@ -1141,7 +1277,7 @@
     ctx.restore();
   }
   // A stick can be thrown from a boat too, unless she is going down.
-  const canThrow=()=>!(hole.dead || finished || expandedMap || flight || ship.afloat && (ship.sink || ship.attack) || AirResponse.piloted || battle.hp<=0 || battle.dash) &&
+  const canThrow=()=>!(hole.dead || finished || expandedMap || flight || ship.afloat && (ship.sink || ship.attack) || AirResponse.piloted || battle.hp<=0 || battle.beam) &&
     battle.items.tnt>0 && !(battle.cooldown.tnt>0);
   function spendCharge(charge) {
     if (!charge) return false;
@@ -1183,6 +1319,8 @@
     }
     if(area===Split && (works.operating || works.phase==="launching")) view=Math.min(view,phoneZoom.matches?.4:.65);
     if(ship.great && ship.afloat) view=Math.min(view,phoneZoom.matches?.4:.6);
+    const framed=realmFraming(view);
+    if(framed) view=framed.zoom;
     const flyover=AirPatrol.active(area);
     if(flyover && !motionPreference.matches) {
       const rise=Math.min(1,Math.max(0,(flyover.time-.7)/.85));
@@ -1191,6 +1329,8 @@
       const wide=phoneZoom.matches?.72:.82;
       view+= (Math.min(view,wide)-view)*ease*ease*(3-2*ease);
     }
+    const held=journey.framing(view);
+    if(held) return held.zoom;
     return Math.max(minimumZoom(),view);
   }
   // The reach of an armed throw, drawn on the ground round the thrower.
@@ -1201,7 +1341,7 @@
     ctx.beginPath();
     for (let i=0;i<=72;i++) {
       const a=i*Math.PI/36;
-      const [u,v]=project(from.x+Math.cos(a)*throwRange,from.y+Math.sin(a)*throwRange,.1+(area===Split?liner.height(from.x,from.y):0));
+      const [u,v]=project(from.x+Math.cos(a)*throwRange,from.y+Math.sin(a)*throwRange,.1+floorAt(area,from.x,from.y));
       if (i) ctx.lineTo(u,v); else ctx.moveTo(u,v);
     }
     ctx.closePath();
@@ -1324,7 +1464,7 @@
   function abandonShip() {
     const shore=voyage.abandon();
     ship=voyage.active;
-    path=[]; pendingMove=null; marker=null; walkAfterLanding=null; armThrow(false);
+    path=[]; marker=null; walkAfterLanding=null; armThrow(false);
     if (shore) Object.assign(player,{x:shore.x,y:shore.y});
     fight.hurtPlayer(15,"tnt");
     setCameraLocked(true);
@@ -1341,6 +1481,18 @@
     Sailing.waves.ring(area,x,y,{rx:.7*size,speed:.8,life:3.2,crests:2,gap:.35,foam:2.4,strength:1,delay:.85});
     shakeAt(x,y,9);
   }
+  // Boats, awnings, washing and the like are not part of the fixed scenery.
+  function breakMoving(x,y) {
+    for(const thing of PulaLife.blast(x,y)) {
+      if(thing.kind==="boat") {
+        const size=thing.size/5;
+        Demolition.splash(area,thing.x,thing.y,Math.min(1.6,size));
+        Sailing.waves.ring(area,thing.x,thing.y,{rx:size,ry:size,speed:1.8,life:5,crests:3,foam:2,strength:1.1,delay:.5});
+        Demolition.puff(area,thing.x,thing.y,.8,Math.round(16+thing.size*3),[126,86,56]);
+      } else if(thing.kind!=="cat")
+        Demolition.puff(area,thing.x,thing.y,1.2+(area.elevation?.(thing.x,thing.y) ?? 0),14,thing.kind==="cloth"?[220,190,150]:[140,100,66]);
+    }
+  }
   function detonate(charge) {
     const onLiner=area===Split && liner.gap(charge.x,charge.y)<3 && !liner.state.gone && !liner.state.sinking;
     // On her deck the fireball goes off up there, not down at sea level.
@@ -1350,7 +1502,7 @@
     const wet=seaAt(x,y);
     if (wet) waterBlastEffect(x,y,strike?1.5:1);
     else {
-      blastEffect(x,y,strike?1.6:1,charge.burstZ ?? 0);
+      blastEffect(x,y,strike?1.6:1,charge.burstZ ?? area.elevation?.(x,y) ?? 0);
       // A charge on a moored hull still throws up spray along her side.
       if (charge.burstZ!==undefined || area.tile(Math.floor(x),Math.floor(y))==="~")
         Sailing.waves.ring(area,x,y,{rx:.4,speed:2.2,life:2.6,crests:2,foam:.8,strength:.9});
@@ -1400,6 +1552,8 @@
       Demolition.sunkAt(area,vessel.x,vessel.y,r,r,big,Math.floor(vessel.x*7+vessel.y));
       if (aboard) abandonShip();
     }
+    if(area===Pula) breakMoving(x,y);
+    else if(area===Split) SplitLife.startle(x,y);
     const result=Demolition.blast(area,x,y,strike?R:0,{wet:wet || onLiner});
     if (onLiner && !strike && liner.hit(x,y,charge.burstZ)) { shakeAt(x,y,liner.state.sinking?16:8); if (liner.state.sinking) {
       const heli=AirResponse.current();
@@ -1431,7 +1585,7 @@
   // Back into the waiting boat; if she was lost, the nearest shore.
   function leaveLiner() {
     if (ship.afloat || !(liner.aboard(player) || liner.covers(player.x,player.y))) return;
-    path=[]; pendingMove=null; marker=null; battle.target=null;
+    path=[]; marker=null; battle.target=null;
     // Flown here, or the boat is lost: the pilot is picked up and put ashore.
     if (Sailing.distance(ship,Liner.pontoon)>=9 || !voyage.unpark(player)) Object.assign(player,Sailing.ports[0].land);
     ship=voyage.active;
@@ -1544,7 +1698,7 @@
 
   function canTakeHelicopter() {
     return area===Split && !finished && !flight && !expandedMap && !ship.afloat && !car.occupied &&
-      battle.hp>0 && !battle.dash && !hole.dead && AirResponse.nearby(player);
+      battle.hp>0 && !battle.beam && !hole.dead && AirResponse.nearby(player);
   }
 
   function useHelicopter() {
@@ -1558,7 +1712,7 @@
       Object.assign(player,{x,y});
     }
     clearDriveInput(); cancelGesture();
-    boarding=false; pendingMove=null; marker=null; path=[]; battle.target=null;
+    boarding=false; marker=null; path=[]; battle.target=null;
     armThrow(false); armTeleport(false);
     setCameraLocked(true);
     canvas.focus({preventScroll:true});
@@ -1620,7 +1774,7 @@
   const canUseBunker=()=>onFoot() && battle.hp>0 && Bunker.canOpen(bunker,player);
   function useBunker() {
     if (!canUseBunker() || !Bunker.open(bunker)) return false;
-    path=[]; pendingMove=null; marker=null; battle.target=null;
+    path=[]; marker=null; battle.target=null;
     player.angle=Math.atan2(-(Bunker.console.x-player.x),Bunker.console.y-player.y);
     updateHud();
     return true;
@@ -2081,7 +2235,7 @@
       image.width=cols*stampW;
       image.height=rows*stampH;
     }
-    const g=image.getContext("2d"), data=g.createImageData(image.width,image.height);
+    const g=image.getContext("2d",{willReadFrequently:true}), data=g.createImageData(image.width,image.height);
     const rgba=new Uint32Array(data.data.buffer);
     for (let r=0;r<rows;r++) for (let c=0;c<cols;c++) {
       const i=r*cols+c;
@@ -2118,7 +2272,7 @@
     for (const c of Demolition.charges) {
       if (c.area!==area || !onScreen(c)) continue;
       if (c.flight) arc(c.flight.to.x,c.flight.to.y,.55,.06,0xffb06a,"+",20,now*4);
-      const tip=c.afloat?.16+.1*Math.max(0,c.fuse/Demolition.floatFuse):.5+.16*Math.max(0,c.fuse/Demolition.fuseTime)+(c.flight?c.z:0);
+      const tip=c.afloat?.16+.1*Math.max(0,c.fuse/Demolition.floatFuse):.5+.16*Math.max(0,c.fuse/Demolition.fuseTime)+(c.flight?c.z:0)+floorAt(area,c.x,c.y);
       if (calm) sign(c.x+.05,c.y+.02,tip+.06,"*",0xffd27a);
       else {
         const flick=Math.floor(now*28+c.id*3)%3;
@@ -2453,7 +2607,7 @@
       // Whatever falls on a caught hero (the trees and the mast come down round them) cannot kill them early:
       // they die when the explosion is over, not before.
       if (battle.hp<=0) { battle.hp=1; battle.fatalHit=null; }
-      clearDriveInput(); path=[]; pendingMove=null; battle.target=null; marker=null; battle.dash=null;
+      clearDriveInput(); path=[]; battle.target=null; marker=null; battle.beam=null;
       if (!hole.absorbed) {
         const at=BlackHole.capture(hole,player,dt);
         player.x=at.x; player.y=at.y; player.angle=at.angle;
@@ -2467,7 +2621,7 @@
   }
   function paintMapCrater() {
     if (hole.phase==="after" && craterOnMap!==mapCache) {
-      const paint=mapCache.getContext("2d");
+      const paint=mapCache.getContext("2d",{willReadFrequently:true});
       for (const t of hole.tiles) {
         if (t.d>BlackHole.rMax*.94) break;
         paint.fillStyle=t.d<6?"#2b2530":"#5c5450";
@@ -2527,11 +2681,13 @@
   function panCamera(dx,dy) {
     if (camera.locked) setCameraLocked(false);
     const u=dx/(viewport.scale*unit), v=dy/(viewport.scale*unit*slope);
-    camera.x=Math.max(area.west+.5,Math.min(area.west+area.width-.5,camera.x+u*axisX+v*axisY));
-    camera.y=Math.max(area.north+.5,Math.min(area.north+area.height-.5,camera.y-u*axisY+v*axisX));
+    const edge=area.panBounds ?? {x0:area.west+.5,x1:area.west+area.width-.5,y0:area.north+.5,y1:area.north+area.height-.5};
+    camera.x=Math.max(edge.x0,Math.min(edge.x1,camera.x+u*axisX+v*axisY));
+    camera.y=Math.max(edge.y0,Math.min(edge.y1,camera.y-u*axisY+v*axisX));
     hovered=null;
   }
 
+  let viewRise=0, riseArea=null;
   function follow() {
     const flying=flight?.animate && !flight.swapped;
     if(flying) {
@@ -2555,10 +2711,24 @@
         camera.x=craneView.x; camera.y=craneView.y;
       } else { craneView.x=camera.x; craneView.y=camera.y; }
     }
+    const framed=realmFraming(zoom);
+    if(framed && camera.locked) { camera.x=framed.x; camera.y=framed.y; }
+    // In the Arena the view is held, wherever the pointer drags.
+    const held=journey.framing(zoom);
+    if(held && (camera.locked || journey.holding())) { camera.x=held.x; camera.y=held.y; }
+    if(rift?.phase==="glide" && riftReturn) {
+      const k=Rift.smooth(Rift.progress(rift));
+      camera.x=rift.from.x+(riftReturn.x-rift.from.x)*k;
+      camera.y=rift.from.y+(riftReturn.y-rift.from.y)*k;
+    }
     if(heliCrashView) { camera.x=heliCrashView.x; camera.y=heliCrashView.y; }
+    // The view climbs a flight of stairs gently.
+    const standing=floorAt(area,camera.x,camera.y);
+    viewRise=Math.abs(standing-viewRise)>2 || area!==riseArea ? standing : viewRise+(standing-viewRise)*.14;
+    riseArea=area;
     const crashHeight=heliCrashView?heliCrashView.height*.46*Math.max(.14,1-(time-heliCrashView.at)*.17):0;
     const altitude=flying?jet.z*.8:AirResponse.piloted?AirResponse.current().z*.9:crashHeight ||
-      (area===Split && camera.locked ? liner.height(player.x,player.y) : 0);
+      (camera.locked ? viewRise : 0);
     const [u,v] = project(camera.x,camera.y,altitude);
     viewport.dx = viewport.width*.5 - u*viewport.scale;
     viewport.dy = viewport.height*(viewport.width<750?.61:.59) - v*viewport.scale;
@@ -2566,12 +2736,27 @@
       viewport.dx+=shake.amp*(Math.sin(time*71)+.55*Math.sin(time*39+1.3))/1.55;
       viewport.dy+=shake.amp*(Math.cos(time*63)+.5*Math.sin(time*47+.4))/1.5*.8;
     }
-    const [px,py] = screenPoint(player.x,player.y,2.56+groundAt(area,player.x,player.y));
+    const [px,py] = screenPoint(player.x,player.y,World.headTop(player.appearance)+groundAt(area,player.x,player.y)+beamLift());
     playerLabel.hidden=!!flight || AirResponse.piloted || Boolean(heliCrashView) || !!ship.attack || !!ship.sink || hole.dead || px<12 || px>viewport.width-12 || py<18 || py>viewport.height;
     playerLabel.style.left = `${px}px`;
     playerLabel.style.top = `${py-6}px`;
     updateDepartureSign();
     updateGarageEntrance();
+  }
+
+  // Messages sit in one column at the top; signs pinned to the world give way.
+  const hudTop=document.querySelector("#hud-top");
+  let hudClear=0;
+  new ResizeObserver(()=>{ hudClear=hudTop.offsetHeight ? hudTop.offsetTop+hudTop.offsetHeight : 0; }).observe(hudTop);
+  // Where the sign's foot goes, or null when there is no room for it.
+  function signFoot(sign,x,y) {
+    const width=sign.offsetWidth||180, height=sign.offsetHeight||40;
+    if(!playerLabel.hidden) {
+      const w=playerLabel.offsetWidth, h=playerLabel.offsetHeight;
+      const lx=parseFloat(playerLabel.style.left), ly=parseFloat(playerLabel.style.top);
+      if(Math.abs(x-lx)<(width+w)/2 && y>ly-h-6 && y-height<ly+8) y=ly-h-10;
+    }
+    return y-height<hudClear+4 ? null : y;
   }
 
   function updateGarageEntrance() {
@@ -2584,20 +2769,26 @@
     if(!visible) return;
     const left=Math.max(81,Math.min(viewport.width-81,sx));
     garageEntrance.style.left=`${left}px`;
-    garageEntrance.style.top=`${sy}px`;
+    const foot=signFoot(garageEntrance,left,sy);
+    garageEntrance.hidden=foot===null;
+    garageEntrance.style.top=`${foot}px`;
     garageEntrance.style.setProperty("--sign-arrow",`${sx-left}px`);
   }
 
   function updateDepartureSign() {
     const {x,y}=Aviation.departures;
     const [sx,sy]=screenPoint(x,y,.75);
-    const visible=area===Split && !ship.afloat && !flight && !finished && !canFly() &&
+    const label=Kastela.flights.open?"Zagreb departures":"New destinations soon";
+    if(departureSign.lastChild.textContent!==" "+label) departureSign.lastChild.textContent=" "+label;
+    const visible=area===Split && !ship.afloat && !flight && !finished && !atGate() &&
       sx>=13 && sx<=viewport.width-13 && sy>=42 && sy<=viewport.height-12;
     departureSign.hidden=!visible;
     if(visible) {
-      const left=Math.max(84,Math.min(viewport.width-84,sx));
+      const left=Math.max(98,Math.min(viewport.width-98,sx));
       departureSign.style.left=`${left}px`;
-      departureSign.style.top=`${sy}px`;
+      const foot=signFoot(departureSign,left,sy);
+      departureSign.hidden=foot===null;
+      departureSign.style.top=`${foot}px`;
       departureSign.style.setProperty("--sign-arrow", `${sx-left}px`);
     }
   }
@@ -2641,6 +2832,7 @@
     if (col<0 || row<0 || col>=world.columns || row>=world.rows) return -Infinity;
     let depth=still.depth[row*world.columns+col];
     if (area===Split) depth=Math.max(depth,liner.depthAt(col,row));
+    if (area.pieces) depth=Math.max(depth,scenery.depthAt(area,col,row));
     for (const L of layers) {
       const x=col-L.c0, y=row-L.r0;
       if (x<0 || y<0 || x>=L.cols || y>=L.rows) continue;
@@ -2651,8 +2843,8 @@
   }
 
   function sign(x, y, z, glyph, rgb, offsetX = 0, offsetY = 0) {
-    // Marks laid on the ground come up with the deck.
-    if (z<.2 && area===Split) z+=liner.height(x,y);
+    // Marks laid on the ground come up with the deck or the terrace.
+    if (z<.2) z+=floorAt(area,x,y);
     const [px, py, depth] = project(x, y, z);
     const col = Math.floor(px / world.cellX) + offsetX;
     const row = Math.floor(py / world.cellY) + offsetY;
@@ -2676,22 +2868,31 @@
     const isProjectile = Boolean(actor.type);
     const crane=actor===area.crane;
     const scenery=crane || actor.bunker || actor.aircraft || actor.tram || actor.signal || actor.shoal || actor.cementPart || actor.cementMachine;
-    const grid=actor.bunker ? bunkerGrid : actor.tank ? tankGrid : actor.tram ? tramGrid : actor.canadair ? canadairGrid : actor.response ? responseGrid : actor.aircraft ? planeGrid : crane || actor.cruise || actor.cementMachine ? cruiseGrid : actor.vehicle ? trafficGrid :
+    const grid=actor.summoned ? catGrid : actor.bunker ? bunkerGrid : actor.tank ? tankGrid : actor.tram ? tramGrid : actor.canadair ? canadairGrid : actor.response ? responseGrid : actor.aircraft ? planeGrid : crane || actor.cruise || actor.cementMachine ? cruiseGrid : actor.vehicle ? trafficGrid :
       actor.maritime ? (actor.attack?octopusGrid:shipGrid) : actor.large ? monumentGrid : hero;
     if(!actorBuffers.has(grid)) actorBuffers.set(grid,buffer(grid));
     const pixels=actorBuffers.get(grid);
     // Figures stand on top of heaped earth (a fallen half of Gripe, a breach).
-    const lift=!scenery && !actor.aircraft && !actor.vehicle && !actor.maritime && (isPlayer || actor.hp!==undefined || actor.type==="pickup") ?
-      groundAt(area,actor.x,actor.y) : !scenery && !actor.aircraft && !actor.vehicle && !actor.maritime && area===Split ? liner.height(actor.x,actor.y) : 0;
+    const afoot=!scenery && !actor.aircraft && !actor.vehicle && !actor.maritime;
+    const lift=actor.summoned ? actor.lift : !afoot ? 0 : isPlayer || actor.hp!==undefined || actor.type==="pickup" || actor.citizen ?
+      groundAt(area,actor.x,actor.y)+(isPlayer?beamLift():0) : floorAt(area,actor.x,actor.y);
     const [footX,footY] = project(actor.x,actor.y,scenery ? actor.z ?? 0 : lift);
     const anchorX = grid.columns*grid.cellX/2, anchorY = grid.rows*grid.cellY*(scenery || actor.maritime || actor.vehicle ? .56 : .82);
+    const waking=Boolean(actor.statue) && !actor.dormant, k=viewport.dpr*viewport.scale;
+    const kept=waking && keptFigures.get(actor);
+    if(kept && kept.k===k && time-kept.time<1/12 && time>=kept.time) {
+      const ox=footX-anchorX, oy=footY-anchorY;
+      paintedActors.push({actor,ox,oy,grid,glyphs:kept.glyphs});
+      copyKept(kept.image,ox,oy,k);
+      return;
+    }
     function localProject(x,y,z) {
       const [px,py,depth] = project(x,y,z+lift);
       const collapse=scenery || isPlayer || isProjectile || actor.vehicle || actor.hp ? 0 : 1-actor.fall/.46;
       return [px-footX+anchorX+(footY-py)*collapse*.24,
         (py-footY)*(1-collapse*.92)+anchorY,depth];
     }
-    const pose = {cast:Math.sin(Math.PI*battle.castTime/.38),dash:battle.dash ? 1 : 0};
+    const pose = {cast:Math.sin(Math.PI*battle.castTime/.38),beam:battle.beam?.lift,thrust:battle.beam?.thrust};
     let plane;
     if(actor.bunker) plane=Bunker.model(bunker,now,tank);
     else if(actor.ufo) plane=BlackHole.shipModel(actor,now);
@@ -2702,10 +2903,11 @@
       plane=[];
       RegionalArt.plane(plane,actor.x,actor.y,actor.angle,actor.z,actor.pitch||0);
     }
-    const model = plane || (actor.cementPart ? Cementara.partModel(actor) :
+    const model = plane || (actor.summoned ? PulaLife.actorModel(actor) : actor.cementPart ? Cementara.partModel(actor) :
       actor.cementMachine ? Cementara.machineModel(cement.installed,cementElapsed) :
       actor.tram ? area.tramModel(actor) : crane ? Dalmatia.craneJib(actor,now) : actor.signal ? Traffic.signalModel(actor) : actor.unit ? Emergency.model(actor,now) : actor.vehicle ? Traffic.model(actor,now,motionPreference.matches) : actor.shoal ? Sailing.shoalModel(actor) : actor.maritime ? Sailing.boatModel(actor,now,motionPreference.matches) : isPlayer ? World.avatar(player,now,path.length>0,pose) :
-      isProjectile ? (actor.prop ? Demolition.model(actor,now) : area.projectileModel(actor)) : area.enemyModel(actor,now));
+      isProjectile ? (actor.prop ? Demolition.model(actor,now) : area.projectileModel(actor)) :
+      actor.statue ? (actor.statue==="grgur"?Grgur:Sphinx).model(actor,now) : actor.citizen ? area.actorModel(actor,now) : area.enemyModel(actor,now));
     const ox = footX-anchorX, oy = footY-anchorY;
     const vehicleSurface=actor.tram ? tramSurfaces[actor.id] : actor.vehicle ? actor : null;
     // A resting monument has a fixed pose, position and scenery depth.
@@ -2753,7 +2955,7 @@
         const image=document.createElement("canvas");
         const w=grid.columns*grid.cellX, h=grid.rows*grid.cellY;
         image.width=Math.ceil(w*2); image.height=Math.ceil(h*2);
-        const g=image.getContext("2d");
+        const g=image.getContext("2d",{willReadFrequently:true});
         g.scale(image.width/w,image.height/h);
         paintFigure(g,grid,pixels,0,0,undefined,true);
         restingFigures.set(model,{glyphs,image});
@@ -2761,14 +2963,25 @@
         return;
       }
     }
+    if(waking) {
+      const image=kept?.image ?? document.createElement("canvas");
+      const width=Math.ceil(grid.columns*grid.cellX*k), height=Math.ceil(grid.rows*grid.cellY*k);
+      if(image.width!==width || image.height!==height) { image.width=width; image.height=height; }
+      const g=image.getContext("2d",{willReadFrequently:true});
+      g.setTransform(1,0,0,1,0,0); g.clearRect(0,0,width,height); g.setTransform(k,0,0,k,0,0);
+      paintFigure(g,grid,pixels,0,0,undefined,true);
+      keptFigures.set(actor,{image,k,time,glyphs:paintedActors[paintedActors.length-1].glyphs});
+      copyKept(image,ox,oy,k);
+      return;
+    }
     const flash=isPlayer ? battle.hurt : actor.hurt;
     const flashInk=flash>.12 && !motionPreference.matches ? (isPlayer ? 0xe29a89 : 0xffdfbd) : undefined;
     // Keep each vehicle and vessel's canvas stable until the browser composites
     // the frame, even when two actors use the same glyph grid.
     const surface=actor.patrol?patrolSurfaces[actor.id]:
       actor.aircraft || actor.maritime || grid===cruiseGrid?actor:vehicleSurface ?? grid;
-    paintFigure(ctx,grid,pixels,ox,oy,flashInk,scenery || actor.large || actor.maritime || actor.vehicle,
-      !scenery && !vehicleSurface && !actor.sink,surface);
+    paintFigure(ctx,grid,pixels,ox,oy,flashInk,scenery || actor.large || actor.maritime || actor.vehicle || actor.citizen,
+      !scenery && !vehicleSurface && !actor.sink && !actor.citizen,surface);
   }
 
   // Compose the fine ASCII body into one small bitmap per actor. Letters are
@@ -2821,7 +3034,7 @@
     if (!layer || layer.sheet.width!==grid.columns*stampW || layer.sheet.height!==grid.rows*stampH) {
       const sheet=document.createElement("canvas");
       sheet.width=grid.columns*stampW; sheet.height=grid.rows*stampH;
-      const brush=sheet.getContext("2d");
+      const brush=sheet.getContext("2d",{willReadFrequently:true});
       const image=brush.createImageData(sheet.width,sheet.height);
       layer={sheet,brush,image,rgba:new Uint32Array(image.data.buffer)};
       figureLayers.set(surface,layer);
@@ -2862,20 +3075,41 @@
       ox+left*grid.cellX,oy+top*grid.cellY,w*grid.cellX,h*grid.cellY);
   }
 
-  function portrait(canvas,appearance,angle) {
-    const target=canvas.getContext("2d"),pixels=buffer(hero);
+  // The hero as a small picture. `crop` frames the head, the figure, the whole
+  // stage (with room for a companion) for the editor.
+  // [width, height, where the feet go, sideways shift]
+  const portraitFrames={figure:[104,148,.92],body:[86,128,.93],friend:[102,136,.91,17],stage:[132,160,.9]};
+  let portraitPixels=null;
+  function portrait(canvas,appearance,angle,{time=0,moving=false,crop="figure"}={}) {
+    const target=canvas.getContext("2d",{willReadFrequently:true});
+    const pixels=portraitPixels ??= buffer(hero);
+    pixels.depth.fill(-Infinity); pixels.glyphs.fill(0);
     const anchorX=hero.columns*hero.cellX/2,anchorY=hero.rows*hero.cellY*.82;
-    const model=World.avatar({x:0,y:0,angle,appearance},0,false);
+    const model=World.avatar({x:0,y:0,angle,appearance},time,moving,{bare:crop==="head"});
+    // A studio camera sits lower than the city's, so that faces can be seen.
+    const tilt=crop==="head" ? .26 : crop==="stage" ? .46 : slope, up=Math.sqrt(1-tilt*tilt);
     function studioProject(x,y,z) {
       const forward=x*axisY+y*axisX;
-      return [anchorX+(x*axisX-y*axisY)*unit,anchorY+(forward*slope-z*rise)*unit,forward*rise+z*slope];
+      return [anchorX+(x*axisX-y*axisY)*unit,anchorY+(forward*tilt-z*up)*unit,forward*up+z*tilt];
     }
     raster(pixels,model,hero,studioProject);
     target.clearRect(0,0,canvas.width,canvas.height);
-    const scale=Math.min(canvas.width/100,canvas.height/118);
     target.save();
-    target.translate(canvas.width*.5,canvas.height*.88);
-    target.scale(scale,scale);
+    target.imageSmoothingEnabled=false;
+    if(crop==="head") {
+      const scale=canvas.width/68;
+      target.translate(canvas.width*.5,canvas.height*.5+87*(appearance.build==="tall"?1.1:appearance.build==="small"?.87:1)*scale);
+      target.scale(scale,scale);
+    } else {
+      const [width,height,feet,aside=0]=portraitFrames[crop] ?? portraitFrames.figure;
+      const scale=Math.min(canvas.width/width,canvas.height/height);
+      target.translate(canvas.width*.5+aside*scale,canvas.height*feet);
+      target.scale(scale,scale);
+      if(crop==="stage") {
+        target.fillStyle="#2b221066";
+        target.beginPath(); target.ellipse(0,1,30,8,0,0,Math.PI*2); target.fill();
+      }
+    }
     paintFigure(target,hero,pixels,-anchorX,-anchorY);
     target.restore();
   }
@@ -2910,7 +3144,7 @@
       const forward=x*axisY+y*axisX;
       return [width*.5+(x*axisX-y*axisY)*fit,height*.57+(forward*slope-z*rise)*fit,forward*rise+z*slope];
     });
-    const target=garagePreview.getContext("2d");
+    const target=garagePreview.getContext("2d",{willReadFrequently:true});
     target.clearRect(0,0,garagePreview.width,garagePreview.height);
     const scale=Math.min(garagePreview.width/width,garagePreview.height/height);
     target.save();
@@ -3018,10 +3252,10 @@
     const offU=W/2-(minU+maxU)/2*fit, offV=H/2-(minV+maxV)/2*fit;
     raster(pixels,model,grid,(x,y,z)=>{const [u,v,d]=flat(x,y,z);return [offU+u*fit,offV+v*fit,d];});
     const full=document.createElement("canvas"); full.width=Math.ceil(W); full.height=Math.ceil(H);
-    paintFigure(full.getContext("2d"),grid,pixels,0,0,undefined,true);
+    paintFigure(full.getContext("2d",{willReadFrequently:true}),grid,pixels,0,0,undefined,true);
     const small=document.createElement("canvas"); small.width=60; small.height=Math.round(60*H/W);
-    const s2=small.getContext("2d"); s2.imageSmoothingEnabled=true; s2.drawImage(full,0,0,small.width,small.height);
-    const g=canvas.getContext("2d");
+    const s2=small.getContext("2d",{willReadFrequently:true}); s2.imageSmoothingEnabled=true; s2.drawImage(full,0,0,small.width,small.height);
+    const g=canvas.getContext("2d",{willReadFrequently:true});
     g.clearRect(0,0,canvas.width,canvas.height);
     g.imageSmoothingEnabled=false;
     const scale=Math.min(canvas.width/small.width,canvas.height/small.height);
@@ -3095,7 +3329,7 @@
     const hudName=document.querySelector("#hero-name");
     hudName.textContent=name; hudName.title=name;
     playerLabel.textContent=name;
-    portrait(document.querySelector("#hud-portrait"),player.appearance,-.48);
+    portrait(document.querySelector("#hud-portrait"),player.appearance,-.48,{crop:"head"});
     lastHud=""; lastDraw=-Infinity;
   }
 
@@ -3113,10 +3347,64 @@
     }
   }
 
+  // The attack's light: a crescent that sweeps across for each slash, and for the
+  // slam a ring that races out along the ground with cracks behind it.
+  function strikeArcs() {
+    const px=1/viewport.scale, calm=motionPreference.matches;
+    for (const fx of battle.effects) {
+      if (fx.type!=="slash" && fx.type!=="quake") continue;
+      const t=fx.age/fx.duration, fade=1-t*t;
+      const at=(a,r,z)=>{
+        const x=fx.x+Math.cos(a)*r, y=fx.y+Math.sin(a)*r;
+        return project(x,y,z+floorAt(area,x,y));
+      };
+      const path=points=>{
+        ctx.beginPath();
+        points.forEach(([u,v],i)=>i?ctx.lineTo(u,v):ctx.moveTo(u,v));
+      };
+      const stroke=(points,width,style)=>{
+        path(points); ctx.lineWidth=width*px; ctx.strokeStyle=style; ctx.stroke();
+      };
+      ctx.save();
+      ctx.lineJoin=ctx.lineCap="round";
+      if (fx.type==="slash") {
+        const sweep=calm?1:Math.min(1,t*2.2);
+        const from=fx.aim-fx.half*fx.way, to=from+2*fx.half*fx.way*sweep;
+        const outer=[], inner=[];
+        for (let i=0;i<=24;i++) {
+          const f=i/24, a=from+(to-from)*f;
+          // Thin at the tail, broad just behind the leading edge.
+          const wide=1.25*Math.sin(Math.PI*Math.min(.94,f));
+          outer.push(at(a,fx.radius*.92,.9));
+          inner.push(at(a,fx.radius*.92-wide,.9));
+        }
+        path(outer.concat(inner.reverse())); ctx.closePath();
+        ctx.fillStyle=`rgba(90,215,255,${.55*fade})`; ctx.fill();
+        stroke(outer,9,`rgba(20,60,120,${.5*fade})`);
+        stroke(outer,4,`rgba(235,253,255,${fade})`);
+      } else {
+        const r=calm?fx.radius:Math.max(.3,fx.radius*(1-(1-t)**3));
+        const ring=radius=>Array.from({length:49},(_,i)=>at(i*Math.PI/24,radius,.08));
+        path(ring(r)); ctx.fillStyle=`rgba(120,220,255,${.3*(1-t)})`; ctx.fill();
+        stroke(ring(r),14,`rgba(20,50,110,${.55*fade})`);
+        stroke(ring(r),7,`rgba(120,225,255,${fade})`);
+        stroke(ring(r),2.5,`rgba(255,255,255,${fade})`);
+        stroke(ring(r*.66),3,`rgba(190,160,255,${.8*fade})`);
+        for (let i=0;i<9;i++) {
+          const a=i*Math.PI*2/9+.3;
+          const crack=[0,1,2,3].map(k=>at(a+(k%2?.13:-.09)*(k?1:0),r*k/3.4,.05));
+          stroke(crack,4.5,`rgba(30,35,70,${.75*fade})`);
+          stroke(crack,1.6,`rgba(190,240,255,${fade})`);
+        }
+      }
+      ctx.restore();
+    }
+  }
+
   function combatGlyphs(now) {
     for (const e of battle.enemies) {
       if (!e.hp || !onScreen(e)) continue;
-      if (e===battle.target) circle(e.x,e.y,.73,0xffa177,"+");
+      if (e===battle.target && !(e.boss && e.inert)) circle(e.x,e.y,e.boss?e.hitRadius:.73,0xffa177,"+");
       if (e.stun>0) sign(e.x,e.y,2.05,"*",0xffce7e);
       if (!e.wind) continue;
       const progress=1-e.wind.left/e.wind.duration;
@@ -3192,8 +3480,13 @@
           sign(fx.x+Math.cos(a)*(1-t)*.65,fx.y+Math.sin(a)*(1-t)*.65,.22+2*t,
             i%2?"*":"+",0xffd38a);
         }
-      } else if (fx.type==="echo") {
-        for (let i=0;i<8;i++) sign(fx.x,fx.y,.20+i*.20,i%2?":":"/",0x75bbcf);
+      } else if (fx.type==="quake") {
+        // Grit thrown up along the ring.
+        for (let i=0;i<20;i++) {
+          const a=i*Math.PI/10, r=(fx.radius ?? 3)*(1-(1-t)**3)*(i%2?1:.8);
+          sign(fx.x+Math.cos(a)*r,fx.y+Math.sin(a)*r,.15+Math.sin(Math.PI*t)*(.9+(i%3)*.4),
+            t<.55?"*":".",i%2?0xd6fff2:0xb69cff);
+        }
       } else if (fx.type==="shatter" || fx.type==="impact") {
         for (let i=0;i<12;i++) {
           const a=i*Math.PI/6;
@@ -3205,78 +3498,127 @@
     }
   }
 
+  // Every name, warning and countdown drawn in the world is a "plate". They share
+  // one look and are placed together, so that none sits on another.
+  const plateLooks={
+    name:["#12313af2","#d8b26e","#ffe8b0"],friend:["#11463af2","#8fd9bd","#e4fff2"],
+    speech:["#f6e9c8","#8a6a3f","#26332f"],warn:["#6e2117f2","#ffb877","#ffe6bd"],
+    urgent:["#c8321ff8","#fff0c0","#fff6dc"],supply:["#4a1a14f2","#e0986a","#ffd9a0"]
+  };
+  const plates=[];
+  // `y` is the foot of the plate. Lower `rank`s keep their place; others move up.
+  function plate(look,text,x,y,{bar=null,size=11.5,rank=2,mono=false}={}) {
+    plates.push({look,text,x,y,bar,size,rank,mono});
+  }
+  function wrapWords(text,limit) {
+    const lines=[""];
+    for(const word of text.split(" ")) {
+      const last=lines.length-1, next=lines[last] ? lines[last]+" "+word : word;
+      if(next.length>limit && lines[last]) lines.push(word);
+      else lines[last]=next;
+    }
+    return lines;
+  }
+  function drawPlates(px,taken) {
+    plates.sort((a,b)=>a.rank-b.rank || b.y-a.y);
+    ctx.textAlign="center"; ctx.textBaseline="middle";
+    for(const item of plates) {
+      const size=item.size*px, lines=item.look==="speech" ? wrapWords(item.text,30) : [item.text];
+      ctx.font=item.mono ? `700 ${size}px "DejaVu Sans Mono", Consolas, monospace` : `600 ${size}px Spectral, Georgia, serif`;
+      const w=Math.max(...lines.map(line=>ctx.measureText(line).width),item.bar===null ? 0 : 46*px)+12*px;
+      const h=lines.length*size*1.18+5*px+(item.bar===null ? 0 : 7*px);
+      const box={x0:item.x-w/2,x1:item.x+w/2,y0:item.y-h,y1:item.y};
+      for(let tries=0;tries<12;tries++) {
+        const hit=taken.find(o=>box.x0<o.x1 && box.x1>o.x0 && box.y0<o.y1 && box.y1>o.y0);
+        if(!hit) break;
+        box.y1=hit.y0-2*px; box.y0=box.y1-h;
+      }
+      taken.push(box);
+      const [fill,edge,ink]=plateLooks[item.look];
+      // A thread back to whatever a moved plate belongs to.
+      if(item.y-box.y1>6*px) {
+        ctx.strokeStyle=edge; ctx.lineWidth=px;
+        ctx.beginPath(); ctx.moveTo(item.x,box.y1); ctx.lineTo(item.x,item.y); ctx.stroke();
+      }
+      ctx.fillStyle=fill;
+      ctx.beginPath(); ctx.roundRect(box.x0,box.y0,w,h,3*px); ctx.fill();
+      ctx.strokeStyle=edge; ctx.lineWidth=1.3*px; ctx.stroke();
+      ctx.fillStyle=ink;
+      lines.forEach((line,i)=>ctx.fillText(line,item.x,box.y0+3*px+size*1.18*(i+.5)));
+      if(item.bar!==null) {
+        const bw=w-10*px, by=box.y1-6.5*px;
+        ctx.fillStyle="#0a0d12"; ctx.fillRect(item.x-bw/2,by,bw,4*px);
+        ctx.fillStyle=item.look==="warn" ? "#ffd595" : "#f07d68"; ctx.fillRect(item.x-bw/2,by,bw*item.bar,4*px);
+      }
+    }
+    plates.length=0;
+  }
+
   function combatLabels() {
     const em=1/Math.min(1,viewport.scale);
-    textStyle(ctx,9*em);
-    const tag=(text,x,y,fill,ink)=>{
-      const w=ctx.measureText(text).width+6*em, h=11*em;
-      ctx.fillStyle=fill; ctx.fillRect(x-w/2,y-h*.55,w,h);
-      ctx.fillStyle=ink; ctx.fillText(text,x,y);
-    };
+    // The hero's own name plate is page text over the canvas: keep off it.
+    const taken=[];
+    if(!playerLabel.hidden) {
+      const s=viewport.scale, x=(parseFloat(playerLabel.style.left)-viewport.dx)/s, y=(parseFloat(playerLabel.style.top)-viewport.dy)/s;
+      const w=playerLabel.offsetWidth/s, h=playerLabel.offsetHeight/s;
+      taken.push({x0:x-w/2,x1:x+w/2,y0:y-h,y1:y+6/s});
+    }
     // Every boss carries its name above its head; awake ones add a health bar
     // and the warning for the attack they are winding up. Friendly figures
     // (Jure) get a green plate and their speech line.
+    if (area===RomanSplit && risen) {
+      for (const statue of realmCast) if (onScreen(statue))
+        plate("name",statue.name,...project(statue.x,statue.y,statue.labelHeight).slice(0,2));
+    }
+    // The monster's name and health are on the bar at the top (updateBossBar).
     for (const e of battle.enemies) {
-      if (!e.hp || !onScreen(e)) continue;
+      if (e.boss || !e.hp || !onScreen(e)) continue;
       const lift=e.pounce ? .63*Math.sin(Math.PI*e.pounce.age/e.pounce.duration) : 0;
       const [x,y]=project(e.x,e.y,lift+(e.labelHeight ?? (e.large?5.86:e.model==="hound"?1.52:2.26)));
       const name=area.encounter.kinds[e.kind].name;
-      let top=y;
-      if (!e.dormant) {
-        const fill=Math.ceil(e.hp/e.maxHp*6);
-        ctx.fillStyle="#190f16"; ctx.fillRect(x-21*em,y-5*em,42*em,10*em);
-        ctx.fillStyle=e.wind?"#ffd595":"#f4a193";
-        ctx.fillText("["+"|".repeat(fill)+".".repeat(6-fill)+"]",x,y);
-        top=y-12*em;
-      }
-      tag(name,x,top,e.npc?"#1f4038":"#21201c",e.npc?"#dff8e8":"#ffe4aa");
+      plate(e.npc?"friend":"name",name,x,y,{bar:e.dormant?null:e.hp/e.maxHp,rank:1});
       if (e.wind) {
-        const warning=e.wind.attack==="charge"?"Charge":e.wind.attack==="stomp"?"Stomp":"!";
-        tag(warning,x,top-12*em,"#3b1d16","#ffd595");
+        const warning=e.wind.attack==="charge"?"Charge!":e.wind.attack==="stomp"?"Stomp!":"!";
+        plate("warn",warning,x,y-10*em);
       }
-      if (e.speech) tag(e.speech,x,top-12*em,"#fbf1d6","#2b2a22");
+      if (e.speech) plate("speech",e.speech,x,y-12*em,{size:11});
     }
     // TNT: the seconds left over each charge, and a tag over the supply crates.
-    textStyle(ctx,13*em);
-    ctx.font=`700 ${13*em}px "DejaVu Sans Mono", Consolas, monospace`;
     for (const c of Demolition.charges) {
       if (c.area!==area || c.flight || !onScreen(c)) continue;
-      let [x,y]=project(c.x,c.y,1.35);
+      const [x,y]=project(c.x,c.y,1.35+floorAt(area,c.x,c.y));
       const urgent=c.fuse<1.5 && !motionPreference.matches && Math.floor(time*8)%2===0;
-      const text=String(Math.max(1,Math.ceil(c.fuse))), w=ctx.measureText(text).width+8*em, h=15*em;
-      // Keep clear of the hero's name plate when the charge is at their feet.
-      if (!playerLabel.hidden) {
-        const [lx,ly]=project(player.x,player.y,2.56), half=(playerLabel.offsetWidth/2+4)*em;
-        if (Math.abs(x-lx)<half+w/2 && Math.abs(y-(ly-6*em))<h+12*em) x=lx+(x>=lx?1:-1)*(half+w/2+2*em);
-      }
-      ctx.fillStyle="#1d0d0a"; ctx.fillRect(x-w/2-em,y-h*.55-em,w+2*em,h+2*em);
-      ctx.fillStyle=urgent?"#c8321f":"#5a1d14"; ctx.fillRect(x-w/2,y-h*.55,w,h);
-      ctx.fillStyle=urgent?"#fff6dc":"#ffd9a0"; ctx.fillText(text,x,y+.5*em);
+      plate(urgent?"urgent":"warn",String(Math.max(1,Math.ceil(c.fuse))),x,y,{size:13,rank:0,mono:true});
     }
-    textStyle(ctx,9*em);
     for (const depot of Demolition.depots(area)) {
       if (!onScreen(depot)) continue;
       const [x,y]=project(depot.x,depot.y,1.45);
-      tag("TNT · refill",x,y,"#4a1a14","#ffd9a0");
+      plate("supply","TNT · refill",x,y);
     }
     if(area===Split && Cementara.inYard(player) && cementStanding()) {
       for(const part of cement.looseParts()) {
         if(!onScreen(part)) continue;
         const [x,y]=project(part.x,part.y,.84);
-        tag(part.name,x,y,"#2d4241","#ffe4aa");
+        plate("name",part.name,x,y);
       }
     }
     for (const fx of battle.effects) {
       if ((fx.type==="pickup" || fx.type==="gift") && onScreen(fx)) {
         const [x,y]=project(fx.x,fx.y,2.5+(motionPreference.matches?0:fx.age*.6));
-        tag((fx.type==="pickup"?"+ ":"Gave ")+Items.name(fx.item),x,y,"#1f4038","#dff8e8");
-        continue;
+        plate("friend",(fx.type==="pickup"?"+ ":"Gave ")+Items.name(fx.item),x,y,{rank:3});
       }
+    }
+    drawPlates(em,taken);
+    textStyle(ctx,13*em);
+    ctx.font=`700 ${13*em}px "DejaVu Sans Mono", Consolas, monospace`;
+    ctx.lineWidth=3*em; ctx.strokeStyle="#190f16";
+    for (const fx of battle.effects) {
       if (fx.type!=="damage" || !onScreen(fx)) continue;
       const height=2.08+(motionPreference.matches?0:fx.age*.95);
       const [x,y]=project(fx.x,fx.y,height);
+      ctx.strokeText("-"+fx.amount,x+12*em,y);
       ctx.fillStyle=fx.hostile?"#ff9689":"#fff1b9";
-      ctx.fillText("-"+fx.amount,x+12,y);
+      ctx.fillText("-"+fx.amount,x+12*em,y);
     }
   }
 
@@ -3309,23 +3651,30 @@
       if (!page) {
         const canvas=document.createElement("canvas");
         canvas.width=pageColumns*stampW; canvas.height=pageRows*stampH;
-        const g=canvas.getContext("2d"), image=g.createImageData(canvas.width,canvas.height);
+        const g=canvas.getContext("2d",{willReadFrequently:true}), image=g.createImageData(canvas.width,canvas.height);
         overlayPool.set(slot,page={canvas,g,image,rgba:new Uint32Array(image.data.buffer)});
       }
       slot++;
-      page.rgba.fill(0);
       const px=key%pagesAcross, py=(key-px)/pagesAcross, col0=px*pageColumns, row0=py*pageRows;
+      // The stretch of the page in use: all that need be uploaded and drawn.
+      let c0=pageColumns, r0=pageRows, c1=0, r1=0;
+      for (let k=0;k<list.length;k+=3) {
+        const c=list[k]-col0, r=list[k+1]-row0;
+        if(c<c0) c0=c; if(c>=c1) c1=c+1; if(r<r0) r0=r; if(r>=r1) r1=r+1;
+      }
+      const x=c0*stampW, y=r0*stampH, w=(c1-c0)*stampW, h=(r1-r0)*stampH;
+      for(let line=y;line<y+h;line++) page.rgba.fill(0,line*page.canvas.width+x,line*page.canvas.width+x+w);
       for (let k=0;k<list.length;k+=3) {
         const cell=list[k+2];
         copyStamp(page.rgba,(list[k+1]-row0)*stampH*page.canvas.width+(list[k]-col0)*stampW,page.canvas.width,
           glyphStamp(cell.glyph,cell.rgb,"terrain"));
       }
-      page.g.putImageData(page.image,0,0);
-      ctx.drawImage(page.canvas,col0*world.cellX,row0*world.cellY,pageColumns*world.cellX,pageRows*world.cellY);
+      page.g.putImageData(page.image,0,0,x,y,w,h);
+      ctx.drawImage(page.canvas,x,y,w,h,(col0+c0)*world.cellX,(row0+r0)*world.cellY,(c1-c0)*world.cellX,(r1-r0)*world.cellY);
     }
   }
 
-  function paint() {
+  function paint(bare=false) {
     paintedActors.length = 0;
     overlay.clear();
     visibleCells={c0:Math.floor(-viewport.dx/viewport.scale/world.cellX)-2,r0:Math.floor(-viewport.dy/viewport.scale/world.cellY)-2,
@@ -3355,6 +3704,9 @@
     if (area===Split) { waterEffects(animationTime); BlackHole.glyphs(hole,animationTime,holeFx); }
     if (area===Split) liner.glyphs(animationTime,motionPreference.matches);
     doorEffects(animationTime);
+    if (area===RomanSplit) realmFlames(animationTime);
+    if (area===Pula) PulaLife.effects({sign,onScreen:onScreenAt},time,motionPreference.matches,
+      {ignite:Pula.mood.ignite,flames:Pula.flames});
     shellGlyphs();
     landingMarker();
     if(!ship.afloat && !car.occupied && !AirResponse.piloted && !heliCrashView && !hole.absorbed) circle(player.x,player.y,.78,0x81fff0,"+");
@@ -3362,19 +3714,50 @@
     const {dpr,scale,dx,dy,width,height} = viewport;
     ctx.setTransform(dpr,0,0,dpr,0,0);
     ctx.clearRect(0,0,width,height);
+    showDusk(area===Pula && !journey.crossing?.covered && !expandedMap);
+    if(journey.crossing?.covered) { paintCrossing(); return; }
     ctx.setTransform(dpr*scale,0,0,dpr*scale,dpr*dx,dpr*dy);
-    if(area.drawSea) {
-      area.drawSea(ctx,-dx/scale,-dy/scale,width/scale,height/scale,animationTime);
-      seaSurface(animationTime);
-      Sailing.waves.draw(ctx,area,project,(x,y,r)=>onScreenAt(x,y,r),motionPreference.matches);
-    } else {
-      ctx.fillStyle=area.background;
-      ctx.fillRect(-dx/scale,-dy/scale,width/scale,height/scale);
+    const view=groundView();
+    prepareGround(view);
+    view.shade=0;
+    view.scarred=scarred();
+    if(area===Pula) {
+      const held=journey.state.mode==="fight" || journey.state.mode==="victory" && journey.state.t<journey.timing.gate[0];
+      arenaShade+=((held?1:0)-arenaShade)*.06;
+      if(journey.state.mode==="crossing") arenaShade=1;
+      view.shade=Math.round(arenaShade*12)/12;
+    } else arenaShade=0;
+    const realmView=area===RomanSplit ? {left,top,project,unit,time:animationTime,calm:motionPreference.matches,
+      onScreen:(x,y,m)=>onScreenAt(x,y,m),wall:RomanSplit.perimeter,bounds:viewBounds()} : null;
+    const water=seaPath(view);
+    if(water) {
+      ctx.save();
+      ctx.clip(water);
+      if(area.drawSea) {
+        area.drawSea(ctx,-dx/scale,-dy/scale,width/scale,height/scale,animationTime);
+        seaSurface(animationTime);
+        Sailing.waves.draw(ctx,area,project,(x,y,r)=>onScreenAt(x,y,r),motionPreference.matches);
+      } else {
+        ctx.fillStyle=area.background;
+        ctx.fillRect(-dx/scale,-dy/scale,width/scale,height/scale);
+      }
+      if (realmView) Rift.beyond(ctx,riftBeyond,realmView);
+      ctx.restore();
     }
-    drawTerrain();
+    drawGround(view);
+    if (area.pieces) scenery.draw(area,ctx,visibleCells,time,motionPreference.matches);
+    if (area===Pula) paintSand();
+    if (realmView) {
+      Rift.warmth(ctx,RomanSplit,realmView);
+      Rift.seal(ctx,RomanSplit,realmView);
+      if ((reveal || risen) && bout.state.stage==="realm")
+        Boss.art.ground(ctx,{project,unit,open:realmOpen},colossusPose(),motionPreference.matches,duel.state,view.scarred);
+      realmGloom();
+    }
     if (area===Split) paintRedSea();
     if (area===Split) BlackHole.drawGround(hole,ctx,holeFx,animationTime);
     drawLayers();
+    if (journey.crossing) journey.crossing.ground(ctx,{project,unit},duel.state);
     if (area===Split) liner.draw(ctx,animationTime,motionPreference.matches);
     drawPatrolMark(patrolRun);
     textStyle(ctx,world.cellX*1.50);
@@ -3384,7 +3767,14 @@
     if (yardShown) { yardView.hull(ctx,works,look); yardView.ground(ctx,works,look); yardView.crane(ctx,works,look); }
     if (area===Split && voyage.great.launched && onScreenAt(voyage.great.x,voyage.great.y,16))
       yardView.atSea(ctx,voyage.great,look,boat=>Sailing.boatModel(boat,animationTime,motionPreference.matches));
-    const actors=battle.enemies.filter(e=>(e.hp>0 || e.fall>0) && onScreen(e));
+    if(reveal && area===Split) realmGloom();
+    if(bare && reveal) return;
+    if(reveal && rift?.phase==="race") {
+      ctx.save();
+      paintRift(animationTime);
+      ctx.restore();
+    }
+    const actors=battle.enemies.filter(e=>!e.boss && (e.hp>0 || e.fall>0) && onScreen(e));
     for (const shot of battle.shots) if (shot.type && onScreen(shot)) actors.push(shot);
     for (const item of battle.pickups) if (item.area===area && onScreen(item)) actors.push(item);
     for (const charge of Demolition.charges) if (charge.area===area && onScreen(charge)) actors.push(charge);
@@ -3393,7 +3783,7 @@
     if(area===Split) {
       for(const vehicle of roadObstacles()) if(onScreen(vehicle) && !vehicle.stowed) actors.push(vehicle);
       for(const signal of traffic.signals) if(onScreen(signal)) actors.push(signal);
-      for(const object of [area.crane,voyage.cruise,voyage.boat,jet]) if(onScreen(object)) actors.push(object);
+      for(const object of [area.crane,voyage.cruise,voyage.boat,Kastela.flights.open?jet:null]) if(object && onScreen(object)) actors.push(object);
       for(const unit of AirResponse.aircraft) if(unit.state!=="disabled" && onScreen(unit)) actors.push(unit);
       for(const part of AirResponse.fragments) if(onScreen(part)) actors.push(part);
       if(Canadair.visible && onScreen(Canadair.unit)) actors.push(Canadair.unit);
@@ -3408,18 +3798,84 @@
     for(const tram of area.tramPoses?.(motionPreference.matches?0:time-areaEnteredAt) ?? [])
       if(onScreen(tram)) actors.push(tram);
     if ((!flight || flight.swapped) && !ship.afloat && !car.occupied && !AirResponse.piloted && !heliCrashView && !hole.absorbed && onScreen(player)) actors.push(player);
+    if (area===RomanSplit) for (const statue of realmCast) {
+      const reached=rift?.phase!=="race" || Math.hypot(statue.x-duel.state.x,statue.y-duel.state.y)<Rift.radius(rift);
+      if (reached && onScreen(statue)) actors.push(statue);
+    }
+    if (monsterHere() && onScreenAt(duel.state.x,duel.state.y,14)) actors.push(colossusActor);
+    if (area===Split) {
+      if(reveal && !motionPreference.matches) actors.push(...Boss.art.runners(reveal.pack,reveal.t));
+      else for (const thing of SplitLife.actors(time,motionPreference.matches)) if (onScreen(thing)) actors.push(thing);
+    }
+    if (area===Pula) {
+      for (const walker of PulaLife.walk(motionPreference.matches?0:time)) if (onScreen(walker)) actors.push(walker);
+      if (onScreenAt(StarMachine.centre[0],StarMachine.centre[1],6)) actors.push(machineActor);
+    }
+    if (monsterHere() && risen) {
+      ctx.save();
+      // In the Arena the marks lie on the sand, not across the seats.
+      if (area===Pula) clipToSand();
+      const threats=duel.threats();
+      Boss.art.warnings(ctx,{project},threats);
+      if(threats.pack) {
+        const pack=duel.state.pack ?? SplitLife.cats;
+        for(const cat of threats.pack.cats) {
+          actors.push({...cat,n:pack[cat.id].n,summoned:true,citizen:true,kind:"cat",
+            moving:true,fall:.46,pause:0,alpha:1});
+        }
+      }
+      const rush=threats.rush;
+      if(rush && rush.t>=rush.warn) {
+        const d=(rush.t-rush.warn)/rush.travel*rush.reach;
+        for(const [n,{dx,dy}] of rush.lanes.entries()) {
+          actors.push({summoned:true,citizen:true,kind:"cat",n,dir:[dx,dy],gait:d*11,moving:true,
+            x:rush.x+dx*d,y:rush.y+dy*d,fall:.46,pause:0,lift:.14,alpha:1});
+        }
+      }
+      ctx.restore();
+    }
     actors.sort((a,b)=>(a.x-b.x)*axisY+(a.y-b.y)*axisX);
     // The bunker lies in the ground: everything on it is drawn over it.
     if (area===Split && onScreenAt(bunkerSite.x,bunkerSite.y,4)) drawActor(bunkerSite,animationTime,cementElapsed);
-    for (const actor of actors) drawActor(actor,animationTime,cementElapsed);
+    for (const actor of actors) {
+      if (actor===colossusActor) drawColossus(animationTime);
+      else if (actor===machineActor) drawMachine();
+      else if(actor.summoned) {
+        ctx.save();
+        ctx.globalAlpha=actor.alpha;
+        drawActor(actor,animationTime,cementElapsed);
+        ctx.restore();
+      }
+      else drawActor(actor,animationTime,cementElapsed);
+    }
+    if (monsterHere() || area===RomanSplit) {
+      const hero=actors.indexOf(player), giant=actors.indexOf(colossusActor);
+      if (hero>=0 && giant>hero) heroBehindColossus();
+      // Souls, light and whatever is being thrown at the hero go over everything.
+      const light={project,unit}, calm=motionPreference.matches;
+      if (reveal && !calm) Boss.art.stream(ctx,light,colossusPose());
+      if (reveal && !calm && colossusLayer) Boss.art.arcs(ctx,light,colossusLayer.pose,time,colossusLayer.raised,realmCast);
+      if (monsterHere() && risen && !calm && !journey.holding() && !journey.falling) Boss.art.wisps(ctx,light,duel.state,time);
+      if (monsterHere() && risen && colossusLayer && !journey.holding())
+        Boss.art.attacks(ctx,light,duel.threats(),colossusLayer.raised,animationTime || time);
+      Boss.art.drawGrit(ctx,{project,cell:{x:world.cellX,y:world.cellY}});
+    }
+    if (journey.crossing) journey.crossing.air(ctx,{project,unit},duel.state);
+    if (area===Pula) paintPulaAir();
     if (area===Split && car.occupied && car.tank) gunSight();
     if (yardShown) yardView.effects(ctx,works,look);
     drawFlashes();
+    strikeArcs();
+    if (battle.beam) BeamArt.draw(ctx,{project,floor:(x,y)=>floorAt(area,x,y)},
+      battle.beam,Combat.beamRules,player,animationTime,motionPreference.matches);
     if (area===Split) yardView.fireworks(ctx,works);
     if (area===Split && yardShown) yardView.ropes(ctx,works,{time:animationTime,calm:motionPreference.matches,hero:onFoot()?player:null});
     if (tntArmed) { throwCircle(); throwArc(); }
-    if(!area.indoor) MapClouds.draw(ctx,area,viewport,screenPoint,unproject,animationTime);
-    combatLabels();
+    if(!area.indoor && !area.sealed) MapClouds.draw(ctx,area,viewport,screenPoint,unproject,animationTime);
+    // The bank of cloud that closes off the edge of Pula's world.
+    if(area===Pula) PulaClouds.wisps(ctx,project(0,0,0),
+      {x:-dx/scale,y:-dy/scale,w:width/scale,h:height/scale},time,motionPreference.matches);
+    if(!reveal) combatLabels();
     if (marker?.blocked && time-marker.time<.45) {
       const [x,y]=project(marker.x,marker.y,.08);
       textStyle(ctx,15);
@@ -3431,11 +3887,20 @@
       ctx.setTransform(dpr,0,0,dpr,0,0);
       Aviation.clouds(ctx,width,height,flight);
     }
+    if(area===RomanSplit && !rift) {
+      ctx.setTransform(dpr,0,0,dpr,0,0);
+      Rift.frame(ctx,width,height,animationTime,motionPreference.matches);
+    }
+    if(rift && !bare && !reveal) paintRift(animationTime);
+    if(journey.crossing) paintCrossing();
+    if(journey.travel && !bare) paintTravel();
+    else if(!journey.travel) way=null;
   }
 
   function doorEffects(t) {
     const calm=motionPreference.matches;
     if(area===Split && onScreen(House.door)) sign(House.door.x,House.door.y-.3,1.75+(calm?0:Math.sin(t*3)*.12),"v",0xffd27a);
+    if(area===Split && onScreen(Rift.keyhole)) sign(Rift.keyhole.x,Rift.keyhole.y,2.2+(calm?0:Math.sin(t*2.4)*.1),"*",0xffb84e);
     if(area!==House) return;
     sign(House.exit.x,House.exit.y,.45+(calm?0:Math.sin(t*3)*.08),"v",0xffd27a);
     if(!calm) for(let i=0;i<9;i++) {
@@ -3513,7 +3978,7 @@
     return {name,point,activity,target};
   }
   function activeChartSites() {
-    const live=battle.enemies.filter(enemy=>enemy.hp>0).map(enemy=>
+    const live=battle.enemies.filter(enemy=>enemy.hp>0 && !enemy.inert).map(enemy=>
       activitySite(area.encounter.kinds[enemy.kind].name,enemy,enemy.npc?"service":"danger",
         enemy.approach ?? area.standingPoint(enemy) ?? enemy));
     for(const pickup of battle.pickups) if(pickup.area===area)
@@ -3614,7 +4079,7 @@
       mapCache=document.createElement("canvas");
       mapCache.width=area.width;
       mapCache.height=area.height;
-      const terrain=mapCache.getContext("2d");
+      const terrain=mapCache.getContext("2d",{willReadFrequently:true});
       area.rows.forEach((row,y)=>{
         for(let x=0;x<row.length;) {
           const code=row[x];
@@ -3628,7 +4093,7 @@
     }
     if(area===Split) paintMapCrater();
     if(expandedMap) mapFireLegend.hidden=area!==Split || !Emergency.fires.some(f=>f.delay<=0 && f.heat>0);
-    g.fillStyle="#2a5260";
+    g.fillStyle=area.sealed?area.background:"#2a5260";
     g.fillRect(0,0,minimap.width,minimap.height);
     g.save();
     g.beginPath();
@@ -3677,6 +4142,7 @@
       g.strokeStyle=camera.locked?"#fff0c6bb":"#ffcf80";
       g.lineWidth=1.2; g.stroke();
     }
+    if(area===RomanSplit) Rift.chartSeal(g,RomanSplit.perimeter,px,py);
     const route=car.occupied?car.route:ship.afloat?ship.course:path;
     if(expandedMap && route.length) {
       g.beginPath();
@@ -3810,6 +4276,25 @@
     }
   }
 
+  // The dark wedge that winds back round an ability while it recovers.
+  const recovering=new WeakMap();
+  function sweep(button,wait) {
+    let state=recovering.get(button);
+    if(!state) recovering.set(button,state={peak:0,left:0,share:"0"});
+    if(wait>state.left+1e-6) state.peak=wait;
+    const long=state.peak>1 && wait>0, done=state.left>0 && wait<=0 && state.peak>1;
+    state.left=wait;
+    const share=wait>0 && state.peak ? (Math.ceil(wait/state.peak*40)/40).toFixed(3) : "0";
+    if(share!==state.share) { state.share=share; button.style.setProperty("--wait",share); }
+    if(button.classList.contains("cooling")!==long) button.classList.toggle("cooling",long);
+    // A short recovery only sweeps: greying the coin for it would flicker.
+    if(button.classList.contains("waiting")!==wait>0) button.classList.toggle("waiting",wait>0);
+    if(done) button.classList.add("charged");
+  }
+  for(const {button} of Object.values(skillButtons)) {
+    button.addEventListener("animationend",()=>button.classList.remove("charged"));
+  }
+
   function updateHud() {
     const x = Math.floor(player.x), y = Math.floor(player.y);
     const hp=Math.ceil(battle.hp);
@@ -3830,11 +4315,20 @@
     }
     const hideGarage=!inGarage();
     if (garageAction.hidden!==hideGarage) garageAction.hidden=hideGarage;
+    const hideRift=!canUseKeyhole() || finished || expandedMap;
+    if(riftAction.hidden!==hideRift) riftAction.hidden=hideRift;
+    const riftLabel=battle.items.palaceKey>0?"Turn the Palace Key":"Examine the keyhole";
+    if(riftAction.textContent!==riftLabel) riftAction.textContent=riftLabel;
+    const hideExit=!debugTools || area!==RomanSplit || Boolean(rift) || Boolean(reveal) || finished || expandedMap;
+    if(riftExit.hidden!==hideExit) riftExit.hidden=hideExit;
+    const hideReplay=!debugTools || (area!==RomanSplit && area!==Split) || Boolean(rift) || Boolean(reveal) || finished || expandedMap;
+    if(riftReplay.hidden!==hideReplay) riftReplay.hidden=hideReplay;
+    updatePulaHud();
     const hideBunker=!canUseBunker();
     if(bunkerAction.hidden!==hideBunker) bunkerAction.hidden=hideBunker;
     const hideDoor=!canUseDoor();
     if(doorAction.hidden!==hideDoor) doorAction.hidden=hideDoor;
-    const doorLabel=area===House?"Go outside (F)":"Go inside (F)";
+    const doorLabel=area===House?"Go outside":"Go inside";
     if(doorAction.textContent!==doorLabel) doorAction.textContent=doorLabel;
     driveControls.hidden=!car.occupied;
     if(craneDeck.hidden===works.operating) craneDeck.hidden=!works.operating;
@@ -3892,8 +4386,10 @@
     updateYard(inSplit && !riding && !flight && !finished && !expandedMap);
     updateCementara();
 
-    const hideFlightAction=!canFly();
+    const hideFlightAction=!atGate();
     if(flightAction.hidden!==hideFlightAction) flightAction.hidden=hideFlightAction;
+    const flightLabel=area!==Split?"Return to Split":gateShut()?"Departures closed":"Board flight to Zagreb";
+    if(flightAction.textContent!==flightLabel) { flightAction.textContent=flightLabel; flightAction.title=flightLabel+" (F)"; }
     const challenger=battle.enemies.find(fight.canChallenge);
     const hideChallenge=finished || expandedMap || Boolean(flight) || riding || !challenger;
     if(challengeAction.hidden!==hideChallenge) challengeAction.hidden=hideChallenge;
@@ -3905,16 +4401,18 @@
     const hideGive=finished || expandedMap || Boolean(flight) || riding || !receiver;
     if(giveAction.hidden!==hideGive) giveAction.hidden=hideGive;
     if(receiver) {
-      const label="Give "+area.encounter.kinds[receiver.kind].name.split(" ")[0]+" a "+Items.name(receiver.wants).toLowerCase()+" (F)";
+      const label="Give "+area.encounter.kinds[receiver.kind].name.split(" ")[0]+" a "+Items.name(receiver.wants).toLowerCase();
       if(giveAction.textContent!==label) giveAction.textContent=label;
     }
     renderInventory();
+    stage.classList.toggle("beaming",Boolean(battle.beam));
     const storm=ship.afloat && !ship.cruise && Sailing.distance(ship,Sailing.wreck)<17;
-    const character = flight ? "In flight" : battle.hp<=0 ? "Fallen" : flyingHrt ? "Piloting" : car.occupied ? (car.tank?"Tank":"Driving") : ship.afloat && (ship.attack || ship.sink)?"Ship sinking" : ship.afloat && ship.cruise?"Cruise helm":ship.afloat?(storm?"Storm waters":"Under sail") : battle.dash ? "Veilstepping" :
+    const character = flight ? "In flight" : battle.hp<=0 ? "Fallen" : flyingHrt ? "Piloting" : car.occupied ? (car.tank?"Tank":"Driving") : ship.afloat && (ship.attack || ship.sink)?"Ship sinking" : ship.afloat && ship.cruise?"Cruise helm":ship.afloat?(storm?"Storm waters":"Under sail") : battle.beam ? "Channelling" :
       battle.target?.hp ? area.encounter.kinds[battle.target.kind].name : path.length ? "Walking" : "On foot";
     if (hpBar.value!==hp) {
       hpBar.value=hp;
       hpText.textContent=hp+" / 100";
+      hpBar.closest(".character").dataset.low=String(hp<=30);
     }
     for (const [id,{button,timer}] of Object.entries(skillButtons)) {
       const wait=battle.cooldown[id];
@@ -3923,8 +4421,9 @@
         wait>0 ? Math.ceil(wait*10)/10+"s" : Combat.abilities[id].role;
       if (timer.textContent!==text) timer.textContent=text;
       const helmThrow=tnt && ship.afloat && !car.occupied && !flyingHrt && !ship.sink && !ship.attack;
-      const disabled=(riding && !helmThrow) || finished || wait>0 || Boolean(battle.dash) || expandedMap || Boolean(flight) || (tnt && !(battle.items.tnt>0));
+      const disabled=(riding && !helmThrow) || finished || wait>0 || Boolean(battle.beam) || expandedMap || Boolean(flight) || (tnt && !(battle.items.tnt>0));
       if (button.disabled!==disabled) button.disabled=disabled;
+      sweep(button,wait);
     }
     if (teleportArmed && (riding || finished || flight)) armTeleport(false);
     if (tntArmed && (ship.sink || ship.attack || finished || flight || expandedMap || !(battle.items.tnt>0))) armThrow(false);
@@ -3948,8 +4447,25 @@
     const bunkerNote=inSplit && !flight && battle.hp>0 ? (car.occupied && car.tank ? (tankWarn>0?"Fighter jets scrambled! Three strike runs: one hit and you are dead. Keep moving.":
       tankHint>0?"Right-click or T fires the main gun.":tankKills%HUNT?`Destroyed ${tankKills%HUNT} of ${HUNT}: then the jets come.`:"") :
       !riding ? Bunker.note(bunker,Math.hypot(player.x-Bunker.console.x,player.y-Bunker.console.y)) : "") : "";
-    const note = airNote || heliNote || bunkerNote || (flight ? Aviation.title(flight) : ship.attack ? "Something’s got hold of the keel." :
-      storm ? "Broken mast ahead. Give the wreck a wide berth." : ship.afloat && ship.aground ? (ship.aground.pulling ? "Full astern… hold on while she slides off." : "Aground in the shallows! Tap or steer back towards open water.") : teleportArmed ? "Rift Step: tap where to land. Zoom out or open the map for farther." : tntArmed ? (phoneZoom.matches ? "TNT: tap inside the circle to throw. Tap the TNT button again to cancel." : "TNT: click where it should land. Press T again to cancel.") : defeated ? area.encounter.kinds[defeated.kind].name+" defeated." : holeNote || wish || "");
+    const riftLine=riftNote && time<riftNote.until ? riftNote.text : "";
+    // Only one message shows at a time: the first of these that has words.
+    const [note,kind,heading]=[
+      [riftLine,"story","Story"],
+      [airNote,clear?"safe":"danger",clear?"Clear":"Air raid"],
+      [heliNote,"hint","Helicopter"],
+      [bunkerNote,tankWarn>0?"danger":"hint",car.occupied?"Tank":"Bunker"],
+      [flight?Aviation.title(flight):"","travel","Journey"],
+      [ship.attack?"Something’s got hold of the keel.":"","danger","Danger"],
+      [storm?"Broken mast ahead. Give the wreck a wide berth.":"","warn","Storm"],
+      [ship.afloat && ship.aground ? (ship.aground.pulling?"Full astern… hold on while she slides off.":"Aground in the shallows! Tap or steer back towards open water."):"","warn","Aground"],
+      [teleportArmed?"Tap where to land. Zoom out or open the map for farther.":"","aim","Teleport"],
+      [tntArmed?(phoneZoom.matches?"Tap inside the circle to throw. Tap the TNT button again to cancel.":"Click where it should land. Press T again to cancel."):"","aim","TNT"],
+      [defeated?area.encounter.kinds[defeated.kind].name+" defeated.":"","win","Victory"],
+      [holeNote,"danger","Telegrin"],
+      [wish,"quest","Request"]
+    ].find(entry=>entry[0]) ?? ["","info",""];
+    if(objective.dataset.kind!==kind) objective.dataset.kind=kind;
+    if(objective.dataset.title!==heading) objective.dataset.title=heading;
     objective.classList.toggle("strike-warning",Boolean(airWarning && !clear));
     objective.classList.toggle("strike-clear",Boolean(clear));
     if (note!==objective.textContent) objective.textContent=note;
@@ -3986,6 +4502,7 @@
       } else if (saved.scene) saved.scene.restorePending=true;
     }
     Demolition.reset();
+    Pula.restoreTiles(); SplitLife.settle(); scenery.forget(Pula); staleScenery=null;
     Emergency.reset();
     AirResponse.reset();
     Canadair.reset();
@@ -4000,7 +4517,10 @@
     leaveCrane(); works.reset(); yardView.reset();
     voyage.reset();ship=voyage.active;boarding=false;sailAfterBoard=null;walkAfterLanding=null;
     liner.reset();
+    cancelRift();
+    journey.reset(); bout.reset(); StarMachine.rest();
     fight.reset();
+    StartingKit.grant(battle.items);
     cement.reset();
     finished=false;
     complete.hidden=true;
@@ -4050,15 +4570,12 @@
       mapViews.oldTown.hidden=area!==Split;
       document.querySelector("#map-title").textContent=area.mapName;
       minimap.setAttribute("aria-label",area.mapName+". Select a point to travel.");
-      flightAction.textContent=area===Split?"Board flight to Zagreb":"Return to Split";
-      flightAction.title=flightAction.textContent+" (F)";
       labelWalkingCanvas();
     }
     fight.enterArea(area,area.encounter);
     Object.assign(player,arrival);
     refreshChartDestinations(area.roomAt(player.x,player.y)?.name);
     cancelGesture();
-    pendingMove=null;
     path=[];
     aim=null;
     hovered=null;
@@ -4081,13 +4598,13 @@
 
   function labelWalkingCanvas() {
     canvas.setAttribute("aria-label",area.mapName.replace(/ map$/,"")+
-      ". Select the ground to walk. Q attacks, W teleports, E runs, and T throws TNT.");
+      ". Select the ground to walk. Q attacks, W teleports, E fires a beam, and T throws TNT.");
   }
 
   // The house door, from either side. A cracked or fallen house stays shut.
   const testHouseIndex=Split.objects.findIndex(o=>o.type==="house" && o.x===82 && o.y===-49);
   function canUseDoor() {
-    if(finished || flight || expandedMap || ship.afloat || car.occupied || AirResponse.piloted || battle.dash) return false;
+    if(finished || flight || expandedMap || ship.afloat || car.occupied || AirResponse.piloted || battle.beam) return false;
     if(area===House) return Math.hypot(player.x-House.exit.x,player.y-House.exit.y)<=1.2;
     return area===Split && Math.hypot(player.x-House.door.x,player.y-House.door.y)<=1.3 &&
       Demolition.infoOf(Demolition.stateOf(Split),testHouseIndex).status==="standing";
@@ -4107,14 +4624,938 @@
   }
   doorAction.addEventListener("click",useDoor);
 
-  function canFly() {
-    if(area===House) return false;
-    if(finished || flight || expandedMap || ship.afloat || car.occupied || AirResponse.piloted || battle.dash) return false;
+  // ---------------------------------------------------------------------------
+  // The Palace Key (rift.js, roman-split.js). Turning it in the Peristil keyhole
+  // changes the area under the hero's feet: both maps share tile coordinates, so
+  // neither the hero nor the camera moves. The world holds still meanwhile.
+  const riftAction=document.querySelector("#rift-action"), riftExit=document.querySelector("#rift-exit");
+  // Testing only: index.html?debug (or #debug) offers a way out of the realm.
+  const debugTools=/[?#&]debug\b/.test(location.search+location.hash);
+  // rift: the transition under way. riftReturn: where to put the hero back.
+  let rift=null, riftReturn=null, riftSnapshot=null, riftBeyond=null, riftNote=null;
+  const sayRift=(text,seconds=4)=>{ riftNote={text,until:time+seconds}; lastHud=""; };
+  const canUseKeyhole=()=>!rift && onFoot() && battle.hp>0 && !battle.beam && !hole.dead && Rift.near(player);
+  function useKeyhole() {
+    if(!canUseKeyhole()) return false;
+    if(!(battle.items.palaceKey>0)) { sayRift(Rift.hint,3.5); updateHud(); return true; }
+    // The key stays in the bag for now.
+    startRift(Rift.enter(motionPreference.matches));
+    return true;
+  }
+  // Releases the realm. Only the debug button calls it until there is a fight to win.
+  function unlockRealm() {
+    if(area!==RomanSplit || rift || finished || !riftReturn) return false;
+    const from={x:camera.x,y:camera.y};
+    startRift({...Rift.unlock(motionPreference.matches),from},false);
+    return true;
+  }
+  function startRift(next,follows=true) {
+    boarding=false; sailAfterBoard=null; walkAfterLanding=null;    path=[]; marker=null; hovered=null; aim=null; battle.target=null; battle.beam=null;
+    clearDriveInput(); armTeleport(false); armThrow(false); cancelGesture();
+    setMapExpanded(false); setInventoryOpen(false);
+    if(follows) setCameraLocked(true);
+    rift=next; riftNote=null;
+    if(next.kind==="enter") {
+      riftReturn={x:player.x,y:player.y,angle:player.angle};
+      freshRealm();
+      startReveal();
+    }
+    stage.inert=true; controls.inert=true;
+    lastHud=""; lastDraw=-Infinity;
+    updateHud();
+  }
+  // The modern city's baked picture, baked far enough round the palace to cut.
+  function modernBeyond() {
+    const picture={still,left,top,columns:world.columns,rows:world.rows,cellX:world.cellX,cellY:world.cellY};
+    const cells=Rift.silhouetteCells(project,picture,RomanSplit.perimeter);
+    ensureBaked(cells.c0,cells.r0,cells.c1,cells.r1);
+    return Rift.silhouette(picture,cells,RomanSplit.perimeter,unit);
+  }
+  // The moment the areas change over: keep a picture of the view as it was, to
+  // show outside the ring as it grows (or inside it as it closes).
+  function crossRift() {
+    const outbound=rift.kind==="enter";
+    if(!outbound) Object.assign(player,{x:riftReturn.x,y:riftReturn.y,angle:riftReturn.angle});
+    follow();
+    paint(true);
+    riftSnapshot=document.createElement("canvas");
+    riftSnapshot.width=canvas.width; riftSnapshot.height=canvas.height;
+    riftSnapshot.getContext("2d",{willReadFrequently:true}).drawImage(canvas,0,0);
+    if(outbound) {
+      riftBeyond=modernBeyond();
+      colossusLayer=colossusNext=null;
+    // Leaving the realm ends its fight: the star machine has nothing to resume.
+    } else bout.reset();
+    const held=zoom, angle=player.angle;
+    enterArea(outbound?RomanSplit:Split,{x:player.x,y:player.y});
+    zoom=held; player.angle=angle;
+    if(outbound) clearOfColossus();
+    updateCameraZoom();
+    viewport.scale=viewport.base*viewZoomNow()/unit;
+    follow();
+    // Far enough to sweep past every corner of the screen.
+    rift.max=4+Math.max(...[[0,0],[viewport.width,0],[viewport.width,viewport.height],[0,viewport.height]].map(([x,y])=>{
+      const point=unproject(x,y);
+      const origin=outbound?Boss.art.spot:Rift.keyhole;
+      return Math.hypot(point.x-origin.x,point.y-origin.y);
+    }));
+  }
+  function endRift() {
+    const outbound=rift.kind==="enter";
+    rift=null; riftSnapshot=null;
+    if(outbound) return;
+    stage.inert=false; controls.inert=false;
+    riftReturn=null; riftBeyond=null;
+    sayRift("The seal breaks. Split returns.");
+    lastHud=""; lastDraw=-Infinity; mapStamp=-Infinity;
+    canvas.focus({preventScroll:true});
+
+  }
+  // Restart drops the whole thing, mid-change or not.
+  function cancelRift() {
+    rift=null; riftSnapshot=null; riftBeyond=null; riftReturn=null; riftNote=null;
+    if(reveal) releaseReveal();
+    reveal=null; risen=false; colossusLayer=colossusNext=null;
+    realmCast=Boss.art.statues(); vistaOn=true; vista=0;
+    RomanSplit.block([]); Boss.art.clearGrit();
+  }
+
+  // ---------------------------------------------------------------------------
+  // Anubis (devourer.js): its entrance, the camera that frames it, how it
+  // is drawn and the fresh start the realm gets on every visit. The statues and
+  // he are scenery with a life of their own, not enemies: nothing hits them yet.
+  const revealSkip=document.querySelector("#reveal-skip"), riftReplay=document.querySelector("#rift-replay");
+  // It drifts: everything that draws it asks where it is now.
+  const duel=Boss.moves.create(Boss.art.spot,Boss.art.facing);
+  // The fight's health and its one move to Pula (encounter.js). Both areas hold it.
+  const bout=Encounter.create(Boss);
+  bout.follow(()=>duel.state);
+  RomanSplit.encounter=bout.encounter; Pula.encounter=bout.encounter;
+  const bossArea=()=>bout.state.stage==="arena" ? Pula : RomanSplit;
+  const monsterHere=()=>Boolean(reveal) || risen && area===bossArea() && !journey.gone;
+  const colossusActor={get x() { return duel.state.x; },get y() { return duel.state.y; }};
+  // duelHeld: tests stop its attacks to look at everything else.
+  let duelEnv=null, duelTiles="", duelHeld=false;
+  const standOn=where=>{
+    const cells=Boss.moves.footprint(where), key=bout.state.stage+cells.join();
+    if(key===duelTiles) return;
+    duelTiles=key;
+    bossArea().block(cells);
+    clearOfColossus();
+  };
+  const lerp=(a,b,k)=>a+(b-a)*k, unitRange=v=>Math.max(0,Math.min(1,v));
+  let realmCast=Boss.art.statues();
+  // reveal: the entrance under way. risen: he stands.
+  let reveal=null, risen=false;
+  // The view that keeps him whole while the hero is near, until the player zooms.
+  let vista=0, vistaOn=true;
+
+  // Pula, whole again: a new fight begins in an unbroken city.
+  function rebuildPula() {
+    const saved=bakedAreas.get(Pula);
+    const marked=Demolition.damaged(Pula) || saved?.scene.dirty.length || saved?.scene.extras.length;
+    Demolition.clear(Pula);
+    Pula.restoreTiles();
+    scenery.forget(Pula);
+    staleScenery=null;
+    if(marked) {
+      bakedAreas.delete(Pula);
+      if(area===Pula) { still=null; loadWorld(); layers.length=0; }
+    }
+  }
+  function freshRealm() {
+    bout.reset(); journey.reset();
+    rebuildPula();
+    const saved=bakedAreas.get(RomanSplit);
+    const marked=Demolition.damaged(RomanSplit) || saved?.scene.dirty.length || saved?.scene.extras.length;
+    Demolition.clear(RomanSplit);
+    RomanSplit.restoreTiles(); RomanSplit.block([]);
+    if(marked) {
+      bakedAreas.delete(RomanSplit);
+      if(area===RomanSplit) { still=null; loadWorld(); layers.length=0; }
+    }
+    blasts.length=0; battle.shots=[];
+    reveal=null; risen=false; colossusLayer=colossusNext=null;
+    duel.reset(); duelTiles="";
+    realmCast=Boss.art.statues(); vistaOn=true; vista=0;
+    Boss.art.clearGrit();
+    mapStamp=-Infinity; lastDraw=-Infinity;
+  }
+  function standColossus() {
+    risen=true;
+    bout.begin();
+    duelTiles=""; standOn(duel.state);
+    Boss.art.stepStatues(realmCast,Boss.art.beats.end);
+  }
+  // The hero never ends up inside him: step them to the nearest open ground.
+  function clearOfColossus() {
+    const home=bossArea();
+    if(area!==home || !risen || bout.state.status==="won" || home.canTravel(player,player)) return;
+    for(let r=.25;r<6;r+=.25) for(let k=0;k<24;k++) {
+      const spot={x:player.x+Math.cos(k*Math.PI/12)*r,y:player.y+Math.sin(k*Math.PI/12)*r};
+      if(home.canTravel(spot,spot)) { Object.assign(player,spot); return; }
+    }
+  }
+  function startReveal() {
+    risen=false;
+    duel.reset(); duelTiles="";
+    reveal={t:0,last:-1,hold:false,pack:motionPreference.matches?[]:Boss.art.gatherCats(),from:{x:player.x,y:player.y}};
+    duel.state.pack=reveal.pack.length ? reveal.pack : undefined;
+    realmCast=Boss.art.statues(); colossusLayer=colossusNext=null;
+    RomanSplit.block([]); Boss.art.clearGrit();
+    boarding=false; sailAfterBoard=null; walkAfterLanding=null;    path=[]; marker=null; hovered=null; aim=null; battle.target=null; battle.beam=null;
+    clearDriveInput(); armTeleport(false); armThrow(false); cancelGesture();
+    setMapExpanded(false); setInventoryOpen(false); setCameraLocked(true);
+    vistaOn=true; vista=1; riftNote=null;
+    stage.inert=true; controls.inert=true; stage.classList.add("cinematic");
+    revealSkip.hidden=false; revealSkip.focus({preventScroll:true});
+    lastHud=""; lastDraw=-Infinity;
+    updateHud();
+  }
+  function releaseReveal() {
+    stage.inert=false; controls.inert=false; stage.classList.remove("cinematic");
+    revealSkip.hidden=true;
+  }
+  function endReveal() {
+    if(!reveal) return;
+    if(rift) {
+      if(area===Split) crossRift();
+      endRift();
+    }
+    Object.assign(player,Boss.art.mark);
+    reveal=null; colossusLayer=colossusNext=null;
+    standColossus();
+    releaseReveal();
+    sayRift("Anubis has sealed Roman Split.",1.8);
+    lastHud=""; lastDraw=-Infinity; mapStamp=-Infinity;
+    canvas.focus({preventScroll:true});
+  }
+  const facingColossus=()=>Math.atan2(-(duel.state.x-player.x),duel.state.y-player.y);
+  // One-off shocks and showers of stone, each at its moment on the timeline.
+  function revealBeat(name) {
+    const {x,y}=Boss.art.spot;
+    const stones=(where,z,n,options)=>Boss.art.scatter(where[0],where[1],z,n,options);
+    const dust=(where,n,spread)=>stones(where,.1,n,{dust:true,spread,up:.5,out:2.4,size:2});
+    if(name==="crack") dust([x,y],6,.45);
+    if(name==="pour") dust([x,y],8,.8);
+    if(name==="gather") shakeAt(x,y,9);
+    if(name==="form") shakeAt(x,y,12);
+    if(name==="burst") { shakeAt(x,y,22); stones([x,y],.2,90,{up:4,out:4,spread:2}); dust([x,y],80,3.4); }
+    if(name==="command") shakeAt(x,y,12);
+    if(name==="grip") { const s=realmCast[1]; stones([s.x+.7,s.y+1.35],.35,22,{up:.4,out:.5,spread:.25,size:.7}); }
+    if(name==="landed") { const g=realmCast[0]; shakeAt(g.x,g.y,7); dust([g.x,g.y+.3],22,.7); }
+  }
+  const revealBeats=()=>{
+    const b=Boss.art.beats;
+    return {crack:b.crack,pour:b.pour,gather:b.gather,form:b.form,burst:b.burst,command:b.command,grip:b.grip+.28,landed:b.step+.43};
+  };
+  function stepReveal(dt) {
+    const calm=motionPreference.matches, beats=Boss.art.beats;
+    if(!reveal.hold) reveal.t+=dt;
+    const t=reveal.t;
+    player.angle=facingColossus();
+    if(calm) {
+      // Reduced motion: it fades in where it hangs, with nothing moving.
+      Object.assign(player,Boss.art.mark);
+      Boss.art.stepStatues(realmCast,beats.end);
+      if(t>=Boss.art.calmEnd) endReveal();
+      return;
+    }
+    // The wave throws the hero back into the foreground.
+    const k=Rift.smooth(unitRange((t-beats.burst-.65)/.68));
+    player.x=lerp(reveal.from.x,Boss.art.mark.x,k); player.y=lerp(reveal.from.y,Boss.art.mark.y,k);
+    for(const [name,at] of Object.entries(revealBeats())) if(at>reveal.last && at<=t) revealBeat(name);
+    // A low tremor builds as the pile grows.
+    if(t>beats.pour && t<beats.burst) shakeAt(Boss.art.spot.x,Boss.art.spot.y,.5+2*(t-beats.pour)/(beats.burst-beats.pour));
+    if(t>beats.form) RomanSplit.block(Boss.art.footprint);
+    Boss.art.stepStatues(realmCast,t);
+    reveal.last=t;
+    if(t>=beats.end) endReveal();
+  }
+  // The beam cuts through whatever it sweeps, and a falling soul cracks what it hits.
+  function strikeMasonry(spots,amount) {
+    if(area===Pula) return;
+    const orders=new Map(), dirty=emptyRect();
+    for(const {x,y} of spots) {
+      const result=Demolition.chip(area,x,y,amount);
+      growCracks(dirty,result);
+      for(const order of result.collapses) orders.set(order.index+":"+(order.bays ?? ""),order);
+    }
+    for(const order of orders.values()) {
+      const r=beginCollapse({...order,source:"devourer"});
+      if(r) grow(dirty,r.c0,r.r0,r.c1,r.r1);
+    }
+    queueRepaint(dirty);
+    mapStamp=-Infinity;
+  }
+  function burnLine(act,angle,reach) {
+    const spots=[];
+    for(let r=2;r<=reach;r+=.9) spots.push({x:act.x+Math.cos(angle)*r,y:act.y+Math.sin(angle)*r});
+    strikeMasonry(spots,90);
+    shakeAt(act.x,act.y,9);
+    const end=spots[2+Math.floor(Math.random()*(spots.length-2))];
+    Boss.art.scatter(end.x,end.y,.2,5,{up:2.4,spread:.4,out:1.6,size:.9});
+    Demolition.puff(area,end.x,end.y,.5,3,[150,200,190]);
+  }
+  function duelEvent(name,what) {
+    const stones=(x,y,z,n,options)=>Boss.art.scatter(x,y,z,n,options);
+    if(name==="pounce") {
+      shakeAt(what.x,what.y,6);
+      stones(what.x,what.y,.1,14,{dust:true,spread:.7,up:.8,out:1.8,size:1.3});
+    }
+    if(name==="fire") shakeAt(what.x,what.y,14);
+    if(name==="meteor") {
+      shakeAt(what.x,what.y,9);
+      stones(what.x,what.y,.1,20,{up:3,spread:.7,out:2.4,size:1});
+      stones(what.x,what.y,.1,10,{dust:true,spread:.9,up:.5,out:2,size:1.8});
+      strikeMasonry([what,{x:what.x+1,y:what.y},{x:what.x-1,y:what.y},{x:what.x,y:what.y+1},{x:what.x,y:what.y-1}],70);
+    }
+    if(name==="vortex") sayRift("It is pulling you in. Run!",2.5);
+    if(name==="dragged") { shakeAt(what.x,what.y,3); if(Math.random()<.25) stones(what.x,what.y,.1,1,{dust:true,spread:.3,up:.3,out:.4,size:1.4}); }
+    if(name==="bite") { shakeAt(what.x,what.y,24); stones(what.x,what.y,3,40,{up:2,spread:1.5,out:3.4}); }
+  }
+  duelEnv={player,
+    get area() { return bossArea(); },
+    get statues() { return bout.state.stage==="realm" ? realmCast : []; },
+    hurt(amount,cause) {
+      const before=battle.hp;
+      fight.hurtPlayer(amount,cause);
+      return battle.hp<before;
+    },
+    burn:burnLine,event:duelEvent};
+  function stepDuel(dt) {
+    bout.state.present=area===bossArea();
+    if(!bout.state.present || bout.state.status!=="fighting" || !risen || reveal || battle.hp<=0) return;
+    // Where the hero walks to when told to attack it from too far off.
+    const dx=player.x-duel.state.x, dy=player.y-duel.state.y, far=Math.hypot(dx,dy) || 1;
+    bout.proxy.approach={x:duel.state.x+dx/far*4.2,y:duel.state.y+dy/far*4.2};
+    bout.proxy.alert=true;
+    // The moment it is brought to 30% the fight goes to Pula, held or not.
+    if(bout.state.crossDue && area===RomanSplit) { journey.startCrossing(); return; }
+    if(bout.state.hp<=0) { journey.startVictory(); return; }
+    if(duelHeld) return;
+    const from={x:player.x,y:player.y};
+    duel.step(dt,duelEnv);
+    bout.state.exposed=Boolean(duel.exposed);
+    standOn(duel.state);
+    // Dragged or thrown: a walk that would now cross a wall is dropped.
+    if((player.x!==from.x || player.y!==from.y) && path.length && !area.canTravel(player,path[0])) { path=[]; marker=null; }
+  }
+  // The dark that comes with it, over the ground and walls but under the figures.
+  function realmGloom() {
+    if(!reveal && !(area===RomanSplit && risen)) return;
+    const gloom=colossusPose().gloom*(reveal && motionPreference.matches ? unitRange(reveal.t/1.2) : 1);
+    ctx.save();
+    ctx.setTransform(1,0,0,1,0,0);
+    ctx.fillStyle=`rgba(14,8,34,${gloom})`;
+    ctx.fillRect(0,0,ctx.canvas.width,ctx.canvas.height);
+    ctx.restore();
+  }
+
+  // Camera: screen tiles round his feet (right +, down +) → a place to look.
+  function frameOn(box,view,hero) {
+    const {width,height,base}=viewport, anchor=width<750?.61:.59;
+    const fit=Math.min(width*.97/((box.right-box.left)*base),(height-56)/((box.bottom-box.top)*base));
+    const zoomTo=Math.max(minimumZoom(),Math.min(1,fit));
+    const size=base*(hero?Math.min(view,Math.max(zoomTo,Math.min(view,.55))):zoomTo);
+    let u=(box.left+box.right)/2, v=(box.top+box.bottom)/2+(anchor-.5)*height/size;
+    if(hero) {
+      // Whatever else it holds, the view never lets go of the hero.
+      u=Math.max(hero.u-.38*width/size,Math.min(hero.u+.38*width/size,u));
+      v=Math.max(hero.v-(.92-anchor)*height/size,Math.min(hero.v+(anchor-.3)*height/size,v));
+    }
+    return {x:duel.state.x+u*axisX+v/slope*axisY,y:duel.state.y-u*axisY+v/slope*axisX,zoom:size/base};
+  }
+  // Where the camera and zoom go in the realm, given the player's own zoom.
+  function realmFraming(view) {
+    if(!viewport || (!reveal && area!==RomanSplit) || rift?.kind==="unlock" || !(reveal || risen)) return null;
+    const box=Boss.art.frame, {mark,beats}=Boss.art, spot=duel.state;
+    const screen=p=>({u:(p.x-spot.x)*axisX-(p.y-spot.y)*axisY,v:((p.x-spot.x)*axisY+(p.y-spot.y)*axisX)*slope});
+    const result={x:player.x,y:player.y,zoom:view};
+    const k=vista;
+    if(k>.001) {
+      const hero=screen(reveal?mark:player), statues=realmCast.map(screen);
+      // Statues he has walked away from drop out of the frame.
+      const by=reveal ? statues : statues.filter(p=>Math.hypot(p.u,p.v/slope)<9);
+      const near=frameOn({left:Math.min(box.left,hero.u-.8,...by.map(p=>p.u-2)),
+        right:Math.max(box.right,hero.u+.8,...by.map(p=>p.u+1.7)),
+        top:Math.min(box.top,hero.v-2.6),bottom:Math.max(box.bottom,hero.v+.6,...by.map(p=>p.v+.5))},view,hero);
+      result.x=lerp(result.x,near.x,k); result.y=lerp(result.y,near.y,k);
+      result.zoom=lerp(view,Math.min(view,near.zoom),k);
+    }
+    if(reveal) {
+      // The whole stage for the entrance: him, both statues and the hero.
+      const calm=motionPreference.matches;
+      const w=calm?1:Rift.smooth(unitRange((reveal.t-.15)/.85))*
+        (1-Rift.smooth(unitRange((reveal.t-beats.release)/(beats.end-beats.release))));
+      const all=[screen(mark),...realmCast.map(screen)];
+      const stageView=frameOn({left:Math.min(box.left,...all.map(p=>p.u-2.1)),right:Math.max(box.right,...all.map(p=>p.u+1.9)),
+        top:Math.min(box.top-.6,all[1].v-7),bottom:Math.max(...all.map(p=>p.v+1.1))},view);
+      result.x=lerp(result.x,stageView.x,w); result.y=lerp(result.y,stageView.y,w);
+      result.zoom=lerp(result.zoom,stageView.zoom,w);
+    }
+    return result;
+  }
+  function stepVista(dt) {
+    if(!reveal && area!==RomanSplit) return;
+    const d=Math.hypot(player.x-duel.state.x,player.y-duel.state.y);
+    const want=reveal ? 1 : risen && vistaOn ? unitRange((14-d)/4) : 0;
+    vista+=(want-vista)*Math.min(1,dt*(vistaOn?2.5:12));
+    Boss.art.stepGrit(dt);
+  }
+
+  // He is far bigger than any other figure, so he has his own grid, sized to
+  // the pose, and his own cached picture.
+  const colossusCell={x:1.55,y:2.1};
+  // Its picture costs far more than a frame has to spare, so it is rasterised on
+  // one frame, painted on the next, and between redraws only copied, sliding
+  // with the monster. Two sets of cells, so the one on screen is never overwritten.
+  let colossusLayer=null, colossusNext=null, colossusTurn=0;
+  const colossusBuffers=[null,null];
+  const colossusCanvas=document.createElement("canvas"), colossusSurface={};
+  const colossusPose=()=>Boss.art.pose(!reveal || motionPreference.matches ? Boss.art.beats.end+1 : reveal.t);
+  function renderColossus(p) {
+    const calm=motionPreference.matches, {x:cx,y:cy}=colossusCell;
+    const at=duel.state;
+    const {mesh,glows,raised}=Boss.art.model(p,calm?0:time,{calm,
+      pack:at.pack,place:{x:at.x,y:at.y,facing:at.facing},act:journey.act() ?? (risen?duel.pose():{})});
+    let u0=Infinity,u1=-Infinity,v0=Infinity,v1=-Infinity;
+    for(const face of mesh) for(const [px,py,pz] of face.vertices) {
+      const [u,v]=project(px,py,pz);
+      if(u<u0) u0=u; if(u>u1) u1=u; if(v<v0) v0=v; if(v>v1) v1=v;
+    }
+    if(!mesh.length) return null;
+    const c0=Math.floor(u0/cx)-2, r0=Math.floor(v0/cy)-2;
+    const columns=Math.ceil((Math.ceil(u1/cx)+3-c0)/16)*16, rows=Math.ceil((Math.ceil(v1/cy)+3-r0)/16)*16;
+    const grid={columns,rows,cellX:cx,cellY:cy};
+    colossusTurn=1-colossusTurn;
+    let pixels=colossusBuffers[colossusTurn];
+    if(!pixels || pixels.columns!==columns || pixels.rows!==rows)
+      pixels=colossusBuffers[colossusTurn]={columns,rows,...buffer(grid),edge:new Uint8Array(columns*rows)};
+    const {depth,glyphs,colors,edge}=pixels;
+    depth.fill(-Infinity); glyphs.fill(0); edge.fill(0);
+    raster(pixels,mesh,grid,(px,py,pz)=>{ const [u,v,d]=project(px,py,pz); return [u-c0*cx,v-r0*cy,d]; });
+    // An inked line where one part passes in front of another: an arm over
+    // the chest, one finger over the next.
+    for(let i=columns;i<columns*(rows-1);i++) {
+      if(!glyphs[i]) continue;
+      for(const j of [i-1,i+1,i-columns,i+columns]) if(glyphs[j] && depth[j]-depth[i]>.3) { edge[i]=1; break; }
+    }
+    for(let i=0;i<columns*rows;i++) {
+      if(!glyphs[i]) continue;
+      const col=Math.floor((c0+i%columns+.5)*cx/world.cellX), row=Math.floor((r0+Math.floor(i/columns)+.5)*cy/world.cellY);
+      if(!reveal && sceneDepth(col,row)>depth[i]+.14) { glyphs[i]=0; continue; }
+      if(edge[i]) { const c=colors[i]; colors[i]=(c>>1&0x7f7f7f); }
+    }
+    return {ox:c0*cx,oy:r0*cy,w:columns*cx,h:rows*cy,c0,r0,columns,rows,depth,glyphs,glows,raised,pose:p,now:time,
+      stamp:demolitionStats.repaints,grid,pixels,anchor:project(at.x,at.y,0)};
+  }
+  function paintColossus(job) {
+    const {w,h,grid,pixels}=job, k=viewport.dpr*viewport.scale;
+    const width=Math.ceil(w*k), height=Math.ceil(h*k);
+    if(colossusCanvas.width!==width || colossusCanvas.height!==height) {
+      colossusCanvas.width=width; colossusCanvas.height=height;
+    }
+    const g=colossusCanvas.getContext("2d",{willReadFrequently:true});
+    g.setTransform(1,0,0,1,0,0);
+    g.clearRect(0,0,width,height);
+    g.setTransform(k,0,0,k,0,0);
+    paintFigure(g,grid,pixels,0,0,undefined,true,true,colossusSurface);
+    return {...job,k,baseX:job.ox,baseY:job.oy};
+  }
+  function drawColossus(now) {
+    const calm=motionPreference.matches, live=reveal && !calm;
+    const L=colossusLayer;
+    // It writhes all the time, and is redrawn most often while it attacks or drifts.
+    const busy=live || journey.holding() || journey.falling || risen && (duel.state.act || duel.state.pace>0);
+    if(colossusNext) { colossusLayer=paintColossus(colossusNext); colossusNext=null; }
+    else if(!L || L.stamp!==demolitionStats.repaints || L.k!==viewport.dpr*viewport.scale ||
+      time-L.now>=(busy?1/20:1/14) || time<L.now) {
+      colossusNext=renderColossus(colossusPose());
+      // With nothing to show yet, there is no waiting.
+      if(!L && colossusNext) { colossusLayer=paintColossus(colossusNext); colossusNext=null; }
+    }
+    const layer=colossusLayer;
+    // Falling into the Arena from the crossing, or sinking as it dies.
+    const lift=journey.lift(), fall=journey.falling;
+    if(!layer || lift===null) return;
+    ctx.save();
+    if(reveal && calm) ctx.globalAlpha=unitRange(reveal.t/1.2);
+    if(lift) ctx.translate(0,-lift*rise*unit);
+    if(fall) {
+      // It shudders and goes down into the sand, fading.
+      const foot=project(duel.state.x,duel.state.y,0)[1];
+      ctx.beginPath(); ctx.rect(layer.ox-unit*4,layer.oy-unit*4,layer.w+unit*8,foot-layer.oy+unit*5); ctx.clip();
+      ctx.globalAlpha=1-Rift.smooth(unitRange((fall-.45)/.55));
+      ctx.translate(calm?0:Math.sin(time*47)*unit*.12*fall,calm?0:fall*fall*unit*6);
+    }
+    // Carried along since it was drawn, and set on a whole pixel.
+    const here=project(duel.state.x,duel.state.y,0), k=layer.k;
+    const slideX=here[0]-layer.anchor[0], slideY=here[1]-layer.anchor[1];
+    layer.ox=layer.baseX+slideX; layer.oy=layer.baseY+slideY;
+    copyKept(colossusCanvas,layer.ox,layer.oy,k);
+    // The storm in the eyes, heart and joints, where nothing stands in front of it.
+    ctx.globalCompositeOperation="lighter";
+    const strength0=ctx.globalAlpha;
+    const sprite=Lamps.sprite(Boss.art.glowColor), p=layer.pose;
+    const pulse=now ? .85+.15*Math.sin(now*2.1) : 1;
+    for(const {at,size,strength,eye} of layer.glows) {
+      const lit=eye ? strength : strength*p.eyes*pulse;
+      if(lit<=.02) continue;
+      let [u,v,d]=project(...at);
+      u+=slideX; v+=slideY;
+      const col=Math.floor((u-layer.ox)/colossusCell.x), row=Math.floor((v-layer.oy)/colossusCell.y);
+      const i=row*layer.columns+col;
+      if(!layer.glyphs[i] || layer.depth[i]>d+.45) continue;
+      const r=unit*size;
+      ctx.globalAlpha=Math.min(1,lit*(eye?.85:.5))*strength0;
+      ctx.drawImage(sprite,u-r/2,v-r/2,r,r);
+    }
+    ctx.restore();
+  }
+  // Walked round behind him, the hero shows through as an outline.
+  function heroBehindColossus() {
+    const L=colossusLayer, painted=paintedActors.find(a=>a.actor===player);
+    if(!L || !painted) return;
+    const {ox,oy,grid,glyphs}=painted, path=new Path2D();
+    let any=false;
+    for(let i=0;i<glyphs.length;i++) {
+      if(!glyphs[i]) continue;
+      const x=i%grid.columns, y=Math.floor(i/grid.columns);
+      if(glyphs[i-1] && glyphs[i+1] && glyphs[i-grid.columns] && glyphs[i+grid.columns]) continue;
+      const u=ox+(x+.5)*grid.cellX, v=oy+(y+.5)*grid.cellY;
+      const col=Math.floor((u-L.ox)/colossusCell.x), row=Math.floor((v-L.oy)/colossusCell.y);
+      if(col<0 || col>=L.columns || row<0 || row>=L.rows || !L.glyphs[row*L.columns+col]) continue;
+      path.rect(ox+x*grid.cellX,oy+y*grid.cellY,grid.cellX,grid.cellY); any=true;
+    }
+    if(!any) return;
+    ctx.save();
+    ctx.globalCompositeOperation="difference";
+    ctx.fillStyle="#fff";
+    ctx.fill(path);
+    ctx.restore();
+  }
+  // Testing only: put the realm back and play the entrance again.
+  function replayReveal() {
+    if(!debugTools || rift || reveal || finished || battle.hp<=0) return;
+    const byKeyhole={x:43.4,y:33.2};
+    if(area===RomanSplit) {
+      enterSplit();
+      startRift(Rift.enter(motionPreference.matches));
+    } else if(area===Split) {
+      if(!onFoot()) { sayRift("Step ashore or out of the car first."); return; }
+      Object.assign(player,byKeyhole);
+      battle.items.palaceKey=Math.max(1,battle.items.palaceKey||0);
+      setCameraLocked(true);
+      startRift(Rift.enter(motionPreference.matches));
+    }
+  }
+  // ---------------------------------------------------------------------------
+  // The fight's move to Pula, the city and the way home (pula-stage.js).
+  const crankAction=document.querySelector("#crank-action"), bossWeaken=document.querySelector("#boss-weaken"),
+    pulaVisit=document.querySelector("#pula-visit"), bossBar=document.querySelector("#boss-bar"),
+    bossBarName=document.querySelector("#boss-bar-name"), bossBarNote=document.querySelector("#boss-bar-note"),
+    bossBarTrack=document.querySelector("#boss-bar-track"), bossBarFill=document.querySelector("#boss-bar-fill"),
+    bossBarGhost=document.querySelector("#boss-bar-ghost"), bossBarMark=document.querySelector("#boss-bar-mark");
+  const scenery=Scenery.create({project,raster,buffer,world,stampW:6,stampH:8,copyStamp:(...a)=>copyStamp(...a),ensureBaked,
+    stamp:(glyph,ink)=>glyphStamp(glyph,ink,"terrain"),
+    staticDepth:(col,row)=>still.depth[row*world.columns+col],
+    // Things that move are lit without the baked shadows.
+    lit(draw) { const saved=sampleSunShadow; sampleSunShadow=null; draw(); sampleSunShadow=saved; }});
+  let inCinema=false, realmSpot=null;
+  function cinematic(on) {
+    if(on===inCinema) return;
+    inCinema=on;
+    stage.inert=on; controls.inert=on; stage.classList.toggle("cinematic",on);
+    revealSkip.hidden=!on;
+    if(on) revealSkip.focus({preventScroll:true}); else canvas.focus({preventScroll:true});
+    lastHud=""; lastDraw=-Infinity;
+    updateHud();
+  }
+  function cancelOrders() {
+    boarding=false; sailAfterBoard=null; walkAfterLanding=null;    path=[]; marker=null; hovered=null; aim=null; battle.target=null; battle.beam=null; chaseTimer=0;
+    clearDriveInput(); armTeleport(false); armThrow(false); cancelGesture();
+    setMapExpanded(false); setInventoryOpen(false); setCameraLocked(true);
+    riftNote=null;
+  }
+  // Build the far side of the crossing a little at a time, while it is unseen.
+  function preparePula() {
+    bakeSlice(12);
+    const warm=scenery.warm(Pula,10);
+    return !bake?.left && warm;
+  }
+  function enterRealm() {
+    enterArea(RomanSplit,realmSpot ?? Boss.art.mark);
+    duelTiles=""; standOn(duel.state);
+  }
+  function enterSplit() {
+    const back=riftReturn ?? {x:43.4,y:33.2,angle:0};
+    riftReturn=null; riftBeyond=null;
+    enterArea(Split,{x:back.x,y:back.y});
+    player.angle=back.angle;
+  }
+  const journey=PulaStage.create({player,battle,bout,duel,view:{axisX,axisY,slope},
+    calm:()=>motionPreference.matches,area:()=>area,viewport:()=>viewport,
+    enterPula:where=>enterArea(Pula,where),enterRealm,enterSplit,openWay,
+    say:sayRift,shake:shakeAt,cinematic,cancelOrders,prepare:preparePula,
+    standBoss() { duelTiles=""; standOn(duel.state); },
+    clearBoss() { bossArea().block([]); duelTiles="gone"; colossusLayer=colossusNext=null; }});
+  Object.assign(journey,{
+    // How the monster is drawn while the story, not the fight, has hold of it.
+    act() {
+      if(journey.crossing) return journey.crossing.act();
+      const k=journey.falling;
+      return k ? {lean:-.75*Math.min(1,k*2),maw:1,spread:1-k,raise:Math.max(0,.6-k),pace:0} : null;
+    },
+    lift:()=>journey.crossing ? journey.crossing.lift() : 0
+  });
+  function visitPula(x=PulaPlan.machine.x,y=PulaPlan.machine.y-4) {
+    if(finished || rift || reveal || journey.holding()) return false;
+    if(area===RomanSplit) realmSpot={x:player.x,y:player.y};
+    else if(area===Split) {
+      if(!onFoot()) return false;
+      riftReturn ??= {x:player.x,y:player.y,angle:player.angle};
+    }
+    cancelOrders();
+    journey.visit({x,y});
+    return true;
+  }
+  pulaVisit.addEventListener("click",()=>{ if(visitPula()) canvas.focus({preventScroll:true}); });
+  bossWeaken.addEventListener("click",()=>{
+    const goal=Math.round(bout.state.max*(Boss.crossAt+.01));
+    if(bout.state.status==="fighting" && !bout.state.crossed) bout.state.hp=Math.min(bout.state.hp,goal);
+    lastHud=""; updateHud(); canvas.focus({preventScroll:true});
+  });
+  crankAction.addEventListener("click",()=>{ if(journey.turnCrank()) canvas.focus({preventScroll:true}); });
+  const shown=(element,on)=>{ if(element.hidden===on) element.hidden=!on; };
+  let barText="";
+  function updatePulaHud() {
+    const free=!finished && !expandedMap && !rift && !reveal && !journey.holding();
+    shown(crankAction,!finished && !expandedMap && journey.nearCrank());
+    shown(bossWeaken,debugTools && free && area===RomanSplit && risen && bout.state.status==="fighting" && !bout.state.crossed);
+    shown(pulaVisit,debugTools && free && (area===RomanSplit || area===Split && onFoot()) && journey.state.mode==="idle");
+    stage.classList.toggle("arena",journey.state.mode==="fight" || journey.state.mode==="victory");
+    const bar=!finished && !expandedMap && !reveal && bout.state.status==="fighting" && risen && area===bossArea();
+    shown(bossBar,bar);
+    stage.classList.toggle("with-boss",bar);
+    if(!bar) return;
+    const share=bout.state.hp/bout.state.max, exposed=bout.state.exposed;
+    const move=Boss.moves.names?.[duel.state.act?.type] || "";
+    const text=[bout.state.hp,exposed,bout.state.crossed,move].join();
+    if(text===barText) return;
+    barText=text;
+    bossBarName.textContent=Boss.name;
+    bossBarNote.textContent=exposed?"Open! Strike now":move;
+    bossBar.classList.toggle("exposed",exposed);
+    bossBarFill.style.width=bossBarGhost.style.width=(share*100).toFixed(1)+"%";
+    bossBarTrack.setAttribute("aria-valuenow",String(Math.ceil(share*100)));
+    bossBarMark.style.left=(Boss.crossAt*100)+"%";
+    bossBarMark.hidden=bout.state.crossed;
+  }
+
+  // ---- what is drawn for Pula ---------------------------------------------------
+  const machineActor={x:PulaPlan.machine.x,y:PulaPlan.machine.y};
+  // Pictures made of the small cells the monster uses: it, the machine's rings.
+  const slots=new Map();
+  function figure(name,mesh,occlude=false,outline=true) {
+    if(!slots.has(name)) slots.set(name,{canvas:document.createElement("canvas"),surface:{},buffer:null});
+    const slot=slots.get(name), {x:cx,y:cy}=colossusCell;
+    let u0=Infinity,u1=-Infinity,v0=Infinity,v1=-Infinity;
+    for(const face of mesh) for(const [px,py,pz] of face.vertices) {
+      const [u,v]=project(px,py,pz);
+      if(u<u0) u0=u; if(u>u1) u1=u; if(v<v0) v0=v; if(v>v1) v1=v;
+    }
+    if(!mesh.length) return null;
+    const c0=Math.floor(u0/cx)-2, r0=Math.floor(v0/cy)-2;
+    const columns=Math.ceil((Math.ceil(u1/cx)+3-c0)/16)*16, rows=Math.ceil((Math.ceil(v1/cy)+3-r0)/16)*16;
+    const grid={columns,rows,cellX:cx,cellY:cy};
+    if(!slot.buffer || slot.buffer.columns!==columns || slot.buffer.rows!==rows) slot.buffer={columns,rows,...buffer(grid)};
+    const pixels=slot.buffer, {depth,glyphs}=pixels;
+    depth.fill(-Infinity); glyphs.fill(0);
+    const saved=sampleSunShadow;
+    sampleSunShadow=null;
+    raster(pixels,mesh,grid,(px,py,pz)=>{ const [u,v,d]=project(px,py,pz); return [u-c0*cx,v-r0*cy,d]; });
+    sampleSunShadow=saved;
+    if(occlude) for(let i=0;i<columns*rows;i++) {
+      if(!glyphs[i]) continue;
+      const col=Math.floor((c0+i%columns+.5)*cx/world.cellX), row=Math.floor((r0+Math.floor(i/columns)+.5)*cy/world.cellY);
+      if(sceneDepth(col,row)>depth[i]+.14) glyphs[i]=0;
+    }
+    const w=columns*cx, h=rows*cy, canvas_=slot.canvas;
+    if(canvas_.width!==Math.ceil(w*2) || canvas_.height!==Math.ceil(h*2)) { canvas_.width=Math.ceil(w*2); canvas_.height=Math.ceil(h*2); }
+    const g=canvas_.getContext("2d",{willReadFrequently:true});
+    g.setTransform(1,0,0,1,0,0);
+    g.clearRect(0,0,canvas_.width,canvas_.height);
+    g.setTransform(canvas_.width/w,0,0,canvas_.height/h,0,0);
+    paintFigure(g,grid,pixels,0,0,undefined,true,outline,slot.surface);
+    return {canvas:canvas_,ox:c0*cx,oy:r0*cy,w,h};
+  }
+  let machineLayers=null;
+  function drawMachine() {
+    const calm=motionPreference.matches, clock=calm?0:time;
+    // The rings are redrawn often only while they spin fast.
+    const busy=StarMachine.running;
+    if(!machineLayers || Math.abs(time-machineLayers.at)>=(busy?1/40:1/15)) {
+      const {back,front}=StarMachine.model(clock);
+      machineLayers={at:time,back:figure("rings-back",back,true),front:figure("rings-front",front,true)};
+    }
+    const {back,front}=machineLayers, [x,y,z]=StarMachine.centre;
+    if(back) ctx.drawImage(back.canvas,back.ox,back.oy,back.w,back.h);
+    const [u,v]=project(x,y,z);
+    StarMachine.glass(ctx,u,v,StarMachine.sphere*unit,clock,StarMachine.clarity());
+    if(front) ctx.drawImage(front.canvas,front.ox,front.oy,front.w,front.h);
+  }
+  // The star machine's way home: the view of Pula as it was, pushed aside by the
+  // real city seen through the swelling glass.
+  let way=null, hurry=false;
+  function openWay() {
+    const [x,y,z]=StarMachine.centre;
+    follow();
+    paint(true);
+    const picture=document.createElement("canvas");
+    picture.width=canvas.width; picture.height=canvas.height;
+    const g=picture.getContext("2d",{willReadFrequently:true});
+    g.drawImage(canvas,0,0);
+    // The evening tint lies over the canvas, so it is painted into the copy.
+    if(!dusk.hidden) tintDusk(g,picture.width,picture.height);
+    way={picture,at:screenPoint(x,y,z),radius:StarMachine.sphere*unit*viewport.scale};
+    // What is about to be seen is drawn at once, not filled in while it is watched.
+    hurry=true;
+  }
+  function paintTravel() {
+    const {dpr,width,height}=viewport;
+    if(!way || way.picture.width!==canvas.width || way.picture.height!==canvas.height) return;
+    ctx.setTransform(dpr,0,0,dpr,0,0);
+    StarMachine.screen(ctx,width,height,{t:journey.state.t,calm:journey.travel.calm,
+      at:way.at,radius:way.radius,before:way.picture});
+  }
+  // The hero and the monster as small pictures, for the crossing.
+  let crossingCast=null;
+  function paintCrossing() {
+    const {dpr,width,height}=viewport, crossing=journey.crossing;
+    ctx.setTransform(dpr,0,0,dpr,0,0);
+    if(!crossingCast || crossingCast.of!==crossing) {
+      const self={...player,x:0,y:0,angle:-.6};
+      crossingCast={of:crossing,figures:{hero:figure("crossing-hero",World.avatar(self,0,false,{cast:0})),
+        boss:figure("crossing-boss",Boss.art.model(Boss.art.pose(99),0,{calm:true,pack:duel.state.pack,place:{x:0,y:0,facing:-.4},act:{maw:1,spread:.8}}).mesh)}};
+    }
+    // Where the monster stands on screen (or where it will land).
+    const at=screenPoint(duel.state.x,duel.state.y,4);
+    const focus=[Math.max(0,Math.min(width,at[0])),Math.max(0,Math.min(height,at[1]))];
+    crossing.screen(ctx,width,height,{focus,figures:crossingCast.figures,density:dpr});
+  }
+  function clipToSand() {
+    ctx.beginPath();
+    for(let i=0;i<64;i++) {
+      const p=PulaPlan.arena.ring(i*Math.PI/32,0), [u,v]=project(p.x,p.y,.06);
+      if(i) ctx.lineTo(u,v); else ctx.moveTo(u,v);
+    }
+    ctx.clip();
+  }
+  // On the sand: its shadow.
+  function paintSand() {
+    if(!monsterHere() || journey.falling>.8 || journey.lift()===null) return;
+    const [u,v]=project(duel.state.x,duel.state.y,.08), high=journey.lift();
+    const r=unit*3.4*(1-high/30);
+    ctx.save();
+    ctx.translate(u,v); ctx.scale(1,.55);
+    const fade=ctx.createRadialGradient(0,0,r*.1,0,0,r);
+    fade.addColorStop(0,"rgba(12,6,20,.7)"); fade.addColorStop(.6,"rgba(30,30,52,.45)");
+    fade.addColorStop(.82,"rgba(80,255,205,.2)"); fade.addColorStop(1,"rgba(80,255,205,0)");
+    ctx.fillStyle=fade; ctx.fillRect(-r,-r,r*2,r*2);
+    ctx.restore();
+  }
+  // Glow round the fires, and dust, souls and petals.
+  function paintPulaAir() {
+    const calm=motionPreference.matches, sprite=Lamps.sprite([255,150,60]);
+    ctx.save();
+    ctx.globalCompositeOperation="lighter";
+    let lit=0;
+    const arena=Pula.flames.filter(f=>f.arena).length;
+    for(let i=0;i<Pula.flames.length;i++) {
+      const f=Pula.flames[i];
+      if(f.arena && lit++>=Math.round(Pula.mood.ignite*arena)) continue;
+      if(!onScreenAt(f.x,f.y,3)) continue;
+      const [u,v,d]=project(f.x,f.y,f.z+.3);
+      const col=Math.floor(u/world.cellX), row=Math.floor(v/world.cellY);
+      if(sceneDepth(col,row)>d+.8) continue;
+      const r=unit*(3.1+(calm?0:.25*Math.sin(time*9+i*2.7)));
+      ctx.globalAlpha=.34;
+      ctx.drawImage(sprite,u-r/2,v-r/2,r,r);
+    }
+    ctx.globalAlpha=1;
+    const soul=Lamps.sprite(Boss.art.glowColor);
+    for(const q of journey.souls) {
+      const [u,v]=project(q.x,q.y,q.z), k=q.age/q.life, r=unit*q.size*5;
+      ctx.globalAlpha=Math.min(1,(1-k)*1.5)*.7;
+      ctx.drawImage(soul,u-r/2,v-r/2,r,r);
+      const [tu,tv]=project(q.x-q.vx*.14,q.y-q.vy*.14,q.z-q.vz*.14);
+      ctx.strokeStyle="#d6fff0"; ctx.lineWidth=unit*q.size*.45; ctx.lineCap="round";
+      ctx.beginPath(); ctx.moveTo(tu,tv); ctx.lineTo(u,v); ctx.stroke();
+    }
+    ctx.globalCompositeOperation="source-over";
+    ctx.globalAlpha=1;
+    for(const q of journey.dust) {
+      const [u,v]=project(q.x,q.y,q.z), k=q.age/q.life, n=Math.max(1,Math.round(q.size*(1+k*3)));
+      ctx.fillStyle=`rgba(224,196,150,${.6*(1-k)*(1-k)})`;
+      ctx.fillRect(Math.floor(u/world.cellX)*world.cellX,Math.floor(v/world.cellY)*world.cellY,world.cellX*n,world.cellY*n*.75);
+    }
+    const tones=["#f3566a","#ffd56a","#fff2e0","#e8489a"];
+    for(const q of journey.petals) {
+      const [u,v]=project(q.x,q.y,q.z), k=q.age/q.life;
+      ctx.globalAlpha=Math.min(1,(1-k)*4);
+      ctx.fillStyle=tones[q.tone];
+      const w=unit*.2*(.5+Math.abs(Math.sin(q.age*5+q.spin))), h=unit*.16;
+      ctx.fillRect(u-w/2,v-h/2,w,h);
+    }
+    ctx.restore();
+  }
+  // The same two washes painted onto a copy of the view.
+  function tintDusk(g,width,height) {
+    const sky=g.createLinearGradient(0,0,0,height);
+    sky.addColorStop(0,"rgba(70,44,120,.2)"); sky.addColorStop(.45,"rgba(255,150,90,.05)"); sky.addColorStop(1,"rgba(255,170,80,.08)");
+    g.fillStyle=sky; g.fillRect(0,0,width,height);
+    const edge=g.createRadialGradient(width/2,height*.55,Math.min(width,height)*.35,width/2,height*.55,Math.hypot(width,height)*.62);
+    edge.addColorStop(0,"rgba(16,8,30,0)"); edge.addColorStop(1,"rgba(16,8,30,.46)");
+    g.fillStyle=edge; g.fillRect(0,0,width,height);
+  }
+  // Evening light over the city, laid over the canvas by the browser itself.
+  const dusk=document.querySelector("#dusk");
+  let duskSize="";
+  function showDusk(on) {
+    dusk.hidden=!on;
+    if(!on) return;
+    const {width,height}=viewport, size=`${width}x${height}`;
+    if(size===duskSize) return;
+    duskSize=size;
+    const inner=Math.min(width,height)*.35, outer=Math.hypot(width,height)*.62;
+    dusk.style.background=`radial-gradient(circle ${outer}px at 50% 55%,rgba(16,8,30,0) ${inner}px,rgba(16,8,30,.46) 100%),`+
+      "linear-gradient(rgba(70,44,120,.2),rgba(255,150,90,.05) 45%,rgba(255,170,80,.08))";
+  }
+
+  // The hero's blows wear the palace masonry down, a chip at a time.
+  battle.onSlam=spot=>shakeAt(spot.x,spot.y,6);
+  // The beam wears down all it crosses, a beat at a time: buildings crack and
+  // then fall, vehicles are wrecked. The Arena stands while the fight is on.
+  battle.onBeam=spots=>{
+    if(area===Pula && Pula.mood.locked) return;
+    const seen=new Set(), dirty=emptyRect();
+    let dust=0;
+    for(const spot of spots) {
+      const result=Demolition.chip(area,spot.x,spot.y,28,seen);
+      if(!result.hit) continue;
+      const cracked=growCracks(emptyRect(),result);
+      grow(dirty,cracked.c0,cracked.r0,cracked.c1,cracked.r1);
+      for(const order of result.collapses) {
+        const r=beginCollapse({...order,source:"player"});
+        if(r) grow(dirty,r.c0,r.r0,r.c1,r.r1);
+      }
+      if(dust<6) { dust++; Demolition.puff(area,spot.x,spot.y,.9,4,[206,184,144]); }
+    }
+    queueRepaint(dirty);
+    if(area!==Split) return;
+    for(const vehicle of roadObstacles()) {
+      const spot=spots.find(at=>Traffic.bodyDistanceSquared(vehicle,at)<.2);
+      if(!spot) continue;
+      const side=(spot.x-vehicle.x)*Math.sin(vehicle.angle)-(spot.y-vehicle.y)*Math.cos(vehicle.angle)<0 ? -1 : 1;
+      if(Traffic.damage(vehicle,14,side)) { wreckVehicle(vehicle); mapStamp=-Infinity; }
+    }
+  };
+  battle.onWall=spot=>{
+    if(area!==RomanSplit && !(area===Pula && !Pula.mood.locked)) return;
+    const result=Demolition.chip(area,spot.x,spot.y,20);
+    const dirty=growCracks(emptyRect(),result);
+    for(const order of result.collapses) {
+      const r=beginCollapse({...order,source:"player"});
+      if(r) grow(dirty,r.c0,r.r0,r.c1,r.r1);
+    }
+    queueRepaint(dirty);
+    Demolition.puff(area,spot.x,spot.y,.7,4,[206,184,144]);
+  };
+  revealSkip.addEventListener("click",()=>{ if(reveal) endReveal(); else journey.skip(); });
+  riftReplay.addEventListener("click",replayReveal);
+  function stepRift(dt) {
+    if(reveal && rift.phase==="gather" && !rift.calm) {
+      stepReveal(dt);
+      if(!rift || reveal.t<Boss.art.beats.burst) return;
+      rift.t=Rift.duration(rift);
+    }
+    // The flash subsides and the eyes ignite while the wave crosses the square.
+    if(reveal && rift.phase==="race" && !rift.calm && !reveal.hold) {
+      stepReveal(dt);
+      if(!rift) return;
+    }
+    // A resized screen no longer lines up with the saved picture.
+    const resized=riftSnapshot && (riftSnapshot.width!==canvas.width || riftSnapshot.height!==canvas.height);
+    const done=Rift.step(rift,resized?99:dt);
+    if(done==="gather" || done==="glide") crossRift();
+    if(rift.phase==="done") endRift();
+  }
+  // Drawn over the finished frame while a change is under way.
+  function paintRift(animationTime) {
+    const {dpr,scale,dx,dy}=viewport;
+    const k=Rift.progress(rift), r=Rift.radius(rift);
+    const origin=rift.kind==="enter" ? Boss.art.spot : Rift.keyhole;
+    const ringProject=(x,y,z)=>project(x+origin.x-Rift.keyhole.x,y+origin.y-Rift.keyhole.y,z);
+    const tools={project,unit,origin,paved:(x,y)=>area.walkable(x,y),onScreen:(x,y)=>onScreenAt(x,y,2)};
+    const city=()=>ctx.setTransform(dpr*scale,0,0,dpr*scale,dpr*dx,dpr*dy);
+    city();
+    if(rift.phase==="glide") return;
+    const outward=rift.phase==="race";
+    if(riftSnapshot) {
+      ctx.save();
+      if(!rift.calm) {
+        // The old view keeps to the outside of a growing ring, and to the
+        // outside of a closing one it is the city that is showing through.
+        const clip=new Path2D();
+        if(outward) clip.rect(-dx/scale,-dy/scale,viewport.width/scale,viewport.height/scale);
+        Rift.ringPath(clip,ringProject,r);
+        ctx.clip(clip,"evenodd");
+      } else ctx.globalAlpha=1-k;
+      ctx.setTransform(1,0,0,1,0,0);
+      ctx.drawImage(riftSnapshot,0,0);
+      ctx.restore();
+    }
+    city();
+    if(!rift.calm) {
+      // Light runs through the joints just behind the ring.
+      if(outward) Rift.joints(ctx,tools,r-2.8,r,1-k*k*.6);
+      else Rift.joints(ctx,tools,r,r+2.8,.4+.6*(1-k));
+      Rift.ring(ctx,ringProject,r,animationTime,outward?1-Math.max(0,k-.8)*4:1);
+    }
+    Rift.flare(ctx,ringProject,unit,outward?1-k*2:Math.max(0,k*2-1));
+    ctx.setTransform(dpr,0,0,dpr,0,0);
+    Rift.frame(ctx,viewport.width,viewport.height,animationTime,rift.calm,outward?k:1-k);
+  }
+  function realmFlames(t) {
+    const calm=motionPreference.matches;
+    RomanSplit.braziers.forEach((b,i)=>{
+      if(!onScreen(b)) return;
+      for(let n=0;n<6;n++) {
+        const k=calm?n/6:(t*1.3+n*.21+i*.37)%1;
+        sign(b.x+Math.sin(n*2.4+t*3+i)*.17*(1-k),b.y+.02,1.22+k*.75,k<.45?"*":k<.75?"+":".",
+          k<.3?0xfff0a0:k<.65?0xffa83c:0xd8542c);
+      }
+    });
+  }
+  riftAction.addEventListener("click",()=>{ if(useKeyhole() && !rift) canvas.focus({preventScroll:true}); });
+  riftExit.addEventListener("click",unlockRealm);
+
+  // Standing at a boarding point, whether or not anything flies from it.
+  function atGate() {
+    if(area!==Split && area!==Zagreb) return false;
+    if(finished || flight || expandedMap || ship.afloat || car.occupied || AirResponse.piloted || battle.beam) return false;
     const gate=area===Split?Aviation.departures:Zagreb.start;
     return Math.hypot(player.x-gate.x,player.y-gate.y)<=2.1 && area.canTravel(player,gate);
   }
+  // Split's departures are shut while the airport is a building site. The way
+  // home from Zagreb always works.
+  const gateShut=()=>area===Split && !Kastela.flights.open;
+  const canFly=()=>atGate() && !gateShut();
+  const sayShut=()=>{ sayRift(Kastela.flights.soon,5); updateHud(); };
 
   function beginFlight() {
+    if(atGate() && gateShut()) { sayShut(); return; }
     if(!canFly()) return;
     flight=Aviation.trip(area===Split,motionPreference.matches);
     canvas.inert=true;
@@ -4123,7 +5564,6 @@
     setCameraLocked(true);
     Object.assign(jet,Aviation.departureJet,{pitch:0});
     path=[];
-    pendingMove=null;
     marker=null;
     hovered=null;
     boarding=false;
@@ -4169,6 +5609,7 @@
   heliAction.addEventListener("click",useHelicopter);
   departureSign.addEventListener("click",()=>{
     if(area!==Split || flight || finished || !moveTo(Aviation.departures)) return;
+    if(gateShut()) sayShut();
     setCameraLocked(true);
     canvas.focus({preventScroll:true});
   });
@@ -4186,7 +5627,6 @@
   function endRun() {
     finished=true;
     clearDriveInput();
-    pendingMove=null;
     path=[];
     battle.target=null;
     setMapExpanded(false);
@@ -4203,12 +5643,14 @@
     if (hole.dead || AirResponse.piloted) return;
     if (id==="tnt") { throwCharge(); return; }
     if (finished || expandedMap || ship.afloat || car.occupied) return;
-    const destination=id==="dash" ? aim || path[0] : aim;
+    // The attack swings at the mouse even over a wall, where nobody could walk.
+    const destination=id==="beam" ? aimMouse && beamSpot(aimMouse.x,aimMouse.y) :
+      id==="bolt" && aimMouse ? groundHit(aimMouse.x,aimMouse.y) : aim;
     if (!fight.cast(id,destination)) return;
-    if (id==="dash") {
-      path=[]; marker=null; battle.target=null;
+    if (id==="beam") {
+      path=[]; marker=null; armThrow(false); armTeleport(false);
     } else if (id==="teleport") {
-      path=[]; marker=null; pendingMove=null; clearDriveInput();
+      path=[]; marker=null; clearDriveInput();
     }
     updateHud();
   }
@@ -4216,7 +5658,8 @@
   function pursue(dt) {
     const target=battle.target;
     if (target?.dormant) battle.target=null;
-    if (!battle.target?.hp || battle.dash) return;
+    if (!battle.target?.hp || battle.beam) return;
+    // A woken foe is chased to where it stands now, close enough to strike.
     if (fight.canBolt(target)) {
       path=[];
       if (battle.cooldown.bolt===0) fight.cast("bolt",target);
@@ -4225,19 +5668,26 @@
     chaseTimer-=dt;
     if (chaseTimer<=0) {
       chaseTimer=.55;
-      if (!moveTo(target.approach || {x:target.x,y:target.y},true)) battle.target=null;
+      if (!moveTo({x:target.x,y:target.y},true) && !(target.approach && moveTo(target.approach,true))) battle.target=null;
     }
   }
 
   let lastPaintAt=null;
   function tick(stamp) {
     const frameStarted=performance.now();
-    const dt = lastTime ? Math.min(.05, (stamp - lastTime) / 1000) : 0;
+    // Keep the key cinematic on time even when a busy frame exceeds 50 ms.
+    const dt = lastTime ? Math.min(reveal ? .2 : .05, (stamp - lastTime) / 1000) : 0;
     lastTime = stamp;
     if (wardrobe.open || garage.open || introEnemy || newsDesk.open) { requestAnimationFrame(tick); return; }
     time += dt;
     if (marker && time - marker.time > (marker.blocked ? .45 : 2.4)) marker = null;
-    if(flight) stepFlight(dt);
+    stepVista(dt);
+    bout.state.present=area===bossArea();
+    if(!finished) journey.step(dt);
+    if(rift) stepRift(dt);
+    else if(reveal) stepReveal(dt);
+    else if(journey.holding() && journey.state.mode!=="fight" && journey.state.mode!=="victory") Boss.art.stepGrit(0);
+    else if(flight) stepFlight(dt);
     else if (!finished && !expandedMap) {
       if (area===Split) stepWorks(dt);
       const walkingFrom=ship.afloat || car.occupied || AirResponse.piloted?null:{x:player.x,y:player.y};
@@ -4269,7 +5719,10 @@
       if(car.occupied && car.bump) { handleCrash(car.bump); car.bump=null; }
       if (area===Split) stepTank(dt);
       if (area===Split) breakSignals(dt);
+      if(battle.beam && aimMouse) fight.aimBeam(beamSpot(aimMouse.x,aimMouse.y));
       if(!AirResponse.piloted && !heliCrashView) fight.step(dt);
+      if(battle.beam?.thrust>.5) shakeAt(player.x,player.y,battle.beam.ticks<3?7:3.2);
+      stepDuel(dt);
       stepDemolition(dt);
       stepWater(dt);
       if (area===Split) stepLiner(dt);
@@ -4286,11 +5739,6 @@
         const impactStillFalling=heliCrashView && Demolition.collapses.some(c=>c.area===area && c.from?.airframe && !c.done);
         if (!impactStillFalling && (time>=vehicleDeathAt || vehicleDeathAt===Infinity)) endRun();
       } else {
-        if (pendingMove && !battle.dash) {
-          const destination=pendingMove;
-          pendingMove=null;
-          moveTo(destination);
-        }
         if(!ship.afloat && !car.occupied && !AirResponse.piloted) move(dt);
         const hit=area===Split && traffic.step(dt,walkingFrom,player,[...drive.vehicles,...Emergency.units]);
         if (area===Split) for (const impact of traffic.impacts) handleCrash(impact);
@@ -4316,7 +5764,7 @@
     }
     shake.amp=shake.amp>.1?shake.amp*Math.exp(-dt*5.5):0;
     updateHud();
-    if (viewport && !flight && !finished && !expandedMap && (edge.x || edge.y)) {
+    if (viewport && !flight && !rift && !reveal && !finished && !expandedMap && (edge.x || edge.y)) {
       panCamera(edge.x*dt*760,edge.y*dt*760);
     }
     const redraw=lastDraw===-Infinity;
@@ -4329,6 +5777,7 @@
       lastPaintAt=stamp;
       paint();
       if (bake?.left) bakeSlice(Math.max(3,14-(performance.now()-frameStarted)));
+      if (area.pieces) scenery.warm(area,Math.max(2,12-(performance.now()-frameStarted)));
       if (mapStamp===-Infinity || (!expandedMap && !flight && stamp-mapStamp>=40)) { drawMinimap(); mapStamp=stamp; }
       lastDraw=redraw ? stamp : lastDraw+intervals*frameInterval;
     }
@@ -4340,7 +5789,8 @@
     const x = event.clientX - bounds.left, y = event.clientY - bounds.top;
     if(ship.afloat || car.occupied)return unproject(x,y);
     if(area===Split) { const deck=liner.walkPoint(z=>unproject(x,y,z)); if(deck) return deck; }
-    return floorNear(unproject(x,y),event.pointerType==="touch" ? .28 : .14);
+    const tolerance=event.pointerType==="touch" ? .28 : .14;
+    return floorNear(groundHit(x,y),tolerance);
   }
 
   // Give edges a small tolerance. The visible depth buffer contains roofs,
@@ -4381,7 +5831,7 @@
   }
   function operateVehicle(preferred=null) {
     if(finished || expandedMap || ship.attack)return;
-    if(canFly()) {beginFlight();return;}
+    if(atGate()) {beginFlight();return;}
     if(flight || area!==Split) return;
     const atLiner=linerAction();
     if(atLiner==="board") boardLiner();
@@ -4401,7 +5851,7 @@
       if(!voyage.board(player,vessel)) return;
       ship=voyage.active;
     }
-    boarding=false;sailAfterBoard=null;path=[];marker=null;pendingMove=null;battle.target=null;battle.dash=null;
+    boarding=false;sailAfterBoard=null;path=[];marker=null;battle.target=null;battle.beam=null;
     setCameraLocked(true);mapStamp=-Infinity;canvas.focus({preventScroll:true});
   }
   // ---------------------------------------------------------------------------
@@ -4451,7 +5901,7 @@
     stage.classList.remove("craning"); mapStamp=-Infinity; lastDraw=-Infinity;
   }
   function takeCrane() {
-    path=[]; pendingMove=null; marker=null; battle.target=null; cancelGesture(); armThrow(false); armTeleport(false);
+    path=[]; marker=null; battle.target=null; cancelGesture(); armThrow(false); armTeleport(false);
     works.operating=true; works.wake();
     craneView.x=camera.x; craneView.y=camera.y;
     player.angle=-Math.PI/2;
@@ -4463,10 +5913,10 @@
   function worksChoice() {
     if(!onFoot() || works.operating || works.wreck || works.sink) return null;
     if(["quiet","making","rolling","ready","carried","setting","welding"].includes(works.phase) &&
-        Math.hypot(player.x-Works.booth.x,player.y-Works.booth.y)<2.2) return {label:"Take the crane (F)",run:takeCrane};
+        Math.hypot(player.x-Works.booth.x,player.y-Works.booth.y)<2.2) return {label:"Take the crane",run:takeCrane};
     if(works.phase==="complete") {
       const i=Works.lines.findIndex((l,n)=>!works.lines[n] && Math.hypot(player.x-l.x,player.y-l.y)<1.8);
-      if(i>=0) return {label:"Cast off this line (F)",run:()=>{ works.release(i); path=[]; }};
+      if(i>=0) return {label:"Cast off this line",run:()=>{ works.release(i); path=[]; }};
     }
     return null;
   }
@@ -4603,7 +6053,7 @@
     if(!job.ready) return walk && moveTo(job.target);
     const result=cement.use(player,battle.items,time);
     if(result==="online") fight.effect("pickup",player,1.6,{item:"iron"});
-    path=[];pendingMove=null;marker=null;
+    path=[];marker=null;
     updateHud();
     return true;
   }
@@ -4625,10 +6075,8 @@
     destination=area.standingPoint(destination);
     if (!destination) return false;
     const tx=Math.floor(destination.x), ty=Math.floor(destination.y);
-    if (battle.dash) {
-      // Replan from the landing position after collision has resolved.
-      pendingMove=destination;
-    } else if (area.canTravel(player,destination)) {
+    if (battle.beam) return false;
+    if (area.canTravel(player,destination)) {
       path=[destination];
     } else {
       const route=area.route(player,tx,ty);
@@ -4680,6 +6128,12 @@
         }
       }
     }
+    // The monster has its own picture.
+    const L=colossusLayer;
+    if(!nearest && L && monsterHere() && !bout.proxy.inert) {
+      const col=Math.floor((px-L.ox)/colossusCell.x), row=Math.floor((py-L.oy)/colossusCell.y);
+      if(col>=0 && row>=0 && col<L.columns && row<L.rows && L.glyphs[row*L.columns+col]) return bout.proxy;
+    }
     return nearest;
   }
 
@@ -4720,7 +6174,7 @@
     // Rift Step crosses the water: it lands on any open ground, islands included.
     if(!fight.cast("teleport",point)) { marker={...point,time,blocked:true}; lastDraw=-Infinity; return; }
     armTeleport(false);
-    path=[]; marker=null; pendingMove=null; battle.target=null; boarding=false;
+    path=[]; marker=null; battle.target=null; boarding=false;
     setMapExpanded(false);
     setCameraLocked(true);
     updateHud();
@@ -4750,13 +6204,19 @@
     }
     if (teleportArmed) {
       const bounds=canvas.getBoundingClientRect();
-      riftTo(unproject(event.clientX-bounds.left,event.clientY-bounds.top));
+      riftTo(groundHit(event.clientX-bounds.left,event.clientY-bounds.top));
       return;
     }
     if (expandedMap) setMapExpanded(false);
     if(car.occupied) {
       const destination=pointerTarget(event);
       if(!moveTo(destination) && destination) marker={...destination,time,blocked:true};
+      return;
+    }
+    // A tap or click while the beam runs only steers it.
+    if(battle.beam) {
+      const bounds=canvas.getBoundingClientRect();
+      fight.aimBeam(beamSpot(event.clientX-bounds.left,event.clientY-bounds.top));
       return;
     }
     const enemy=enemyAt(event);
@@ -4786,7 +6246,7 @@
     }
     if (enemy?.dormant) { moveTo(enemy.approach); return; }
     if (enemy) {
-      pendingMove=null; lastDraw=-Infinity;
+      lastDraw=-Infinity;
       battle.target=enemy; chaseTimer=0; marker=null; aim=null;
       pursue(0);
       return;
@@ -4821,6 +6281,11 @@
       const panning=event.button===1;
       drag={id:event.pointerId,x:event.clientX,y:event.clientY,panning};
       edge={x:0,y:0};
+      // The beam swings towards a finger as soon as it lands.
+      if (battle.beam && event.pointerType==="touch") {
+        const bounds=canvas.getBoundingClientRect();
+        fight.aimBeam(beamSpot(event.clientX-bounds.left,event.clientY-bounds.top));
+      }
       canvas.setPointerCapture(event.pointerId);
       if (panning) { setCameraLocked(false); canvas.style.cursor="grabbing"; }
       return;
@@ -4842,6 +6307,12 @@
 
   canvas.addEventListener("pointermove", event => {
     if (!viewport || finished || expandedMap) return;
+    // A finger dragged during the beam steers it instead of panning.
+    if (battle.beam && event.pointerType==="touch") {
+      const bounds=canvas.getBoundingClientRect();
+      fight.aimBeam(beamSpot(event.clientX-bounds.left,event.clientY-bounds.top));
+      return;
+    }
     if (drag && drag.id===event.pointerId) {
       const dx=event.clientX-drag.x, dy=event.clientY-drag.y;
       if (!drag.panning && Math.hypot(dx,dy)<7) return;
@@ -4862,7 +6333,7 @@
     hovered=aim;
     {
       const bounds=canvas.getBoundingClientRect();
-      throwAim=unproject(event.clientX-bounds.left,event.clientY-bounds.top);
+      throwAim=groundHit(event.clientX-bounds.left,event.clientY-bounds.top);
     }
     canvas.style.cursor = tntArmed ? "crosshair" : enemyAt(event) ? "pointer" : aim ? "crosshair" : "default";
   });
@@ -4890,7 +6361,12 @@
   }
 
   function changeCameraZoom(step) {
-    if (!viewport || finished || flight || expandedMap) return;
+    if (!viewport || finished || flight || rift || reveal || expandedMap || journey.holding()) return;
+    if (area===RomanSplit && risen && vista>.05) {
+      // Start from what is on screen, so the step never jumps.
+      zoom=Math.max(minimumZoom(),Math.min(maximumZoom,Math.round(viewZoomNow()*10)/10));
+      vistaOn=false; vista=0; updateCameraZoom(); lastDraw=-Infinity;
+    }
     const next = Math.min(maximumZoom,Math.max(minimumZoom(),Math.round((zoom+step*.10)*10)/10));
     if (next === zoom) return;
     zoom = next;
@@ -5279,7 +6755,15 @@
       if ([" ","Enter","Escape"].includes(event.key)) { event.preventDefault(); closeBossIntro(); }
       return;
     }
-    if (wardrobe.open || garage.open || flight) return;
+    if (reveal) {
+      if ([" ","Enter","Escape"].includes(event.key)) { event.preventDefault(); endReveal(); }
+      return;
+    }
+    if (journey.state.mode==="crossing" || journey.state.mode==="machine") {
+      if ([" ","Enter","Escape"].includes(event.key)) { event.preventDefault(); if(!event.repeat) journey.skip(); }
+      return;
+    }
+    if (wardrobe.open || garage.open || flight || rift) return;
     if (expandedMap && event.key === "Escape") {
       setMapExpanded(false);
       mapToggle.focus();
@@ -5333,8 +6817,11 @@
     }
     if(event.key.toLowerCase()==="f" && !event.repeat && !expandedMap && !finished) {
       event.preventDefault();
+      if (battle.beam) return;
       if (useHelicopter()) return;
       if (useDoor()) return;
+      if (useKeyhole()) return;
+      if (journey.turnCrank()) return;
       if (useBunker()) return;
       if (!giveItem() && !useCementara()) {
         if (!useWorks()) operateVehicle();
@@ -5355,6 +6842,12 @@
         (event.target !== document.body && event.target !== canvas)) return;
     event.preventDefault();
     aim=null;
+    // The arrows swing the beam.
+    if (battle.beam) {
+      const [dx,dy]=options[0];
+      fight.aimBeam({x:player.x+dx*6,y:player.y+dy*6});
+      return;
+    }
     const x = Math.floor(player.x), y = Math.floor(player.y);
     options.some(([dx, dy]) => {
       if(ship.afloat) {
@@ -5393,7 +6886,7 @@
   challengeAction.addEventListener("click",()=>{
     if(challengeAction.hidden || finished || flight || expandedMap) return;
     if(!fight.challenge(battle.enemies.find(fight.canChallenge))) return;
-    path=[]; pendingMove=null; marker=null; aim=null;
+    path=[]; marker=null; aim=null;
     canvas.focus({preventScroll:true});
     updateHud();
   });
@@ -5504,6 +6997,51 @@
     waves:()=>({rings:Sailing.waves.rings.length,trails:Sailing.waves.trails.length,slicks:Sailing.waves.slicks.length}),
     moored:(x,y)=>area.mooredHulls?.has(y*area.width+x)
   };
+  // Test hooks for tests/roman_split.py: read where the transition is.
+  window.rift={
+    get area() { return area===RomanSplit?"RomanSplit":area===Split?"Split":"other"; },
+    get state() { return rift && {kind:rift.kind,phase:rift.phase,radius:Rift.radius(rift)}; },
+    get returnPoint() { return riftReturn && {...riftReturn}; },
+    get view() { return {camera:{x:camera.x,y:camera.y},zoom,scale:viewport.scale*unit,player:{x:player.x,y:player.y},items:{...battle.items}}; },
+    takeKey:()=>{ battle.items.palaceKey=0; inventoryKey=""; lastHud=""; }
+  };
+  // Test hooks for tests/roman_reveal.py: read the entrance, hold it at a
+  // moment, skip it, and see where the figures are.
+  window.realm={
+    duel,
+    hold(on=true) { duelHeld=on; },
+    get reveal() { return reveal && {t:reveal.t,hold:reveal.hold,cats:reveal.pack.filter(c=>c.start<=reveal.t).length}; },
+    get risen() { return risen; },
+    get cast() { return realmCast.map(s=>({name:s.name,x:s.x,y:s.y,dormant:s.dormant,leave:s.leave,grip:s.grip,paw:s.paw,head:s.head})); },
+    get figure() {
+      const L=colossusLayer;
+      if(!L) return null;
+      let top=Infinity,bottom=-Infinity,left=Infinity,right=-Infinity,count=0;
+      for(let i=0;i<L.columns*L.rows;i++) if(L.glyphs[i]) {
+        const x=i%L.columns, y=Math.floor(i/L.columns);
+        left=Math.min(left,x); right=Math.max(right,x); top=Math.min(top,y); bottom=Math.max(bottom,y); count++;
+      }
+      const screen=(x,y)=>[(L.ox+x*colossusCell.x)*viewport.scale+viewport.dx,(L.oy+y*colossusCell.y)*viewport.scale+viewport.dy];
+      return count ? {count,box:[...screen(left,top),...screen(right+1,bottom+1)],view:[viewport.width,viewport.height]} : null;
+    },
+    // Hold the entrance at `t` (moving there beat by beat), or let it run.
+    seek(t,hold=true) {
+      if(!reveal) return false;
+      reveal.hold=true;
+      if(t<reveal.t) { reveal.t=0; reveal.last=-1; Boss.art.clearGrit(); }
+      while(reveal && reveal.t<t) { const step=Math.min(1/30,t-reveal.t); reveal.t+=step; stepReveal(0); stepVista(step); }
+      if(reveal) reveal.hold=hold;
+      colossusLayer=colossusNext=null; lastDraw=-Infinity;
+      return true;
+    },
+    play() { if(reveal) reveal.hold=false; },
+    skip:endReveal,
+    // Destruction: what stands where, and a blow without waiting for a fuse.
+    objects:()=>RomanSplit.objects.map((o,index)=>({index,type:o.type,x:o.x,y:o.y,w:o.w,d:o.d})),
+    status:index=>{ const info=Demolition.infoOf(Demolition.stateOf(RomanSplit),index); return {status:info.status,level:info.level,kind:info.kind}; },
+    open:(x,y)=>RomanSplit.walkable(x,y),
+    route:(a,b)=>RomanSplit.route(a,Math.floor(b.x),Math.floor(b.y))?.length ?? null
+  };
   // Test hooks for tests/blackhole.py: start the event, jump ahead in it and
   // read what it did.
   window.blackhole={
@@ -5514,6 +7052,33 @@
     cell:(x,y,z=0)=>demolition.cell(x,y,z),
     zoom:()=>zoom
   };
+  // Test hooks for tests/pula.py: the fight's state, a short cut to the move,
+  // and the city.
+  window.pula={
+    get area() { return area===Pula?"Pula":area===RomanSplit?"RomanSplit":area===Split?"Split":"other"; },
+    get fight() { return {...bout.state}; },
+    get mode() { return journey.state.mode; },
+    get time() { return journey.state.t; },
+    get crossing() { return journey.crossing && {...journey.crossing.time,switched:journey.crossing.switched}; },
+    get boss() { return {x:duel.state.x,y:duel.state.y,act:duel.state.act?.type ?? null,drawn:monsterHere() && Boolean(colossusLayer)}; },
+    get hero() { return {x:player.x,y:player.y,hp:battle.hp,onScreen:screenPoint(player.x,player.y,.6),items:{...battle.items}}; },
+    get view() { return {camera:{x:camera.x,y:camera.y},zoom:viewport.scale*unit/viewport.base,playerZoom:zoom,size:[viewport.width,viewport.height]}; },
+    get door() { return Pula.mood.doorOpen; },
+    // Deal damage as bolts and blasts do.
+    strike(amount) { fight.hurtEnemy(bout.proxy,amount); },
+    visit:(x,y)=>visitPula(x,y),
+    place(x,y) { Object.assign(player,{x,y}); path=[]; marker=null; setCameraLocked(true); },
+    walk:(x,y)=>moveTo({x,y}),
+    open:(x,y)=>Pula.walkable(x,y),
+    screen:(x,y,z=0)=>screenPoint(x,y,z),
+    crank:()=>journey.turnCrank(),
+    skip:()=>journey.skip(),
+    hurt:amount=>fight.hurtPlayer(amount,"test"),
+    // Draw everything in view now, so a screenshot is complete.
+    settle() { finishBake(); if(area.pieces) while(!scenery.warm(area,1000)); terrainPages.clear(); forgetGround(); lastDraw=-Infinity; }
+  };
+  // Test hooks for the kept ground (tests/ground.py).
+  window.keptGround={read:()=>ground.read(),repaint() { terrainPages.clear(); forgetGround(); lastDraw=-Infinity; }};
   showIdentity();
   enterArea(Split,Split.start);
   new ResizeObserver(resize).observe(canvas);

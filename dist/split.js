@@ -3,8 +3,8 @@
 // Street plan in local tiles. The same footprints drive drawing, collision and the map.
 const Split = (() => {
   // `height` and `north` grow when the bay is widened at the end of the build.
-  // `width` and `west` grow when the western channel is widened at the end of the build.
-  let width=361, west=-96;
+  // The grid runs west past the tip of Marjan and the channel beyond it.
+  const width=605, west=-340;
   let height=389, north=-224;
   const start={x:18.5,y:24.5};
   const grid=Array.from({length:height},()=>Array(width).fill("~"));
@@ -18,14 +18,20 @@ const Split = (() => {
   // plinth or chair, but not onto the tile where the hero stands to face it.
   const monument={x:43.5,y:6.5,approach:{x:43.5,y:8.5},landing:{x:43.5,y:7.6}};
   const sphinx={x:43.5,y:28,approach:{x:44.5,y:30.5},landing:{x:43.5,y:30.5}};
-  const kerum={x:-13.5,y:48.5,approach:{x:-11.5,y:49.5},landing:{x:-12.5,y:48.6}};
+  const {x:hotelX,y:hotelY}=Marjan.hotel;
+  const kerum={x:hotelX+2.5,y:hotelY+4.5,approach:{x:hotelX+4.5,y:hotelY+5.5},landing:{x:hotelX+3.5,y:hotelY+4.6}};
   const enemyTypes={grgur:Grgur,sphinx:Sphinx,kerum:Kerum,jure:Trenerka};
   const encounter={
     kinds:{...Grgur.kinds,sphinx:Sphinx.kind,kerum:Kerum.kind,jure:Trenerka.kind},
+    // Statues that never wake in modern Split. Remove a name to bring its fight back.
+    inert:new Set(["grgur","sphinx"]),
     create(area,player,helpers) {
       const spawns=Object.fromEntries(Object.entries(enemyTypes).map(([kind,type])=>[kind,type.create(area,player,helpers)]));
-      return {enemies:Object.values(spawns).flatMap(spawn=>spawn.enemies),
+      const enemies=Object.values(spawns).flatMap(spawn=>spawn.enemies);
+      for (const enemy of enemies) enemy.inert=encounter.inert.has(enemy.kind);
+      return {enemies,
         stepEnemy(enemy,dt) {
+          if (encounter.inert.has(enemy.kind)) return;
           spawns[enemy.kind].stepEnemy(enemy,dt);
           // Kerum drops a cigarette pack by his chair when defeated. Jure wants it.
           if(enemy.kind==="kerum" && !enemy.hp && !enemy.dropped) {
@@ -208,7 +214,7 @@ const Split = (() => {
 
   place("arnir",36,2,5,4,"c");
   place("arnirTower",40,1,2,2,"c");
-  place("plinth",43,6,1,1,"c");
+  place("bishopPlinth",42,6,3,1,"c");
   place("temple",31,31,5,5,"c");
   place("cathedral",52,27,7,7,"c"); place("campanile",49,29,3,3,"c");
   for (const x of [40,48]) {
@@ -226,7 +232,9 @@ const Split = (() => {
     place("cellarVault",41,y,8,1,null);
     for (const x of [41,48]) fill(x,y,1,1,"c");
   }
-  place("sphinxDais",43,27,1,2,"c");
+  place("sphinxDais",42,27,3,2,"c");
+  // The way into Roman Split (rift.js): turn the Palace Key here.
+  place("palaceKeyhole",44,32,1,1,"c");
   place("milesi",12,31,8,3,"h");
   place("venetianTower",14,41,4,4,"w");
   place("marulic",16,36,1,1,"c");
@@ -297,7 +305,7 @@ const Split = (() => {
   // Dense blocks can enclose a lawn. Make any unreachable floor unwalkable grass.
   Details.seal({fill,tile:(x,y)=>grid[y-north]?.[x-west]},{west,north,width,height},
     {x:Math.floor(start.x),y:Math.floor(start.y)});
-  sites.push(...CityPlan.sites,...EastSplit.sites,...Neighbourhoods.sites);
+  sites.push(...CityPlan.sites,...EastSplit.sites,...Neighbourhoods.sites,...Marjan.sites);
   sites.push(...RegionalArt.portSites);
   sites.push(...Hvar.sites);
   sites.push(...Solin.sites,...Kastela.sites,...Bunker.sites);
@@ -335,14 +343,11 @@ const Split = (() => {
   for(const spot of [Solin.jure,Solin.jure.approach,Cementara.works,Cementara.bench,Cementara.controls,
     ...Cementara.parts,Cementara.machine,Cementara.stack,Cementara.vent,Kastela.departures,
     Kastela.departureJet,Kastela.runway,...Sailing.shoals]) spot.y=Stretch.y(spot.y);
-  // Widen the channel round the western tip of Marjan so the cruise liner and
-  // the great ship fit between the shore and the clouds. Land that reached the
-  // old edge carries on into the new columns.
-  const widen=16;
-  for(const row of [...grid,...surfaces]) row.unshift(...Array(widen).fill(row[0]));
-  west-=widen; width+=widen;
+  // West of the far shore's old edge the land ends in a rounded coast, so that
+  // Kaštela and the islands do not stop in a straight line at the channel.
+  Stretch.westCoast({grids:[grid,surfaces],west,north,edge:-96});
   const mooredHulls=new Set();
-  for(const o of objects) if(["boat","ferry","seaRock","portLiner","portCatamaran"].includes(o.type)) {
+  for(const o of objects) if(["boat","ferry","seaRock","portLiner","portCatamaran","mooredBoat","yacht","researchShip"].includes(o.type)) {
     for(let y=o.y;y<o.y+o.d;y++) for(let x=o.x;x<o.x+o.w;x++) mooredHulls.add(y*width+x);
   }
   const rows=grid.map(r=>r.join(""));
@@ -412,7 +417,8 @@ const Split = (() => {
   }
   function build() {
     const mesh=[];
-    Dalmatia.ground(mesh,surfaces,west,north);
+    Dalmatia.ground(mesh,Marjan.underRoads(surfaces,west,north,tile),west,north);
+    Marjan.streets(mesh,tile);
     Dalmatia.hinterland(mesh,surfaces,west,north);
     // Each art module returns true when it owns the type; Dalmatia is the fallback.
     // `item.faces` records the slice of the mesh each object drew, so a
@@ -421,7 +427,7 @@ const Split = (() => {
       const from=mesh.length;
       if(!RegionalArt.draw(mesh,item) && !EastSplit.draw(mesh,item) && !Koteks.draw(mesh,item) && !Bacvice.draw(mesh,item) &&
         !Brodarica.draw(mesh,item) && !GajeBulata.draw(mesh,item) && !Marmontova.draw(mesh,item) && !PortSplit.draw(mesh,item) &&
-        !Hvar.draw(mesh,item) && !Solin.draw(mesh,item) && !Priko.draw(mesh,item) && !Stations.draw(mesh,item) && !Details.draw(mesh,item) && !Bunker.draw(mesh,item)) Dalmatia.draw(mesh,item);
+        !Hvar.draw(mesh,item) && !MarjanArt.draw(mesh,item) && !Solin.draw(mesh,item) && !Priko.draw(mesh,item) && !Stations.draw(mesh,item) && !Details.draw(mesh,item) && !Bunker.draw(mesh,item)) Dalmatia.draw(mesh,item);
       item.faces=[from,mesh.length];
     }
     Graffiti.paint(mesh,objects);
@@ -434,8 +440,8 @@ const Split = (() => {
     projectileModel:shot=>shot.type==="pickup"?Items.groundModel(shot):
       (shot.type==="prsut"?Kerum:Grgur).projectile(shot),
     // Low plinths and the chair block movement while leaving sightlines open.
-    sightGrid:{walkable:(x,y)=>walkable(x,y) || (x===Math.floor(monument.x) && y===Math.floor(monument.y)) ||
-      (x===Math.floor(sphinx.x) && (y===sphinx.y-1 || y===sphinx.y)) ||
+    sightGrid:{walkable:(x,y)=>walkable(x,y) || (Math.abs(x-Math.floor(monument.x))<2 && y===Math.floor(monument.y)) ||
+      (Math.abs(x-Math.floor(sphinx.x))<2 && (y===sphinx.y-1 || y===sphinx.y)) ||
       (x===Math.floor(kerum.x) && y===Math.floor(kerum.y)) ||
       (x===Math.floor(Solin.jure.x) && y===Math.floor(Solin.jure.y))},
     sunShadows:mesh=>Dalmatia.sunShadows(mesh,width,height,west,north),

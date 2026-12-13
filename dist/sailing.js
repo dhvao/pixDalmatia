@@ -32,18 +32,19 @@ const Sailing=(()=>{
   ].map((h,id)=>({...h,id,shoal:true}));
   // The great ship built at Škver: boarded from the quay, moored off it.
   const greatPort={name:"Škver great berth",land:{...Works.gangway},water:{...Works.anchorage}};
-  // Marina Spinut, in the curve of Poljud Bay: two timber jetties with four
-  // boats the hero can take out. Rows are jetty tiles; `side` is the berth.
-  const jetties=[-55,-45];
+  // Marina Spinut, under the north side of Marjan: two timber jetties running
+  // north from the breakwater with four boats the hero can take out. `jetties`
+  // are their western columns; `side` is the berth, west or east.
+  const jetties=[-126,-112];
   const marina=[
     {kind:"catamaran",title:"Catamaran Bura",top:8.8,jetty:0,side:-1},
     {kind:"speedboat",title:"Speedboat Jugo",top:11,jetty:0,side:1},
     {kind:"yacht",title:"Yacht Maestral",top:8.4,jetty:1,side:-1},
     {kind:"gajeta",title:"Gajeta Tramuntana",top:6.8,jetty:1,side:1}
   ].map(spec=>{
-    const row=jetties[spec.jetty], x=-22.5;
-    const home={name:spec.title+" berth",land:{x,y:row+(spec.side<0?.5:1.5)},
-      water:{x,y:row+(spec.side<0?-1.5:3.5)}};
+    const column=jetties[spec.jetty], y=-40.5;
+    const home={name:spec.title+" berth",land:{x:column+(spec.side<0?.5:1.5),y},
+      water:{x:column+(spec.side<0?-1.5:3.5),y}};
     return {...spec,home};
   });
   const wreck={x:79.5,y:127.5,name:"Wreck of the Sirena"};
@@ -212,11 +213,10 @@ const Sailing=(()=>{
     const onSea=(x,y,w,d,code)=>{
       for(let j=y;j<y+d;j++) for(let i=x;i<x+w;i++) if(tile(i,j)==="~") fill(i,j,1,1,code);
     };
-    for(const row of jetties) {
-      onSea(-27,row,18,2,"j");
-      place("bollard",-27,row,1,1,"m");
+    for(const column of jetties) {
+      onSea(column,-44,2,10,"j");
+      place("bollard",column,-44,1,1,"m");
     }
-    onSea(-34,-63,2,23,"k"); onSea(-32,-63,24,2,"k");
     for (const {x:cx,y:cy,rx,ry} of islands) {
       for(let y=cy-ry-1;y<=cy+ry+1;y++) for(let x=cx-rx-1;x<=cx+rx+1;x++) {
         const a=Math.atan2((y-cy)/ry,(x-cx)/rx);
@@ -307,7 +307,7 @@ const Sailing=(()=>{
       Object.assign(tender,ports[0].water,{angle:.74,afloat:false,port:ports[0],course:[],attack:0,moving:false});
       moorCruise(berths[0]);
       // Marina boats lie along their jetty, bows to the open water.
-      for(const v of fleet) Object.assign(v,condition(),v.home.water,{angle:Math.PI/2,port:v.home,afloat:false,course:[],attack:0,moving:false});
+      for(const v of fleet) Object.assign(v,condition(),v.home.water,{angle:Math.PI,port:v.home,afloat:false,course:[],attack:0,moving:false});
     }
     function canTransfer() {
       if(boat!==tender || !tender.afloat || tender.attack || tender.sink || cruise.sink) return false;

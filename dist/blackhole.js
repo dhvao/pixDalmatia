@@ -28,9 +28,9 @@ const BlackHole=(()=>{
   const lerp=(a,b,t)=>a+(b-a)*t;
   const TAU=Math.PI*2;
 
-  // The mast stands on tile (-51,7). The ball lands just south-east of it,
+  // The mast stands on tile (-111,40). The ball lands just south-east of it,
   // where the camera sees it.
-  const centre={x:-50.5,y:7.5};
+  const centre={x:-110.5,y:40.5};
   const orbSpot={x:centre.x+.9,y:centre.y+.9};
   const trigger=4.2;
   // The farthest the horizon reaches: small enough to walk out of during the

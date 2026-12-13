@@ -10,10 +10,12 @@ const RegionalArt=(()=>{
   const asphalt=mat([79,85,94],"earth"), zinc=mat([134,153,156]), apron=mat([173,180,178],"pavers");
   const iron=mat([68,80,81]), wood=mat([132,96,62]), shutter=mat([75,111,92]);
   const gold=mat([249,193,69]), coral=mat([190,78,64]), azure=mat([71,143,163]), emerald=mat([80,140,108]);
+  const safety=mat([238,122,40]), concrete=mat([178,176,170],"ashlar"), sandHeap=mat([214,184,126],"earth");
   const paintDigits={0:["111","101","101","101","111"],5:["111","100","111","001","111"],
     2:["111","001","111","100","111"],3:["111","001","111","001","111"],
     S:["111","100","111","001","111"],P:["110","101","110","100","100"],U:["101","101","101","101","111"]};
   const signLetters={
+    S:["111","100","111","001","111"],
     A:["010","101","111","101","101"], E:["111","100","110","100","111"],
     F:["111","100","110","100","100"], I:["111","010","010","010","111"],
     M:["101","111","111","101","101"], N:["101","111","111","111","101"],
@@ -118,6 +120,64 @@ const RegionalArt=(()=>{
       surface(mesh,[a,b,right,left],m); surface(mesh,[c,e,left,right],m);
       both(mesh,[a,e,left,left],pale); both(mesh,[b,c,right,right],pale);
     };
+    // The terminal half built: one wing glazed behind scaffolding and netting,
+    // the other still a bare frame, a tower crane over it and a hoarding by the
+    // doors.
+    const terminalWorks=()=>{
+      const front=d/2, back=-d/2+.14, split=w*.12, left=-w/2+.2, right=w/2-.2;
+      const done=split-left, mid=(left+split)/2;
+      block(0,-.10,.05,w-.32,d-.22,.31,concrete);
+      // The finished wing, under a roof with no canopy yet.
+      block(mid,-.5,.35,done,d-1.3,3.10,glass);
+      for(const z of [.47,1.91,3.31]) block(mid,front-1.12,z,done,.09,.075,zinc);
+      for(let u=left+.4;u<split;u+=.9) block(u,front-1.11,.39,.06,.09,2.93,zinc);
+      block(mid,-.6,3.45,done+.5,d-.8,.22,white);
+      // The bare frame: columns, two floors of beams, slabs only partly laid.
+      for(let u=split+1.4;u<=right;u+=2.3) for(const n of [back+.2,-.6,front-1.2]) {
+        block(u,n,.36,.22,.22,3.5,iron);
+        block(u,n,3.86,.06,.06,.42,coral);
+      }
+      for(const z of [1.95,3.5]) for(const n of [back+.2,-.6,front-1.2]) block((split+right)/2,n,z,right-split,.14,.18,coral);
+      block(split+2.4,-.9,2.12,4.6,d-1.9,.14,concrete);
+      // Scaffolding and netting along the front.
+      for(let u=left;u<=right;u+=1.55) for(const n of [front-.75,front-.15]) block(u,n,.05,.09,.09,4.05,zinc);
+      for(const z of [1.32,2.72]) {
+        block(0,front-.45,z,w-.4,.66,.09,wood);
+        block(0,front-.13,z+.55,w-.4,.05,.06,gold);
+      }
+      for(let u=left,i=0;u<right-1.5;u+=1.55,i++) if(i%3===0) beam(mesh,at(u,front-.14,.1),at(u+1.55,front-.14,2.72),.04,zinc);
+      for(const [a,b,z0,z1] of [[left,left+3.1,1.41,2.72],[left+6.2,left+9.3,2.81,4.1],[right-6.2,right-3.1,.3,1.32],[right-3.1,right,2.81,4.1]])
+        for(let u=a;u<b-.1;u+=.31) block(u+.15,front-.08,z0,.24,.04,z1-z0,safety);
+      // The airport's name, still up.
+      block(-7.4,front-.98,3.68,3.6,.12,1.06,navy);
+      for(const [i,ch] of [..."SPU"].entries()) paintDigits[ch].forEach((row,j)=>[...row].forEach((pixel,k)=>{
+        if(pixel==="1") block(-8.66+i*.98+k*.18,front-.88,4.46-j*.16,.19,.05,.17,white);
+      }));
+      // The hoarding beside the doors.
+      const board=-3.6;
+      for(const u of [-2.1,2.1]) block(board+u,front+.02,.05,.14,.14,3.3,iron);
+      block(board,front+.06,1.3,5.0,.09,2.0,gold);
+      for(const z of [1.3,3.22]) for(let i=0;i<12;i++) block(board-2.3+i*.42,front+.12,z,.22,.03,.14,iron);
+      sign("SOON",.28,(u,z)=>block(board+u,front+.13,1.62+z,.29,.05,.29,navy));
+      // The tower crane, its jib over the works.
+      const mast=w*.4;
+      block(mast,-1,.05,1.3,1.3,.35,concrete);
+      for(const u of [-.3,.3]) for(const n of [-.3,.3]) block(mast+u,-1+n,.4,.1,.1,8.2,gold);
+      for(let z=.5;z<8.3;z+=.8) {
+        beam(mesh,at(mast-.3,-.7,z),at(mast+.3,-.7,z+.8),.05,gold);
+        block(mast,-.7,z,.6,.06,.06,gold);
+      }
+      block(mast,-1,8.6,.9,.9,.7,glass);
+      block(mast,-1,9.3,1.0,1.0,.1,gold);
+      for(const z of [9.4,9.85]) block(mast-4.4,-1,z,11.6,.16,.1,gold);
+      for(let u=mast-10;u<mast+1;u+=.9) beam(mesh,at(u,-1,9.45),at(u+.45,-1,9.9),.045,gold);
+      block(mast+2.1,-1,9.3,1.4,.9,.75,iron);
+      block(mast,-1,9.4,.16,.16,1.5,gold);
+      beam(mesh,at(mast,-1,10.9),at(mast-6.5,-1,9.95),.035,iron);
+      beam(mesh,at(mast,-1,10.9),at(mast+2.4,-1,10.05),.035,iron);
+      block(mast-7.6,-1,5.6,.05,.05,3.8,iron);
+      block(mast-7.6,-1,5.0,2.2,.3,.2,coral);
+    };
     const portal=(u,n,z,r,m=wood)=>{
       block(u,n,z,2*r,.09,r,m);
       for(let i=0;i<14;i++) {
@@ -204,18 +264,35 @@ const RegionalArt=(()=>{
         return true;
       }
       case "ambasador": {
-        const front=d/2-.28, dark=mat([64,93,108]);
-        block(0,0,.06,w-.45,d-.51,3.56,white);
-        for(const z of [.28,1.13,1.99,2.85]) {
-          block(0,front,z,w-.58,.14,.58,dark);
-          block(0,front+.16,z+.05,w-.35,.12,.21,glint);
-          block(0,front,z-.06,w-.17,.53,.12,white);
-          for(const u of [-1.33,-.67,0,.67,1.33])
-            block(u,front+.10,z,.065,.055,.60,pale);
-          block(w/2-.18,0,z,.079,d-.65,.50,dark);
-        }
-        block(0,0,3.62,w-.20,d-.30,.16,pale);
-        block(-.39,-.40,3.78,1.57,1.13,.34,white);
+        // As rebuilt: white stone, tall narrow windows between deep piers, a
+        // high block behind stepping down to a pool deck over the sea.
+        const stone=mat([239,236,224],"ashlar"), dark=mat([66,94,110]), pool=mat([72,178,196]);
+        const deck=mat([190,158,118]), shade=mat([233,220,190]);
+        const wing=(u,n,l,s,floors)=>{
+          const step=.72, h=floors*step;
+          block(u,n,.05,l-.16,s-.16,h,dark);
+          const bays=(length,put)=>{ const count=Math.round(length/.42); for(let i=0;i<=count;i++) put(-length/2+i*length/count); };
+          bays(l-.14,a=>block(u+a,n+s/2-.07,.05,.14,.14,h,stone));
+          bays(s-.14,b=>block(u+l/2-.07,n+b,.05,.14,.14,h,stone));
+          for(let f=2;f<floors;f+=2) block(u,n,.05+f*step-.06,l,s,.12,stone);
+          block(u,n,.05+h,l,s,.2,stone);
+        };
+        wing(-.95,-.85,2.9,2.9,8);
+        block(-1.2,-1.15,6.01,2,1.9,.5,dark); block(-1.2,-1.15,6.51,2.2,2.1,.12,stone);
+        block(-1.5,-1.4,6.63,.8,.7,.3,zinc);
+        wing(-1.05,1.15,2.7,1.1,4);
+        wing(1.4,-.6,1.8,3.4,2);
+        // Pool, glass rail, loungers and cream umbrellas on the low roof.
+        block(1.4,-.6,1.69,1.66,3.26,.03,deck);
+        block(1.65,-.95,1.72,.82,1.9,.05,pool);
+        block(2.24,-.6,1.72,.05,3.3,.26,glint); block(1.4,1.04,1.72,1.7,.05,.26,glint);
+        for(const n of [.45,.85]) block(1.15,n,1.72,.5,.2,.12,white);
+        for(const n of [-1.9,.65]) { block(.85,n,1.72,.06,.06,.62,iron); block(.85,n,2.34,.62,.62,.09,shade); }
+        // The pergolas of the terrace restaurant, along the water.
+        block(.3,1.9,.05,4,1,.05,deck);
+        for(const u of [-1.6,-.6,.4,1.4,2.2]) for(const n of [1.55,2.3]) block(u,n,.05,.06,.06,.72,wood);
+        for(let i=0;i<12;i++) block(-1.6+i*.345,1.92,.77,.16,.9,.05,shade);
+        for(const u of [-1.1,-.1,.9,1.8]) block(u,1.95,.1,.34,.34,.3,wood);
         return true;
       }
       case "mejeVilla": {
@@ -560,6 +637,21 @@ const RegionalArt=(()=>{
         }
         return true;
       case "boardingMark":
+        if(!Kastela.flights.open) {
+          // Hazard stripes, a barrier across the doors and cones at the corners.
+          block(0,0,.055,2.45,2.42,.013,iron);
+          for(let i=0;i<6;i++) block(-1.02+i*.41,0,.069,.2,2.3,.008,gold);
+          for(const u of [-1.1,0,1.1]) {
+            for(const k of [-.42,.42]) block(u+k,-1.2,.05,.09,.16,.72,iron);
+            for(let i=0;i<5;i++) block(u-.4+i*.2,-1.2,.55,.2,.11,.24,i%2?white:coral);
+          }
+          for(const u of [-1.6,1.6]) for(const n of [-.5,1.2]) {
+            block(u,n,.05,.36,.36,.06,iron);
+            oval(u,n,.11,[[0,.14],[.2,.1],[.42,.035]],safety,8);
+            oval(u,n,.3,[[0,.108],[.08,.092]],white,8);
+          }
+          return true;
+        }
         block(0,0,.055,2.45,2.42,.013,navy);
         for(const side of [-1,1]) {
           block(side*1.17,0,.070,.10,2.42,.009,gold);
@@ -570,6 +662,7 @@ const RegionalArt=(()=>{
         block(0,.59,.073,.70,.15,.012,white);
         return true;
       case "airportTerminal": {
+        if(!Kastela.flights.open) { terminalWorks(); return true; }
         const front=d/2, back=-d/2+.14;
         block(0,-.10,.05,w-.32,d-.22,.31,limestone);
         block(0,-.16,.35,w-.40,d-.43,3.10,glass);
@@ -818,7 +911,25 @@ const RegionalArt=(()=>{
         for(const z of [.23,.51,.86]) block(0,0,z,w-.91,.036,.036,iron);
         return true;
       case "parkedJet":
-        plane(mesh,cx,cy,v);
+        if(Kastela.flights.open) { plane(mesh,cx,cy,v); return true; }
+        // The stand is a materials yard: girders, pallets, sand and a digger.
+        for(let row=0;row<3;row++) for(let i=0;i<4-row;i++) {
+          block(-2.6,-1.7+i*.52+row*.26,.06+row*.24,4.2,.3,.1,coral);
+          block(-2.6,-1.7+i*.52+row*.26,.16+row*.24,4.2,.09,.14,coral);
+        }
+        for(const [u,n,high] of [[-3.9,1.4,3],[-2.6,1.6,2],[-1.3,1.3,1]]) for(let i=0;i<high;i++) {
+          block(u,n,.06+i*.46,1.02,.9,.09,wood);
+          block(u,n,.15+i*.46,.92,.8,.37,limestone);
+        }
+        oval(1.2,1.4,.04,[[0,1.35],[.45,.82],[.9,.12]],sandHeap,14);
+        oval(3.2,1.9,.04,[[0,.9],[.34,.5],[.6,.08]],sandHeap,12);
+        for(const n of [-1.75,-.55]) block(2.6,n,.06,2.3,.42,.42,iron);
+        block(2.5,-1.15,.48,1.8,1.2,.55,gold);
+        block(2.0,-1.15,1.03,.8,.9,.85,glass);
+        block(2.0,-1.15,1.88,.9,1.0,.1,gold);
+        beam(mesh,at(3.1,-1.15,.95),at(4.5,-1.15,2.35),.16,gold);
+        beam(mesh,at(4.5,-1.15,2.35),at(5.2,-1.15,.75),.13,gold);
+        block(5.25,-1.15,.34,.55,.8,.45,iron);
         return true;
       case "baggageTrain":
         block(-1.31,0,.12,.80,.74,.26,gold);

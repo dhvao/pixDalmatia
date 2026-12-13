@@ -3,7 +3,10 @@
 const Sphinx = (() => {
   const kind={name:"Peristil Sphinx",attack:"pounce",hp:88,
     catchphrase:"3,500 years on this plinth and you walk past without a selfie?"};
-  const restAngle=.42;
+  // Square on its plinth, so the paws hang straight over the near edge.
+  const restAngle=0;
+  // Low and broad: widths stretched, heights pressed down.
+  const broad=1.3, low=.85;
   const wakeTime=.95, windTime=.72, leapTime=.43;
   const mix=(a,b,t)=>a+(b-a)*t;
   const smooth=t=>t*t*(3-2*t);
@@ -113,15 +116,18 @@ const Sphinx = (() => {
   }
 
   const stone=color=>({color,texture:"fine",sculpture:true});
-  const granite=stone([88,102,104]), flank=stone([106,119,116]), edge=stone([132,143,132]);
-  const basalt=stone([46,60,64]), ochre=stone([177,147,88]), gold=stone([224,190,113]);
+  const granite=stone([66,72,80]), flank=stone([82,88,96]), edge=stone([108,114,120]);
+  const basalt=stone([40,44,52]), ochre=stone([128,112,94]), gold=stone([170,146,108]);
   const eye=stone([251,218,129]);
   let sleepingMesh;
 
   function model(cat,now) {
-    if (cat.dormant && sleepingMesh?.x===cat.x && sleepingMesh.y===cat.y) return sleepingMesh.mesh;
+    // head: 0 resting, 1 raised. paw: the near paw slid out over the edge.
+    const head01=cat.head ?? (cat.dormant?0:1), paw=cat.paw ?? 0;
+    const still=cat.dormant && !head01 && !paw;
+    if (still && sleepingMesh?.x===cat.x && sleepingMesh.y===cat.y) return sleepingMesh.mesh;
     const mesh=[], c=Math.cos(cat.angle), s=Math.sin(cat.angle);
-    const pos=(u,v,z)=>[cat.x+u*c-v*s,cat.y+u*s+v*c,z];
+    const pos=(u,v,z)=>[cat.x+u*broad*c-v*s,cat.y+u*broad*s+v*c,z>.45?.45+(z-.45)*low:z];
     const stride=cat.gait, pace=cat.pace, up=smooth(cat.rise);
     const wind=cat.wind ? 1-cat.wind.left/cat.wind.duration : 0;
     const leap=cat.pounce ? Math.sin(Math.PI*cat.pounce.age/leapTime) : 0;
@@ -130,11 +136,12 @@ const Sphinx = (() => {
     const hip=floor+mix(.42,.85,up)+lift-.30*wind+.05*Math.cos(stride*2)*pace;
     const shoulder=hip+.15+.08*Math.sin(stride*2)*pace+breath-.20*wind;
     function oval(u,v,z,w,d,h,m,n=10) {
-      World.lathe(mesh,...pos(u,v,z-h),[[0,w*.15],[h*.27,w*.72],[h*.86,w],
-        [h*1.38,w*.94],[h*1.78,w*.61],[h*2,w*.15]],n,m,cat.angle,d/w);
+      const r=w*broad, t=h*low, at=pos(u,v,z); at[2]-=t;
+      World.lathe(mesh,...at,[[0,r*.15],[t*.27,r*.72],[t*.86,r],
+        [t*1.38,r*.94],[t*1.78,r*.61],[t*2,r*.15]],n,m,cat.angle,d/r);
     }
     function block(u,v,z,w,d,h,m) {
-      World.box(mesh,...pos(u,v,z),w,d,h,m,1,cat.angle);
+      World.box(mesh,...pos(u,v,z),w*broad,d,h,m,1,cat.angle);
     }
     // Tapered stone between joints. The cross section follows the limb axis.
     function bone(a,b,r0,r1,m) {
@@ -167,8 +174,16 @@ const Sphinx = (() => {
       const heel=[side*.39,reach-(front?.12:.23),foot+.12];
       bone([side*.34,v,legTop],joint,.205,.16,flank);
       bone(joint,heel,.16,.115,granite);
-      oval(side*.39,reach,foot,.17,front?.32:.24,.12,edge);
-      for (const toe of [-.09,0,.09]) oval(side*.39+toe,reach+(front?.21:.15),foot-.025,.063,.108,.072,flank,6);
+      // At rest the forepaws reach past the plinth and fold down over its lip.
+      const drape=front ? Math.max(0,1-up*3) : 0, slid=side>0 ? paw*drape : 0;
+      const out=reach+drape*.12+slid*.24, sag=drape*.10+slid*.24;
+      if (drape) bone(heel,[side*.39,out-.02,foot+.06],.12,.13,granite);
+      oval(side*.39,out,foot-sag*.45,.18,front?.30:.24,.13,edge);
+      for (const toe of [-.095,0,.095]) {
+        const tip=out+(front?.20:.15);
+        oval(side*.39+toe,tip+drape*.02,foot-.025-sag,.064,.108,.076,flank,6);
+        if (drape) oval(side*.39+toe,tip+.07,foot-.16-sag,.048,.06,.10,edge,6);
+      }
     }
     // The carved oval and strokes on each shoulder catch the light in profile.
     for (const side of [-1,1]) {
@@ -187,7 +202,7 @@ const Sphinx = (() => {
     for(let i=1;i<tail.length;i++) bone(tail[i-1],tail[i],.116-i*.008,.108-i*.008,flank);
     oval(...tail[tail.length-1],.103,.14,.155,basalt,8);
 
-    const head=shoulder+.93, v=.71+.15*wind+.12*leap;
+    const head=shoulder+.93-.42*(1-head01), v=.71+.15*wind+.12*leap+.12*(1-head01);
     oval(0,v-.08,shoulder+.39,.37,.38,.57,granite);
     // Nemes crown, layered side lappets and a separate carved human face.
     oval(0,v-.10,head+.02,.48,.36,.44,basalt,14);
@@ -203,7 +218,8 @@ const Sphinx = (() => {
         block(side*(.504+k*.010),v+.03,z,.045,.26,.051,k%2?ochre:edge);
       }
       oval(side*.14,v+.353,head+.08,.132,.059,.069,basalt,8);
-      oval(side*.14,v+.390,head+.08,.077,.037,.040,cat.alert?eye:gold,8);
+      if (cat.alert) oval(side*.14,v+.390,head+.08,.082,.040,.045,eye,8);
+      else block(side*.14,v+.392,head+.055,.13,.02,.028,edge);
       block(side*.14,v+.361,head+.145,.20,.034,.035,granite);
       oval(side*.17,v+.29,head-.045,.105,.062,.085,flank,8);
     }
@@ -218,7 +234,7 @@ const Sphinx = (() => {
       bone([side*.40,v+.045,shoulder+.15],[side*.11,v+.36,shoulder-.09],.050,.046,edge);
     oval(0,v+.37,shoulder+.04,.105,.054,.13,gold,8);
 
-    if (cat.dormant) sleepingMesh={x:cat.x,y:cat.y,mesh};
+    if (still) sleepingMesh={x:cat.x,y:cat.y,mesh};
     return mesh;
   }
   return {kind,create,model};

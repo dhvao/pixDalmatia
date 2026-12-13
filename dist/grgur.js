@@ -5,19 +5,22 @@ const Grgur = (() => {
   const kind={name:"Grgur Ninski",attack:"book",hp:110,windup:1.15,recovery:1.9,speed:1.45,
     catchphrase:"Everyone rubs my toe for luck. Yours just ran out!"};
   const metal=color=>({color,texture:"fine",sculpture:true});
-  const patina=metal([111,130,105]), fold=metal([57,77,69]), rim=metal([167,162,117]);
+  // After Meštrović's monument: near-black bronze, and nothing gold on him but
+  // the toe everyone rubs.
+  const patina=metal([86,76,62]), fold=metal([52,46,39]), rim=metal([124,108,84]);
   const gold=metal([212,168,77]), leather={color:[139,55,37],texture:"fine"}, paper={color:[249,216,151],texture:"fine"};
-  const scale=1.23;
-  const cheek=metal([164,151,112]), beard=metal([83,96,81]), recess=metal([48,57,49]);
+  const scale=1.28;
+  const skin=metal([120,100,76]), curl=metal([96,82,64]), recess=metal([34,28,24]);
+  const polished=metal([255,208,80]), shine=metal([255,238,170]);
   const glow=metal([255,202,94]);
   function create(area,player,helpers) {
     const {x,y,approach,landing}=area.monument;
     const statue={id:0,kind:"grgur",model:"grgur",x,y,approach,landing,large:true,angle:-.32,
       hp:kind.hp,maxHp:kind.hp,dormant:true,alert:false,hurt:0,fall:0,stun:0,
-      wind:null,recovery:0,awakening:0,release:0};
+      wind:null,recovery:0,awakening:0,release:0,labelHeight:8.1};
     return Combat.stationaryThrower(statue,player,helpers,kind,e=>({
-      x:e.x+scale*(.74*Math.cos(e.angle)-.52*Math.sin(e.angle)),
-      y:e.y+scale*(.74*Math.sin(e.angle)+.52*Math.cos(e.angle))
+      x:e.x+scale*(.84*Math.cos(e.angle)-.58*Math.sin(e.angle)),
+      y:e.y+scale*(.84*Math.sin(e.angle)+.58*Math.cos(e.angle))
     }));
   }
 
@@ -31,99 +34,170 @@ const Grgur = (() => {
   function projectile(shot) {
     const mesh=[],travel=7.4-shot.remaining;
     const f=Math.min(1,travel/Math.max(.5,shot.aimDistance));
-    const z=(.42+2.55*scale)*(1-f)+1.12*f+.78*Math.sin(Math.PI*f);
+    const z=(.05+3.1*scale)*(1-f)+1.12*f+.78*Math.sin(Math.PI*f);
     codex(mesh,shot.x,shot.y,z,Math.atan2(shot.dir.y,shot.dir.x)+travel*2.6,.72,.54,.12);
     return mesh;
   }
   let stillPose;
+  // u is to his left, v ahead of him, z up, all before scaling.
   function model(e,now) {
-    if (e.dormant && stillPose && stillPose.x===e.x && stillPose.y===e.y && stillPose.angle===e.angle) return stillPose.mesh;
+    // 0: long fingers laid loosely on the book. 1: closed hard round it.
+    const grip=e.grip ?? (e.dormant?0:1);
+    if (e.dormant && !grip && stillPose && stillPose.x===e.x && stillPose.y===e.y && stillPose.angle===e.angle) return stillPose.mesh;
     const mesh=[],angle=e.angle,c=Math.cos(angle),s=Math.sin(angle);
-    const pos=(u,v)=>[e.x+scale*(u*c-v*s),e.y+scale*(u*s+v*c)];
-    // .42 is the plinth; he drops to the paving as he steps down (e.leave).
-    const base=.42-.37*(e.leave||0);
-    const part=(u,v,z,w,d,h,m)=>World.box(mesh,...pos(u,v),z*scale+base,w*scale,d*scale,h*scale,m,1,angle);
-    const ring=(u,v,z,rings,m,stretch=1,n=12)=>World.lathe(mesh,...pos(u,v),z*scale+base,rings.map(([h,r])=>[h*scale,r*scale]),n,m,angle,stretch);
+    // He stands on the tall plinth and drops to the paving as he steps down.
+    const base=1.37-1.32*(e.leave||0);
+    const at=(u,v,z)=>[e.x+scale*(u*c-v*s),e.y+scale*(u*s+v*c),base+z*scale];
     const wind=e.wind ? 1-e.wind.left/e.wind.duration : 0;
-    const breath=e.dormant?0:Math.sin(now*3)*.048;
+    const breath=e.dormant?0:Math.sin(now*3)*.035;
     const lift=e.awakening>0?.20*Math.sin(Math.PI*e.awakening/.85):0;
-    // Moving the centre of each section sculpts sloping limbs, cheeks and drapery.
-    function loft(sections,material,sides=12,pleat=0) {
+    const mix=(a,b,t)=>a+(b-a)*t;
+    function join(a,b,m) {
+      for (let i=0;i<a.length;i++) {
+        const j=(i+1)%a.length;
+        World.surface(mesh,[a[i],a[j],b[j],b[i]],m);
+      }
+    }
+    // Stacked elliptical sections: [z, u, v, half-width, half-depth].
+    function loft(sections,m,sides=12,pleat=0,place=at) {
       let previous;
       for (const [z,u,v,rx,ry] of sections) {
         const loop=Array.from({length:sides},(_,i)=>{
-          const a=i*2*Math.PI/sides;
-          const ripple=1+pleat*Math.cos(9*a+z*.65);
-          return [...pos(u+rx*ripple*Math.cos(a),v+ry*ripple*Math.sin(a)),base+z*scale];
+          const a=i*2*Math.PI/sides, ripple=1+pleat*Math.cos(sides/3*a);
+          return place(u+rx*ripple*Math.cos(a),v+ry*ripple*Math.sin(a),z);
         });
-        if (previous) for (let i=0;i<sides;i++) {
-          const j=(i+1)%sides;
-          World.surface(mesh,[previous[i],previous[j],loop[j],loop[i]],material);
-        }
+        if (previous) join(previous,loop,m);
         previous=loop;
       }
     }
-    // Weight on the back leg, with a worn, projecting right foot.
-    for (const [x,y] of [[-.31,.10],[.30,.45]]) {
-      ring(x,y,.01,[[0,.23],[.07,.28],[.17,.22]],fold,1.63);
-      ring(x,y+.14,.08,[[0,.23],[.13,.22],[.20,.13]],patina,1.35);
+    // A tapered length between two points, for arms, fingers and feet.
+    function limb(a,b,r0,r1,m,place=at,sides=8) {
+      const d=b.map((v,i)=>v-a[i]), len=Math.hypot(...d);
+      if (len<.001) return;
+      const axis=d.map(v=>v/len), yz=Math.hypot(axis[1],axis[2]);
+      const n=yz>.001?[0,-axis[2]/yz,axis[1]/yz]:[0,1,0];
+      const t=[axis[1]*n[2]-axis[2]*n[1],axis[2]*n[0]-axis[0]*n[2],axis[0]*n[1]-axis[1]*n[0]];
+      const ring=(p,r)=>Array.from({length:sides},(_,i)=>{
+        const g=i*2*Math.PI/sides, cs=Math.cos(g)*r, sn=Math.sin(g)*r;
+        return place(...p.map((v,j)=>v+n[j]*cs+t[j]*sn));
+      });
+      join(ring(a,r0),ring(b,r1),m);
     }
-    for (let i=0;i<4;i++) ring(.22+i*.085,.76-i*.045,.06,[[0,.078],[.07,.087],[.12,.04]],i===0?gold:rim,1.18);
-    loft([[.19,.03,-.09,.89,.60],[.38,.03,-.10,.90,.63],[1,.06,-.08,.72,.53],
-      [1.66,-.03,0,.57,.44],[2.18,-.06,-.02,.73,.50],[2.49,-.06,-.03,.79,.45],[2.69,0,0,.34,.31]],patina,54,.085);
-    // The cope slopes from the shoulders and gathers around the arms.
-    loft([[1.45,-.13,-.08,.68,.46],[1.84,-.15,-.08,.78,.51],[2.24,-.10,-.04,.87,.53],
-      [2.49,-.04,-.03,.82,.46],[2.70,.02,.02,.37,.32]],fold,36,.055);
-    for (const side of [-1,1]) {
-      loft([[.52,side*.23,.50,.10,.045],[1.27,side*.19,.49,.105,.05],[1.91,side*.17,.48,.092,.05],
-        [2.36,side*.23,.48,.12,.055],[2.65,side*.20,.25,.10,.046]],rim,8);
-      part(side*.23,.55,.66,.16,.04,.038,gold);
+    const ball=(u,v,z,r,m,place=at)=>loft([[z-r,u,v,r*.2,r*.2],[z-r*.6,u,v,r*.82,r*.82],[z,u,v,r,r],
+      [z+r*.6,u,v,r*.82,r*.82],[z+r,u,v,r*.2,r*.2]],m,8,0,place);
+
+    // ---- the stride: right foot back under the hem, left foot thrust out ----
+    limb([-.42,-.06,.12],[-.74,.16,.07],.17,.12,fold);
+    limb([.20,.14,.20],[.58,.52,.12],.20,.15,patina);
+    limb([.58,.52,.12],[.76,.74,.10],.15,.12,rim);
+    for (let i=1;i<3;i++) ball(.74-i*.11,.80+i*.04,.07,.055,rim);
+    limb([.74,.72,.10],[.90,.90,.09],.12,.095,polished); ball(.90,.90,.09,.095,polished);
+    ball(.89,.90,.16,.038,shine);
+
+    // ---- the robe ----------------------------------------------------------
+    // Cross sections of the cope, widest and swept back to his right at the hem.
+    const body=[[.52,-.16,-.08,.90,.58],[1.05,-.11,-.06,.72,.50],[1.80,-.03,-.03,.55,.42],
+      [2.50,0,-.02,.56,.40],[2.98,0,-.02,.70,.40],[3.20,0,0,.56,.34],[3.36,0,.03,.20,.19]];
+    const across=z=>{
+      let i=1; while (i<body.length-1 && body[i][0]<z) i++;
+      const lo=body[i-1], hi=body[i], t=Math.max(0,Math.min(1,(z-lo[0])/(hi[0]-lo[0])));
+      return lo.map((v,j)=>mix(v,hi[j],t));
+    };
+    // The tunic showing beneath, in short straight flutes down to the plinth.
+    loft([[.03,-.14,-.08,.82,.52],[.34,-.13,-.08,.76,.50],[.80,-.09,-.05,.64,.44]],fold,36,.10);
+    loft(body,patina,30,.025);
+    // Deep pipe folds falling straight from the shoulders, their ends lifting
+    // and spreading into the hem.
+    [[-.80,.52,.105,rim],[-.56,.40,.075,fold],[-.30,.56,.090,rim],[-.05,.46,.070,fold],
+      [.20,.60,.088,rim],[.47,.50,.075,fold],[.74,.66,.085,rim]].forEach(([spread,hem,r,m])=>{
+      const run=[hem,1.15,1.95,2.55,2.94].map(z=>{
+        const [,u,v,rx,ry]=across(z);
+        return [u+rx*spread,v+ry*Math.sqrt(1-spread*spread)+.012,z];
+      });
+      for (let i=1;i<run.length;i++) limb(run[i-1],run[i],r*(i===1?1.25:1.05-i*.11),r*(1.05-(i+1)*.11),m,at,7);
+      ball(run[0][0],run[0][1]-.01,run[0][2],r*1.2,m);
+    });
+    // The sail of the cope hanging from the raised arm, billowing behind him.
+    loft([[.62,-.94,-.44,.20,.10],[1.05,-.82,-.42,.16,.09],[1.70,-.76,-.36,.19,.09],
+      [2.35,-.88,-.28,.30,.11],[2.82,-.90,-.16,.32,.14],[3.00,-.80,-.08,.22,.12]],fold,12);
+    limb([-1.02,-.30,2.30],[-.86,-.34,1.10],.055,.045,rim);
+    limb([-1.10,-.22,2.70],[-1.02,-.30,2.30],.06,.055,rim);
+    // The opened edges of the cope run from each shoulder.
+    for (const side of [-1,1]) limb([side*.52,.22,3.05],[side*.34,.42,2.20],.085,.05,rim);
+
+    // ---- right arm: elbow out, hand beside the mitre, forefinger raised ----
+    const up=lift+breath*.5;
+    const elbow=[-1.14,.08,3.02+up*.4], wrist=[-1.10,.20,3.84+up];
+    limb([-.50,-.02,3.04],elbow,.27,.25,patina);
+    limb(elbow,[-1.11,.18,3.66+up],.26,.14,patina);
+    limb([-1.11,.17,3.52+up],[-1.11,.18,3.72+up],.17,.23,rim);
+    limb([-1.11,.19,3.68+up],[-1.10,.22,3.92+up],.13,.17,skin);
+    limb([-1.10,.22,3.92+up],[-1.09,.24,4.16+up],.17,.13,skin);
+    const finger=(points,r)=>{ for (let i=1;i<points.length;i++) limb(points[i-1],points[i],r-(i-1)*.008,r-i*.008,skin,at,6); };
+    finger([[-1.15,.25,4.10+up],[-1.16,.27,4.46+up],[-1.11,.28,4.74+up],[-1.02,.28,4.84+up]],.066);
+    for (let i=0;i<3;i++) {
+      const u=-1.05+i*.07, z=4.12-i*.09+up;
+      finger([[u,.26,z],[u+.20,.32,z+.08],[u+.24,.33,z-.10]],.052);
     }
-    // Cheekbones, brow, recessed eyes and moustache project from the face.
-    const z=breath;
-    loft([[2.65+z,0,.07,.19,.21],[2.86+z,0,.09,.29,.28],[3.04+z,0,.085,.35,.31],
-      [3.29+z,-.018,.06,.37,.31],[3.47+z,-.025,.02,.31,.28]],cheek,16);
-    for (const side of [-1,1]) {
-      ring(side*.33,.04,2.99+z,[[0,.069],[.10,.10],[.21,.058]],patina,.79);
-      loft([[2.91+z,side*.17,.30,.09,.05],[3.02+z,side*.20,.32,.14,.075],[3.11+z,side*.20,.29,.12,.06]],rim,8);
-      part(side*.15,.369,3.14+z,.15,.034,.054,e.alert?glow:recess);
-      loft([[3.19+z,side*.15,.35,.13,.055],[3.26+z,side*.18,.31,.15,.089],[3.30+z,side*.20,.25,.06,.045]],patina,8);
-    }
-    loft([[2.98+z,0,.43,.091,.075],[3.04+z,0,.46,.096,.095],[3.12+z,0,.40,.065,.07],[3.25+z,0,.34,.063,.045]],rim,8);
-    loft([[2.31+z,.025,.28,.04,.06],[2.62+z,.015,.33,.26,.15],[2.84+z,0,.31,.31,.16],[3.0+z,0,.26,.30,.12]],beard,28,.075);
-    for (const side of [-1,1]) {
-      loft([[2.82+z,side*.23,.40,.045,.045],[2.94+z,side*.15,.45,.11,.08],[3.00+z,side*.07,.41,.066,.05]],patina,9);
-      for (let j=0;j<3;j++) {
-        const u=side*(.045+j*.076);
-        loft([[2.39+z+j*.086,u*.56,.36,.018,.028],[2.63+z+j*.045,u,.43,.045,.048],[2.86+z,u,.43,.052,.05]],j===1?rim:patina,7);
-      }
-    }
-    loft([[3.36+z,-.018,0,.38,.29],[3.48+z,-.022,0,.41,.31],[3.78+z,-.036,-.03,.31,.21],
-      [4.00+z,-.063,-.04,.15,.095],[4.15+z,-.08,-.06,.018,.018]],patina,12);
-    ring(-.02,.01,3.39+z,[[0,.405],[.075,.408]],rim,.77);
-    // Bent elbow, individual knuckles, thumb and an extended index finger.
-    loft([[1.99,-.63,.04,.23,.23],[2.20,-.94,.15,.26,.24],[2.44,-1.09,.20,.27,.23],
-      [2.71+lift,-1.02,.22,.20,.19],[2.86+lift,-1.00,.23,.18,.16]],patina,14,.055);
-    loft([[2.82+lift,-1.01,.22,.13,.11],[3.06+lift,-1.03,.24,.16,.12],[3.22+lift,-1.02,.22,.135,.10]],cheek,10);
-    for (let i=0;i<3;i++) ring(-1.10+i*.084,.29,3.13+lift,[[0,.046],[.10,.054],[.17-i*.023,.032]],rim,.87);
-    loft([[3.15+lift,-1.105,.23,.060,.069],[3.36+lift,-1.14,.24,.052,.054],[3.59+lift,-1.18,.20,.031,.035],[3.62+lift,-1.18,.20,.012,.015]],rim,9);
-    loft([[2.99+lift,-.92,.29,.058,.060],[3.14+lift,-.87,.34,.065,.070],[3.21+lift,-.88,.34,.035,.04]],cheek,8);
-    const handZ=2.07+.58*wind+.22*e.release/.45+breath,handY=.32-.30*wind+.37*e.release/.45;
-    ring(.67,.02,1.86,[[0,.22],[.32,.34],[.65,.24]],patina);
-    ring(.78,handY,handZ-.26,[[0,.17],[.25,.23],[.35,.19]],rim);
+    finger([[-1.04,.30,3.92+up],[-.86,.36,4.02+up],[-.80,.38,4.14+up]],.060);
+
+    // ---- left arm and the book, held up before the shoulder -----------------
+    const back=wind*.34-(e.release||0)*.7, rise=wind*.46+breath;
+    const move=(u,v,z)=>[u,v-back,z+rise];
+    const low=[.96,.02-back*.4,2.22+rise*.4], hand=move(1.14,.42,2.56);
+    limb([.52,-.02,3.04],low,.25,.23,patina);
+    limb(low,hand,.21,.13,patina);
+    limb([1.04,.14-back*.6,2.32+rise*.6],[1.12,.36-back,2.50+rise],.17,.20,rim);
     if (!e.release) {
-      // Upright folio against his shoulder, with a raised spine, clasps and cover cross.
-      const bx=.76, by=handY+.24, bottom=handZ-.12;
-      part(bx,by,bottom,.86,.22,.98,e.dormant?rim:paper);
-      for (const side of [-1,1])
-        part(bx,by+side*.135,bottom-.035,.94,.056,1.06,e.dormant?fold:leather);
-      part(bx-.44,by,bottom-.035,.12,.30,1.06,e.dormant?rim:leather);
-      for (const dz of [.10,.80]) part(bx+.34,by+.17,bottom+dz,.18,.04,.10,gold);
-      part(bx,by+.175,bottom+.22,.07,.045,.58,gold);
-      part(bx,by+.176,bottom+.56,.38,.045,.07,gold);
-      part(bx,by+.19,bottom-.06,.28,.11,.10,rim);
+      const block=(u,v,z,w,d,h,m)=>{
+        const [x,y,low]=at(u,v-back,z+rise);
+        World.box(mesh,x,y,low,w*scale,d*scale,h*scale,m,1,angle+.10);
+      };
+      // A thick closed book, upright: two boards, the pages and the spine.
+      block(.80,.54,2.48,.54,.15,.76,rim);
+      for (const dv of [-.10,.10]) block(.80,.54+dv,2.45,.60,.06,.82,fold);
+      block(.51,.54,2.45,.08,.26,.82,rim);
+      block(.80,.67,2.55,.36,.02,.62,patina);
+      // Long bony fingers across the cover. At rest they lie spread and a
+      // little raised; as he wakes they close on it.
+      limb(hand,move(1.16,.60,2.66),.13,.11,skin);
+      for (let i=0;i<4;i++) {
+        const z=2.58+i*.16, spread=(i-1.5)*mix(.08,0,grip);
+        const root=move(1.14,.63,z), knuckle=move(mix(.98,.95,grip),mix(.85,.75,grip),z+.05+spread),
+          tip=move(mix(.76,.60,grip),mix(.88,.69,grip),z+.02+spread*1.8);
+        limb(root,knuckle,.058,.052,skin,at,6); limb(knuckle,tip,.052,.038,skin,at,6);
+        ball(...knuckle,.058,skin);
+      }
+      finger([move(1.10,.61,2.54),move(.92,.74,2.44),move(.72,.70,2.46)],.062);
+    } else {
+      for (let i=0;i<4;i++) finger([move(.90,.56,2.76+i*.08),move(.82,.86,2.82+i*.14)],.055);
     }
-    if (e.dormant) stillPose={x:e.x,y:e.y,angle:e.angle,mesh};
+
+    // ---- head, turned over the book ----------------------------------------
+    const turn=.78-wind*.4-(e.alert?.18:0), ct=Math.cos(turn), st=Math.sin(turn);
+    const head=(u,v,z)=>at(u*ct+v*st,.08+v*ct-u*st,z+breath);
+    loft([[3.26,0,.00,.14,.14],[3.44,0,.05,.20,.21],[3.64,0,.06,.23,.23],[3.84,0,.04,.24,.23],[4.00,0,0,.22,.21]],skin,14,0,head);
+    for (const side of [-1,1]) {
+      ball(side*.11,.245,3.72,.058,recess,head);
+      if (e.alert) ball(side*.11,.305,3.72,.036,glow,head);
+      limb([side*.03,.29,3.80],[side*.22,.20,3.82],.055,.045,rim,head);
+      // Long curled hair to the shoulders.
+      for (let k=0;k<6;k++) ball(side*(.24+(k%2)*.035),-.02-k*.018,3.86-k*.12,.092-k*.004,k%2?curl:patina,head);
+      limb([0,.34,3.56],[side*.22,.27,3.42],.066,.040,curl,head);
+    }
+    limb([0,.27,3.78],[0,.43,3.58],.050,.078,rim,head);
+    // The great beard: a mass of carved curls down onto the chest.
+    loft([[2.74,0,.50,.04,.04],[2.96,0,.48,.14,.11],[3.20,0,.40,.22,.15],[3.42,0,.27,.24,.15],[3.54,0,.22,.19,.10]],curl,18,.07,head);
+    for (const [u,v,z] of [[-.17,.38,3.38],[.17,.38,3.38],[0,.46,3.34],[-.11,.50,3.18],[.11,.50,3.18],
+      [0,.57,3.06],[-.09,.53,2.94],[.06,.53,2.86],[0,.51,2.76]]) ball(u,v,z,.082,(u+z*7|0)%2?rim:curl,head);
+    // The tall pointed cap with its turned brim, and the little budded cross.
+    loft([[3.90,0,0,.31,.29],[3.99,0,0,.33,.31],[4.03,0,0,.25,.24]],rim,14,0,head);
+    loft([[4.00,0,0,.26,.25],[4.22,0,-.01,.20,.19],[4.48,0,-.02,.11,.105],[4.72,0,-.03,.025,.025]],patina,14,0,head);
+    limb([0,-.03,4.66],[0,-.03,4.98],.034,.034,rim,head);
+    limb([-.12,-.03,4.87],[.12,-.03,4.87],.034,.034,rim,head);
+    for (const [u,z] of [[-.13,4.87],[.13,4.87],[0,5.00]]) ball(u,-.03,z,.052,rim,head);
+
+    if (e.dormant && !grip) stillPose={x:e.x,y:e.y,angle:e.angle,mesh};
     return mesh;
   }
   return {kinds:{grgur:kind},create,model,projectile};

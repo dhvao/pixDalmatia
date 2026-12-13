@@ -3,9 +3,9 @@
 @@ -4,7 +4,7 @@
  const Split = (() => {
    // `height` and `north` grow when the bay is widened at the end of the build.
-   // `width` and `west` grow when the western channel is widened at the end of the build.
--  let width=361, west=-96;
-+  let width=373, west=-96;
+   // The grid runs west past the tip of Marjan and the channel beyond it.
+-  const width=605, west=-340;
++  const width=617, west=-340;
    let height=389, north=-224;
    const start={x:18.5,y:24.5};
    const grid=Array.from({length:height},()=>Array(width).fill("~"));

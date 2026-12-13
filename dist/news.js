@@ -117,7 +117,10 @@ const NewsDesk=(()=>{
     function refresh() {
       badge.textContent=unread>9?"9+":String(unread);
       badge.hidden=!unread;
-      toggle.setAttribute("aria-label",unread?`News, ${unread} unread`:"News");
+      // Greyed out until there is something to read.
+      toggle.disabled=!issues.length;
+      toggle.title=issues.length?"News (N)":"No news yet";
+      toggle.setAttribute("aria-label",unread?`News, ${unread} unread`:issues.length?"News":"News, nothing yet");
       if(panel.hidden || rendered===serial) return;
       rendered=serial;
       select.replaceChildren(...issues.map(issue=>{
@@ -132,7 +135,7 @@ const NewsDesk=(()=>{
 
     function setOpen(open,focus=true) {
       if(open===!panel.hidden) return;
-      if(open && !onOpen()) return;
+      if(open && (!issues.length || !onOpen())) return;
       panel.hidden=!open;
       toggle.setAttribute("aria-expanded",String(open));
       if(open) {
@@ -152,6 +155,7 @@ const NewsDesk=(()=>{
     close.addEventListener("click",()=>setOpen(false));
     panel.addEventListener("cancel",event=>{ event.preventDefault(); setOpen(false); });
     select.addEventListener("change",()=>{ selected=Number(select.value); drawIssue(); });
+    refresh();
     return {refresh,setOpen,get open() {return !panel.hidden;}};
   }
 

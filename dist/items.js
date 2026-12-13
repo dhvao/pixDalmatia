@@ -15,6 +15,36 @@
 const Items = (() => {
   const material=color=>({color,texture:"fine"});
   const catalog={
+    palaceKey:{
+      name:"Palace Key",
+      description:"Old bronze, stamped with an eagle. It fits the stone keyhole at the Peristil and turns Split back into the palace.",
+      icon:[
+        "................",
+        "................",
+        "..llm...........",
+        ".lmmmm..........",
+        "lm....md........",
+        "lm....md........",
+        "lm....mmllllllh.",
+        "lm....mmmmmmmmd.",
+        "lm....md..md.md.",
+        ".mmmmmd...md.md.",
+        "..mmdd....dd.dd.",
+        "................",
+        "................",
+        "................",
+        "................",
+        "................"
+      ],
+      palette:{h:"#fff0c0",l:"#f2c66d",m:"#c8913f",d:"#86571f"},
+      // Lying flat: a ring bow, a shank and two teeth.
+      ground(mesh,x,y) {
+        const bronze=material([214,162,78]);
+        for (const [dx,dy] of [[-.24,-.09],[-.24,.09],[-.33,0],[-.15,0]]) World.box(mesh,x+dx,y+dy,.05,.11,.11,.07,bronze,1,.35);
+        World.box(mesh,x+.09,y,.05,.42,.07,.07,bronze,1,.35);
+        for (const dx of [.18,.29]) World.box(mesh,x+dx,y+.09,.05,.06,.13,.07,bronze,1,.35);
+      }
+    },
     cigarette:{
       name:"Cigarette",
       description:"From the pack Kerum dropped on Zapadna obala. Jure, by the church on Gospin otok in Solin, keeps asking for one.",
@@ -74,7 +104,7 @@ const Items = (() => {
     },
     tnt:{
       name:"TNT",
-      description:"Three sticks of dynamite and a five-second fuse. Press T to drop one at your feet, then walk away. Refill at the crates in Brodosplit and the Sv. Kajo cement works.",
+      description:"Thirty sticks of dynamite and a five-second fuse. Press T to drop one at your feet, then walk away. Refill at the crates in Brodosplit and the Sv. Kajo cement works.",
       icon:[
         "...........y....",
         "..........ywy...",
@@ -106,7 +136,7 @@ const Items = (() => {
   // A fresh inventory: every known item at zero.
   const empty=()=>Object.fromEntries(ids.map(id=>[id,0]));
   function drawIcon(canvas,id) {
-    const item=catalog[id], g=canvas.getContext("2d"), size=canvas.width/16;
+    const item=catalog[id], g=canvas.getContext("2d",{willReadFrequently:true}), size=canvas.width/16;
     g.clearRect(0,0,canvas.width,canvas.height);
     item.icon.forEach((row,y)=>[...row].forEach((c,x)=>{
       if(c==="." || !item.palette[c]) return;

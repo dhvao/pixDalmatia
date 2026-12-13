@@ -12,18 +12,9 @@ const CityPlan=(()=>{
     {name:"Sinagoga",title:"Sinagoga · Jewish quarter",approach:[28,21],bounds:[25,18,30,23]},
     {name:"Galerija umjetnina",title:"Galerija umjetnina · Museum of Fine Arts",approach:[38,1],bounds:[34,-4,43,2]},
     {name:"Sv. Dominik",title:"Sv. Dominik · Dominican church",approach:[69,29],bounds:[67,27,72,31]},
-    {name:"Šperun",title:"Šperun · Veli Varoš square",approach:[-4,43],bounds:[-6,42,-2,44]},
-    {name:"Sv. Frane",title:"Sv. Frane · Franciscan church",approach:[-3,45],bounds:[-5,39,-2,46]},
-    {name:"Trg Franje Tuđmana",title:"Trg Franje Tuđmana · West end of the Riva",approach:[4,46],bounds:[-2,44,8,49]},
-    {name:"Galerija Meštrović",title:"Galerija Meštrović · Sculpture gardens",approach:[-48,28],bounds:[-54,24,-46,29]},
-    {name:"Banovina",title:"Banovina · City Hall",approach:[-26,49],bounds:[-30,44,-23,50]},
-    {name:"Pomorska privreda",title:"Pomorska privreda · Zapadna obala",approach:[-20,49],bounds:[-22,44,-17,50]},
-    {name:"Zapadna obala",title:"Zapadna obala · West waterfront",approach:[-16,52],bounds:[-31,49,-13,55],mapOverview:true},
-    {name:"Hotel Ambasador",title:"Hotel Ambasador · Trumbićeva obala",approach:[-3,48],bounds:[-6,47,-1,52]},
-    {name:"Zvončac",title:"Zvončac · Waterfront roundabout",approach:[-33,49],bounds:[-43,39,-31,52]},
-    {name:"Meje",title:"Meje · Villas and gardens",approach:[-44,37],bounds:[-52,29,-38,39]},
-    {name:"Sustipan",title:"Sustipan · Headland and pavilion",approach:[-21,58],bounds:[-25,52,-17,63]},
-    {name:"ACI Marina",title:"ACI Marina · West harbour",approach:[-17,56],bounds:[-18,54,-14,63]},
+    {name:"Šperun",title:"Šperun · Veli Varoš square",approach:[-16,43],bounds:[-17,42,-14,45]},
+    {name:"Sv. Frane",title:"Sv. Frane · Franciscan church",approach:[-5,45],bounds:[-13,37,-3,46]},
+    {name:"Trg Franje Tuđmana",title:"Trg Franje Tuđmana · West end of the Riva",approach:[4,45],bounds:[-3,44,8,49]},
     {name:"Tenis centar Firule",title:"Tenis centar Firule · Clay courts and centre court",approach:[197,58],bounds:[189,50,212,61]},
     {name:"Ovčice",title:"Ovčice · Pebble cove",approach:[182,62],bounds:[175,58,189,73]},
     {name:"Firule",title:"Firule · Sandy cove and tennis club",approach:[198,62],bounds:[189,53,205,72]},
@@ -131,60 +122,28 @@ const CityPlan=(()=>{
     fixtures("stonePlanter",[[14,29],[20,37],[52,0],[60,9],[51,49],[68,51],
       [35,-40],[75,-76],[118,-95],[110,27],[142,11]],1,1,"m");
     fixtures("lanternPost",[[12,18],[22,22],[21,34],[38,8],[55,21],[58,37],[67,26],
-      [3,50],[12,51],[34,51],[48,51],[75,49],[-7,30],[-11,40],[-14,51]],1,1,"m");
+      [3,50],[12,51],[34,51],[48,51],[75,49],[-11,40],[-14,51]],1,1,"m");
     fixtures("shopCanopy",[[12,30,0],[22,16,2],[20,34,1],[28,22,2],[58,20,0],
       [74,36,1],[102,27,2],[138,31,0]].filter(([x,y])=>"hc".includes(tile(x,y-1))),1,1,null);
 
     // The Franciscan church turns the corner of the waterfront; the palace
     // closes the western edge of the open forecourt below Prokurative.
-    landscape(-6,41,6,6,"q");
-    place("franeChurch",-5,39,5,3,"c");
-    place("bajamontiPalace",-2,44,5,2,"h");
-    place("rosette",3,44,4,4,null);
-    fixtures("flowerStand",[[-6,43,0]],1,1,"m");
-    fixtures("stonePlanter",[[-3,43],[7,45],[-7,39]],1,1,"m");
-    fixtures("bench",[[5,48],[-8,47]],2,1,"m");
+    landscape(-12,44,12,5,"q");
+    // Sv. Frane faces its square at the west end of the Riva (art in marjan-art.js),
+    // with a lawn and a palm before the church. The Bajamonti palace stands well to
+    // the south-east so that the church front stays in view.
+    place("franeChurch",-13,37,10,7,"c");
+    for(let y=45;y<48;y++) for(let x=-11;x<-3;x++) if("pqs".includes(tile(x,y))) fill(x,y,1,1,"g");
+    fill(-5,44,1,4,"q");
+    if(tile(-9,46)==="g") place("palm",-9,46,1,1,"t");
+    place("bajamontiPalace",5,46,5,2,"h");
+    place("rosette",-3,45,3,3,null);
+    fixtures("flowerStand",[[-12,45,0]],1,1,"m");
+    fixtures("stonePlanter",[[-11,44],[-3,44],[7,44]],1,1,"m");
+    fixtures("bench",[[5,48],[-8,44]],2,1,"m");
 
-    // The stone waterfront widens past Hotel Marjan toward Baluni and Zvončac.
-    landscape(-31,49,18,5,"q");
-    landscape(-29,54,13,2,"k");
-    landscape(-30,43,13,6,"q");
-    place("banovina",-30,44,7,5,"h");
-    place("pomorskaPrivreda",-22,44,4,5,"h");
-    place("branimirFrontage",-7,44,4,3,"h");
-    place("ambasador",-5,49,4,3,"h");
-    fixtures("cafe",[[-28,53,1]],2,2,"m");
-    fixtures("palm",[[-29,53],[-25,53],[-21,53],[-17,53]],1,1,"t");
-    fixtures("lanternPost",[[-29,50],[-23,50],[-18,51],[-14,50]],1,1,"m");
-    fixtures("bench",[[-27,51],[-22,52],[-18,52]],2,1,"m");
-    fixtures("bollard",[[-28,55],[-24,55],[-20,55],[-16,54]],1,1,"m");
-
-    // Villas, gardens and the gallery bridge the streets and Marjan's pine trails.
-    for(const [x,y,v] of [[-49,29,0],[-44,32,1],[-43,26,2]]) {
-      landscape(x-1,y-1,7,6,"g");
-      place("mejeVilla",x,y,5,3,"h",v);
-      landscape(x,y+3,5,1,"q");
-    }
-    landscape(-53,27,7,2,"q");
-    place("sculptureGallery",-53,24,7,3,"c");
-    place("islandChapel",-55,27,2,2,"c",1);
-    fixtures("gardenFigure",[[-52,27,0],[-47,27,1]],1,1,"m");
-    fixtures("stonePlanter",[[-49,33],[-43,36],[-41,29]],1,1,"m");
-    fixtures("cypress",[[-45,28],[-38,28],[-46,33],[-42,30]],1,1,"t");
-    fixtures("bench",[[-60,-7],[-46,11],[-72,18],[-46,37]],2,1,"m");
-    fixtures("waypost",[[-63,-8,0],[-48,12,1],[-54,32,2],[-23,22,0]],1,1,"m");
-    for(let x=-25;x<=-17;x++) {
-      const shore=[53,57,60,62,63,63,62,60,56][x+25];
-      for(let y=56;y<=shore;y++) fill(x,y,1,1,y===shore?"e":"g");
-    }
-    landscape(-24,56,7,5,"g");
-    lane([[-23,47],[-22,51],[-21,54],[-21,58],[-19,59]],1,"s");
-    place("sustipanPavilion",-24,56,3,3,"c");
-    fixtures("pine",[[-24,54,1],[-20,55,7],[-23,60,4],[-19,60,8],[-18,54,5]],1,1,"t");
-    fixtures("bench",[[-22,52],[-20,58]],2,1,"m");
-    fill(-19,55,3,2,"k"); fill(-17,55,1,8,"j"); fill(-16,61,4,1,"j");
-    place("boat",-16,58,3,1,null,2); place("boat",-16,60,3,1,null,0);
-    fixtures("bollard",[[-17,55],[-13,61]],1,1,"m");
+    // Branimirova's frontage at the old-town end of the western waterfront.
+    place("branimirFrontage",-24,44,4,3,"h");
 
     // Bačvice, Ovčice, Firule and Zenta are one shore: a pine wood on a lawn
     // behind the coves, rocky points between them and a path along the water.

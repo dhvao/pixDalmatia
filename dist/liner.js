@@ -542,7 +542,7 @@ const Liner=(()=>{
       raster(pixels,mesh,grid,(x,y,z)=>{ const [u,v,d]=project(x,y,z); return [u-ox,v-oy,d]; });
       const image=document.createElement("canvas");
       image.width=columns*stampW; image.height=rows*stampH;
-      const g=image.getContext("2d"), data=g.createImageData(image.width,image.height);
+      const g=image.getContext("2d",{willReadFrequently:true}), data=g.createImageData(image.width,image.height);
       const rgba=new Uint32Array(data.data.buffer);
       for(let i=0;i<pixels.glyphs.length;i++) if(pixels.glyphs[i])
         copyStamp(rgba,Math.floor(i/columns)*stampH*image.width+(i%columns)*stampW,image.width,

@@ -1,14 +1,42 @@
 # How pixDalmatia runs
 
-The HTML loads classic scripts with relative paths. `world.js` supplies the projection axes, mesh primitives, avatar and walking rules. `dalmatia.js` draws the city architecture. `split.js`, `neighbourhoods.js` and `city-plan.js` build Split. `east-split.js` adds the east Split building types and their district planner, `solin.js` adds Solin, Salona, Klis and the hills north-east of the city, and `details.js` adds courts, car parks, planting, cats and gulls. A full description of every file is in the [codebase map](guide/codebase.md). `zagreb.js` supplies Kaptol. `grgur.js`, `sphinx.js` and `kerum.js` supply the encounters. `combat.js` handles combat, `wardrobe.js` handles the editor, and `game.js` starts the run at `Split.start`.
+The HTML loads classic scripts with relative paths. `world.js` supplies the projection axes, mesh primitives and walking rules, and `hero.js` adds the playable character. `dalmatia.js` draws the city architecture. `split.js`, `neighbourhoods.js` and `city-plan.js` build Split. `east-split.js` adds the east Split building types and their district planner, `solin.js` adds Solin, Salona, Klis and the hills north-east of the city, and `details.js` adds courts, car parks, planting, cats and gulls. A full description of every file is in the [codebase map](guide/codebase.md). `zagreb.js` supplies Kaptol. `grgur.js`, `sphinx.js` and `kerum.js` supply the encounters. `combat.js` handles combat, `wardrobe.js` handles the editor, and `game.js` starts the run at `Split.start`.
 
 ## Static city and moving figures
 
 Each area’s `build()` emits the ground and mesh for its placed objects. `bakeWorld` projects the terrain, samples directional shadows and writes depth, glyph and colour buffers. The renderer caches the baked terrain for each visited area.
 
-Rasterising all of Split takes seconds, so the bake is progressive. `planBake` divides the buffer into chunks of 4 × 4 terrain pages and lists the faces that reach each one. `drawTerrain` bakes the chunks in view, plus a page around them, before drawing. The remaining chunks are baked nearest-first in idle callbacks and in a short slice after each painted frame. Each chunk rasterises its faces in their original order, clipped to the chunk. Every cell is solved on its own, so the result matches a single full raster bit for bit. Code that reads or rewrites cells outside the view must call `finishBake` first: demolition repaints, shadow updates, Restart, blasts, news photos and the test hooks already do. If frames on a high-density screen average over 22 ms after the bake completes, `watchFrameRate` lowers the canvas density in 0.25 steps, never below 1×. When a pan reveals new ground, it can draw a one-pixel-per-cell colour map immediately while assembling visible 40 × 32-cell pages. On an area switch it discards the visible page cache and chart bitmap. Open water is drawn underneath Split’s pages with a repeating field of ripples and glints. Reduced-motion mode holds the glints still.
+Rasterising all of Split takes seconds, so the bake is progressive. `planBake` divides the buffer into chunks of 4 × 4 terrain pages and lists the faces that reach each one. `prepareGround` bakes the chunks in view, plus a page around them, before drawing. The remaining chunks are baked nearest-first in idle callbacks and in a short slice after each painted frame. Each chunk rasterises its faces in their original order, clipped to the chunk. Every cell is solved on its own, so the result matches a single full raster bit for bit. Code that reads or rewrites cells outside the view must call `finishBake` first: demolition repaints, shadow updates, Restart, blasts, news photos and the test hooks already do. If frames on a high-density screen average over 22 ms after the bake completes, `watchFrameRate` lowers the canvas density in 0.25 steps, never below 1×. When a pan reveals new ground, it can draw a one-pixel-per-cell colour map immediately while assembling visible 40 × 32-cell pages. On an area switch it discards the visible page cache and chart bitmap. Open water is drawn underneath Split’s pages with a repeating field of ripples and glints, and only where some of it shows. Reduced-motion mode holds the glints still.
 
 Each frame advances walking, combat and the camera. `World.avatar`, `Grgur.model` and `Sphinx.model` receive position, rotation and pose. Animated figures and airborne books use smaller depth buffers. The renderer sorts the hero, enemies and books by ground depth and compares each figure glyph against the baked scenery depth at its screen position. The hidden portions of the hero’s silhouette invert the scenery pixels along their edge. The original pose supplies the contour, including in gaps between palm fronds. The same surviving glyphs feed actor picking. The hero’s nameplate stays visible for navigation. The glyph painter assembles shaded letters into a small bitmap shared by the world and portrait rendering paths. Each sleeping statue reuses its rendered pose and picking mask until it wakes.
+
+## Keeping frames cheap
+
+The game draws on 2D canvases in main memory, on the processor. Three rules keep a frame inside its 16 ms, and new drawing should follow them.
+
+1. **Never leave the choice of memory to the browser.** Every context is made with `getContext("2d",{willReadFrequently:true})`; the content checker enforces it. Otherwise Firefox moves some canvases to the graphics card and copies them back and forth, which cost over 20 ms a frame on the test machine and does not show in a headless browser.
+2. **Never rescale every frame.** Copying a screen-sized picture one pixel for one costs 1–2 ms; rescaling it costs about 7 ms, and a full-screen gradient about 5 ms. So anything kept ready is made at the screen’s own scale and set on whole pixels (`copyKept`), while the camera itself stays exact.
+3. **Never repaint what has not changed.**
+
+What this looks like:
+
+- **The ground** (`ground.js`). Terrain pages, Pula’s cloud bank, the darkening round the Arena, the palace’s warm tint and the monster’s finished cracks are painted once into a picture a margin wider than the screen. Each frame copies the part in view; travel paints only the newly reached strips. `groundChanged` repaints cells that were baked, broken or built. A change to the whole picture must be part of `view.key` in `drawGround`, and a new area must call `forgetGround`.
+- **Sea and backdrop** are drawn only on pages with an uncovered cell (`seaPath`); `area.seaHidden` marks cells that something else covers.
+- **The evening tint** over Pula is a CSS layer (`#dusk`), not canvas work.
+- **Moving scenery** (`scenery.js`) is refitted to the screen once the zoom settles, leaving out empty stretches.
+- **The monster** is rasterised on one frame and painted on the next, 14–20 times a second, and slides with the monster in between. Its cost therefore does not land on every frame, whatever model `boss.js` names. Waking statues are redrawn 12 times a second.
+
+`tests/ground.py` checks that the kept ground matches one painted from scratch after travel, zooming and demolition. A headless run shows the script’s share of a frame but not the browser’s choice of memory, so measure frame rates in a visible window too.
+
+## Messages and the HUD
+
+The page has three places for words and buttons, styled in `hud.css`. New features should use them and not pin something of their own to a corner.
+
+- **`.hud-top`** holds everything that is read: the boss health bar, one notice (`#objective-text`) and the job cards. `updateHud` in `game.js` picks the single notice from a list in priority order, and each entry carries a kind (`danger`, `warn`, `safe`, `hint`, `story`, `travel`, `aim`, `win`, `quest`) and a heading that set its colour and mark.
+- **`.hud-actions`** holds everything that is pressed: boarding, doors, the key, the crank and so on. Buttons stack there, so two can be offered at once. Labels carry no key hint; `hud.css` draws the key cap and hides it on touch screens.
+- **World labels** go through `plate()` in `combatLabels`. Plates are placed together, clear of each other and of the hero’s name plate. Signs that are page elements use `signFoot` to stay clear of the notices.
+
+A button whose ability is recovering shows a sweep driven by the `--wait` property. The **News** button stays disabled until the first edition exists.
 
 ## Map and controls
 

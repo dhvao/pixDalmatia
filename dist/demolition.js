@@ -34,33 +34,37 @@
 const Demolition=(()=>{
   const {box,surface,noise,axisX:AX,axisY:AY}=World;
   const BREAK_SPEED=3;  // tiles/s at which a car snaps a lamp post or a thin tree
-  const fuseTime=5, radius=3.5, maxCharges=24, maxParticles=2600, bagSize=12;
+  const fuseTime=5, radius=3.5, maxCharges=24, maxParticles=2600, bagSize=30;
   const kinds={
-    pancake:"fireStation dalmaHouse solinHome solinFlats portAuthority marmontFront parkVilla balconyBlock whiteBlock bulataDormers bulataBrown bulataPrima bulataCorner greatHall hajdukBlock greySlab brodaricaGreen brodaricaStriped brodaricaRose brodaricaSlate brodaricaEnd house wallHouse familyHouse bolBlock cornerFlats stairTowerFlats terraceFlats brickCourt newBuild faculty "+
+    pancake:"karstWall stoneHouse villa obalaRow insula workshopHouse villa bathHouse horreum boatShed rampart houseWall rostra tomb aqueductArch basilica ludus forge kiln oven glassFurnace arenaWall arenaSeats theatreSeats theatreStage "+
+      "domus fireStation dalmaHouse solinHome solinFlats portAuthority marmontFront parkVilla balconyBlock whiteBlock bulataDormers bulataBrown bulataPrima bulataCorner greatHall hajdukBlock greySlab brodaricaGreen brodaricaStriped brodaricaRose brodaricaSlate brodaricaEnd house wallHouse familyHouse bolBlock cornerFlats stairTowerFlats terraceFlats brickCourt newBuild faculty "+
       "campusFaculties campusResidence splitPrima konzum schoolBlock cubeBlock bacviceRedHouse bacviceResidence bacviceOffices bacviceVilla washingtonBlock osManus hrtSplit drzicevaShops stoneMill drzicevaTower tusculum springHouse airportHangar wharfStore "+
       "palace frontage nama savingsBank popovicHouse radoHouse hotelDubrovnik",
-    topple:"marmontLamp pointTower spinutTower campanile clock arnirTower harbourLight summitMast column cementWorks hrtBlueTree "+
+    topple:"travelLift marjanCross wallTower watchTower lighthouse statue emperorStatue equestrian lampPost treadCrane "+
+      "marmontLamp pointTower spinutTower campanile clock arnirTower harbourLight summitMast column cementWorks hrtBlueTree "+
       "yardGantry skverJib portCrane airportTower stoneGate ilicaTower maryColumn kerbLamp streetLamp lanternPost waypost cityClock squareLamp",
-    sectional:"drystone galleryBlock tallSlab splitSlab kineskiZid splitCruiser splitLoggias steppedSlab campusFesb campusLibrary jokerMall "+
+    sectional:"officeSlab cityHall mhas vilaDalmacija medils institute archMuseum mestrovicPalace crikvine palaceWall romanColonnade romanProtiron romanGate drystone galleryBlock tallSlab splitSlab kineskiZid splitCruiser splitLoggias steppedSlab campusFesb campusLibrary jokerMall "+
       "skverHall hospital arcadeWing wall salonaWall stoneWall dryStoneWall parapet courtWall rampart aqueduct "+
       "airportFootbridge airportFence bacviceWall",
     tower:"dalmatiaTower westgateTower",
-    shell:"policeStation hotelPark solinChurch solinChapel jadroMills dalmacijavino koteksHall koteksTerraces cathedral temple vestibule protiron colonnade loggia gate tower guard venetianTower bastion nakicPalace "+
+    shell:"varosChurch smallChurch cliffChapel capitol tholos macellum nymphaeum springHouse portaGemina portaHerculea gateArch archSergii arenaGate "+
+      "romanTower mausoleum policeStation hotelPark solinChurch solinChapel jadroMills dalmacijavino koteksHall koteksTerraces cathedral temple vestibule protiron colonnade loggia gate tower guard venetianTower bastion nakicPalace "+
       "bajamontiPalace papalic milesi sulphurBaths theatre fineArtsMuseum sculptureGallery synagogue franeChurch bulataBastion "+
       "dominicChurch islandChapel arnir cellarVault fishHall sustipanPavilion campusLectureTerrace modernChurch gospaOtok "+
       "bacvicePavilion vranjicChurch salonaTower portaCaesarea stoneParish kastilac vitturi cambiTower hvarArsenal markoChurch",
-    light:"konobaTerrace busStation campusGlasshouse produceHall platformHall solarPavilion beachCanopy lido pergola cafe stall fishCounter "+
+    light:"clayCourt villaPool beachTerrace jadranBar jadranLoungers jadranCafe jadranPalm beachBar cabins lapidarium jadranPool zooCages teraca weatherStation harbourOffice marinaClub weaponRack potShelf breadTable workTable fishStall forumStall clothLines smithy pottery bakery glassworks winePress dyeWorks fullery masonYard quarry "+
+      "konobaTerrace busStation campusGlasshouse produceHall platformHall solarPavilion beachCanopy lido pergola cafe stall fishCounter "+
       "flowerStand parasol bacviceUmbrellas busShelter washline loom ropeRack press sportCourt slipway footCage playground coachShelter "+
       "marketKiosk cafeTable tramShelter dolacStand tennisClub centreCourt resnikLookout kastelaVines kastelaYard portCanopy",
-    tree:"willow poplar planeTree tamarisk olive palm pine streetTree cypress oleander agave",
-    prop:"solinMemorial ivyCar stoneWell bacviceBench bench bikeRack bollard stonePlanter parkedCar portParkedCar portParkedCoach fountain campusSundial netBasket gardenFigure marulic antiquity "+
+    tree:"forest oak vine shrub willow poplar planeTree tamarisk olive palm pine streetTree cypress oleander agave",
+    prop:"shoreRocks jadranLadder bronzeStatue stecci cradleBoat sconce amphorae cargo altar palus anvil quench potterWheel millstone dyeVat treadTub treadVat stoneBlock columnDrum tuft flowers rock boulder forumFountain bathPool brazier solinMemorial ivyCar stoneWell bacviceBench bench bikeRack bollard stonePlanter parkedCar portParkedCar portParkedCoach fountain campusSundial netBasket gardenFigure marulic antiquity "+
       "palmTub bins scooter basketCourt bridgeRail skverSteel parkedJet baggageTrain kaptolFountain pottedCitrus",
     domino:"poljud",
-    sink:"portLiner portCatamaran ferry boat",
+    sink:"swimLine buoys mooredBoat yacht researchShip portLiner portCatamaran ferry boat",
     bastion:"gripeFortress",
-    landmark:"northArena klisFortress basilicaRuin smallStadium runway airportTerminal skverHull campusGarage "+
-      "salonaArena banPlinth hotelMarjan plinth sphinxDais mandusevac footbridge portTerminal portBeacon cementBench bunkerPost",
-    none:"troutFarm vineRows clayCourt hotelParkPool coastRocks vegBeds bocceCourt portCarPark coachStation marmontPaving bacviceBathers bacvicePicigin bacviceSunbathers bacviceWalkers bacviceShore bacviceQuay gardenBeds lavender beachTowels rosette crossing roadDash railBed karst ridgeFace seaRock wreck cat "+
+    landmark:"starMachine sealWall northArena klisFortress basilicaRuin smallStadium runway airportTerminal skverHull campusGarage "+
+      "salonaArena banPlinth hotelMarjan plinth bishopPlinth sphinxDais palaceKeyhole mandusevac footbridge portTerminal portBeacon cementBench bunkerPost",
+    none:"troutFarm vineRows hotelParkPool coastRocks vegBeds bocceCourt portCarPark coachStation marmontPaving bacviceBathers bacvicePicigin bacviceSunbathers bacviceWalkers bacviceShore bacviceQuay gardenBeds lavender beachTowels rosette crossing roadDash railBed karst ridgeFace seaRock wreck cat "+
       "gull parkingLot apronGuides boardingMark parkingBays skverSlipway yardWorks resnikField portLane portQuayEdge portRamp bunkerPad"
   };
   const kindOfType=new Map();
@@ -131,6 +135,29 @@ const Demolition=(()=>{
     if (typeof Jelacic!=="undefined" && Jelacic.spawn && area.encounter?.kinds?.jelacic) spots.push(Jelacic.spawn);
     return spots;
   }
+  // ---------------------------------------------------------------- turned things
+  // An object may be turned about its middle (`angle`) and stand on raised ground
+  // (`z`). It is measured, cracked and brought down in a frame of its own, where
+  // it is square to the grid and stands at height 0, and the result is carried
+  // back into the world.
+  const framed=o=>Boolean(o.angle || o.z);
+  const frames=new WeakMap();
+  function frameOf(o) {
+    let F=frames.get(o);
+    if (F) return F;
+    const cx=o.x+o.w/2, cy=o.y+o.d/2, c=Math.cos(o.angle || 0), sn=Math.sin(o.angle || 0), z=o.z || 0;
+    F={z,turned:Boolean(o.angle),
+      turn:(x,y)=>[x*c-y*sn,x*sn+y*c],
+      local:(x,y)=>{ const dx=x-cx, dy=y-cy; return [cx+dx*c+dy*sn,cy-dx*sn+dy*c]; },
+      world:(x,y)=>{ const dx=x-cx, dy=y-cy; return [cx+dx*c-dy*sn,cy+dx*sn+dy*c]; }};
+    frames.set(o,F);
+    return F;
+  }
+  const toLocal=(o,x,y)=>framed(o) ? frameOf(o).local(x,y) : [x,y];
+  const toWorld=(o,x,y)=>framed(o) ? frameOf(o).world(x,y) : [x,y];
+  const localFace=(f,F)=>({...f,vertices:f.vertices.map(([x,y,z])=>[...F.local(x,y),z-F.z])});
+  const worldFace=(f,F)=>({...f,vertices:f.vertices.map(([x,y,z])=>[...F.world(x,y),z+F.z])});
+
   // Lazily measured facts about one object: footprint, mesh bounds, the
   // material palette, hit points and, for long blocks, its bays.
   function infoOf(s,index) {
@@ -151,7 +178,8 @@ const Demolition=(()=>{
   }
   function statsOf(s,info) {
     if (info.stats) return info.stats;
-    const o=info.o, faces=s.facesOf ? s.facesOf(info.index) : [];
+    const o=info.o, raw=s.facesOf ? s.facesOf(info.index) : [];
+    const faces=framed(o) ? raw.map(f=>localFace(f,frameOf(o))) : raw;
     let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity,H=0;
     let bx0=Infinity,by0=Infinity,bx1=-Infinity,by1=-Infinity;
     const zs=[];
@@ -177,9 +205,15 @@ const Demolition=(()=>{
     // Slender posts (lamps, signposts, clocks on a column) snap easily.
     const post=info.kind==="topple" && area<=2;
     info.stats={x0,y0,x1,y1,H,bodyH,base:{x0:bx0,y0:by0,x1:bx1,y1:by1},palette,
-      hp:info.kind==="none" ? Infinity : post ? 26+7*H : a+b*area+c*H,
+      hp:info.kind==="none" ? Infinity : post ? 26+7*H : Math.min(a+b*area+c*H,o.maxHp ?? Infinity),
       u0:x0*AX-y1*AY,u1:x1*AX-y0*AY};
-    if (info.kind==="sectional" || (info.kind==="pancake" && Math.max(o.w,o.d)>=8 && Math.max(o.w,o.d)/Math.min(o.w,o.d)>=1.8)) {
+    // Cracks are laid along the screen, so their reach is measured in the world.
+    if (framed(o) && raw.length) {
+      let u0=Infinity, u1=-Infinity;
+      for (const f of raw) for (const [x,y] of f.vertices) { u0=Math.min(u0,x*AX-y*AY); u1=Math.max(u1,x*AX-y*AY); }
+      Object.assign(info.stats,{u0,u1});
+    }
+    if (!framed(o) && (info.kind==="sectional" || info.kind==="pancake" && Math.max(o.w,o.d)>=8 && Math.max(o.w,o.d)/Math.min(o.w,o.d)>=1.8)) {
       const axis=o.w>=o.d?0:1, start=axis?o.y:o.x, length=axis?o.d:o.w;
       if (length>=4) {
         const count=Math.max(2,Math.round(length/(H>4?3:2.5)));
@@ -408,9 +442,14 @@ const Demolition=(()=>{
   // toppled tower or tree lies where it fell, broken into segments. finish()
   // bakes those at pose(collapse,1), so the end of the animation is the ruin.
   function plan(area,index,{from=null,bays=null}={}) {
-    const s=stateOf(area), info=infoOf(s,index), st=statsOf(s,info), o=info.o;
+    const s=stateOf(area), info=infoOf(s,index), st=statsOf(s,info);
     const rnd=rng(info.seed+(bays?bays.join("").length*97+bays[0]*13:0)+s.version*3);
-    const faces=s.facesOf ? s.facesOf(index) : [];
+    const F=framed(info.o) ? frameOf(info.o) : null;
+    // `extraFaces`: parts of it that move on their own while it stands.
+    const found=[...s.facesOf ? s.facesOf(index) : [],...info.o.extraFaces?.() ?? []];
+    const faces=F ? found.map(f=>localFace(f,F)) : found;
+    const o=F ? {...info.o,angle:0,z:0} : info.o;
+    if (F && from) { const [x,y]=F.local(from.x,from.y); from={...from,x,y}; }
     const {base,H}=st, cx=(base.x0+base.x1)/2, cy=(base.y0+base.y1)/2;
     let dir={x:cx-(from?.x ?? cx-.3), y:cy-(from?.y ?? cy-.6)};
     const dl=Math.hypot(dir.x,dir.y);
@@ -428,7 +467,7 @@ const Demolition=(()=>{
       }
     }
     const collapse={area,index,kind,type:o.type,from,dir,H,groups:[],moving:[],hide:new Set(),keep:new Map(),
-      ruin:[],tiles:[],age:0,delay:0,duration:1.4,bricks:0,palette:st.palette,base,centre:{x:cx,y:cy},owner:index,contacts:[]};
+      ruin:[],tiles:[],age:0,delay:0,duration:1.4,bricks:0,palette:st.palette,base,centre:{x:cx,y:cy},owner:index,contacts:[],frame:F};
     const pal=st.palette;
     const addGroup=g=>(collapse.groups.push(g),collapse.groups.length-1);
     if (kind==="sectional") return planSections(collapse,s,info,st,faces,bays,rnd);
@@ -459,7 +498,7 @@ const Demolition=(()=>{
       for (const turn of [0,.35,-.35,.6,-.6,.75,-.75]) {
         const c=Math.cos(turn), sn=Math.sin(turn), d={x:dir.x*c-dir.y*sn,y:dir.x*sn+dir.y*c};
         const across=Math.abs(d.y)*(base.x1-base.x0)+Math.abs(d.x)*(base.y1-base.y0);
-        const hit=stopOf(s,collapse,{pivot:edgeOf(base.x0,base.y0,base.x1,base.y1,d),dir:d,width,across,span,H});
+        const hit=F?.turned ? null : stopOf(s,collapse,{pivot:edgeOf(base.x0,base.y0,base.x1,base.y1,d),dir:d,width,across,span,H});
         const reach=hit?hit.d:Infinity;
         if (!best || reach>best.reach+.5) best={d,reach};
         if (reach>=span*.7) break;
@@ -584,6 +623,24 @@ const Demolition=(()=>{
       });
     }
     chunkNoise(collapse);
+    // What stays and what lies in ruin goes back into the world. The falling
+    // part is posed in the frame and carried over frame by frame (`pose`).
+    collapse.hide.delete(undefined); collapse.keep.delete(undefined);
+    if (F) {
+      for (const [i,list] of collapse.keep) collapse.keep.set(i,list.map(f=>worldFace(f,F)));
+      // Rubble rises out of the ground it stands on.
+      collapse.ruin=collapse.ruin.map(f=>({...worldFace(f,F),base:F.z+.04}));
+      const [x,y]=F.world(collapse.centre.x,collapse.centre.y);
+      collapse.centre={x,y};
+    }
+    const cells=info.o.cells;
+    if (cells) {
+      // A hollow shell keeps the ring its walls stand on.
+      const held=new Set(cells.map(([x,y])=>y*100003+x));
+      const inner=collapse.kind==="shell" && info.o.w>=3 && info.o.d>=3;
+      collapse.tiles=cells.filter(([x,y])=>!inner || [[1,0],[-1,0],[0,1],[0,-1]].every(([dx,dy])=>held.has((y+dy)*100003+x+dx)))
+        .map(([x,y])=>({x,y,w:1,d:1}));
+    }
     return collapse;
   }
   const earth={color:[92,72,52],texture:"earth",coastal:true};
@@ -658,7 +715,7 @@ const Demolition=(()=>{
   function prepareTopple(collapse,s,G,whole) {
     const group=collapse.groups.indexOf(G);
     G.reach=Infinity;
-    const hit=stopOf(s,collapse,G);
+    const hit=collapse.frame?.turned ? null : stopOf(s,collapse,G);
     G.crushes=hit?.crushed ?? [];
     if (hit && hit.d<Infinity) {
       G.stop=hit.d-.1; G.stopH=hit.H; G.reach=Math.max(.3,hit.d-.3); G.struck=hit.index;
@@ -697,8 +754,8 @@ const Demolition=(()=>{
         if (j===collapse.index) continue;
         const other=infoOf(s,j);
         if (other.status!=="standing" || !["pancake","shell","sectional","landmark","topple","tower"].includes(other.kind)) continue;
-        const ost=statsOf(s,other), b=ost.base;
-        if (ost.H<=1.5 || x<b.x0-.05 || x>b.x1+.05 || y<b.y0-.05 || y>b.y1+.05) continue;
+        const ost=statsOf(s,other), b=ost.base, [ox,oy]=toLocal(other.o,x,y);
+        if (ost.H<=1.5 || ox<b.x0-.05 || ox>b.x1+.05 || oy<b.y0-.05 || oy>b.y1+.05) continue;
         if (other.bays) {
           const p=other.bays.axis?y:x;
           if (!other.bays.list.some(bay=>!bay.fallen && p>=bay.from && p<bay.to)) continue;
@@ -1942,7 +1999,8 @@ const Demolition=(()=>{
   // The faces to draw this frame and where: for a sinking hull only what is
   // above the water.
   function posed(collapse,t) {
-    const positions=pose(collapse,t), faces=collapse.moving.map(m=>m.face);
+    const F=collapse.frame, positions=pose(collapse,t);
+    const faces=collapse.moving.map(m=>F ? m.shown ??= worldFace(m.face,F) : m.face);
     if (collapse.kind!=="sink") return {faces,positions};
     const outFaces=[], outPositions=[];
     for (let k=0;k<faces.length;k++) {
@@ -1957,6 +2015,11 @@ const Demolition=(()=>{
     return {faces:outFaces,positions:outPositions};
   }
   function pose(collapse,t) {
+    const out=poseLocal(collapse,t), F=collapse.frame;
+    if (F) for (let k=0;k<out.length;k++) if (out[k]) out[k]=out[k].map(([x,y,z])=>[...F.world(x,y),z+F.z]);
+    return out;
+  }
+  function poseLocal(collapse,t) {
     const out=new Array(collapse.moving.length);
     if (collapse.kind==="sink") {
       const G=collapse.groups[0], F=sinkFrame(G,t);
@@ -2084,8 +2147,8 @@ const Demolition=(()=>{
   // stacking another fan of cracks. Returns the impact, or null when the
   // object already shows all the hits it can (eight).
   function addImpact(s,info,x,y,z,strength,{room=true}={}) {
-    const st=statsOf(s,info), b=st.base;
-    const px=clamp(x,b.x0,b.x1), py=clamp(y,b.y0,b.y1), u=px*AX-py*AY, h=clamp(z,.15,st.H*.8);
+    const st=statsOf(s,info), b=st.base, [lx,ly]=toLocal(info.o,x,y);
+    const [px,py]=toWorld(info.o,clamp(lx,b.x0,b.x1),clamp(ly,b.y0,b.y1)), u=px*AX-py*AY, h=clamp(z,.15,st.H*.8);
     s.cracked.set(info.index,null);
     for (const impact of info.impacts) if (Math.abs(impact.u-u)<.4 && Math.abs(impact.z-h)<.3) {
       impact.power+=strength;
@@ -2144,11 +2207,12 @@ const Demolition=(()=>{
     const reach=strikeRadius || radius;
     const impact=d=>power(d*radius/reach)*(strikeRadius?3.1:1);
     s.objects.forEach((o,index)=>{
-      if (rectDistance(x,y,o.x,o.y,o.x+o.w,o.y+o.d)>=reach) return;
+      const [lx,ly]=toLocal(o,x,y);
+      if (o.helper || rectDistance(lx,ly,o.x,o.y,o.x+o.w,o.y+o.d)>=reach) return;
       const info=infoOf(s,index);
       if (info.kind==="none" || info.status!=="standing") return;
       const st=statsOf(s,info), b=st.base;
-      const d=info.kind==="domino" ? ringDistance(o,x,y) : rectDistance(x,y,b.x0,b.y0,b.x1,b.y1);
+      const d=info.kind==="domino" ? ringDistance(o,x,y) : rectDistance(lx,ly,b.x0,b.y0,b.x1,b.y1);
       const amount=impact(d);
       if (amount<=0) return;
       if (info.kind==="bastion") {
@@ -2172,7 +2236,7 @@ const Demolition=(()=>{
         for (const bay of info.bays.list) {
           if (bay.fallen) continue;
           const r=info.bays.axis?[b.x0,bay.from,b.x1,bay.to]:[bay.from,b.y0,bay.to,b.y1];
-          bay.damage+=impact(rectDistance(x,y,...r));
+          bay.damage+=impact(rectDistance(lx,ly,...r));
           if (bay.damage>=bay.hp) falling.push(bay.k);
         }
         info.damage=Math.min(info.damage+amount*.6,st.hp*.8);
@@ -2309,13 +2373,16 @@ const Demolition=(()=>{
     if (s.occupancy) return s.occupancy;
     const map=new Map();
     s.objects.forEach((o,index)=>{
-      if (decals.has(o.type)) return;
-      for (let y=o.y;y<o.y+o.d;y++) for (let x=o.x;x<o.x+o.w;x++) {
+      if (decals.has(o.type) || o.helper) return;
+      const add=(x,y)=>{
         const key=y*100003+x;
         let list=map.get(key);
         if (!list) map.set(key,list=[]);
         list.push(index);
-      }
+      };
+      // `cells`: the tiles of a turned or odd-shaped thing.
+      if (o.cells) for (const [x,y] of o.cells) add(x,y);
+      else for (let y=o.y;y<o.y+o.d;y++) for (let x=o.x;x<o.x+o.w;x++) add(x,y);
     });
     return s.occupancy=map;
   }
@@ -2406,7 +2473,12 @@ const Demolition=(()=>{
   function crush(collapse) {
     const s=stateOf(collapse.area), out=changes(), collapses=[], hit=new Map(), zones=[];
     const occupancy=occupancyOf(s);
-    for (const g of collapse.groups) {
+    const F=collapse.frame;
+    for (let g of collapse.groups) {
+      if (F && g.type==="topple") {
+        const [x,y]=F.world(g.pivot.x,g.pivot.y), [dx,dy]=F.turn(g.dir.x,g.dir.y);
+        g={...g,pivot:{x,y},dir:{x:dx,y:dy}};
+      }
       if (g.type==="implode")
         zones.push({x:g.cx-g.hw-2,y:g.cy,dir:{x:1,y:0},length:g.hw*2+4,width:g.hd*2+4});
       if (g.type!=="topple" || g.span<1.2) continue;
@@ -2429,7 +2501,9 @@ const Demolition=(()=>{
       const info=infoOf(s,index);
       if (info.kind==="none" || info.status!=="standing") continue;
       const st=statsOf(s,info), contact=contactOf(index);
-      const at=contact ?? {x:clamp(collapse.centre.x,st.base.x0,st.base.x1),y:clamp(collapse.centre.y,st.base.y0,st.base.y1),z:.6+Math.random()*.6};
+      const [cx,cy]=toLocal(info.o,collapse.centre.x,collapse.centre.y);
+      const [nx,ny]=toWorld(info.o,clamp(cx,st.base.x0,st.base.x1),clamp(cy,st.base.y0,st.base.y1));
+      const at=contact ?? {x:nx,y:ny,z:.6+Math.random()*.6};
       const blow=addImpact(s,info,at.x,at.y,at.z,amount);
       if (info.kind==="sectional") {
         const falling=[];
@@ -2639,7 +2713,8 @@ const Demolition=(()=>{
     const s=areas.get(area);
     if (!s || (!s.scorches.length && ![...s.info.values()].some(i=>i.level>0 || i.impacts.length))) return null;
     const grid=s.scorchGrid;
-    return (packed,x,y,z,face)=>{
+    return (packed,x,y,height,face)=>{
+      let z=height;
       let ink=packed>>>8, glyph=packed&255;
       let r=ink>>16&255, g=ink>>8&255, b=ink&255;
       let changed=false;
@@ -2647,6 +2722,7 @@ const Demolition=(()=>{
       if (owner>=0 && !face.upward && z>.03) {
         const info=s.info.get(owner);
         if (info && (info.level>0 || info.impacts.length)) {
+          z=height-(info.o.z ?? 0);
           const c=cracksOf(s,info);
           const u=x*AX-y*AY, pu=u/cellU, pz=z/cellZ, segs=c.segs;
           if (u>c.u0-.3 && u<c.u1+.3) {
@@ -2705,9 +2781,12 @@ const Demolition=(()=>{
           }
         }
       }
-      if (z<1.75) {
+      z=height;
+      {
         const list=grid.get(Math.floor(y/4)*65536+Math.floor(x/4));
-        if (list) {
+        // Heights are taken from the ground there, which may be a terrace.
+        if (list) z=height-(area.elevation?.(x,y) ?? 0);
+        if (list && z<1.75) {
           let keep=1, crater=0, eject=false, bowl=0;
           for (const m of list) {
             const dx=x-m.x, dy=y-m.y, d2=dx*dx+dy*dy;
@@ -2856,6 +2935,12 @@ const Demolition=(()=>{
   // A blast at x,y. `ground` is the colour of the surface it went off on,
   // for the grit it throws.
   function explode(area,x,y,ground=[120,112,100],altitude=0) {
+    // On a terrace the sparks and clods come down on the terrace.
+    const floor=area.elevation?.(x,y);
+    if (floor) return carry({world:(a,b)=>[a,b],turn:(a,b)=>[a,b],z:floor},()=>burstAt(area,x,y,ground,altitude-floor));
+    return burstAt(area,x,y,ground,altitude);
+  }
+  function burstAt(area,x,y,ground,altitude) {
     if (calm) {
       for (let i=0;i<24;i++) {
         const a=i/24*Math.PI*2;
@@ -2999,6 +3084,25 @@ const Demolition=(()=>{
     const s=stateOf(collapse.area), info=infoOf(s,collapse.index);
     if (!collapse.bays) info.status="falling";
     if (calm) return collapse;
+    if (collapse.frame) return carry(collapse.frame,()=>burst(collapse));
+    return burst(collapse);
+  }
+  // Everything `make` throws up is carried from the object's frame to the world.
+  function carry(F,make) {
+    const lists=[particles,clouds,emitters], had=lists.map(list=>new Set(list));
+    const result=make();
+    lists.forEach((list,k)=>{
+      for (const p of list) {
+        if (had[k].has(p)) continue;
+        [p.x,p.y]=F.world(p.x,p.y);
+        if (p.vx!==undefined) [p.vx,p.vy]=F.turn(p.vx,p.vy);
+        if (p.z!==undefined) p.z+=F.z;
+        p.floor=F.z;
+      }
+    });
+    return result;
+  }
+  function burst(collapse) {
     if (collapse.kind==="tower") return beginTower(collapse);
     if (collapse.kind==="domino") return beginDomino(collapse);
     if (collapse.kind==="bastion") return beginBreach(collapse);
@@ -3137,14 +3241,15 @@ const Demolition=(()=>{
       if (p.kind==="smoke") { p.vx+=.32*dt; p.vy-=.2*dt; p.vz*=Math.exp(-.12*dt); }
       p.vz-=p.grav*dt;
       p.x+=p.vx*dt; p.y+=p.vy*dt; p.z+=p.vz*dt;
-      if (p.z<=.04 && p.vz<0) {
+      const floor=p.floor ?? 0;
+      if (p.z<=floor+.04 && p.vz<0) {
         if (p.kind==="spray") { p.gone=true; continue; }
         if (p.bounce && !p.bounced) {
-          p.bounced=true; p.z=.04; p.vz=-p.vz*p.bounce; p.vx*=.5; p.vy*=.5;
+          p.bounced=true; p.z=floor+.04; p.vz=-p.vz*p.bounce; p.vx*=.5; p.vy*=.5;
         } else if (p.bounce) {
-          p.z=.04; p.vx=p.vy=p.vz=0; p.settled=true;
+          p.z=floor+.04; p.vx=p.vy=p.vz=0; p.settled=true;
           if (p.kind==="brick") land(area,p);
-        } else { p.z=.04; p.vz=0; }
+        } else { p.z=floor+.04; p.vz=0; }
       }
     }
     for (let i=particles.length-1;i>=0;i--) {
@@ -3187,8 +3292,8 @@ const Demolition=(()=>{
   function insideRuin(p) {
     const c=p.owner;
     if (!c) return false;
-    const b=c.base;
-    return p.x>=b.x0-.2 && p.x<=b.x1+.2 && p.y>=b.y0-.2 && p.y<=b.y1+.2;
+    const b=c.base, [x,y]=c.frame ? c.frame.local(p.x,p.y) : [p.x,p.y];
+    return x>=b.x0-.2 && x<=b.x1+.2 && y>=b.y0-.2 && y<=b.y1+.2;
   }
   // Advance charges, collapses and particles in the loaded area. Returns
   // {detonated:[charge], finished:[collapse]}; game.js does the rest.
@@ -3232,7 +3337,7 @@ const Demolition=(()=>{
   function finish(collapse) {
     const s=stateOf(collapse.area), info=infoOf(s,collapse.index);
     if (!collapse.bays || info.bays.list.every(b=>b.fallen)) { info.status="ruined"; s.ruined.add(collapse.index); }
-    const mesh=collapse.ruin.slice();
+    let mesh=collapse.ruin.slice();
     const final=pose(collapse,1);
     collapse.moving.forEach((m,k)=>{
       if (!m.bake || !final[k]) return;
@@ -3250,10 +3355,16 @@ const Demolition=(()=>{
       if (p.owner!==collapse) continue;
       particles.splice(i,1);
       if (!p.settled || p.gone || p.glass || kept>=80) continue;
-      if (rectDistance(p.x,p.y,b.x0,b.y0,b.x1,b.y1)>1.5) continue;
-      box(mesh,p.x,p.y,.04,.13,.09,.07,dusty(p.material,.4),.95,p.seed);
+      const [lx,ly]=collapse.frame ? collapse.frame.local(p.x,p.y) : [p.x,p.y];
+      if (rectDistance(lx,ly,b.x0,b.y0,b.x1,b.y1)>1.5) continue;
+      box(mesh,p.x,p.y,(p.floor ?? 0)+.04,.13,.09,.07,dusty(p.material,.4),.95,p.seed);
       kept++;
     }
+    // Where the sea takes what falls into it, none of it is left lying on top.
+    if (collapse.area.drowns) mesh=mesh.filter(f=>{
+      const [x,y]=centroid(f.vertices);
+      return !"~ ".includes(collapse.area.tile(Math.floor(x),Math.floor(y)));
+    });
     for (const f of mesh) f.owner=-2;
     if (collapse.kind==="sink") {
       // Bubbles rise where she lies for a while, and fuel oil spreads.
@@ -3278,7 +3389,7 @@ const Demolition=(()=>{
     // Bricks still in the air drop where they are, unless that is the sea
     // or another building.
     for (const p of particles) if (p.area===area && p.kind==="brick" && !p.settled) {
-      p.settled=true; p.z=.04;
+      p.settled=true; p.z=(p.floor ?? 0)+.04;
       if (p.delay>0) p.gone=true;
       else land(area,p);
     }
@@ -3292,6 +3403,50 @@ const Demolition=(()=>{
   }
   function reset() {
     areas.clear(); charges.length=0; particles.length=0; emitters.length=0; collapses.length=0; clouds.length=0;
+  }
+  function clear(area) {
+    areas.delete(area);
+    for (const list of [charges,particles,emitters,collapses,clouds])
+      for (let i=list.length-1;i>=0;i--) if (list[i].area===area) list.splice(i,1);
+  }
+  // A light blow on one tile (a bolt on masonry): no scorch, no splash. It
+  // wears a thing down through the same damage, cracks and collapse as TNT.
+  // `seen` is shared by the calls of one sweep, so that a thing lying across
+  // several of its spots is only worn down once. `hit` says if anything was.
+  function chip(area,x,y,amount,seen=null) {
+    const s=stateOf(area), out=changes(), collapses=[];
+    let struck=false;
+    for (const index of occupancyOf(s).get(Math.floor(y)*100003+Math.floor(x)) ?? []) {
+      const info=infoOf(s,index);
+      if (info.kind==="none" || info.kind==="bastion" || info.status!=="standing") continue;
+      const st=statsOf(s,info);
+      let bay=null;
+      if (info.kind==="sectional") {
+        const [lx,ly]=toLocal(info.o,x,y), at=info.bays.axis?ly:lx;
+        bay=info.bays.list.find(b=>!b.fallen && at>=b.from && at<b.to);
+        if (!bay) continue;
+      }
+      const key=bay ? index+":"+bay.k : index;
+      if (seen?.has(key)) continue;
+      seen?.add(key);
+      struck=true;
+      const hit=addImpact(s,info,x,y,.4+Math.random()*.6,amount);
+      if (info.kind==="sectional") {
+        bay.damage+=amount;
+        info.damage=Math.min(info.damage+amount*.6,st.hp*.8);
+        crackChange(s,info,hit,setLevel(s,info),out);
+        if (bay.damage>=bay.hp) collapses.push({index,bays:[bay.k],from:{x,y}});
+        continue;
+      }
+      info.damage+=amount;
+      if (info.kind!=="landmark" && info.damage>=st.hp) { info.status="falling"; collapses.push({index,from:{x,y}}); }
+      else {
+        if (info.kind==="landmark") info.damage=Math.min(info.damage,280);
+        crackChange(s,info,hit,setLevel(s,info),out);
+      }
+    }
+    if (struck) s.version++;
+    return report(out,{collapses,hit:struck});
   }
   function damaged(area) {
     const s=areas.get(area);
@@ -3410,13 +3565,14 @@ const Demolition=(()=>{
         list.push({type:"crate",prop:true,area,x:38.5,y:-99.5,name:"Brodosplit"},
           {type:"crate",prop:true,area,x:123.5,y:Stretch.y(-130.5),name:"Cementara Sv. Kajo"});
       }
+      for (const [x,y,name] of area.tntCrates ?? []) list.push({type:"crate",prop:true,area,x,y,name});
       depotList.set(area,list);
     }
     return depotList.get(area);
   }
 
   const known=type=>kindOfType.has(type);
-  return {soft,crushable,kinds,kindOf,known,fuseTime,floatFuse,wetAt,radius,bagSize,attach,stateOf,infoOf,statsOf,plan,pose,posed,sinkPoint,splash,sunkAt,rumble,ruinRise,riseOf,blast,crash,rubbleTiles,blocksVehicles,parkedVehicle,strikeTop,ruinShape,groundHeight,
+  return {chip,clear,soft,crushable,kinds,kindOf,known,fuseTime,floatFuse,wetAt,radius,bagSize,attach,stateOf,infoOf,statsOf,plan,pose,posed,sinkPoint,splash,sunkAt,rumble,ruinRise,riseOf,blast,crash,rubbleTiles,blocksVehicles,parkedVehicle,strikeTop,ruinShape,groundHeight,
     airContact,surfaceAt,bayState,hitByHelicopter,crush,inZone,scorchBox,shader,place,toss,charges,particles,clouds,collapses,begin,step,finish,flush,reset,damaged,explode,puff,vehicleSmoke,glyphs,
     model,depots,get calm(){return calm;},set calm(v){calm=v;}};
 })();

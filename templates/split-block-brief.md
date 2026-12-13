@@ -2,7 +2,7 @@
 
 ## First exercise for a local model
 
-This exercise adds a small courtyard in the shipped 361 × 449 city using two props already in the game. Give the model the prompt below. A chat-only model can return four JavaScript insertions. An editor agent can apply them in a scratch copy of the project.
+This exercise adds a small courtyard in the shipped 605 × 659 city using two props already in the game. Give the model the prompt below. A chat-only model can return four JavaScript insertions. An editor agent can apply them in a scratch copy of the project.
 
 From the pixDalmatia directory, make a scratch project and use it as the editor’s working directory. The checker gives you the starting tile count.
 
@@ -89,7 +89,7 @@ In the browser, use Split map → Walk here and check the arrival view.
 | Decision | Dyers’ Court |
 | --- | --- |
 | Arrival | Walk east through (263,24) to the public approach (271,26). |
-| Bounds | Extend the finished 361 × 449 map to 373 × 449. |
+| Bounds | Extend the finished 605 × 659 map to 617 × 659. |
 | Ground | The limestone court spans x 266–275 and y 25–31. The main road crosses the new strip at y 23–25. |
 | Silhouette | Two stone dye vats carry wooden drying rails. Roof terraces enclose the north and south ends. |
 | Close detail | Lower the coloured surface slightly inside each pale rim. Hang three strips of fabric from the rail. |

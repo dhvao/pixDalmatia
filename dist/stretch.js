@@ -67,5 +67,30 @@ const Stretch=(()=>{
     for(const o of moved) o.y-=by;
   }
 
-  return {cut,by,y,back,line,world};
+  // The far shore and the islands were drawn as far west as `edge`. Now that
+  // the sea runs on beyond it, round off each stretch of land that reached it.
+  // Marjan, between the two rows of sea, draws its own coast.
+  function westCoast({grids,west,north,edge,reach=16}) {
+    const [grid]=grids, at=edge-west;
+    const landAt=i=>{ const y=i+north; return (y< -130 || y>130) && grid[i]?.[at]!=="~" && grid[i]?.[at-1]==="~"; };
+    for(let i=0;i<grid.length;i++) {
+      if(!landAt(i)) continue;
+      let end=i;
+      while(landAt(end)) end++;
+      const length=end-i, most=Math.min(reach,Math.ceil(length*.6));
+      for(let row=i;row<end;row++) {
+        const t=2*(row-i+.5)/length-1;
+        const out=Math.max(1,Math.round(most*Math.sqrt(1-t*t*t*t)+(World.noise(row,3,87)-.5)*2.4));
+        // Ground nobody can reach, such as a wooded hill, stays that way.
+        const open="pskqjgaborve".includes(grid[row][at]);
+        for(const g of grids) {
+          const code=g[row][at], ground=!open?g[row][at]:"geakqp".includes(code)?code:"g";
+          for(let k=1;k<=out;k++) g[row][at-k]=open && (k>=out-1 || row===i || row===end-1)?"e":ground;
+        }
+      }
+      i=end;
+    }
+  }
+
+  return {cut,by,y,back,line,world,westCoast};
 })();

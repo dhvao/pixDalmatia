@@ -866,9 +866,8 @@ const Dalmatia = (() => {
       roof(mesh,cx,cy,5.37,w+.24,d+.28,.97,roofs[0]);
       return;
     }
-    if(type==="franeChurch" || type==="dominicChurch") {
-      const frane=type==="franeChurch", nave=frane?3.18:2.82;
-      const front=y+d, width=w-(frane?1.1:.36), line=frane?.45:0;
+    if(type==="dominicChurch") {
+      const nave=2.82, front=y+d, width=w-.36, line=0;
       block(line,0,.05,width,d-.07,nave,limestone);
       roof(mesh,cx+line,cy,nave+.065,width+.14,d+.13,1.04,roofs[2]);
       block(line,d/2+.018,.10,.94,.14,1.49,chalk);
@@ -881,7 +880,7 @@ const Dalmatia = (() => {
         surface(mesh,[point(.42,b),point(.42,a),point(.26,a),point(.26,b)],marble);
         twoSidedTriangle(mesh,[cx+line,front+.039,2.53],point(.26,a),point(.26,b),voidInk);
       }
-      const u=frane?-w*.35:w*.32, z=frane?4.54:3.79;
+      const u=w*.32, z=3.79;
       block(u,-d*.26,.06,.98,.89,z,limestone);
       block(u,-d*.26,z-.10,1.19,1.03,.15,marble);
       for(const side of [-1,1]) block(u+side*.36,-d*.26,z,.18,.64,.73,limestone);
@@ -2077,12 +2076,32 @@ const Dalmatia = (() => {
         const inner=[cx+(end[0]<cx?-1.1:1.1),end[1],3.27];
         twoSidedTriangle(mesh,end,inner,peak,marble);
       }
+    } else if (type==="palaceKeyhole") {
+      // A waist-high stele with a bronze plate and keyhole on its seaward face.
+      const basalt=mat([92,90,96],"ashlar"), brass=mat([232,178,76]);
+      block(0,0,.05,.96,.78,.16,travertine);
+      block(0,0,.21,.74,.48,1.34,basalt);
+      block(0,0,1.55,.88,.62,.13,marble);
+      block(0,0,1.68,.54,.38,.15,basalt);
+      block(0,.255,.55,.50,.03,.84,brass);
+      block(0,.28,1.07,.22,.03,.21,voidInk);
+      block(0,.28,.71,.10,.03,.36,voidInk);
+      for (const z of [.55,.94,1.33]) block(.38,0,z,.02,.36,.08,brass);
+    } else if (type==="bishopPlinth") {
+      // Grgur's broad stone block under a dark bronze slab, tall enough that
+      // the Golden Gate's wall never hides the toe.
+      const slab=mat([66,62,54]), cut=mat([142,128,104]);
+      block(0,0,.05,2.34,1.82,1.20,limestone);
+      block(0,0,1.25,2.42,1.90,.12,slab);
+      block(0,.915,.66,1.30,.02,.11,cut); block(0,.915,.46,.86,.02,.07,cut);
     } else if (type==="sphinxDais") {
-      block(0,0,.03,1.36,2.40,.12,travertine);
-      block(0,0,.15,1.17,2.21,.20,marble);
-      block(0,0,.35,1.28,2.33,.095,chalk);
-      for (const dy of [-.78,-.43,0,.43,.78]) block(.586,dy,.22,.025,.115,.055,granite);
-      lathe(mesh,cx+.46,cy+.96,.445,[[0,.13],[.06,.10],[.15,.20],[.19,.20]],10,granite);
+      // A deep, dark block under an overhanging lip, so the edge reads from
+      // above and the sphinx's paws are plainly over it. Larger than its tiles.
+      const foot=mat([104,82,70],"ashlar"), lip=mat([164,132,108],"ashlar");
+      block(0,-.02,.03,2.16,2.64,.10,foot);
+      block(0,-.02,.13,1.90,2.40,.21,voidInk);
+      block(0,-.02,.34,2.22,2.70,.105,lip);
+      for (const dy of [-.8,-.4,0,.4,.8]) block(.95,dy,.17,.025,.12,.13,lip);
     } else if (type==="loggia") {
       block(0,-.60,.05,w,.50,2.68,plaster[0]);
       for (let i=0;i<5;i++) column(mesh,x+.30+i*1.60,y+d-.28,.05,1.74,.17);
@@ -2130,14 +2149,14 @@ const Dalmatia = (() => {
   // Water is a repeating surface underneath the islands, boats and piers.
   // Build each phase once. The world transform anchors the ripples during camera moves.
   const seaFrames=[];
-  let seaBase;
+  let seaBase, seaFitted={};
   function drawSea(ctx,x,y,width,height,time) {
     const phase=Math.floor(time*6)%12;
     if (!seaFrames[phase]) {
       if (!seaBase) {
         seaBase=document.createElement("canvas");
         seaBase.width=432; seaBase.height=288;
-        const water=seaBase.getContext("2d");
+        const water=seaBase.getContext("2d",{willReadFrequently:true});
         const tones=["#286f83","#29778b","#2c7c8e","#2f8191","#338593","#398a98"];
         const turn=Math.PI*2;
         for (let row=0;row<72;row++) for (let col=0;col<72;col++) {
@@ -2154,7 +2173,7 @@ const Dalmatia = (() => {
       }
       const tile=document.createElement("canvas");
       tile.width=seaBase.width; tile.height=seaBase.height;
-      const g=tile.getContext("2d");
+      const g=tile.getContext("2d",{willReadFrequently:true});
       g.drawImage(seaBase,0,0);
       for (let i=0;i<85;i++) {
         const t=phase*Math.PI/6+noise(i,6)*Math.PI*2;
@@ -2166,10 +2185,24 @@ const Dalmatia = (() => {
         g.fillRect(px-2,py,2+Math.round(4*glint),1);
         if (glint>.91 && i%3===0) g.fillRect(px,py-2,1,5);
       }
-      seaFrames[phase]=ctx.createPattern(tile,"repeat");
+      seaFrames[phase]=tile;
     }
-    ctx.fillStyle=seaFrames[phase];
-    ctx.fillRect(x,y,width,height);
+    // The tile is scaled to the screen once per zoom, and then only copied.
+    const m=ctx.getTransform(), k=m.a;
+    if(seaFitted.k!==k) seaFitted={k,patterns:[]};
+    let pattern=seaFitted.patterns[phase];
+    if(!pattern) {
+      const tile=document.createElement("canvas");
+      tile.width=Math.max(1,Math.round(seaFrames[phase].width*k));
+      tile.height=Math.max(1,Math.round(seaFrames[phase].height*k));
+      tile.getContext("2d",{willReadFrequently:true}).drawImage(seaFrames[phase],0,0,tile.width,tile.height);
+      pattern=seaFitted.patterns[phase]=ctx.createPattern(tile,"repeat");
+    }
+    ctx.save();
+    ctx.setTransform(1,0,0,1,Math.round(m.e),Math.round(m.f));
+    ctx.fillStyle=pattern;
+    ctx.fillRect(x*k,y*k,width*k,height*k);
+    ctx.restore();
   }
   return {ground,hinterland,draw,drawSea,sunShadows,craneAt,craneJib};
 })();

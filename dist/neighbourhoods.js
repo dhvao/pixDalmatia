@@ -5,7 +5,6 @@
 const Neighbourhoods=(()=>{
   const hrt={x:51,y:-48,w:8,d:6,pad:{dx:.65,dy:1.14,z:3.80,angle:0}};
   const sites=[
-    {name:"Hotel Marjan",title:"Hotel Marjan · Zapadna obala",approach:[-11,48],bounds:[-16,44,-7,49]},
     {name:"Washingtona",title:"Washingtona · Tower in the cypresses",approach:[73,-29],bounds:[67,-35,78,-28]},
     {name:"Small Mall",title:"Small Mall · Construction site",approach:[67,-8],bounds:[65,-10,83,1],mapOverview:true},
     {name:"Vila Plevna",title:"Vila Plevna · Livanjska ulica",approach:[36,-13],bounds:[36,-16,41,-11]},
@@ -19,29 +18,19 @@ const Neighbourhoods=(()=>{
     {name:"Tehnička škola",title:"Tehnička škola za strojarstvo i mehatroniku · Zrinsko-Frankopanska 23",approach:[18,-41],bounds:[14,-45,23,-40]},
     {name:"Sjemenište",title:"Nadbiskupsko sjemenište i klasična gimnazija · Zrinsko-Frankopanska",approach:[27,-41],bounds:[23,-45,32,-40]},
     {name:"Industrijska škola",title:"Industrijska škola · Zrinsko-Frankopanska 40",approach:[16,-36],bounds:[12,-40,21,-35]},
-    {name:"Telegrin",title:"Telegrin · Marjan ridge lookout",approach:[-48,9],bounds:[-53,4,-43,13]},
-    {name:"Šantine stine",title:"Šantine stine · Cliffs and St Jerome’s chapel",approach:[-66,24],bounds:[-72,13,-52,28]},
-    {name:"Rt Marjan",title:"Rt Marjan · St George’s headland",approach:[-84,11],bounds:[-93,5,-77,23]},
     {name:"Spaladium Arena",approach:[33,-76],bounds:[22,-89,44,-73]},
     {name:"Brodarica",title:"Brodarica · Joker shopping plaza",approach:[76,-75],bounds:[65,-88,100,-72]},
     {name:"Dalmatia Tower",title:"Dalmatia Tower · AC Hotel Split and Westgate",approach:[117,-77],bounds:[106,-88,130,-72],mapOverview:true},
     {name:"Kopilica",title:"Kopilica · Split Predgrađe station",approach:[121,-97],bounds:[107,-106,140,-93]},
     {name:"Gradska luka",title:"Gradska luka · Split ferry port",mapLabel:"Gat sv. Petra",approach:[83,73],bounds:[76,65,90,76]},
     {name:"Kolodvor Split",title:"Kolodvor Split · Waterfront station",approach:[87,59],bounds:[82,53,90,65]},
-    {name:"Bene",title:"Bene · Pine-shaded north beach",approach:[-60,-10],bounds:[-69,-15,-52,-6]},
-    {name:"Kašjuni",title:"Kašjuni · Pebble bay",approach:[-59,28],bounds:[-64,28,-56,32]},
-    {name:"Kaštelet",title:"Kaštelet · Meje waterfront",approach:[-55,30],bounds:[-56,28,-52,34]},
-    {name:"Veli Varoš",title:"Veli Varoš · Senjska street",approach:[-8,31],bounds:[-16,4,0,47]},
-    {name:"Prva Vidilica",title:"Prva Vidilica · Marjan lookout",approach:[-21,22],bounds:[-26,17,-16,26]},
-    {name:"Sv. Nikola na Marjanu",title:"Sv. Nikola na Marjanu · Hill chapel",approach:[-28,12],bounds:[-32,6,-24,16]},
-    {name:"Matejuška",title:"Matejuška · Fishing harbour",approach:[-8,51],bounds:[-19,47,0,61]},
+    {name:"Matejuška",title:"Matejuška · Fishing harbour",approach:[-8,48],bounds:[-19,47,0,61]},
     {name:"Spinut bus stop",title:"Spinut bus stop · Promet Split",approach:[-8,-42],bounds:[-11,-44,-5,-41]},
     {name:"Kineski zid",title:"Kineski zid · Chinese Wall apartments",approach:[4,-42],bounds:[-13,-53,13,-36]},
     {name:"Karamanova",title:"Karamanova · Spinut apartment towers",approach:[37,-42],bounds:[23,-54,45,-35]},
     {name:"Stadion Poljud",title:"Stadion Poljud · Hajduk Split",approach:[2,-61],bounds:[-16,-106,20,-60]},
-    {name:"Marina Spinut",title:"Marina Spinut · Poljud Bay",approach:[-23,-45],bounds:[-34,-63,-14,-40]},
     {name:"Sv. Ante",title:"Sv. Ante · Poljud monastery",approach:[-13,-56],bounds:[-20,-65,-6,-53]},
-    {name:"Arheološki muzej",title:"Arheološki muzej · Lapidarium garden",approach:[7,-4],bounds:[-3,-10,18,0]},
+    {name:"Arheološki muzej",title:"Arheološki muzej · Zrinsko-Frankopanska 25",approach:[-3,-25],bounds:[-10,-38,4,-23]},
     {name:"Hajdukova zgrada",title:"Hajdukova zgrada · The block with the Hajduk crest",approach:[117,-16],bounds:[112,-28,122,-15]},
     {name:"Koteks",title:"Koteks · Gripe sports hall and terraces",approach:[129,-17],bounds:[111,-38,146,-14],mapOverview:true},
     {name:"Tvrđava Gripe",title:"Tvrđava Gripe · Maritime museum",approach:[89,-12],bounds:[75,-38,104,-9]},
@@ -50,12 +39,11 @@ const Neighbourhoods=(()=>{
   ];
   const reservedSites=[...sites,...CityPlan.sites,...EastSplit.sites,...Solin.sites,...Kastela.sites,Kastela.brodosplit];
   // Piecewise linear shore profiles in world tiles, west to east.
-  const upper=[[-90,11],[-86,3],[-80,0],[-76,-6],[-69,-8],[-62,-13],[-56,-11],[-49,-14],[-42,-7],[-36,-7],[-34,-19],[-31,-26],[-27,-22],[-24,-19],[-21,-24],[-19,-37],[-18,-62],[-17,-101],[-12,-108],
+  const upper=[[-16,-103],[-12,-108],
     [-6,-111],[8,-111],[15,-108],[19,-102],[21,-94],[32,-102],[44,-99],
     [53,-93],[61,-98],[72,-108],[92,-107],[104,-113],[127,-114],[143,-108],[161,-112],[176,-106],[192,-103],
     [210,-104],[226,-98],[244,-98],[264,-89]];
-  const lower=[[-90,12],[-87,18],[-81,22],[-76,21],[-68,29],[-61,27],[-55,32],[-53,37],[-48,43],[-44,49],
-    [-41,54],[-39,57],[-37,58],[-34,57],[-31,55],[-28,55],[-25,55],[-22,55],[-18,55],[-16,54],[-12,52],[-7,51],[0,52],
+  const lower=[[-16,54],[-12,52],[-7,51],[0,52],
     [149,52],[151,76],[154,70],[157,66],[161,63],[167,63],[170,65],[172,68],[174,72],[177,75],[180,72],[185,73],[192,72],
     [197,66],[203,71],[208,78],[212,84],[218,80],[226,71],[233,75],[239,81],[247,83],[256,81],[264,82]];
   function shore(x,points) {
@@ -66,17 +54,19 @@ const Neighbourhoods=(()=>{
   }
   // Centre lines use world coordinates. The grid carries both road and pavement
   // so the chart, crossings and walkable ground all follow the same bends.
-  const zvoncac={x:-37,y:45,radius:4.2};
+  const zvoncac={x:-62,y:91,radius:4.2};
   const roundabout=Array.from({length:16},(_,i)=>{
     const angle=i*Math.PI/8;
     return [zvoncac.x+zvoncac.radius*Math.cos(angle),zvoncac.y+zvoncac.radius*Math.sin(angle)];
   });
   const waterfrontRoads=[
     [...roundabout,roundabout[0]],
-    [roundabout[15],[-30,41.5],[-25,40.5],[-18,40],[-8,40]],
-    [roundabout[8],[-43,42],[-46,38],[-50,35],[-53,32]],
-    [roundabout[12],[-37,34]],
-    [roundabout[4],[-38,52],[-35,53],[-31,52]]
+    // Along Zapadna obala to the old town, west to Meje, south to Sustipan and
+    // north up to Marjan.
+    [roundabout[14],[-57,85],[-48,73],[-36,63],[-28,57]],
+    [roundabout[8],[-72,88],[-84,85]],
+    [roundabout[4],[-62,101]],
+    [roundabout[12],[-64,81],[-69,70],[-72,68]]
   ];
   const westRoad=(x,y)=>x<0 && y>=29;
   const roadEligible=(x,y)=>y<0 || x>=87 || westRoad(x,y);
@@ -121,6 +111,8 @@ const Neighbourhoods=(()=>{
           if(!roadEligible(x,y) || !(westRoad(x,y)?"gspvrqabe":"gspvrqa").includes(code)) continue;
           const along=Math.max(0,Math.min(len,(x+.5-ax)*ux+(y+.5-ay)*uy));
           const gap=Math.hypot(x+.5-ax-along*ux,y+.5-ay-along*uy);
+          // West of the old town the road is drawn smooth over these tiles.
+          if(gap<=3.7 && code!=="r" && x<-14 && westRoad(x,y)) Marjan.keep(x,y,code);
           if(gap<=2) {
             const k=key(x,y);
             if(points!==spinutKerb) {
@@ -137,6 +129,7 @@ const Neighbourhoods=(()=>{
         verges.push([Math.floor(ax+t*ux-offset*uy),Math.floor(ay+t*uy+offset*ux),id,angle]);
       }
     }
+    for(const points of waterfrontRoads) Marjan.pave(points);
     // Furnish after the lots and courts are built, so doors, corners, crossings
     // and landmarks take precedence over regularly spaced street furniture.
     return function finish() {
@@ -148,7 +141,7 @@ const Neighbourhoods=(()=>{
       const crossings=[[5,-45,0],[5,-21,0],[17,-13,0],[58,-12,0],[70,-12,0],[64,-16,Math.PI/2],
         [61,-7,Math.PI/2],[116,-41,0],[97,24,0],[137,39,0],[159,13,Math.PI/2],
         [201,-23,Math.PI/2],[215,-17,0],[215,13,0],[215,50,0],
-        [-29,41,0],[-43,42,Math.PI/4],[-38,52,Math.PI/2]];
+        [-28,57,Math.PI/4],[-48,73,Math.PI/4],[-62,97,Math.PI/2]];
       for(const [x,y,angle] of marks) {
         const tx=Math.floor(x), ty=Math.floor(y);
         if(tile(tx,ty)==="r" && !crossroads.has(key(tx,ty)) &&
@@ -181,16 +174,14 @@ const Neighbourhoods=(()=>{
       for (let y=top;y<=bottom;y++) {
         if (tile(x,y)!=="~") continue;
         let material=x < -15 || y < -30 ? "g" : "p";
-        if (x>=-34 && x<=-20 && y<=top+4) material="e";
-        else if (x>=-34 && x<=-15 && y>=bottom-4) material="e";
+        if (x<=-15 && (y<=top+4 || y>=bottom-4)) material="e";
         else if (x>=152 && y>=bottom-6)
           material=x<175 || (x>=190 && x<205) ? "a" : "e";
-        else if(x>=-69 && x<=-54 && y<=top+3 || x>=-54 && x<=-42 && y>=bottom-4) material="e";
-        else if (x< -36 && (y<top+2 || y>bottom-3)) material="e";
         else if (y===bottom || y===top) material=x<0 || y<0 || x>155?"e":"k";
         fill(x,y,1,1,material);
       }
     }
+    Marjan.terrain(fill);
     Kastela.terrain(fill);
     Solin.terrain(fill,tile);
     // The Senjska lane kinks between houses, then turns onto the forest path.
@@ -201,89 +192,31 @@ const Neighbourhoods=(()=>{
           fill(Math.round(ax+(bx-ax)*j/steps),Math.round(ay+(by-ay)*j/steps),size,size,code);
       }
     }
-    lane([[0,48],[-6,44],[-8,32],[-14,28],[-19,22],[-22,21]],2,"s");
-    lane([[-22,21],[-26,16],[-28,12],[-26,4],[-20,-4],[-15,-3],[-8,3],[0,7]],2,"b");
-    lane([[-30,9],[-31,14],[-28,22],[-22,30],[-16,34]],1,"b");
-    // The ridge path forks to the shaded north shore and follows the southern
-    // bluffs down to Kašjuni. A second trail continues east along the sea.
-    lane([[-26,4],[-31,-3],[-29,-9],[-24,-13],[-27,-18]],2,"b");
-    lane([[-32,15],[-33,24],[-30,32],[-26,35],[-27,41]],2,"b");
-    lane([[-26,36],[-22,38],[-20,39]],2,"b");
-    lane([[-30,32],[-21,29],[-19,22]],1,"b");
-    // Three connected walks cross the peninsula: the ridge, the north shore
-    // and the southern cliff path. All rejoin at the chapel on the headland.
-    lane([[-28,12],[-36,11],[-41,5],[-49,9],[-57,7],[-64,12],[-72,9],[-79,13],[-85,12]],2,"b");
-    lane([[-27,-18],[-33,-12],[-40,-6],[-50,-10],[-59,-8],[-69,-3],[-78,2],[-85,12]],2,"b");
-    lane([[-27,42],[-33,38],[-41,29],[-50,31],[-58,24],[-65,25],[-73,19],[-82,19],[-85,12]],2,"b");
-    lane([[-49,9],[-46,14],[-51,19],[-48,24],[-50,31]],2,"b");
-    lane([[-64,12],[-61,16],[-65,21],[-65,25]],2,"b");
-    fill(-51,7,7,4,"q"); place("summitMast",-51,7,1,1,"m");
-    place("parapet",-49,7,5,1,"w"); place("bench",-46,10,2,1,"m");
-    place("islandChapel",-69,20,4,4,"c",1); fill(-69,24,5,2,"q");
-    place("ridgeFace",-70,14,9,4,"c",1); place("ridgeFace",-60,17,9,4,"c",2);
-    place("ridgeFace",-55,2,10,4,"c",0); place("ridgeFace",-44,19,5,3,"c",3);
-    place("islandChapel",-86,8,4,3,"c"); fill(-86,11,5,2,"q");
-    place("beachTowels",-62,-11,2,1,null); place("beachTowels",-58,-10,2,1,null);
-    place("bikeRack",-57,-8,2,1,"m"); place("parasol",-46,32,1,1,"m",1);
-    place("beachTowels",-60,27,2,1,null); place("beachTowels",-58,29,2,1,null);
-    for(const [x,y] of [[-54,-8],[-78,18]]) place("bench",x,y,2,1,"m");
-    for(let y=-13;y<=38;y+=3) for(let x=-87;x< -35;x+=3) {
-      const n=World.noise(x,y,63), px=x+Math.floor(n*2), py=y+Math.floor(World.noise(y,x,44)*2);
-      if(tile(px,py)==="g" && n>.19 && (px< -56 || py<23))
-        place(n>.91?"seaRock":n>.73?"cypress":"pine",px,py,1,1,n>.91?"c":"t",Math.floor(n*18));
-    }
-    for(const [x,y,w,d] of [[-33,-8,2,4],[-31,-13,3,4],[-23,-10,3,5],
-      [-24,33,4,3]])
-      place("karst",x,y,w,d,"c");
-    place("bench",-31,-18,2,1,"m"); place("bikeRack",-23,-17,2,1,"m");
-    for(const [x,y] of [[-31,-22],[-25,-18]])
-      place("beachTowels",x,y,2,1,null);
-    for(const [x,y] of [[-32,-28],[-20,-26]])
-      place("seaRock",x,y,1,1,null);
-    for(const [x,y,l,d,seed] of [
-      [-14,5,11,4,201],[-12,12,10,4,205],[-15,19,12,4,209],[-10,25,8,4,213],
-      [-16,34,7,3,217],[-6,34,6,4,221]
-    ]) terrace(x,y,l,d,seed);
-    for(const [x,y] of [[-12,17],[-5,11],[-13,31]]) place("olive",x,y,2,2,"t");
-    place("washline",-6,30,5,1,null);
-    fill(-6,30,1,1,"m"); fill(-2,30,1,1,"m");
-    place("bench",-7,48,2,1,"m");
-    fill(-25,18,8,6,"q");
-    for(const [x,y,w] of [[-25,23,3],[-20,23,3],[-30,14,3]])
-      place("parapet",x,y,w,1,"w");
-    place("bench",-24,19,2,1,"m");
-    place("islandChapel",-31,7,4,4,"c",1);
-    fill(-30,11,4,2,"q");
-    for(const [x,y,w,d] of [[-29,17,2,3],[-25,7,4,3],[-26,-2,3,4],[-20,9,2,5],[-22,27,3,2]])
-      place("karst",x,y,w,d,"c");
-    // The parcel and public approach of the Hotel Marjan construction site.
-    fill(-16,44,9,5,"q");
-    place("hotelMarjan",-16,44,9,4,"h");
-    for(let y=-24;y<=34;y+=3) for(let x=-35;x< -15;x+=3) {
-      const px=x+Math.floor(World.noise(x,y)*2), py=y+Math.floor(World.noise(y,x)*2);
-      const mix=World.noise(x,y,92);
-      if(tile(px,py)==="g" && mix>.18) place(mix>.75?"cypress":"pine",px,py,1,1,"t",px+40);
-    }
+    // Matejuška: a walled basin open to the east, fishing boats packed along the
+    // north quay and the long mole, whose round head closes it from the south.
+    fill(-13,48,14,1,"k"); fill(-12,49,13,5,"~");
+    fill(-15,51,3,5,"j"); fill(-13,54,10,2,"j"); fill(-19,53,4,2,"k");
+    for(let y=53;y<59;y++) for(let x=-9;x<0;x++)
+      if(Math.hypot(x+.5+4.6,y+.5-55.6)<2.3) fill(x,y,1,1,"j");
+    fill(-15,47,3,4,"g");
+    for(const [x,y,type] of [[-15,47,"pine"],[-13,47,"streetTree"],[-14,48,"cypress"],[-15,49,"streetTree"],[-13,50,"pine"]])
+      place(type,x,y,1,1,"t",x+y&7);
+    for(let x=-11;x<0;x++) place("mooredBoat",x,49,1,2,null,[4,12,5,18,6,11,25][(x+11)%7]);
+    for(let x=-11;x<-5;x++) place("mooredBoat",x,52,1,2,null,[19,4,13,6,5,26][x+11]);
+    place("cradleBoat",-14,51,2,2,"m",1); // boats hauled out; x=-15 stays a walkway
+    place("netBasket",-12,54,2,1,"m");
+    place("fishCounter",-9,54,2,1,"m");
+    for(const x of [-6,-3]) place("bollard",x,56,1,1,"m");
+    place("lanternPost",-3,55,1,1,"m");
 
-    // Matejuška's stone arm shelters the fishing boats off the west end of the Riva.
-    fill(-12,49,12,4,"k"); fill(-13,49,2,10,"j"); fill(-13,57,12,2,"j");
-    for(const x of [-11,-6,-2]) place("bollard",x,58,1,1,"m");
-    for(const [x,y,w,v] of [[-10,54,4,0],[-5,55,3,1],[-16,55,2,2]])
-      place("boat",x,y,w,1,null,v);
-    place("netBasket",-10,50,2,1,"m");
-    place("fishCounter",-8,52,2,1,"m");
+    Marjan.paths(fill,tile);
+
 
     const finishRoads=roads({fill,place,tile});
     for(let y=zvoncac.y-2;y<zvoncac.y+2;y++)
       for(let x=zvoncac.x-2;x<zvoncac.x+2;x++)
         if(Math.hypot(x+.5-zvoncac.x,y+.5-zvoncac.y)<2) fill(x,y,1,1,"c");
     place("zvoncacIsland",zvoncac.x-1,zvoncac.y-1,2,2,null);
-    // Public sea wall and footway on the outside of the Zvončac road bend.
-    for(let x=-54;x<=-29;x++) {
-      const edge=shore(x,lower);
-      for(let y=edge-2;y<=edge;y++)
-        if("egpv".includes(tile(x,y))) fill(x,y,1,1,y===edge?"k":"q");
-    }
     // Livanjska meets Vukovarska between FERMAI, Lavčević and the Small Mall lot.
     // Bihaćka runs between them, so FERMAI stands across the street from the
     // rounded Lavčević/NOIR building. The block is tight, so both are drawn a
@@ -375,15 +308,12 @@ const Neighbourhoods=(()=>{
     place("drzicevaShops",67,-20,5,3,"h",0); place("drzicevaShops",73,-20,3,3,"h",1);
     place("streetTree",60,-25,1,1,"t",5); place("bench",68,-15,2,1,"m");
     place("bikeRack",73,-15,2,1,"m");
-    // The museum sits on the inland approach to Marjan, south of the Spinut road.
+    // A small park on the inland approach to Marjan, south of the Spinut road.
     fill(-3,-10,21,10,"g"); fill(-2,-4,19,2,"q"); fill(6,-7,3,7,"q");
-    place("loggia",2,-10,10,2,"c");
-    for(const x of [-3,13]) {
-      place("pergola",x,-10,4,6,null);
-      for(const dx of [0,3]) for(const dy of [0,5]) fill(x+dx,-10+dy,1,1,"c");
-    }
-    for(const [x,y,v] of [[1,-7,0],[10,-6,1]]) place("antiquity",x,y,2,1,"c",v);
-    place("olive",0,-2,2,2,"t");
+    place("fountain",6,-9,2,2,"c");
+    for(const [x,y,n] of [[-2,-9,0],[2,-8,3],[12,-9,5],[15,-7,2],[0,-2,6],[14,-2,1]])
+      place("streetTree",x,y,1,1,"t",n);
+    for(const x of [2,10]) place("bench",x,-6,2,1,"m");
 
     // Gripe stands on level ground (art in east-split.js). The bastioned fortress
     // is one solid footprint with grass round its walls; the gate and its two
@@ -563,6 +493,13 @@ const Neighbourhoods=(()=>{
     place("schoolBlock",12,-40,9,5,"h",2); fill(12,-36,9,1,"v");
     place("konzum",21,-40,10,3,"h");
     place("bikeRack",21,-37,2,1,"m");
+    // Arheološki muzej at Zrinsko-Frankopanska 25: the long museum building, the
+    // garden of Roman stones and the arcaded lapidarium.
+    fill(-9,-37,13,13,"p");
+    place("archMuseum",-9,-37,12,5,"c");
+    fill(-9,-32,12,4,"g"); fill(-4,-32,2,8,"q");
+    for(const [x,y,v] of [[-8,-31,0],[-1,-30,1],[1,-31,2],[-7,-29,3]]) place("antiquity",x,y,2,1,"c",v);
+    place("lapidarium",-9,-27,5,2,"c",0); place("lapidarium",-2,-27,5,2,"c",1);
     // Three rows of ordinary houses keep the old town apart from the tall blocks.
     for(const [y,seed] of [[-35,419],[-29,433],[-18,447]])
       for(let x=-9,i=0;x<31;i++) {
@@ -586,6 +523,7 @@ const Neighbourhoods=(()=>{
     Kastela.build({fill,place,tile,lane});
     Solin.build({fill,place,tile,lane,terrace,clear});
     Bunker.build({fill,place,tile});
+    Marjan.build({fill,place,tile});
     finishRoads();
     busStops(place,tile);
   }
@@ -663,10 +601,10 @@ const Neighbourhoods=(()=>{
       if (y<57) return x<230?"Split 3":"Mertojak";
       return x<205?"Firule":x<220?"Zenta":x<233?"Trstenik":"Žnjan";
     }
+    const west=Marjan.district(x,y);
+    if(west) return west;
     if(x<0 || y<0 || x>=156) {
       if(y< -63) return x<48?"Lora":x<104?"Brodarica":"Kopilica";
-      if (x>=-53 && x< -15 && y>=27 && y<56) return "Meje";
-      if (x< -15 && y>=-27 && y<56) return "Marjan";
       if (x<22 && y>=-45 && y<0) return "Spinut";
       if (x<22 && y< -45) return "Poljud";
       if (y< -30) return x<75?"Lovret":"Bol";

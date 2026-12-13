@@ -20,9 +20,9 @@ def read_edition(page, headline, photos):
 
 def player_destruction(page):
     open_scene(page)
+    assert page.locator("#news-toggle").is_disabled()
     page.keyboard.press("n")
-    assert page.locator("#news-empty").is_visible()
-    page.keyboard.press("Escape")
+    assert page.locator("#news").is_hidden()
     ids = page.evaluate("""Split.objects.map((o,i)=>({o,i}))
       .filter(({o})=>o.type==='house' && o.w*o.d>=12 && o.x>=89 && o.x<=118 && o.y>=14 && o.y<=31)
       .slice(0,6).map(({i})=>i)""")
@@ -62,7 +62,7 @@ def special_editions(page):
     page.locator("#reset").click()
     assert page.evaluate("!NewsDesk.issues.length && !AirPatrol.pending(Split)")
     page.evaluate("""()=>{
-      Object.assign(hero,{x:-14.5,y:16.5});
+      Object.assign(hero,{x:-74.5,y:49.5});
       blackhole.start();
       blackhole.seek(BlackHole.time.done+.03);
     }""")

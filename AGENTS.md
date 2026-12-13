@@ -26,15 +26,22 @@ The hand-edited game lives in `dist/`. Split is the starting world and Kaptol is
 | The Canadair CL-215 water bomber: stand on the airport apron, taxi, takeoff, sea scoop, drop on island fires, landing | `dist/canadair.js` (`Canadair.step` from `stepEmergency` in `game.js`; `Emergency.douse` cools the fire) |
 | Hvar: the island's coast, hills, Hvar Town, Stari Grad, Vrboska, Jelsa, Sućuraj, the Pakleni islands and Vis | `dist/hvar.js`. The island is authored with its harbour at y 105 and moved `Hvar.DY` tiles south when stamped. `village()` scatters houses, `Hvar.types` lists its art |
 | Cats, gulls, bins, courts, car parks, playgrounds, Mediterranean planting | `dist/details.js` |
+| Leaping dolphins, shark fins and the cats that wander Split | `dist/split-life.js` (nothing to step: `actors(time)` says where each one is). The cat figure is the one in `dist/pula-life.js` |
 | More Zagreb | [Kaptol exercise](templates/split-block-brief.md#first-kaptol-exercise) and [Zagreb terrain guide](templates/split-authoring.md#extending-zagreb), then `dist/zagreb.js` |
 | Architecture or harbour art | `dist/dalmatia.js` contains the geometry kit. [Map and terrain notes](docs/maps.md) list the landmarks. |
+| Marjan, the west coast, its marinas, beaches and churches | `dist/marjan.js` (ground and placing), `dist/marjan-art.js` (models), `dist/marjan-data.js` (traced OpenStreetMap coast, roads and woods). [Map notes](docs/maps.md#marjan-and-the-west-coast) |
 | Sailing, islands and wreck | `dist/sailing.js` owns the ports, ship navigation, hull and octopus poses. `dist/dalmatia.js` draws the chapels and wreck. |
 | Boarding, takeoff or clouds | `dist/aviation.js` owns the timeline. `dist/kastela.js` supplies the terminal gate and runway. `dist/game.js` switches areas. [Flight checks](docs/testing.md#flight-checks) cover both directions. |
+| Roman Split, the Palace Key and the change between them | `dist/roman-split.js` (map and art), `dist/rift.js` (keyhole, timeline, effects), `dist/starting-kit.js` (starting grant). [Mechanics](docs/guide/mechanics.md#the-palace-key-and-roman-split) |
+| The monster in Roman Split, its entrance and attacks, the waking statues and the breakable palace | `dist/boss.js` (the swappable slot), `dist/devourer-fight.js` (attack rules), `dist/devourer.js` (model, timeline, effects); input lock, camera and drawing in `dist/game.js`. [Mechanics](docs/guide/mechanics.md#the-monster-and-the-two-statues) |
+| The move at 30% health, ancient Pula, its Arena and gate, and the star machine home | `dist/encounter.js` (health and stage), `dist/pula-stage.js` (travel, camera, gate, return), `dist/crossing.js`, `dist/star-machine.js`; geography in `dist/pula-plan.js`, shapes in `dist/pula-kit.js`, ground and walking in `dist/pula.js`, art in `dist/pula-arena.js`, `dist/pula-city.js` and `dist/pula-life.js`, the edge of the world in `dist/pula-clouds.js`. [Mechanics](docs/guide/mechanics.md#the-move-to-pula) |
 | Encounters | `dist/grgur.js` animates the bishop, `dist/sphinx.js` the Peristil sphinx, and `dist/kerum.js` the seated character at Hotel Marjan. `dist/combat.js` owns hits, recovery and projectiles. |
 | MS Jadranska Zvijezda, the liner at anchor south-east of the harbour: three-level deck plan, art, TNT damage and sinking | `dist/liner.js`; boarding, aiming and effects are wired in `dist/game.js`. `DOORS` marks where rooms can be added. |
 | Brodosplit | `shipyard` in `dist/kastela.js` stamps the ground. `dist/works.js` has the rules and models of the hall, crane and ship; `dist/yard-view.js` draws what moves. |
 | The flag on Marjan, the saucer, the black hole | `dist/blackhole.js` and the [mechanics page](docs/guide/mechanics.md#the-telegrin-flag-the-saucer-and-the-black-hole) |
-| Playable character | `World.avatar` and the appearance catalogs in `dist/world.js`, then `dist/wardrobe.js`. [Character notes](docs/characters.md) |
+| Playable character | `World.avatar`, `World.looks` and `World.presets` in `dist/hero.js`, then `dist/wardrobe.js`. [Character notes](docs/characters.md) |
+| Messages, action buttons, the bottom bar, world labels | `dist/hud.css` and [messages and the HUD](docs/architecture.md#messages-and-the-hud) |
+| Frame rate, or anything drawn on every frame | [keeping frames cheap](docs/architecture.md#keeping-frames-cheap), `dist/ground.js`, the paint path in `dist/game.js` |
 | Mouse, keyboard, camera, picking or HUD | `dist/game.js` and [architecture](docs/architecture.md) |
 | Verification | [Testing](docs/testing.md), `node tools/check-content.cjs` and `sh tools/check-templates.sh`. On Windows without Node, see [the guide](docs/guide/README.md#commands-on-windows). |
 

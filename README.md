@@ -1,8 +1,8 @@
 # pixDalmatia
 
-Explore Split in an isometric world drawn with coloured characters. New games and restarts begin on the Pjaca. The Split region spans **361 × 449 tiles**, with **74,583 walkable mainland tiles** and **1,439 on the islands**. A separate **47 × 52** map covers Kaptol, Dolac and Ban Jelačić Square in Zagreb.
+Explore Split in an isometric world drawn with coloured characters. New games and restarts begin on the Pjaca. The Split region spans **605 × 659 tiles**, with **97,128 walkable mainland tiles** and **6,078 on the islands**. A separate **47 × 52** map covers Kaptol, Dolac and Ban Jelačić Square in Zagreb.
 
-Follow the Riva west to the fishing boats at Matejuška. Turn inland through Veli Varoš and take Senjska to the pine-shaded terrace at Prva Vidilica. Paths through Marjan’s pines split for Bene on the north shore and the pebble beaches of Kašjuni and Kaštelet to the south. North of the old town, tree-lined roads lead between the Kineski zid apartment blocks and the Karamanova towers to Poljud’s south entrance. You can walk onto the pitch. In Brodarica, the green, banded, rose and blue-grey apartment blocks stand joined round a court east of Joker, and across the next road rise Westgate and the taller **Dalmatia Tower** with AC Hotel Split. A yellow Promet Split bus stops in Spinut, a delivery truck serves the eastern districts, and a flatbed, minibus and airport coach work the roads north of Split. Cross with care, as moving traffic can end your run.
+Follow the Riva west to the fishing boats at Matejuška. Turn inland through Veli Varoš and take Senjska to the pine-shaded terrace at Prva Vidilica. Paths through Marjan’s pines split for Bene on the north shore and for Kaštelet, Vila Dalmacija and the pebbles of Kašjuni to the south. North of the old town, tree-lined roads lead between the Kineski zid apartment blocks and the Karamanova towers to Poljud’s south entrance. You can walk onto the pitch. In Brodarica, the green, banded, rose and blue-grey apartment blocks stand joined round a court east of Joker, and across the next road rise Westgate and the taller **Dalmatia Tower** with AC Hotel Split. A yellow Promet Split bus stops in Spinut, a delivery truck serves the eastern districts, and a flatbed, minibus and airport coach work the roads north of Split. Cross with care, as moving traffic can end your run.
 
 The western trails continue to Telegrin, the cliff chapel at Šantine stine and the tip of Marjan. Beyond Poljud, the avenues reach Spaladium Arena, Brodarica’s Joker plaza and the platforms at Kopilica. In Manuš, the pale yellow tower on Ulica Marina Držića rises behind two low shopfronts. From Pazar, follow the waterfront lane to the passenger ferry and central railway station.
 
@@ -16,7 +16,9 @@ Gold pins mark activities and red pins mark danger. The destination menu groups 
 
 From the Pjaca, walk south through Voćni trg and past the Venetian tower to the Riva. Turn along the waterfront to see shuttered homes above the palace arches.
 
-Head east through Diocletian’s Palace, past the Peristil and Sv. Duje, to the working neighbourhoods beyond the market. Olive Court has a stone press and olive trees. The weavers hang cloth beside their stalls. Follow the shaded cloister to the ropewalk, then head south to hulls under construction and the beacon at the end of the Outer Mole. In the Peristil, the granite sphinx steps off its plinth and stalks you. When it crouches, move clear of the amber landing ring. Outside the Golden Gate, Grgur Ninski comes alive and throws his book when you approach. [City map and landmark coordinates](docs/maps.md)
+Head east through Diocletian’s Palace, past the Peristil and Sv. Duje, to the working neighbourhoods beyond the market. Olive Court has a stone press and olive trees. The weavers hang cloth beside their stalls. Follow the shaded cloister to the ropewalk, then head south to hulls under construction and the beacon at the end of the Outer Mole. In the Peristil, the granite sphinx rests on its plinth and a stone keyhole waits for the **Palace Key**. Outside the Golden Gate stands Grgur Ninski. [City map and landmark coordinates](docs/maps.md)
+
+Watch the water as you go: pods of dolphins leap in open water well off the coast, and in a few deep stretches a shark’s fin circles now and then. Cats wander the old town and the lanes around it, and run if something goes off nearby.
 
 ## Kaštela and Split Airport
 
@@ -38,9 +40,38 @@ The Split map lists parked 4×4s, hatchbacks, estates, pickups and coupés. Walk
 
 Pick **Kampus Garage** in the Split map and choose **Drive nearby** to enter the service bay across from the university library. The garage entrance sign can also guide you into the bay as you approach. Open the workshop with **G** or tap **Kampus Garage** at the bay. Repair damaged bodywork or preview paint, wheels, racing stripes and a roof rack. **Apply and drive** installs your choices on that car.
 
-Every boss wears its name above its head. When one wakes, the game pauses on a card with its pixel portrait and a catchphrase; skip it with **Space** and the fight begins. Bosses do not give up: once awake, Grgur steps off his plinth, Kerum gets out of his chair and the sphinx leaves the Peristil, and each follows you until one of you falls. Kerum drops a pack of cigarettes when he loses. Take one to **Jure**, the man in the black tracksuit by the church on Gospin otok in Solin, who has been asking everyone for one, and press **F** to hand it over. **Bag** (or **I**) shows what you are carrying.
+Every boss wears its name above its head. When one wakes, the game pauses on a card with its pixel portrait and a catchphrase; skip it with **Space** and the fight begins. Bosses do not give up: once awake, Kerum gets out of his chair and follows you until one of you falls. Grgur and the sphinx are asleep for now. Kerum drops a pack of cigarettes when he loses. Take one to **Jure**, the man in the black tracksuit by the church on Gospin otok in Solin, who has been asking everyone for one, and press **F** to hand it over. **Bag** (or **I**) shows what you are carrying.
 
 Approach the equestrian statue in Zagreb and choose **Challenge Ban Jelačić** to fight the mounted boss. Watch for the charge lane and the stomp circle. The Ban attacks faster below half health and follows you across the square until one of you falls.
+
+## Roman Split
+
+Every run starts with the **Palace Key** in your bag. Stand by the stone keyhole in the Peristil and press **F** (or tap **Turn the Palace Key**). Cats race into the Peristil and pile up into **Anubis**. Amber light spreads from his feet and Diocletian’s palace rises round you: a wide Peristil arena, the Golden Gate forecourt, courts towards the Pjaca and Pazar, and a small landing by the Bronze Gate, with outer lanes that loop back in. The realm is sealed. You can walk, Run, Teleport and use the map inside it, but nothing takes you out. **Restart** returns you to modern Split.
+
+Anubis wakes Grgur and the sphinx. Press **Space**, **Escape** or **Skip** to pass over the entrance.
+
+- **Pounce Patrol** sends three pairs of cats after you. Keep moving as each paw print appears.
+- **Cat’s Cradle** surrounds you with eight cats. Step between the lit paths, then dodge the second crossing at a different angle.
+- **Nine Lives** sends nine cats charging down the marked paths. Dodge sideways into a gap or run behind Anubis.
+- **Judgment of the Sun** burns a ring around him. Move inside the ring or beyond its outer edge before the light erupts.
+- **The slam.** A red wedge in front of it, then both fists. Step out of the wedge and it is left open for a moment: your blows count double.
+- **The beam.** A sweep of soul fire that cuts walls. Get behind it.
+- **Soul rain.** Rings on the ground. Step out of them.
+- **The pull.** It opens its jaws and drags you in. Walk or Teleport the other way.
+
+Hit it with your attack and TNT; its health is at the top of the screen. When you fall, **Try again** returns you to modern Split.
+
+## Pula
+
+Bring the monster to **30%** and the fight leaves Split: the view breaks apart and you both land on the sand of the **Pula Arena**, in front of a full house, with your health and bag as they were. The gate is barred and the view stays on the Arena until the monster falls. Then the gate swings open and ancient Pula is yours to walk.
+
+The city follows the real one's geography, in an invented Roman form. It stands on the east side of its bay, with Uljanik on a causeway, a wooded shore across the water and a headland to the south; the countryside runs on inland until cloud closes over it. The round hill with the Capitol stands in the middle, terraced, with streets and houses round it and stairs between them. The harbour, Uljanik with its shipyard and lighthouse, and two small islets lie to the west and north, the Forum with its twin temples at the foot of the hill, the Small Theatre cut into its east slope. The town walls open through the Arch of the Sergii, the Twin Gate and the Gate of Hercules. Outside them are the Arena, the Great Theatre, workshops, a farm, an aqueduct, a quarry and old tombs by the roads. Nobody is left in the streets: cats have the city to themselves and boats ride empty at their moorings. Nearly all of it can be blown up: houses, temples, walls, gates, the theatres, the Arena itself, trees, stalls and boats. The rubble can be walked over, TNT crates by the Arena road, the harbour and the Forum fill the bag, and a new fight finds the city whole again. On the round stone landing in the harbour stands a bronze **star machine**: press **F** or **Turn the crank**, and when its three rings align it takes you home.
+
+To replay the route, stand by the keyhole and press **F**, then fight. With `?debug` on the address, **Debug: boss to 31%** skips most of the fight, and **Debug: visit Pula** (from Split or the realm) puts you by the star machine. The final monster is swapped in at [`dist/boss.js`](dist/boss.js).
+
+The palace inside the realm breaks. TNT brings walls, façades, houses, columns and towers down in sections, and your attacks chip at whatever they hit. Rubble can be walked over, so a breach is a shortcut. The outer wall holds, modern Split is never touched, and every turn of the key puts the palace back.
+
+For testing, open the game with `?debug` on the end of the address (`dist/index.html?debug`) and use **Debug: unlock realm** to run the change backwards and return to the keyhole. **Debug: replay intro** repairs the palace and plays the monster’s entrance again; it also works from modern Split.
 
 ## Sailing from Split
 
@@ -50,7 +81,9 @@ Choose **Split cruise berth** on the chart and sail alongside the liner. Press *
 
 West of Matejuška, select **Hotel Marjan · Zapadna obala** to visit the construction site. A yellow tower crane swings slowly above the exposed concrete floors. Kerum sits near the hoarding and throws pršut when you approach.
 
-Follow **Zapadna obala** past Pomorska privreda and Banovina to the **Zvončac** roundabout. The marina path leads to **Sustipan**. Continue along the coast past the villa gardens in **Meje** and **Galerija Meštrović** to the pine trails of Marjan.
+Follow **Zapadna obala**, where the yachts lie, past Pomorska privreda and Banovina to the **Zvončac** roundabout. Beyond the **ACI Marina** are **Sustipan**, the Jadran pool and **Jadran Beach Bar**. Continue along the coast past the villa gardens in **Meje** and **Galerija Meštrović** to the pine trails of Marjan. The oceanography institute stands at the western tip and **Marina Spinut** on the north side.
+
+Map data for Marjan © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright).
 
 On the other side of town, a continuous seafront walk leads from **Bačvice** through **Ovčice**, **Firule**, **Zenta** and **Trstenik** to the courts and shaded pavilion at **Žnjan**. Head inland along Ruđera Boškovića in **Split 3** past Krstarica and Prima 3. At **Kampus**, the university library overlooks a forecourt with paths to FESB, the Three Faculties Building and the student residence. Across the road, **Kampus West** has a lecture terrace, a glasshouse and a sundial basin around its garden walks. The **Ekonomski fakultet** stands to the north, and **KBC Firule**, the hospital with a helipad on its ward block, faces the coast road above Firule.
 
@@ -82,17 +115,19 @@ Open [the local game](http://127.0.0.1:8000).
 
 | Action | Control |
 | --- | --- |
-| Walk or attack | Click, right-click or tap the ground. Select either sleeping statue to walk closer. Select the awakened figure to attack. |
-| Name and dress your character | Choose the portrait on the bottom bar. Pick headwear, cloak dye and lantern light, then **Save character**. Your name and appearance survive restart and reload in the same browser and address when local storage is available. |
+| Walk or attack | Click, right-click or tap the ground. Select a sleeping statue to walk closer. Select an awake boss to attack. |
+| Palace Key | **F** or **Turn the Palace Key** beside the Peristil keyhole. |
+| Star machine | **F** or **Turn the crank** beside the machine in Pula’s harbour. |
+| Name and dress your character | Choose the portrait on the bottom bar. Start from a ready-made look or set head, face, outfit, gear and companion, drag the preview to turn it, then **Save character**. Your name and appearance survive restart and reload in the same browser and address when local storage is available. |
 | Board or dock | Press **F** or use the action shown alongside a vessel or a suitable quay. |
-| Give an item | Press **F** or **Give … (F)** next to someone who asked for it. |
+| Give an item | Press **F** or **Give …** next to someone who asked for it. |
 | Bag | **I** or the **Bag** button lists what you carry. |
 | Boss card | **Space**, **Enter** or **Fight!** skips it and starts the fight. |
-| Fly between Split and Zagreb | Press **F** at SPU Departures or at the Kaptol return point, or choose the on-screen action. |
+| Fly between Split and Zagreb | Closed for now: the airport is under construction and says new destinations are coming soon. Set `open:true` on `flights` in `dist/kastela.js` to fly again. |
 | Plan a walk | Expand the current map, choose a destination and **Walk here**, or click a walkable tile. |
 | Scout | Move the mouse to a window edge, middle-drag or touch-drag. Right-click the minimap to scout. Press **Space** to follow the hero again. |
 | Step and zoom | Arrow keys step in screen-relative directions. The wheel zooms from 40% to 110% on desktop. On a phone, use **−** and **+** below the minimap to zoom from 20% to 110%. |
-| Cast | **Q** Attack, **W** Teleport, **E** Run. The footer buttons also cast. |
+| Cast | **Q** Attack, **W** Teleport, **E** Beam (steer it with the mouse). The footer buttons also cast. |
 | TNT | Press **T** or the **TNT** button, aim the arc with the mouse and click to throw; the button shows how far you can throw, then you click or tap inside the circle. It explodes on whatever it hits. You start with 12, and the crates at Brodosplit and the Sv. Kajo cement works refill the bag. |
 | Crash | Drive the 4×4 into a building at speed to crack it. Crashes never bring anything down; Restart repairs everything. |
 
