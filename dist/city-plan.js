@@ -114,17 +114,15 @@ const CityPlan=(()=>{
     place("synagogue",26,19,3,2,"c");
     place("fineArtsMuseum",35,-3,7,4,"c");
     landscape(35,1,5,1,"q");
-    place("dominicChurch",68,27,4,2,"c");
-    fixtures("flowerStand",[[16,11,2],[20,27,1],[72,21,0],[74,31,2],[94,19,1]],1,1,"m");
-    fixtures("cafe",[[3,30,2],[19,39,1],[37,47,2],[47,48,0],[64,48,2],
-      [98,22,1],[130,43,0]],3,2,"m");
+    fixtures("flowerStand",[[16,11,2],[20,27,1]],1,1,"m");
+    fixtures("cafe",[[3,30,2],[19,39,1],[37,47,2],[47,48,0],[64,48,2]],3,2,"m");
     fixtures("cafe",[[5,39,0]],2,2,"m");
     fixtures("stonePlanter",[[14,29],[20,37],[52,0],[60,9],[51,49],[68,51],
-      [35,-40],[75,-76],[118,-95],[110,27],[142,11]],1,1,"m");
-    fixtures("lanternPost",[[12,18],[22,22],[21,34],[38,8],[55,21],[58,37],[67,26],
+      [35,-40],[75,-76],[118,-95]],1,1,"m");
+    fixtures("lanternPost",[[12,18],[22,22],[21,34],[38,8],[55,21],[58,37],
       [3,50],[12,51],[34,51],[48,51],[75,49],[-11,40],[-14,51]],1,1,"m");
     fixtures("shopCanopy",[[12,30,0],[22,16,2],[20,34,1],[28,22,2],[58,20,0],
-      [74,36,1],[102,27,2],[138,31,0]].filter(([x,y])=>"hc".includes(tile(x,y-1))),1,1,null);
+      [74,36,1]].filter(([x,y])=>"hc".includes(tile(x,y-1))),1,1,null);
 
     // The Franciscan church turns the corner of the waterfront; the palace
     // closes the western edge of the open forecourt below Prokurative.
@@ -153,29 +151,19 @@ const CityPlan=(()=>{
     lane(coastWalk,2,"q");
     landscape(179,63,7,4,"e"); landscape(194,63,7,3,"a");
     landscape(235,74,28,4,"e");
-    // Past Firule: the Zenta headland with its pool, then the marina (Sportska
-    // lučica Zenta). As on the chart, a long breakwater closes the basin to the
-    // south and turns up its east side to the shore; the entrance is at the
-    // south-west, under the headland. A pier runs down the middle from the quay
-    // and three pontoons cross it, with boats moored along both sides. The real
-    // basin is about 470 × 270 m; here 26 × 13 tiles. Trstenik's beach is east of it.
-    fill(204,70,4,10,"p");                 // the headland
-    fill(203,80,7,3,"~");                  // the entrance
-    fill(210,70,26,13,"~");                // the basin
-    fill(208,68,30,2,"k");                 // the north quay
-    fill(208,70,2,10,"k");                 // the arm off the headland
-    fill(236,70,2,15,"k");                 // the east arm
-    fill(210,83,28,2,"k");                 // the breakwater
-    fill(222,70,2,10,"j");                 // the middle pier
-    for(const y of [72,76,80]) fill(212,y,22,1,"j");
+    // Zenta: a sheltered basin, with a clear fairway from the south-west
+    // entrance to the berths along the north quay.
+    fill(204,70,4,10,"p");
+    fill(203,80,7,5,"~");
+    fill(210,70,26,15,"~");
+    fill(208,68,30,2,"k");
+    fill(208,70,2,8,"k");
+    fill(236,70,2,17,"k");
+    fill(214,85,24,2,"k");
+    for(const x of [214,221,228,234]) fill(x,70,1,6,"j");
     place("hotelParkPool",204,74,4,2,"c");
-    for(const [y,row] of [[71,0],[73,1],[75,2],[77,3],[79,4],[81,5]])
-      for(const x of [212,215,218,224,227,230]) {
-        const n=World.noise(x,y,733);
-        if(n>.14) place("boat",x,y,3,1,null,Math.floor(n*40+row)%4);
-      }
-    // Rock armour on the seaward face of the breakwater.
-    place("coastRocks",208,84,31,4,null,4);
+    place("bollard",214,85,1,1,null);
+    place("coastRocks",215,86,22,3,null,4);
     // Ovčice: a pine grove behind the pebbles, salt cedars and bathers at the water.
     place("bacviceShore",177,60,13,17,null);
     for(const [x,y,n] of [[179,57,1],[181,58,4],[187,58,2],[182,57,0]]) place("pine",x,y,1,1,"t",n);

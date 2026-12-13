@@ -1,6 +1,6 @@
 # Split street plan
 
-New games and restarts begin at the Pjaca (18,24). The 605 × 659 Split grid includes 97,128 connected mainland tiles and 6,078 island tiles. Zagreb has a separate 47 × 52 grid. +X runs east and +Y runs south on both maps. The expanded map opens near the player and lists activities and places for the current area. The full map labels regional landmarks. Nearby and Old Town views show local destinations and activities.
+New games and restarts begin at the Pjaca (18,24). The 605 × 659 Split grid includes 96,867 connected mainland tiles and 6,078 island tiles. Zagreb has a separate 47 × 52 grid. +X runs east and +Y runs south on both maps. The expanded map opens near the player and lists activities and places for the current area. The full map labels regional landmarks. Nearby and Old Town views show local destinations and activities.
 
 The design takes the palace’s four gates and crossing streets, the Peristil and the octagonal cathedral from the historic centre. The play map shortens the routes between the Pjaca, Pazar and Riva. Building footprints, housing blocks, piers and boats are composed for the game’s scale. [Visit Split’s palace guide](https://visitsplit.com/en/448/diocletian-palace) · [Cathedral of Saint Domnius](https://visitsplit.com/en/527/cathedral-of-saint-domnius)
 
@@ -15,18 +15,20 @@ The design takes the palace’s four gates and crossing streets, the Peristil an
 | Prokurative | (4,36) | Red arcaded wings enclose the square. Its south end opens toward the sea and its east passage leads to Marmontova, where the east range shows a row of house fronts. |
 | Marmontova, Peškarija and HNK Split | (10,31), (13,17), (8,5) | Follow the pedestrian street north from the Riva past the fish counters to the theatre forecourt. |
 | Papalićeva palača | (54,21) | The City Museum’s Gothic courtyard window stands northeast of the central palace crossing. |
-| Peristil | (44,30) | The dark granite sphinx rests on a low broad plinth north of the compass paving, paws over its edge. Walk here to wake it. |
-| Sv. Duje | (51,34) | Freestanding bell tower beside the octagonal former mausoleum |
-| Vestibul | (44,40) | Circular opening above the passage to the seaward gate |
-| Jupiterov hram | (36,33) | Take the narrow lane west from the Peristil to the temple’s east-facing portal. |
+| Peristil | (44,30) | The dark granite sphinx rests on its plinth between the red granite arcades. The pedimented Protiron closes the south end. |
+| Sv. Duje | (51,34) | Open arcades rise to the bell tower’s octagonal spire beside the former mausoleum and its ring of columns. |
+| Vestibul | (44,40) | Brick vaulting surrounds the open oculus above the passage to the seaward gate. |
+| Jupiterov hram | (36,33) | Take the narrow lane west from the Peristil to the carved portal, green bronze doors and headless sphinx. |
 | Etnografski muzej | (54,38) | A small court in the former imperial apartments, southeast of the Vestibul’s northern entrance. |
 | Podrumi and Bronze Gate | (45,43), (45,45) | Two vaults represent the cellar passage beneath the imperial apartments on the way to the Riva. The game compresses the different levels onto one walking surface. |
-| Pazar | (73,27) | Produce stalls immediately east of the palace |
-| Riva and Mandrač | (43,50), (12,56) | Homes rise above the Roman arches facing the palm promenade, café parasols and moorings |
-| Olive Court | (101,12) | Old olive trees flank a timber screw press. |
-| Weavers’ Square | (106,30) | Cloth stalls and drying frames off the extended Roman road. |
-| Cloister Garden | (136,13) | Four stone piers support a shaded walk beside a fountain. |
-| Ropewalk | (137,39) | Parallel ropes stretched on timber racks. |
+| Pazar | (83,24) | Produce stalls immediately east of the Silver Gate, alongside the Dominican church and cloister. |
+| Riva and Mandrač landing | (43,50), (17,52) | Homes rise above the Roman arches facing the palm promenade. Board the small sailboat from the quay. |
+| Zagrebačka | (96,22) | Prerada, Bobis and Pekarna face the street. |
+| Radunica and Spomenik tovaru | (123,20), (120,19) | Stone houses line the narrow lanes around the donkey monument. |
+| OŠ Lučac | (124,1) | The primary school has yellow bands, blue uprights and a mural wall. The blue-grey house from Vrzov dolac stands just east of it. |
+| Jadran Business Tower | (142,29) | The glass tower rises above the police station. |
+| Lučka kapetanija and Turistička palača | (61,61) | The domed Harbour Office and the long Turistička palača stand at the east end of the Riva. |
+| Gat sv. Nikole | (42,63) | The old pier projects into the harbour. |
 | Shipwrights’ Quay | (111,64) | Boat sheds, slipways and hull ribs on the working quay. |
 | Outer Mole | (141,76) | The headland that carries the port south and closes Bačvice bay, with a park, a promenade and the masonry harbour light at its tip. Adriatic Star lies off to the west. |
 | Gat sv. Duje | (110,71) | Ferry ramps, a passenger canopy and the moored Dalmatian Horizon share the inner quay. |
@@ -81,7 +83,7 @@ The design takes the palace’s four gates and crossing streets, the Peristil an
 | Galerija umjetnina and Sv. Dominik | (38,1), (69,29) | The art museum sits west of Đardin, beside the northern approach to the palace. The Dominican church faces the market near the Silver Gate. |
 | Galerija Meštrović and Sustipan | (−48,28), (−21,58) | The gallery and sculpture gardens stand past the Meje villas. Sustipan's circular pavilion overlooks the piers of the ACI marina. |
 | Ovčice, Firule and Tenis centar Firule | (182,62), (198,62), (197,58) | Bačvice, Ovčice and Firule are one shore: pale limestone rocks at the points between the coves and a pine wood on the lawns behind them, with the path along the water. Firule's sandy cove has the tennis centre behind it: red clay courts, the centre court with its covered stand and the club house with its bar terrace over the beach, and villas under the pines towards Zenta. [Tennis centre](https://visitsplit.com/en/1334/sports-centers) |
-| Zenta, Trstenik and Žnjan | (214,69), (240,72), (247,72) | Past Firule, the Zenta headland with its pool, then the marina: a long breakwater closes the basin to the south and up its east side, a pier runs down the middle and three pontoons cross it, lined with moored boats; the entrance is at the south-west under the headland. Trstenik's pebble cove lies east of the marina, then Žnjan's courts, shade structures and pebble beach. [OpenStreetMap: Sportska lučica Zenta](https://www.openstreetmap.org/relation/11154117) |
+| Zenta, Trstenik and Žnjan | (214,69), (240,72), (247,72) | Past Firule, the Zenta headland with its pool, then the marina: a long breakwater closes the basin to the south and up its east side, short pontoons run out from the north quay, leaving a fairway to the entrance south-west of the headland. Trstenik's pebble cove lies east of the marina, then Žnjan's courts, shade structures and pebble beach. [OpenStreetMap: Sportska lučica Zenta](https://www.openstreetmap.org/relation/11154117) |
 | Split 3 | (215,27) | Follow Ruđera Boškovića past Krstarica’s stepped concrete decks, the low Prima 3 arcade and Papandopulova’s shaded loggias. |
 | Kampus | (215,−24) | The angled University Library overlooks the forecourt. Walk south to the glazed Three Faculties Building, FESB and the student residence. |
 | Kampus Garage | (216,−48) | Drive into the open workshop north of the library to repair or customise a civilian car. |
@@ -131,7 +133,7 @@ The Hotel Marjan landmark depicts the construction stage shown in the January 20
 
 ![The Mandrač boat, St Nicholas chapel, Gull Islet and the octopus at the wreck](island-voyage.jpg)
 
-The **Old Town detail** map enlarges the historic centre. The destination list pairs Croatian and English names. The eastern workshops and harbour use a fictional layout. [Split Tourist Board city map](https://visitsplit.com/clients/1/multimedia/635p8l7w45etvkf.pdf) · [Marmontova](https://visitsplit.com/index.php/en/513/marmonts-street) · [Prokurative](https://visitsplit.com/index.php/en/514/prokurative) · [Papalić Palace](https://mgs.hr/en/visit-us/museum-locations/grand-papalic-palace/)
+The **Old Town detail** map enlarges the historic centre. The destination list pairs Croatian and English names. The game compresses the streets and waterfront around Lučac. [Split Tourist Board city map](https://visitsplit.com/clients/1/multimedia/635p8l7w45etvkf.pdf) · [Marmontova](https://visitsplit.com/index.php/en/513/marmonts-street) · [Prokurative](https://visitsplit.com/index.php/en/514/prokurative) · [Papalić Palace](https://mgs.hr/en/visit-us/museum-locations/grand-papalic-palace/)
 
 From the Pjaca, walk south past the end of the Milesi façade into Voćni trg. The tower marks the turn toward the harbour. From the Riva, follow the inhabited palace wall east to the Bronze Gate and turn inland toward the Peristil. This short loop uses the relationship between the real square, tower and waterfront. [Split Tourist Board’s guide to Voćni trg](https://visitsplit.com/en/511/vocni-trg-fruit-square)
 
@@ -139,9 +141,11 @@ From the Pjaca, walk south past the end of the Milesi façade into Voćni trg. T
 
 The Grgur Ninski encounter uses the plaza outside the Golden Gate. From the city map, click the Grgur Ninski pin to approach the statue. The chapel and bell tower follow the surviving St. Arnir landmarks. [In-game view](grgur-ninski.jpg) · [Photographic reference](https://milanhutera.com/portfolio-item/gregory-of-nin-statue-split-croatia/)
 
-![Grgur, the cloister garden, the shipyards and the outer mole](split-east.jpg)
+![Earlier view of the area east of the palace](split-east.jpg)
 
-![Gameplay views of the bell tower and Peristil, Golden Gate, Pjaca and Riva](split-preview.jpg)
+The modern palace models follow the two-tier Silver Gate, granite Peristyle arcades, the pediment and aedicules of the Protiron, the Vestibule’s open oculus and the carved portal of Jupiter’s temple. [Split Tourist Board’s palace guide](https://visitsplit.com/en/448/diocletian-palace) · [Historic and contemporary photographs](https://commons.wikimedia.org/wiki/Diocletian%27s_Palace_%28Split%29)
+
+![Earlier gameplay views of the bell tower and Peristil, Golden Gate, Pjaca and Riva](split-preview.jpg)
 
 
 Use the [district guide](../templates/split-authoring.md) and [fillable template](../templates/split-block-brief.md) for a complete extension recipe.

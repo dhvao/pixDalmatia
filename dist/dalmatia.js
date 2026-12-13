@@ -7,6 +7,9 @@ const Dalmatia = (() => {
   const marble=mat([241,222,186],"ashlar"), limestone=mat([210,193,155],"ashlar");
   const travertine=mat([189,163,128],"ashlar"), granite=mat([170,128,113],"ashlar");
   const chalk=mat([243,226,189]), shadow=mat([93,91,79]), voidInk=mat([48,59,58]);
+  const palaceStone=mat([206,196,175],"ashlar"), palaceTrim=mat([228,216,191],"ashlar");
+  const porphyry=mat([145,86,77],"stone"), patinaBronze=mat([63,105,87]);
+  const oldBrick=mat([157,103,79],"brick"), brickRim=mat([182,128,100],"brick");
   const spireStone=mat([201,199,178],"ashlar");
   const bronze=mat([127,109,67]), iron=mat([70,84,81]), timber=mat([119,88,63]);
   const tealGlass=mat([86,132,142]);
@@ -278,6 +281,38 @@ const Dalmatia = (() => {
     }
   }
 
+  // A flat-topped masonry bay with a through opening and a dressed arch rim.
+  function archedBay(mesh,x,y,base,top,width,depth,spring,r,turn,stone=palaceStone) {
+    const rim=.09+r*.12, outer=r+rim;
+    const block=(u,z,w,h,m)=>box(mesh,x+(turn?0:u),y+(turn?u:0),z,w,depth,h,m,1,turn);
+    const pier=(width-2*outer)/2;
+    if (pier>0) for (const side of [-1,1]) block(side*(outer+pier/2),base,pier,top-base,stone);
+    if (base<spring) for (const side of [-1,1]) block(side*(r+rim/2),base,rim,spring-base,palaceTrim);
+    // Follow the outside of the ring with a continuous spandrel so the sky
+    // reads through the passage, including when seen from above.
+    const point=(a,offset)=>[x+Math.cos(a)*outer*Math.cos(turn)-offset*Math.sin(turn),
+      y+Math.cos(a)*outer*Math.sin(turn)+offset*Math.cos(turn),spring+Math.sin(a)*outer];
+    for (let i=0;i<12;i++) {
+      const a=point(i*Math.PI/12,depth/2), b=point((i+1)*Math.PI/12,depth/2);
+      const c=point(i*Math.PI/12,-depth/2), d=point((i+1)*Math.PI/12,-depth/2);
+      const level=([px,py])=>[px,py,top];
+      surface(mesh,[a,b,level(b),level(a)],stone);
+      surface(mesh,[d,c,level(c),level(d)],stone);
+      surface(mesh,[level(d),level(c),level(a),level(b)],stone);
+    }
+    arch(mesh,x,y,spring,r,rim,depth+.10,turn,palaceTrim);
+  }
+
+  function corinthian(mesh,x,y,z,h,r,shaft=porphyry) {
+    column(mesh,x,y,z,h,r,shaft);
+    for (let i=0;i<8;i++) {
+      const a=(i+.5)*Math.PI/4, c=Math.cos(a), s=Math.sin(a);
+      const leaf=(radius,offset,height)=>[x+c*radius-s*offset,y+s*radius+c*offset,z+h*height];
+      surface(mesh,[leaf(r*.98,-r*.29,.82),leaf(r*.98,r*.29,.82),
+        leaf(r*1.46,r*.24,.92),leaf(r*1.46,-r*.24,.92)],palaceTrim);
+    }
+  }
+
   function roof(mesh,x,y,z,w,d,h,material) {
     const a=[x-w/2,y-d/2,z], b=[x+w/2,y-d/2,z], c=[x+w/2,y+d/2,z], e=[x-w/2,y+d/2,z];
     const rx=Math.max(0,(w-d)/2), ry=Math.max(0,(d-w)/2);
@@ -353,7 +388,13 @@ const Dalmatia = (() => {
     const {x,y,w,d,variant:v}=o, cx=x+w/2, front=y+d;
     // Keep the original Roman arcade visible below the inhabited upper storey.
     const base=3.53, eaves=base+1.31+.18*v, finish=plaster[[2,0,3][v]];
-    box(mesh,cx,y+1,.05,w-.03,2,base,limestone);
+    const count=w===4?2:1, bay=(w-.04)/count;
+    box(mesh,cx,y+.57,.05,w-.04,1.10,base,palaceStone);
+    for (let i=0;i<count;i++) {
+      const wx=x+.02+(i+.5)*bay;
+      archedBay(mesh,wx,front-.40,.22,base,bay,.74,2.40,bay*.30,0);
+      box(mesh,wx,front-.79,.26,bay*.61,.04,2.13,voidInk);
+    }
     box(mesh,cx,y+d/2,base,w-.04,d-.06,eaves-base,finish);
     box(mesh,cx,y+d/2,eaves-.08,w+.12,d+.12,.13,limestone);
     roof(mesh,cx,y+d/2,eaves+.05,w+.19,d+.19,.76,roofs[v]);
@@ -480,31 +521,40 @@ const Dalmatia = (() => {
   }
 
   function cathedral(mesh,x,y) {
-    const z=.46, r=2.43;
-    lathe(mesh,x,y,.05,[[0,3.30],[.20,3.30],[.21,3.10],[.4,3.10]],8,limestone,Math.PI/8);
-    lathe(mesh,x,y,z,[[0,r],[3.66,r],[3.77,r*1.045],[3.92,r*1.045]],8,marble,Math.PI/8);
-    for (let i=0;i<24;i++) {
-      const a=(i+.5)*Math.PI/12;
-      column(mesh,x+2.85*Math.cos(a),y+2.85*Math.sin(a),z,2.24,.14);
-    }
-    // The ambulatory roof encircles the raised octagonal drum.
-    lathe(mesh,x,y,z+2.24,[[0,3.15],[.15,3.15],[.59,2.49]],8,roofs[2],Math.PI/8);
-    lathe(mesh,x,y,z+3.88,[[0,2.71],[.16,2.74],[1.53,.14]],8,roofs[0],Math.PI/8);
+    const z=.50, angle=Math.PI/8;
+    lathe(mesh,x,y,.05,[[0,3.44],[.17,3.44],[.18,3.28],[.45,3.28]],8,palaceStone,angle);
+    lathe(mesh,x,y,z,[[0,2.43],[3.67,2.43],[3.75,2.51],[3.92,2.51]],8,palaceStone,angle);
     for (let i=0;i<8;i++) {
-      const a=i*Math.PI/4, wx=x+2.26*Math.cos(a),wy=y+2.26*Math.sin(a);
-      box(mesh,wx,wy,z+2.92,.14,.50,.65,voidInk,1,a);
+      const a=i*Math.PI/4, c=Math.cos(a), s=Math.sin(a);
+      for (const u of [-.61,0,.61])
+        corinthian(mesh,x+2.80*c-u*s,y+2.80*s+u*c,z,2.38,.133,limestone);
+      // Radial coordinates put the slit windows on the octagon's flat faces.
+      if (i!==4) {
+        box(mesh,x+2.25*c,y+2.25*s,3.38,.065,.34,.62,voidInk,1,a);
+        box(mesh,x+2.30*c,y+2.30*s,3.32,.12,.49,.10,palaceTrim,1,a);
+      }
     }
-    box(mesh,x,y,z+5.40,.09,.09,.52,bronze);
-    box(mesh,x,y,z+5.72,.35,.09,.07,bronze);
+    lathe(mesh,x,y,2.86,[[0,3.26],[.11,3.26],[.19,3.15]],8,palaceTrim,angle);
+    lathe(mesh,x,y,3.05,[[0,3.15],[.34,2.51]],8,roofs[2],angle);
+    lathe(mesh,x,y,4.40,[[0,2.63],[.15,2.68],[.20,2.68]],8,palaceTrim,angle);
+    lathe(mesh,x,y,4.60,[[0,2.66],[1.36,.12]],8,roofs[1],angle);
+    box(mesh,x,y,5.94,.095,.095,.53,bronze);
+    box(mesh,x,y,6.27,.37,.095,.07,bronze);
+    // The carved wooden doors open west toward the bell tower.
+    box(mesh,x-2.28,y,.52,.13,1.27,2.02,timber);
+    for (const u of [-.67,.67]) box(mesh,x-2.35,y+u,.54,.25,.14,2.19,palaceTrim);
+    box(mesh,x-2.35,y,2.68,.25,1.58,.18,palaceTrim);
+    for (let i=0;i<3;i++)
+      box(mesh,x-2.94+i*.13,y,.05+i*.15,.76,1.62,.15,palaceStone);
   }
 
   function campanile(mesh,x,y) {
     box(mesh,x,y,.05,3.05,3.05,.35,limestone);
     let z=.4;
     for (let level=0;level<5;level++) {
-      const size=2.88-level*.205, bay=size/2-.22;
-      const h=[2.5,2.05,1.85,1.67,1.53][level], spring=z+h-bay*.51-.17;
-      const pier=level===0?.67:level===1?.50:.40;
+      const size=2.88-level*.155, bay=size/2-.22;
+      const h=[2.65,2.23,2.09,1.91,1.76][level], spring=z+h-bay*.51-.17;
+      const pier=level===0?.67:level===1?.50:.38;
       for (const dx of [-1,1]) for (const dy of [-1,1]) {
         box(mesh,x+dx*(size/2-pier/2),y+dy*(size/2-pier/2),z,pier,pier,h-.12,marble);
       }
@@ -513,13 +563,25 @@ const Dalmatia = (() => {
         const px=x+(alongX?0:offset),py=y+(alongX?offset:0);
         if (level===0) {
           const groundSpring=z+1.48;
-          arch(mesh,px,py,groundSpring,.81,.28,.55,alongX?0:Math.PI/2);
+          archedBay(mesh,px,py,z,z+h-.15,size,.37,groundSpring,.81,alongX?0:Math.PI/2);
+          for (const sign of [-1,1]) {
+            const u=sign*.99;
+            const lx=px+(alongX?u:side*.19), ly=py+(alongX?side*.19:u);
+            lathe(mesh,lx,ly,z+.10,[[0,.25],[.08,.27],[.25,.20],[.38,.13]],8,palaceTrim);
+          }
           continue;
         }
+        const turn=alongX?0:Math.PI/2;
         column(mesh,px,py,z,spring-z,.12,level===1?granite:limestone);
+        for (const sign of [-1,1]) column(mesh,px+(alongX?sign*bay:0),py+(alongX?0:sign*bay),
+          z,spring-z,.095,palaceStone);
         for (const half of [-1,1]) {
           const delta=half*bay*.5;
-          arch(mesh,px+(alongX?delta:0),py+(alongX?0:delta),spring,bay*.5-.045,.12,.25,alongX?0:Math.PI/2);
+          arch(mesh,px+(alongX?delta:0),py+(alongX?0:delta),spring,bay*.5-.045,.12,.25,turn);
+        }
+        if (level>=2) {
+          const r=bay*.66;
+          arch(mesh,px,py,spring+.17,r,.075,.10,turn,palaceTrim);
         }
       }
       if (level===3 || level===4) lathe(mesh,x,y,z+.3,[[0,.42],[.10,.39],[.20,.30],[.52,.21],[.57,.07]],8,bronze);
@@ -535,7 +597,10 @@ const Dalmatia = (() => {
 
   function wall(mesh,o) {
     const {x,y,w,d,variant:v}=o,cx=x+w/2,cy=y+d/2,h=v===2?3.36:3.16;
-    box(mesh,cx,cy,.05,w,d,h,limestone); box(mesh,cx,cy,h,w+.13,d+.14,.17,marble);
+    box(mesh,cx,cy,.05,w,d,h,palaceStone);
+    box(mesh,cx,cy,.05,w+.07,d+.07,.29,travertine);
+    box(mesh,cx,cy,h-.16,w+.08,d+.08,.16,palaceTrim);
+    box(mesh,cx,cy,h,w+.13,d+.14,.17,palaceStone);
     const len=Math.max(w,d),along=w>d;
     for (let i=1;i<len;i+=2) {
       const px=along?x+i:cx,py=along?cy:y+i;
@@ -543,7 +608,12 @@ const Dalmatia = (() => {
         box(mesh,px,y+d+.02,1.63,1.14,.06,1.03,voidInk);
         arch(mesh,px,y+d+.065,2.53,.56,.14,.13,0,marble);
         for (const dx of [-.62,.62]) column(mesh,px+dx,y+d+.10,1.49,1.02,.105);
-      } else box(mesh,px+(along?0:.51),py+(along?.51:0),2.15,along?.16:.05,along?.05:.16,.55,voidInk);
+      } else {
+        const fx=px+(along?0:w*.5), fy=py+(along?d*.5:0);
+        box(mesh,fx,fy,2.15,along?.16:.05,along?.05:.16,.55,voidInk);
+        box(mesh,fx,fy,2.08,along?.27:.10,along?.10:.27,.08,palaceTrim);
+        box(mesh,fx,fy,2.70,along?.25:.08,along?.08:.25,.09,palaceTrim);
+      }
     }
   }
 
@@ -563,13 +633,46 @@ const Dalmatia = (() => {
     }
   }
 
-  function temple(mesh,x,y) {
+  function palaceGate(mesh,o) {
+    const {x,y,w,d,variant}=o, cx=x+w/2, cy=y+d/2, turn=w<d?Math.PI/2:0;
+    const span=Math.max(w,d), depth=Math.min(w,d);
+    const north=variant===3, south=variant===4, east=variant===6;
+    const baseTop=south?3.55:3.99, radius=south || north?1.93:1.48;
+    const block=(u,v,z,width,depth,h,m)=>box(mesh,cx+(turn?-v:u),cy+(turn?u:v),
+      z,width,depth,h,m,1,turn);
+    archedBay(mesh,cx,cy,.05,baseTop,span,depth,south?1.21:1.66,radius,turn);
+    if (south) return;
+    block(0,0,baseTop,span,depth+.12,.15,palaceTrim);
+    if (east || north) {
+      const count=5, width=span/count, bayHeight=north?.82:.74;
+      for (let i=0;i<(east?2:1);i++) {
+        const sill=baseTop+.15+i*.85;
+        for (let j=0;j<count;j++) {
+          const u=(j-(count-1)/2)*width;
+          archedBay(mesh,cx+(turn?0:u),cy+(turn?u:0),sill,sill+bayHeight,width,depth,
+            sill+.33,north?.34:.27,turn);
+        }
+        block(0,0,sill+bayHeight,span,depth+.15,.11,palaceTrim);
+      }
+    } else {
+      // The medieval bell cote marks the western gate.
+      block(0,0,baseTop+.15,1.44,.96,.63,palaceStone);
+      archedBay(mesh,cx,cy,baseTop+.78,baseTop+1.71,1.10,.48,baseTop+1.25,.30,turn);
+      roof(mesh,cx,cy,baseTop+1.71,1.37,1.32,.47,roofs[1]);
+    }
+    if (north) for (const u of [-2.38,-1.19,0,1.19,2.38]) {
+      for (const side of [-1,1])
+        column(mesh,cx+u+.49,cy+side*.52,baseTop+.15,.79,.09,palaceTrim);
+    }
+  }
+
+  function temple(mesh,x,y,modern) {
     // The surviving cella has a carved east portal reached from the Peristil.
     for (let i=0;i<4;i++)
       box(mesh,x-.14*i,y,.05+.15*i,4.84-.28*i,3.48-.12*i,.15,travertine);
     box(mesh,x-.51,y,.65,3.49,3.07,2.61,limestone);
     const door=x+1.25;
-    box(mesh,door,y,.65,.11,1.24,1.82,voidInk);
+    box(mesh,door,y,.65,.11,1.24,1.82,modern?patinaBronze:voidInk);
     for (const side of [-1,1]) {
       box(mesh,door+.05,y+side*.72,.65,.24,.22,1.90,marble);
       box(mesh,door+.08,y+side*.73,2.43,.32,.35,.19,chalk);
@@ -584,17 +687,62 @@ const Dalmatia = (() => {
     }
   }
 
+  function baptisteryDetails(mesh,x,y) {
+    const door=x+1.25;
+    for (const u of [-.31,.31]) for (let i=0;i<4;i++) {
+      box(mesh,door+.062,y+u,.79+i*.40,.022,.51,.32,iron);
+      box(mesh,door+.083,y+u,.825+i*.40,.027,.43,.25,patinaBronze);
+    }
+    for (const u of [-.56,-.05,.05,.56])
+      box(mesh,door+.099,y+u,.73,.027,.025,1.59,bronze);
+    for (const u of [-.73,.73]) for (let i=0;i<8;i++)
+      box(mesh,door+.191,y+u,.79+i*.213,.085,.12,.10,palaceTrim,1,Math.PI/4);
+    for (let i=-5;i<=5;i++)
+      box(mesh,door+.24,y+i*.15,2.65,.13,.096,.10,palaceTrim,1,Math.PI/4);
+    box(mesh,door+.12,y,2.83,.46,1.98,.10,palaceTrim);
+
+    // The headless granite sphinx rests beside the steps, facing the lane.
+    const sx=x+1.75, sy=y+1.69, basalt=mat([68,65,62],"stone");
+    box(mesh,sx,sy,.05,1.30,.66,.13,palaceStone);
+    lathe(mesh,sx-.15,sy,.18,[[0,.28],[.10,.35],[.41,.27],[.48,.15]],10,basalt,0,1.72);
+    lathe(mesh,sx+.10,sy,.22,[[0,.19],[.36,.19],[.43,.12]],8,basalt,.2);
+    for (const side of [-1,1]) box(mesh,sx+.28,sy+side*.19,.19,.66,.15,.14,basalt);
+    // Sarcophagus with a pitched lid along the cella wall.
+    box(mesh,x-1.49,y+1.93,.05,1.38,.64,.12,palaceTrim);
+    box(mesh,x-1.49,y+1.93,.17,1.26,.56,.37,palaceStone);
+    roof(mesh,x-1.49,y+1.93,.54,1.40,.66,.19,palaceTrim);
+  }
+
   function vestibule(mesh,x,y) {
-    // Hollow sloped ring with north and south openings at street level.
-    for (let i=0;i<24;i++) {
-      const a=i*Math.PI/12,b=(i+1)*Math.PI/12;
-      const p=(ang,r,z)=>[x+r*Math.cos(ang),y+.83*r*Math.sin(ang),z];
-      const opening=Math.abs(Math.cos((a+b)/2))<.40;
-      const base=opening?2.25:.055;
-      surface(mesh,[p(a,2.65,base),p(b,2.65,base),p(b,2.65,3.15),p(a,2.65,3.15)],limestone);
-      surface(mesh,[p(b,2.39,base),p(a,2.39,base),p(a,2.39,3.15),p(b,2.39,3.15)],travertine);
-      surface(mesh,[p(a,2.72,3.15),p(b,2.72,3.15),p(b,1.32,4.08),p(a,1.32,4.08)],roofs[1]);
-      surface(mesh,[p(a,1.32,4.08),p(b,1.32,4.08),p(b,1.19,4.02),p(a,1.19,4.02)],marble);
+    // The circular brick interior sits inside a squared mass of Roman stone.
+    // Leave the oculus open and align both doorways with the axial walk.
+    const n=32;
+    const ring=(i,r,z)=>[x+r*Math.cos(i*2*Math.PI/n),y+.85*r*Math.sin(i*2*Math.PI/n),z];
+    const square=(i,z)=>{
+      const a=i*2*Math.PI/n, c=Math.cos(a), s=Math.sin(a), scale=1/Math.max(Math.abs(c),Math.abs(s));
+      return [x+2.88*c*scale,y+2.38*s*scale,z];
+    };
+    const dome=[[2.50,2.87],[2.41,3.28],[2.24,3.65],[1.98,4.02],[1.61,4.32],[1.28,4.51]];
+    for (let i=0;i<n;i++) {
+      const j=i+1, a=(i+.5)*2*Math.PI/n, opening=Math.abs(Math.cos(a))<.39;
+      const base=opening?2.20:.05;
+      surface(mesh,[square(i,base),square(j,base),square(j,3.05),square(i,3.05)],palaceStone);
+      surface(mesh,[square(i,3.05),square(j,3.05),ring(j,2.50,2.87),ring(i,2.50,2.87)],palaceTrim);
+      surface(mesh,[ring(j,2.50,base),ring(i,2.50,base),ring(i,2.50,2.87),ring(j,2.50,2.87)],palaceStone);
+      for (let k=1;k<dome.length;k++) {
+        const [r0,z0]=dome[k-1], [r1,z1]=dome[k];
+        const brick=k%2?oldBrick:brickRim;
+        surface(mesh,[ring(i,r0,z0),ring(j,r0,z0),ring(j,r1,z1),ring(i,r1,z1)],brick);
+        surface(mesh,[ring(j,r0-.12,z0-.09),ring(i,r0-.12,z0-.09),
+          ring(i,r1-.12,z1-.09),ring(j,r1-.12,z1-.09)],brick);
+      }
+      surface(mesh,[ring(i,1.28,4.51),ring(j,1.28,4.51),
+        ring(j,1.16,4.42),ring(i,1.16,4.42)],brickRim);
+    }
+    for (const side of [-1,1]) {
+      const front=y+side*2.39;
+      arch(mesh,x,front,1.61,.66,.16,.18,0,palaceTrim);
+      for (const dx of [-.75,.75]) box(mesh,x+dx,front,.05,.22,.22,1.56,palaceTrim);
     }
   }
 
@@ -864,29 +1012,6 @@ const Dalmatia = (() => {
       for(let i=0;i<11;i++) block((i-5)*.265,d/2+.45,1.63,.042,.05,.40,iron);
       block(0,d/2+.45,2.02,2.82,.057,.075,iron);
       roof(mesh,cx,cy,5.37,w+.24,d+.28,.97,roofs[0]);
-      return;
-    }
-    if(type==="dominicChurch") {
-      const nave=2.82, front=y+d, width=w-.36, line=0;
-      block(line,0,.05,width,d-.07,nave,limestone);
-      roof(mesh,cx+line,cy,nave+.065,width+.14,d+.13,1.04,roofs[2]);
-      block(line,d/2+.018,.10,.94,.14,1.49,chalk);
-      block(line,d/2+.095,.14,.69,.064,1.40,timber);
-      arch(mesh,cx+line,front+.085,1.51,.42,.12,.16,0,marble);
-      for(const u of [-.94,.94]) block(line+u,d/2+.025,1.38,.25,.063,.87,voidInk);
-      for(let i=0;i<12;i++) {
-        const a=i*Math.PI/6,b=(i+1)*Math.PI/6;
-        const point=(r,t)=>[cx+line+r*Math.cos(t),front+.04,2.53+r*Math.sin(t)];
-        surface(mesh,[point(.42,b),point(.42,a),point(.26,a),point(.26,b)],marble);
-        twoSidedTriangle(mesh,[cx+line,front+.039,2.53],point(.26,a),point(.26,b),voidInk);
-      }
-      const u=w*.32, z=3.79;
-      block(u,-d*.26,.06,.98,.89,z,limestone);
-      block(u,-d*.26,z-.10,1.19,1.03,.15,marble);
-      for(const side of [-1,1]) block(u+side*.36,-d*.26,z,.18,.64,.73,limestone);
-      arch(mesh,cx+u,cy-d*.26,z+.54,.33,.105,.64,0,marble);
-      lathe(mesh,cx+u,cy-d*.26,z+.24,[[0,.16],[.08,.16],[.37,.08]],8,bronze);
-      roof(mesh,cx+u,cy-d*.26,z+.91,1.14,.97,.53,roofs[1]);
       return;
     }
     if(type==="synagogue") {
@@ -2027,8 +2152,12 @@ const Dalmatia = (() => {
       return;
     }
     if (type==="cellarVault") {
-      for (const dx of [-3.5,3.5]) block(dx,0,.05,1,d,1.09,travertine);
-      arch(mesh,cx,cy,1.14,3.04,.47,d,0,travertine);
+      for (const dx of [-3.54,3.54]) block(dx,0,.05,.92,d,1.33,travertine);
+      arch(mesh,cx,cy,1.34,2.97,.38,d,0,palaceStone);
+      for (const dx of [-3.31,3.31]) {
+        block(dx,0,.05,.29,d+.09,.29,palaceStone);
+        block(dx,0,1.21,.31,d+.11,.13,palaceTrim);
+      }
       return;
     }
     if (type==="wallHouse") { wallHouse(mesh,o); return; }
@@ -2037,44 +2166,92 @@ const Dalmatia = (() => {
     if (type==="marulic") { marulic(mesh,cx,cy); return; }
     if (type==="clock") { clockTower(mesh,cx,cy); return; }
     if (type==="cafe") { cafe(mesh,cx,cy,v); return; }
-    if (type==="rosette") { rosette(mesh,cx,cy,w*.46); return; }
+    if (type==="rosette") {
+      if (v===1) {
+        // The Peristyle's worn rectangular paving slabs leave the keyhole on its own plinth.
+        for (let row=0;row<8;row++) for (let i=0;i<5;i++) {
+          const offset=row%2?.31:0;
+          const left=Math.max(0,i*1.19-offset), right=Math.min(w,(i+1)*1.19-offset-.035);
+          if (right>left) box(mesh,x+(left+right)/2,y+(row+.5)*d/8,.058,
+            right-left,d/8-.032,.017,(row+i)%3?palaceStone:palaceTrim);
+        }
+      } else rosette(mesh,cx,cy,w*.46);
+      return;
+    }
     if (type==="bollard") {
       lathe(mesh,cx,cy,.05,[[0,.25],[.10,.26],[.16,.16],[.36,.17],[.40,.24],[.46,.24]],8,iron);
       return;
     }
     if (type==="house") { house(mesh,o); return; }
     if (type==="wall") { wall(mesh,o); return; }
-    if (type==="gate") { gateway(mesh,o); return; }
+    if (type==="gate") { (v>=3?palaceGate:gateway)(mesh,o); return; }
     if (type==="campanile") { campanile(mesh,cx,cy); return; }
     if (type==="cathedral") { cathedral(mesh,cx,cy); return; }
-    if (type==="temple") { temple(mesh,cx,cy); return; }
+    if (type==="temple") {
+      temple(mesh,cx,cy,v===1);
+      if (v===1) baptisteryDetails(mesh,cx,cy);
+      return;
+    }
     if (type==="vestibule") { vestibule(mesh,cx,cy); return; }
     if (type==="boat") { boat(mesh,o); return; }
     if (type==="palm") { palm(mesh,cx,cy); return; }
     if (type==="tower" || type==="guard") {
       const h=type==="guard"?3.85:4.65;
-      if (type==="guard") lathe(mesh,cx,cy,.05,[[0,1.08],[h-.22,.94],[h,.99]],8,limestone,.39);
-      else {
-        block(0,0,.05,w,d,h,limestone); block(0,0,h,w+.14,d+.14,.21,marble);
-        roof(mesh,cx,cy,h+.2,w+.21,d+.21,.80,roofs[2]);
-        for (const dx of [-.63,.63]) block(dx,d/2+.03,h-1.1,.14,.08,.58,voidInk);
+      if (type==="guard") {
+        lathe(mesh,cx,cy,.05,[[0,1.05],[.31,1.05],[.34,.96],[h-.28,.96],
+          [h-.22,1.01],[h-.08,1.01],[h,.91]],8,palaceStone,Math.PI/8);
+        box(mesh,cx+.90,cy,h-1.24,.055,.16,.66,voidInk);
+        box(mesh,cx,cy+.90,h-1.24,.16,.055,.66,voidInk);
+      } else {
+        block(0,0,.05,w,d,h-.05,palaceStone);
+        block(0,0,.05,w+.12,d+.12,.31,travertine);
+        block(0,0,h-.18,w+.12,d+.12,.18,palaceTrim);
+        block(0,0,h,w+.14,d+.14,.16,palaceStone);
+        roof(mesh,cx,cy,h+.16,w+.19,d+.19,.71,roofs[2]);
+        for (const u of [-.69,.69]) {
+          block(u,d/2+.02,h-1.24,.18,.07,.67,voidInk);
+          block(w/2+.02,u,h-1.24,.07,.18,.67,voidInk);
+        }
       }
     } else if (type==="column") {
-      box(mesh,cx,cy,.05,.94,.94,.20,limestone);
-      column(mesh,cx,cy,.25,2.60,.22,granite);
+      box(mesh,cx,cy,.05,.94,.94,.20,palaceStone);
+      if (v===1) corinthian(mesh,cx,cy,.25,2.60,.23);
+      else column(mesh,cx,cy,.25,2.60,.22,granite);
     } else if (type==="colonnade") {
-      for (let i=0;i<4;i++) arch(mesh,cx,y+1.5+i*2,2.86,.91,.17,.38,Math.PI/2);
-      block(0,0,3.93,.55,d-.35,.22,marble);
+      for (let i=0;i<4;i++) arch(mesh,cx,y+1.5+i*2,2.85,.78,.25,.53,Math.PI/2,palaceStone);
+      block(0,0,3.87,.55,d-.35,.18,palaceTrim);
+      block(0,0,4.05,.71,d-.28,.13,palaceStone);
+      // Low stone seating follows the paving on the courtyard side.
+      const inward=x<44?.32:-.32;
+      block(inward,0,.05,.35,d-.22,.10,palaceStone);
+      block(inward*.54,0,.15,.30,d-.22,.10,palaceTrim);
     } else if (type==="protiron") {
-      for (let i=0;i<3;i++) block(0,.62-i*.22,.05+i*.095,6.85,.42,.10,marble);
-      for (const dx of [-3,-1,1,3]) column(mesh,cx+dx,y+1.30,.28,2.67,.21,granite);
-      for (const dx of [-2,2]) block(dx,.30,2.95,2.16,.52,.31,chalk);
-      arch(mesh,cx,y+1.30,3.03,1.01,.27,.54);
-      const a=[cx-3.35,y+1.61,3.27], b=[cx+3.35,y+1.61,3.27],peak=[cx,y+1.61,4.86];
-      // Two pediment wings leave the central Syrian arch open.
-      for (const end of [a,b]) {
-        const inner=[cx+(end[0]<cx?-1.1:1.1),end[1],3.27];
-        twoSidedTriangle(mesh,end,inner,peak,marble);
+      const facade=y+1.32;
+      for (let i=0;i<3;i++)
+        box(mesh,cx,facade-.55+i*.16,.05+i*.075,6.64,.23,.075,palaceStone);
+      for (const dx of [-3,-1,1,3]) corinthian(mesh,cx+dx,facade,.28,2.65,.22);
+      for (const dx of [-2,2]) box(mesh,cx+dx,facade,2.93,2.13,.58,.29,palaceTrim);
+      archedBay(mesh,cx,facade,2.93,4.17,2.13,.57,2.93,.78,0);
+      box(mesh,cx,facade,4.17,6.73,.69,.16,palaceTrim);
+      for (const side of [-1,1]) {
+        const front=facade+side*.35;
+        twoSidedTriangle(mesh,[cx-3.32,front,4.33],[cx+3.32,front,4.33],[cx,front,5.58],palaceStone);
+      }
+      for (const side of [-1,1]) {
+        const a=[cx+side*3.42,facade-.40,4.34], b=[cx+side*3.42,facade+.40,4.34];
+        const c=[cx,facade+.40,5.63], d=[cx,facade-.40,5.63];
+        surface(mesh,side===1?[d,a,b,c]:[a,d,c,b],palaceTrim);
+        // Aedicules beneath the two side bays.
+        const niche=cx+side*2.10;
+        for (const face of [-1,1]) {
+          const front=facade+face*.23;
+          box(mesh,niche,front,.41,1.05,.19,.20,palaceStone);
+          box(mesh,niche,front,.61,.68,.16,1.04,voidInk);
+          for (const dx of [-.39,.39]) column(mesh,niche+dx,front,.61,1.16,.075,palaceTrim);
+          box(mesh,niche,front,1.77,1.02,.26,.13,palaceTrim);
+          twoSidedTriangle(mesh,[niche-.51,front+face*.14,1.90],[niche+.51,front+face*.14,1.90],
+            [niche,front+face*.14,2.21],palaceTrim);
+        }
       }
     } else if (type==="palaceKeyhole") {
       // A waist-high stele with a bronze plate and keyhole on its seaward face.

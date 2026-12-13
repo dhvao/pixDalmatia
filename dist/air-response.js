@@ -36,8 +36,7 @@ const AirResponse=(()=>{
     const unit=aircraft[0];
     unit.padLost=true;
     stories.length=0;
-    if(unit.state==="parked") unit.state="disabled";
-    else if(unit.state==="return" || unit.state==="observe") {
+    if(unit.state==="return" || unit.state==="observe") {
       // An airborne crew diverts to the airfield if its roof has collapsed.
       unit.home={x:-70,y:Kastela.runway.y+5,z:0,angle:Math.PI/2};
       if(unit.state==="return") returnHome(unit);
@@ -52,7 +51,11 @@ const AirResponse=(()=>{
       leg({x:target.x-9,y:target.y-5},height,6),leg({x:target.x+6,y:target.y-8},height,6)];
   }
 
-  function step(dt) {
+  function startFall(unit) {
+    Object.assign(unit,{state:"falling",occupied:unit.state==="piloted",settled:false,vertical:0,access:null});
+  }
+
+  function step(dt,surface) {
     elapsed+=dt;
     for(let i=fragments.length-1;i>=0;i--) {
       const part=fragments[i];
@@ -66,8 +69,27 @@ const AirResponse=(()=>{
       if(part.z<=.05) { part.vz=Math.max(0,-part.vz*.19); part.vx*=.30; part.vy*=.30; part.spin*=.38; }
     }
     const unit=aircraft[0];
+    const resting=unit.state==="grounded" || unit.state==="parked" && unit.padLost ||
+      unit.state==="piloted" && unit.settled;
+    if(surface && (resting || unit.state==="falling")) {
+      const floor=surface(unit.x,unit.y).z;
+      if(resting && unit.z>floor+.45) {
+        startFall(unit);
+      }
+      if(unit.state==="falling") {
+        unit.vertical-=15*dt;
+        unit.z=Math.max(floor,unit.z+unit.vertical*dt);
+        unit.bank=Math.min(.52,(unit.bank ?? 0)+dt*.5);
+        unit.pitch=Math.max(-.4,(unit.pitch ?? 0)-dt*.32);
+        if(unit.z>floor) return;
+        const impact={x:unit.x,y:unit.y,z:unit.z,occupied:unit.occupied};
+        destroy();
+        return impact;
+      }
+    }
     if(["disabled","piloted","grounded"].includes(unit.state)) return;
     if(unit.state==="parked") {
+      if(unit.padLost) return;
       const next=stories.findIndex(event=>event.ready<=elapsed);
       if(next>=0) launch(unit,stories.splice(next,1)[0]);
       return;
@@ -120,7 +142,7 @@ const AirResponse=(()=>{
       fragments.push({x,y,z,angle:a,aircraft:true,response:true,fragment:i+1,age:0,
         vx:Math.cos(a)*speed,vy:Math.sin(a)*speed,vz:1+i*.47,spin:(i%2?1:-1)*(2+i*.85)});
     }
-    Object.assign(unit,{state:"disabled",settled:false});
+    Object.assign(unit,{state:"disabled",settled:false,occupied:false});
   }
   // What a landing would be on: `surface` comes from game.js and knows roofs
   // and decks; without it only open ground counts.
@@ -130,6 +152,8 @@ const AirResponse=(()=>{
   }
   function pilot(dt,area,{turn,thrust,lift,heading=null,assisted=false,surface=null}) {
     const unit=current();
+    const below=spotAt(area,surface,unit.x,unit.y), height=unit.z-below.z;
+    if(unit.settled && height>.45) { startFall(unit); return null; }
     const ease=(from,to,acceleration)=>from+Math.sign(to-from)*Math.min(Math.abs(to-from),acceleration*dt);
     const travelling=!unit.settled || lift>0;
     if(travelling && heading!==null) {
@@ -144,7 +168,6 @@ const AirResponse=(()=>{
     unit.bank=ease(unit.bank,travelling?-turn*.32:0,1.5);
     unit.pitch=ease(unit.pitch,travelling?-unit.speed*.023:0,1.2);
     // Coming down over a level spot she flares and slows by herself.
-    const below=spotAt(area,surface,unit.x,unit.y), height=unit.z-below.z;
     if(lift<0 && below.ok && height<4) {
       unit.vertical=Math.max(unit.vertical,-(1+Math.max(0,height)*1.5));
       if(height<2.5) unit.speed=ease(unit.speed,0,16);
@@ -224,7 +247,7 @@ const AirResponse=(()=>{
       }
       return mesh;
     }
-    const spinning=unit.state!=="parked" && unit.state!=="grounded" && !calm;
+    const spinning=unit.state!=="parked" && unit.state!=="grounded" && unit.state!=="falling" && !calm;
     B(.14,0,.36,1.82,1.14,.81,white);
     B(-.40,0,1.11,1.32,.89,.27,white);
     B(-.04,0,.28,1.52,.80,.14,blue);
@@ -277,5 +300,5 @@ const AirResponse=(()=>{
 
   reset();
   return {aircraft,fragments,current,nearby,board,leave,destroy,pilot,reset,story,losePad,step,model,
-    get piloted(){return current().state==="piloted";}};
+    get piloted(){return current().state==="piloted" || current().state==="falling" && current().occupied;}};
 })();

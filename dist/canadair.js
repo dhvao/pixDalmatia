@@ -106,9 +106,8 @@ const Canadair=(()=>{
   // --- Choosing a fire ------------------------------------------------------
   // The heaviest cluster of flames that has really taken hold.
   function target(area) {
-    // Only the islands: the mainland has engines, and the islands have no road crews.
-    const island=f=>Sailing.portForLand(f)!==Sailing.ports[0];
-    const live=Emergency.fires.filter(f=>f.area===area && f.delay<=0 && f.heat>.25 && island(f));
+    const airborne=f=>f.kind==="wildfire" || Sailing.portForLand(f)!==Sailing.ports[0];
+    const live=Emergency.fires.filter(f=>f.area===area && f.delay<=0 && f.heat>.25 && airborne(f));
     if(!live.length) return null;
     const total=live.reduce((n,f)=>n+f.heat,0);
     if(!live.some(f=>f.age>6) || total<.9 && live.length<2) return null;

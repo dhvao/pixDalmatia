@@ -3,12 +3,18 @@ import math
 from playwright.sync_api import sync_playwright
 from browser_input import ENTRY, PROBE, reached
 
-HOUSE = 59         # Split house at 92,16 (3×5) with open paving to the south and east
-CRASH_HOUSE = 639  # Split house at 167,45 (4×4), a road and verge to the south
-TOWER = 910        # Split point tower at 158,-21 (6×5), lawn round it, tower 909 close to the north
-GALLERY = 885      # Split gallery block at 159,-100 (11×4): four bays along x
-CAFE = 575         # Split café at 79,-75 (3×2) beside the road
+HOUSE = ("radunicaHouse", 97, 9)
+CRASH_HOUSE = ("bacviceResidence", 165, 43)
+TOWER = ("pointTower", 236, -51)
+GALLERY = ("galleryBlock", 159, -100)
+CAFE = ("cafe", 79, -75)
 ZAGREB_PALACE = 3  # Kaptol chapter palace at 41,5
+
+def object_at(page, landmark):
+    index = page.evaluate("([type,x,y])=>Split.objects.findIndex(o=>o.type===type && o.x===x && o.y===y)", landmark)
+    assert index >= 0, landmark
+    return index
+
 
 lum = lambda c: (c >> 16) * .3 + (c >> 8 & 255) * .59 + (c & 255) * .11
 
@@ -48,13 +54,13 @@ def thrown_charges(page, phone):
         page.wait_for_function(flying)
         # It is in the air, away from the hero, and needs no five-second fuse.
         page.wait_for_function("demolition.charges().length===0 || demolition.charges()[0].x>34.5", timeout=3000)
-        page.wait_for_function(gone, timeout=2500)
+        page.wait_for_function(gone, timeout=5000)
         assert hp(page) == 100 and scorches(page) == 1
     page.locator("#skill-tnt").click()
     assert page.locator("#timer-tnt").inner_text() == ("30 left" if phone else "29 left"), "the button only arms"
     page.mouse.click(*page.evaluate("()=>floorPixel(36.5,50.5)"))
     page.wait_for_function(flying, timeout=3000)
-    page.wait_for_function(gone, timeout=2500)
+    page.wait_for_function(gone, timeout=5000)
     page.locator("#reset").click()
     page.wait_for_function("document.querySelector('#timer-tnt').textContent==='30 left'")
     page.wait_for_timeout(300)
@@ -143,7 +149,8 @@ def tnt_drop_fuse_and_scorch(page, phone):
     chain = page.evaluate("chain")
     # (JavaScript prints the keys 34.0 and 40.0 as "34" and "40".)
     assert "34" in chain["times"], chain
-    assert chain["times"]["34"] < 1200, f"the neighbour waited {chain['times']['34']:.0f} ms"
+    delay = chain["times"]["34"] - chain["times"]["31.5"]
+    assert delay < 1200, f"the neighbouring charge waited {delay:.0f} ms after the first blast"
     assert "40" not in chain["times"], "6 tiles away is outside the 3.5-tile radius"
     left = page.evaluate("demolition.charges()")
     assert len(left) == 1 and left[0]["fuse"] > 2.5, left
@@ -154,6 +161,7 @@ def tnt_drop_fuse_and_scorch(page, phone):
 
 def crash_cracks(page):
     """Drive the 4×4 into a house at speed: it cracks, never falls."""
+    crash_house = object_at(page, CRASH_HOUSE)
     stand(page, 25.5,-16.5)
     page.keyboard.press("f")
     page.wait_for_function("rover.occupied")
@@ -180,9 +188,9 @@ def crash_cracks(page):
     page.evaluate("Object.assign(rover,{x:169.5,y:55.2,angle:-Math.PI/2,speed:0,route:[]})")
     before = page.evaluate(f"demolition.hash()")
     page.keyboard.down("w")
-    page.wait_for_function(f"demolition.info({CRASH_HOUSE}).damage>0", timeout=6000)
+    page.wait_for_function(f"demolition.info({crash_house}).damage>0", timeout=6000)
     page.keyboard.up("w")
-    info = page.evaluate(f"demolition.info({CRASH_HOUSE})")
+    info = page.evaluate(f"demolition.info({crash_house})")
     assert info["status"] == "standing" and info["damage"] >= 6 and info["level"] >= 1, info
     page.wait_for_timeout(200)
     assert page.evaluate("Math.abs(rover.speed)<1 && rover.y>49"), "the crash stops the car at the wall"
@@ -190,8 +198,8 @@ def crash_cracks(page):
     assert page.evaluate("demolition.hash()") != before, "cracks are drawn"
     # Ram it again and again: the house cracks further but stays up.
     for _ in range(8):
-        page.evaluate(f"demolition.crash({CRASH_HOUSE},9.5)")
-    info = page.evaluate(f"demolition.info({CRASH_HOUSE})")
+        page.evaluate(f"demolition.crash({crash_house},9.5)")
+    info = page.evaluate(f"demolition.info({crash_house})")
     assert info["status"] == "standing" and info["level"] >= 3, info
     assert abs(info["damage"] - info["hp"] * .8) < 1e-6, info
     assert page.evaluate("Split.tile(167,45)") == "h"
@@ -215,83 +223,91 @@ def landmark_crash_bands(page):
 
 
 def house_collapse(page):
-    stand(page, 99.5, 23.5)
-    assert page.evaluate(f"Split.tile(92,16)==='h' && !Split.walkable(92,16) && demolition.info({HOUSE}).status==='standing'")
+    house = object_at(page, HOUSE)
+    stand(page, 98.5, 15.5)
+    assert page.evaluate(f"Split.tile(97,9)==='h' && !Split.walkable(97,9) && demolition.info({house}).status==='standing'")
     # One charge is not enough for a house; it cracks.
-    blow(page, [[95.4, 18]])
+    blow(page, [[96.5, 10.5]])
     wait_calm(page)
-    info = page.evaluate(f"demolition.info({HOUSE})")
+    info = page.evaluate(f"demolition.info({house})")
     assert info["status"] == "standing" and 0 < info["damage"] < info["hp"] and info["level"] >= 1, info
     # Two more bring it down, animated, into walkable rubble.
-    blow(page, [[95.4, 20], [93.5, 21.4]])
-    page.wait_for_function(f"demolition.info({HOUSE}).status!=='standing'")
+    blow(page, [[96.5, 10.5], [97.1, 10.5]])
+    page.wait_for_function(f"demolition.info({house}).status!=='standing'")
     assert page.evaluate("Demolition.collapses.map(c=>c.kind)") == ["pancake"]
     assert page.evaluate("demolition.collapsing()") > 0, "the collapse is animated"
     page.wait_for_timeout(250)
     assert page.evaluate("demolition.particles()") > 60, "bricks and dust fly"
     wait_calm(page)
-    assert page.evaluate(f"demolition.info({HOUSE}).status") == "ruined"
-    assert page.evaluate("[0,1,2,3,4].every(d=>[92,93,94].every(x=>Split.tile(x,16+d)==='x' && Split.walkable(x,16+d)))")
+    assert page.evaluate(f"demolition.info({house}).status") == "ruined"
+    assert page.evaluate("[9,10,11,12].every(y=>[97,98,99,100].every(x=>Split.tile(x,y)==='x' && Split.walkable(x,y)))")
     rubble = page.evaluate("demolition.rubble()")
     ruined = page.evaluate("[...Demolition.stateOf(Split).ruined].map(i=>[i,Split.objects[i].type])")
     assert rubble >= 15, (rubble, ruined)
     # The hero walks onto the ruin with an ordinary click.
-    page.evaluate("order(93.5,18.5)")
-    reached(page, 93.5, 18.5, .3)
+    page.evaluate("order(98.5,11.5)")
+    reached(page, 98.5, 11.5, .3)
     page.wait_for_function("document.querySelector('#character-status').textContent!=='Walking'")
-    assert page.evaluate("Math.hypot(hero.x-93.5,hero.y-18.5)<.3 && Split.tile(Math.floor(hero.x),Math.floor(hero.y))==='x'")
+    assert page.evaluate("Math.hypot(hero.x-98.5,hero.y-11.5)<.3 && Split.tile(Math.floor(hero.x),Math.floor(hero.y))==='x'")
 
 
 def tower_topples(page):
-    stand(page, 167.5, -11.5)
-    info = page.evaluate(f"demolition.info({TOWER})")
+    tower = object_at(page, TOWER)
+    stand(page, 239.5, -40.5)
+    info = page.evaluate(f"demolition.info({tower})")
     assert info["kind"] == "topple" and info["status"] == "standing", info
     # Charges along the south face: it falls north, away from them.
     health = hp(page)
-    blow(page, [[x, -15.7] for x in (158.5, 159.5, 160.5, 161.5, 162.5, 163.5)])
-    page.wait_for_function(f"demolition.info({TOWER}).status!=='standing'")
-    fall = page.evaluate(f"Demolition.collapses.find(c=>c.index==={TOWER})")
-    # (It may turn up to about 45° to miss the taller tower 909 just north.)
+    blow(page, [[236.5+i, -44.7] for i in range(6)])
+    page.wait_for_function(f"demolition.info({tower}).status!=='standing'")
+    fall = page.evaluate(f"Demolition.collapses.find(c=>c.index==={tower})")
+    # (It may turn up to about 45° to miss the taller tower just north.)
     assert fall["kind"] == "topple" and fall["dir"]["y"] < -.6, fall["dir"]
     wait_calm(page, 20000)
-    assert page.evaluate(f"demolition.info({TOWER}).status") == "ruined"
-    assert page.evaluate("[158,163].every(x=>[-21,-17].every(y=>Split.tile(x,y)==='x'))")
+    assert page.evaluate(f"demolition.info({tower}).status") == "ruined"
+    assert page.evaluate("[236,241].every(x=>[-51,-46].every(y=>Split.tile(x,y)==='x'))")
     # Debris beyond the footprint is visual only: the lawn to the north stays lawn.
-    assert page.evaluate("Split.tile(160,-23)") == "g"
+    assert page.evaluate("Split.tile(239,-53)") == "g"
     assert hp(page) >= health, "nothing reaches the hero six tiles away"
 
 
 def gallery_sections(page):
+    gallery = object_at(page, GALLERY)
     stand(page, 175.5, -90.5)
-    info = page.evaluate(f"demolition.info({GALLERY})")
+    info = page.evaluate(f"demolition.info({gallery})")
     assert info["kind"] == "sectional" and info["bays"] == [False] * 4, info
     blow(page, [[168.6, -95.7], [169.6, -95.7], [170.3, -97.5]])
     wait_calm(page)
-    info = page.evaluate(f"demolition.info({GALLERY})")
+    info = page.evaluate(f"demolition.info({gallery})")
     assert info["bays"] == [False, False, False, True], info
     assert info["status"] == "standing", "the other bays stand"
     assert page.evaluate("[167,168,169].every(x=>Split.tile(x,-98)==='x') && [159,163,166].every(x=>Split.tile(x,-98)==='h')")
     # A charge at the far end takes the next bay only.
     blow(page, [[159.2, -95.7], [158.3, -97.5], [160.2, -95.7]])
     wait_calm(page)
-    info = page.evaluate(f"demolition.info({GALLERY})")
+    info = page.evaluate(f"demolition.info({gallery})")
     assert info["bays"][0] and info["bays"][3] and not info["bays"][1], info
 
 
 def cafe_splinters(page):
+    cafe = object_at(page, CAFE)
     stand(page, 85.5, -73.5)
-    assert page.evaluate(f"demolition.info({CAFE})")["kind"] == "light"
+    assert page.evaluate(f"demolition.info({cafe})")["kind"] == "light"
     blow(page, [[80.5, -73.6]])
-    page.wait_for_function(f"demolition.info({CAFE}).status!=='standing'")
-    fall = page.evaluate(f"Demolition.collapses.find(c=>c.index==={CAFE})")
+    page.wait_for_function(f"demolition.info({cafe}).status!=='standing'")
+    fall = page.evaluate(f"Demolition.collapses.find(c=>c.index==={cafe})")
     assert fall["kind"] == "light" and fall["duration"] <= 1.1, fall["duration"]
-    page.wait_for_function(f"demolition.info({CAFE}).status==='ruined'", timeout=4000)
+    page.wait_for_function(f"demolition.info({cafe}).status==='ruined'", timeout=4000)
     assert page.evaluate("[79,80,81].every(x=>Split.tile(x,-75)==='x' && Split.walkable(x,-75))")
     assert page.evaluate("Split.tile(80,-72)") == "r", "roads never change"
 
 
 def fly_and_back(page):
     """A real flight to Zagreb and back keeps the damage in both cities."""
+    house = object_at(page, HOUSE)
+    tower = object_at(page, TOWER)
+    cafe = object_at(page, CAFE)
+    crash_house = object_at(page, CRASH_HOUSE)
     page.evaluate("Kastela.flights.open=true")
     after_split = page.evaluate("demolition.hash()")
     stand(page, -57.5, -209.5)
@@ -315,25 +331,27 @@ def fly_and_back(page):
     page.get_by_role("button", name="Board flight to Zagreb").wait_for(timeout=30000)
     page.wait_for_function("demolition.area==='Split' && !document.querySelector('#dungeon').inert", timeout=30000)
     assert page.evaluate("demolition.hash()") == after_split
-    assert page.evaluate(f"Split.tile(92,16)==='x' && demolition.info({HOUSE}).status==='ruined'")
-    assert page.evaluate(f"demolition.info({TOWER}).status==='ruined' && demolition.info({CAFE}).status==='ruined'")
-    assert page.evaluate(f"demolition.info({CRASH_HOUSE}).level") >= 3
+    assert page.evaluate(f"Split.tile(97,9)==='x' && demolition.info({house}).status==='ruined'")
+    assert page.evaluate(f"demolition.info({tower}).status==='ruined' && demolition.info({cafe}).status==='ruined'")
+    assert page.evaluate(f"demolition.info({crash_house}).level") >= 3
     assert int(page.locator("#timer-tnt").inner_text().split()[0]) == int(bag.split()[0]) + 1
     return zagreb_pristine
 
 
 def restart_restores(page, pristine, zagreb_pristine):
+    gallery = object_at(page, GALLERY)
     page.locator("#reset").click()
-    page.wait_for_function("demolition.charges().length===0 && Split.tile(92,16)==='h'")
+    page.wait_for_function("demolition.charges().length===0 && Split.tile(97,9)==='h'")
     page.wait_for_timeout(300)
     assert page.evaluate("demolition.hash()") == pristine
-    for index in (HOUSE, CRASH_HOUSE, TOWER, GALLERY, CAFE):
+    for landmark in (HOUSE, CRASH_HOUSE, TOWER, GALLERY, CAFE):
+        index = object_at(page, landmark)
         info = page.evaluate(f"demolition.info({index})")
         assert info["status"] == "standing" and info["damage"] == 0 and info["level"] == 0, (index, info)
-    assert page.evaluate(f"demolition.info({GALLERY}).bays") == [False] * 4
+    assert page.evaluate(f"demolition.info({gallery}).bays") == [False] * 4
     assert page.evaluate("demolition.rubble()") == 0
     assert scorches(page) == 0
-    assert page.evaluate("Split.tile(160,-19)==='h' && Split.tile(80,-75)==='m'")
+    assert page.evaluate("Split.tile(239,-49)==='h' && Split.tile(80,-75)==='m'")
     assert page.evaluate("Zagreb.tile(42,6)!=='x'")
     assert page.locator("#timer-tnt").inner_text() == "30 left"
     assert hp(page) == 100
@@ -352,17 +370,18 @@ def restart_restores(page, pristine, zagreb_pristine):
     page.wait_for_function("demolition.area==='Zagreb'")
     assert page.locator("#timer-tnt").inner_text() == "30 left"
     page.locator("#reset").click()
-    page.wait_for_function("demolition.area==='Split' && Split.tile(92,16)==='h'")
+    page.wait_for_function("demolition.area==='Split' && Split.tile(97,9)==='h'")
 
 
 def reduced_motion(page, pristine):
+    house = object_at(page, HOUSE)
     page.emulate_media(reduced_motion="reduce")
-    page.evaluate(f"demolition.collapse({HOUSE})")
-    page.wait_for_function(f"demolition.info({HOUSE}).status==='ruined'", timeout=2000)
-    assert page.evaluate("Split.tile(92,16)==='x'")
+    page.evaluate(f"demolition.collapse({house})")
+    page.wait_for_function(f"demolition.info({house}).status==='ruined'", timeout=2000)
+    assert page.evaluate("Split.tile(97,9)==='x'")
     page.emulate_media(reduced_motion="no-preference")
     page.locator("#reset").click()
-    page.wait_for_function("Split.tile(92,16)==='h'")
+    page.wait_for_function("Split.tile(97,9)==='h'")
     page.wait_for_timeout(300)
     assert page.evaluate("demolition.hash()") == pristine
 

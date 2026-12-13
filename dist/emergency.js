@@ -25,6 +25,7 @@ const Emergency=(()=>{
   const noise=World.noise;
   const TOP={police:8.5,ambulance:8,fire:7.2};
   const CANNON=7.5, maxFires=30;
+  const maxWildfires=10;
   const WIND={x:.82,y:-.42};
   const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
   const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
@@ -34,7 +35,12 @@ const Emergency=(()=>{
   let road=[];
   let nextId=1, clock=0, burnWait=0, fitted=null, nextPatrol=0, patrols=0;
 
+  let wood=null, nextWildfire=0;
+  const woodTree=o=>o.x>=-312 && o.x<-65 && o.y>=-98 && o.y<112 &&
+    ["forest","pine","cypress","olive"].includes(o.type);
+
   function reset() {
+    nextWildfire=80+Math.random()*70;
     units.length=0; incidents.length=0; fires.length=0; embers.length=0; road=[]; clock=0;
     burnWait=0; fitted=null; nextPatrol=PATROL.first; patrols=0;
     for(const station of Stations.stations) for(const [vehicle,x,y,angle] of station.bays) {
@@ -314,7 +320,7 @@ const Emergency=(()=>{
     return tiles;
   }
   // A parking place within reach of `target`, clear of the other crews.
-  function approach(area,unit,target,reach,near,avoid,limit=120000) {
+  function approach(area,unit,target,reach,near,avoid,limit=120000,mainland=false) {
     const taken=units.filter(u=>u!==unit && u.goal && u.state!=="return").map(u=>u.goal);
     const parked=solid(unit).filter(standing);
     const done=(x,y)=>{
@@ -325,7 +331,7 @@ const Emergency=(()=>{
     // Nowhere to stand within reach, or none on the ground the unit is on: do
     // not search the whole town for it.
     ground(area);
-    const home=zone(area,Math.floor(unit.x),Math.floor(unit.y));
+    const home=mainland?0:zone(area,Math.floor(unit.x),Math.floor(unit.y));
     let any=false;
     for(let y=Math.floor(target.y-reach);y<=target.y+reach && !any;y++)
       for(let x=Math.floor(target.x-reach);x<=target.x+reach && !any;x++)
@@ -346,8 +352,10 @@ const Emergency=(()=>{
     // the flames.
     const near=kind==="fire"?3.8:Math.max(5.2,reach-1);
     const avoid=occupied(area,unit,blocker);
-    const found=approach(area,unit,target,kind==="fire"?reach:Math.max(reach+3,near+3.5),near,avoid,40000) ??
-      approach(area,unit,target,reach+12,3,avoid);
+    const found=incident.wildfire
+      ? approach(area,unit,target,reach,near,avoid,16000,true)
+      : approach(area,unit,target,kind==="fire"?reach:Math.max(reach+3,near+3.5),near,avoid,40000) ??
+        approach(area,unit,target,reach+12,3,avoid);
     if(!found) return false;
     if(unit.incident) unit.incident.units.delete(unit);
     const wait=blocker?0:unit.state==="parked"?1.1+.7*units.filter(u=>u.station===unit.station && u.state==="alarm").length:.3;
@@ -431,9 +439,46 @@ const Emergency=(()=>{
 
   // Roads, paving, rock and water do not burn. Rubble of whatever came down
   // does, and so does grass.
+  function woodland(area) {
+    if(wood) return wood;
+    const trees=[], cells=new Set();
+    area.objects.forEach((o,index)=>{
+      if(!woodTree(o)) return;
+      trees.push(index);
+      for(let y=o.y;y<o.y+o.d;y++) for(let x=o.x;x<o.x+o.w;x++) cells.add(y*area.width+x);
+    });
+    return wood={trees,cells};
+  }
+  function igniteWoods(area,indices,origin) {
+    const free=maxWildfires-fires.filter(f=>f.kind==="wildfire").length;
+    if(free<=0) return null;
+    const spots=[];
+    for(const index of indices) {
+      const o=area.objects[index];
+      if(!woodTree(o)) continue;
+      const seat={x:o.x+o.w/2,y:o.y+o.d/2};
+      if(spots.some(f=>dist(f,seat)<1.7) || fires.some(f=>dist(f,seat)<1.7)) continue;
+      spots.push({...seat,z:.2,heat:1.15+Math.random()*.4,kind:"wildfire",delay:Math.random()*1.4});
+      if(spots.length>=Math.min(3,free)) break;
+    }
+    if(!spots.length) return null;
+    return report(area,{...origin,level:2,wide:5,spots,engines:1,fire:false,wildfire:true});
+  }
+  function randomWildfire(area) {
+    if(clock<nextWildfire) return;
+    nextWildfire=clock+100+Math.random()*100;
+    if(fires.some(f=>f.kind==="wildfire")) return;
+    const {trees}=woodland(area), state=Demolition.stateOf(area);
+    for(let i=0;i<12;i++) {
+      const index=trees[Math.floor(Math.random()*trees.length)], o=area.objects[index];
+      if(!o || o.type!=="forest" || Demolition.infoOf(state,index).status!=="standing") continue;
+      if(igniteWoods(area,[index],{x:o.x+o.w/2,y:o.y+o.d/2})) return;
+    }
+  }
   function fuel(area,incident,x,y) {
     const code=area.tile(Math.floor(x),Math.floor(y));
     if(code==="~" || code==="r") return false;
+    if(incident.wildfire) return woodland(area).cells.has(Math.floor(y)*area.width+Math.floor(x));
     return code==="g" || Boolean(incident.fuel?.(x,y));
   }
   // An uneven bed of flame: a hot core and smaller tongues strung along one
@@ -464,9 +509,10 @@ const Emergency=(()=>{
   // Fire creeps downwind into whatever will burn, a couple of times at most.
   function spread(area,fire) {
     fire.creep=fire.age+7+noise(fire.seed,fire.age|0,42)*9;
-    const reachable=fire.kind==="grass"?3:2, incident=fire.incident;
+    const wildfire=fire.kind==="wildfire", reachable=fire.kind==="grass" || wildfire?3:2, incident=fire.incident;
+    if(wildfire && fires.filter(f=>f.kind==="wildfire").length>=maxWildfires) return;
     // Only so much more catches: a share of what was alight to begin with.
-    const budget=fire.kind==="grass"?5:Math.max(2,Math.round((incident.fires.length-incident.crept)*.45));
+    const budget=wildfire?5:fire.kind==="grass"?5:Math.max(2,Math.round((incident.fires.length-incident.crept)*.45));
     if(fire.generation>=reachable || fire.heat<.55 || fire.kind==="roof" || incident.crept>=budget) return;
     const wind=Math.atan2(WIND.y,WIND.x);
     for(let i=0;i<7;i++) {
@@ -481,12 +527,12 @@ const Emergency=(()=>{
   // Something happened at x,y. `level` 1..3; `fire` forces or forbids a fire;
   // `spots` places the fires of a great collapse; `wide` is its radius;
   // `kind`, `axis` say what is burning; `fuel(x,y)` where it can creep.
-  function report(area,{x,y,level=1,fire=null,spots=null,wide=0,engines=0,z,kind="rubble",axis=null,fuel:burnable=null,rand=Math.random}) {
+  function report(area,{x,y,level=1,fire=null,spots=null,wide=0,engines=0,z,kind="rubble",axis=null,fuel:burnable=null,rand=Math.random,wildfire=false}) {
     if(area!==Split) return null;
-    let incident=incidents.find(i=>Math.hypot(i.x-x,i.y-y)<Math.max(9,i.wide+3,wide+3));
+    let incident=incidents.find(i=>i.wildfire===wildfire && Math.hypot(i.x-x,i.y-y)<Math.max(9,i.wide+3,wide+3));
     const fresh=!incident;
     if(fresh) {
-      incident={id:nextId++,area,x,y,level:0,wide:0,reach:4,wants:{fire:0,ambulance:0},fires:[],units:new Set(),age:0,calm:0,retry:0,misses:0,fuel:null,crept:0};
+      incident={id:nextId++,area,x,y,wildfire,level:0,wide:0,reach:4,wants:{fire:0,ambulance:0},fires:[],units:new Set(),age:0,calm:0,retry:0,misses:0,fuel:null,crept:0};
       incidents.push(incident);
     }
     // Something new at a scene that had gone quiet brings them back.
@@ -502,12 +548,12 @@ const Emergency=(()=>{
     if(spots?.length) {
       for(const spot of spots) ignite(area,incident,{heat:1.4,reach:CANNON,...spot});
       want("fire",engines || Math.min(6,Math.max(2,spots.length)));
-      want("ambulance",2);
+      if(!wildfire) want("ambulance",2);
     } else if(burns && ignite(area,incident,{x,y,z:grass?.08:z,axis,kind:grass?"grass":kind,heat:grass?.7:level>=2?1.15:.7})) {
       want("fire",level>=3?3:1);
     }
     if(level>=3) want("ambulance",1);
-    else if(level===2 && upgraded && rand()<.35) want("ambulance",1);
+    else if(level===2 && !wildfire && upgraded && rand()<.35) want("ambulance",1);
     return incident;
   }
 
@@ -634,7 +680,11 @@ const Emergency=(()=>{
           const near=alive.filter(f=>dist(f,unit)<=Math.max(CANNON,f.reach)+1).sort((a,b)=>dist(a,unit)-dist(b,unit))[0];
           const lonely=alive.find(f=>!units.some(u=>u!==unit && u.fire===f));
           unit.fire=near ?? null;
-          if(!near && lonely) { send(area,unit,incident,lonely); return; }
+          if(!near && lonely && clock>=unit.replan) {
+            unit.replan=clock+4+unit.id%3;
+            send(area,unit,incident,lonely);
+            return;
+          }
         }
         if(unit.fire) unit.aim=turnToward(unit.aim,Math.atan2(unit.fire.y-unit.y,unit.fire.x-unit.x),2.4*dt);
       }
@@ -699,10 +749,11 @@ const Emergency=(()=>{
   // Returns the damage to the hero from standing in a fire this step.
   // `vehicles` is everything else on the road; `eye` is where the hero is, on
   // foot or not.
-  function step(dt,area,player,calm=false,{vehicles=[],eye=player}={}) {
+  function step(dt,area,player,calm=false,{vehicles=[],eye=player,wildfires=true,visible=()=>true}={}) {
     if(area!==Split) return 0;
     road=vehicles;
     clock+=dt;
+    if(wildfires) randomWildfire(area);
     for(const incident of incidents) incident.age+=dt;
     // One route search a frame keeps a big call-out from stalling the game.
     dispatch: for(const incident of incidents) {
@@ -712,12 +763,15 @@ const Emergency=(()=>{
         if(wanting(incident,kind)<=0) continue;
         const target=kind==="fire"?incident.fires.find(f=>!units.some(u=>u.fire===f)) ?? incident.fires[0] ?? null:null;
         if(kind==="fire" && !target) continue;
-        const free=units.filter(u=>u.vehicle===kind && (u.state==="parked" || u.state==="return"))
-          .sort((a,b)=>dist(a,incident)-dist(b,incident))[0];
-        if(!free) continue;
+        const available=units.filter(u=>u.vehicle===kind && (u.state==="parked" || u.state==="return"))
+          .sort((a,b)=>dist(a,incident)-dist(b,incident));
+        if(!available.length) continue;
+        const free=available[incident.wildfire?incident.misses%available.length:0];
         // Nobody could get there: try again later, and less often each time.
-        if(send(area,free,incident,target)) incident.misses=0;
-        else incident.retry=Math.min(40,4*2**incident.misses++);
+        if(send(area,free,incident,target)) {
+          incident.misses=0;
+          if(incident.wildfire) incident.retry=2;
+        } else incident.retry=Math.min(40,4*2**incident.misses++);
         break dispatch;
       }
     }
@@ -738,12 +792,14 @@ const Emergency=(()=>{
       fire.smoke-=dt;
       if(fire.smoke<=0 && fire.heat>0 && !calm) {
         fire.smoke=(fire.kind==="grass"?.8:.5)/(.5+fire.heat);
-        smoke(area,fire.x,fire.y,fire.z+.5,fire.heat,water>0 && Math.random()<.55,fire.kind);
+        if(fire.kind!=="wildfire" || visible(fire))
+          smoke(area,fire.x,fire.y,fire.z+.5,fire.heat,water>0 && Math.random()<.55,fire.kind);
       }
       if(fire.heat<=0) {
-        if(!calm) for(let n=0;n<3;n++) smoke(area,fire.x,fire.y,fire.z,.7,true);
+        if(!calm && (fire.kind!=="wildfire" || visible(fire)))
+          for(let n=0;n<3;n++) smoke(area,fire.x,fire.y,fire.z,.7,true);
         // What is left glows and steams for a while.
-        embers.push({area,x:fire.x,y:fire.y,z:fire.z,seed:fire.seed,tongues:fire.tongues,age:0,life:16+noise(fire.seed,2,46)*14,puff:1});
+        embers.push({area,x:fire.x,y:fire.y,z:fire.z,seed:fire.seed,kind:fire.kind,tongues:fire.tongues,age:0,life:16+noise(fire.seed,2,46)*14,puff:1});
         fires.splice(i,1);
         const list=fire.incident.fires;
         list.splice(list.indexOf(fire),1);
@@ -753,7 +809,10 @@ const Emergency=(()=>{
     for(let i=embers.length-1;i>=0;i--) {
       const ember=embers[i];
       ember.age+=dt; ember.puff-=dt;
-      if(ember.puff<=0 && ember.age<ember.life*.7 && !calm) { ember.puff=1.4; smoke(area,ember.x,ember.y,ember.z,.25,true); }
+      if(ember.puff<=0 && ember.age<ember.life*.7 && !calm) {
+        ember.puff=1.4;
+        if(ember.kind!=="wildfire" || visible(ember)) smoke(area,ember.x,ember.y,ember.z,.25,true);
+      }
       if(ember.age>ember.life) embers.splice(i,1);
     }
     for(let i=incidents.length-1;i>=0;i--) {
@@ -892,6 +951,6 @@ const Emergency=(()=>{
     }
   }
 
-  return {reset,report,step,glyphs,model,units,incidents,fires,embers,spraying,douse};
+  return {reset,report,step,glyphs,model,units,incidents,fires,embers,spraying,douse,woodTree,igniteWoods};
 })();
 Emergency.reset();

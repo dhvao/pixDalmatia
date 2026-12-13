@@ -2,7 +2,7 @@
 
 // The Golden Gate monument stays on its plinth. Only Split loads this encounter.
 const Grgur = (() => {
-  const kind={name:"Grgur Ninski",attack:"book",hp:110,windup:1.15,recovery:1.9,speed:1.45,
+  const kind={name:"Grgur Ninski",attack:"book",hp:110,windup:1.15,recovery:1.9,speed:1.45,turnSpeed:5.2,
     catchphrase:"Everyone rubs my toe for luck. Yours just ran out!"};
   const metal=color=>({color,texture:"fine",sculpture:true});
   // After Meštrović's monument: near-black bronze, and nothing gold on him but
@@ -13,11 +13,11 @@ const Grgur = (() => {
   const skin=metal([120,100,76]), curl=metal([96,82,64]), recess=metal([34,28,24]);
   const polished=metal([255,208,80]), shine=metal([255,238,170]);
   const glow=metal([255,202,94]);
-  function create(area,player,helpers) {
-    const {x,y,approach,landing}=area.monument;
-    const statue={id:0,kind:"grgur",model:"grgur",x,y,approach,landing,large:true,angle:-.32,
+  function create(area,player,helpers,spawn=area.monument,statue={}) {
+    const {x,y,approach,landing}=spawn;
+    Object.assign(statue,{id:0,kind:"grgur",model:"grgur",x,y,approach,landing,large:true,angle:-.32,
       hp:kind.hp,maxHp:kind.hp,dormant:true,alert:false,hurt:0,fall:0,stun:0,
-      wind:null,recovery:0,awakening:0,release:0,labelHeight:8.1};
+      wind:null,recovery:0,awakening:0,release:0,labelHeight:8.1});
     return Combat.stationaryThrower(statue,player,helpers,kind,e=>({
       x:e.x+scale*(.84*Math.cos(e.angle)-.58*Math.sin(e.angle)),
       y:e.y+scale*(.84*Math.sin(e.angle)+.58*Math.cos(e.angle))
@@ -40,17 +40,27 @@ const Grgur = (() => {
   }
   let stillPose;
   // u is to his left, v ahead of him, z up, all before scaling.
-  function model(e,now) {
+  function model(e,now,calm=false) {
     // 0: long fingers laid loosely on the book. 1: closed hard round it.
     const grip=e.grip ?? (e.dormant?0:1);
     if (e.dormant && !grip && stillPose && stillPose.x===e.x && stillPose.y===e.y && stillPose.angle===e.angle) return stillPose.mesh;
     const mesh=[],angle=e.angle,c=Math.cos(angle),s=Math.sin(angle);
-    // He stands on the tall plinth and drops to the paving as he steps down.
-    const base=1.37-1.32*(e.leave||0);
-    const at=(u,v,z)=>[e.x+scale*(u*c-v*s),e.y+scale*(u*s+v*c),base+z*scale];
+    // The stride shifts the weight of the robe between planted feet.
+    const base=1.37-1.32*(e.leave||0), stride=(e.gait ?? 0)*Math.PI/.76;
+    const pace=(e.pace ?? 0)*(calm?.35:1);
     const wind=e.wind ? 1-e.wind.left/e.wind.duration : 0;
-    const breath=e.dormant?0:Math.sin(now*3)*.035;
+    const draw=wind*wind*(3-2*wind), follow=Math.pow((e.release ?? 0)/.45,.8);
+    const breath=e.dormant || calm?0:Math.sin(now*3)*.035;
     const lift=e.awakening>0?.20*Math.sin(Math.PI*e.awakening/.85):0;
+    const sway=Math.sin(stride)*pace*.10, bob=Math.sin(stride)**2*pace*.075;
+    const twist=draw*.31-follow*.36+Math.sin(stride)*pace*.09;
+    const lean=.12*pace-.29*draw+.46*follow;
+    const root=(u,v,z)=>[e.x+scale*(u*c-v*s),e.y+scale*(u*s+v*c),base+z*scale];
+    const at=(u,v,z)=>{
+      const shoulder=Math.min(1,z/2.8), yaw=twist*shoulder;
+      const cs=Math.cos(yaw), sn=Math.sin(yaw);
+      return root(u*cs-v*sn+sway*shoulder,u*sn+v*cs+lean*shoulder,z+bob*shoulder);
+    };
     const mix=(a,b,t)=>a+(b-a)*t;
     function join(a,b,m) {
       for (let i=0;i<a.length;i++) {
@@ -86,13 +96,31 @@ const Grgur = (() => {
     const ball=(u,v,z,r,m,place=at)=>loft([[z-r,u,v,r*.2,r*.2],[z-r*.6,u,v,r*.82,r*.82],[z,u,v,r,r],
       [z+r*.6,u,v,r*.82,r*.82],[z+r,u,v,r*.2,r*.2]],m,8,0,place);
 
-    // ---- the stride: right foot back under the hem, left foot thrust out ----
-    limb([-.42,-.06,.12],[-.74,.16,.07],.17,.12,fold);
-    limb([.20,.14,.20],[.58,.52,.12],.20,.15,patina);
-    limb([.58,.52,.12],[.76,.74,.10],.15,.12,rim);
-    for (let i=1;i<3;i++) ball(.74-i*.11,.80+i*.04,.07,.055,rim);
-    limb([.74,.72,.10],[.90,.90,.09],.12,.095,polished); ball(.90,.90,.09,.095,polished);
-    ball(.89,.90,.16,.038,shine);
+    // Match the planted foot's backward travel to the distance he walks.
+    // The other foot clears the paving and returns to the front of the step.
+    for(const side of [-1,1]) {
+      const cycle=(stride/(Math.PI*2)+(side<0?.5:0))%1, planted=.58;
+      const swing=Math.max(0,(cycle-planted)/(1-planted)), ease=swing*swing*(3-2*swing);
+      const step=(cycle<planted?mix(.345,-.345,cycle/planted):mix(-.345,.345,ease))*pace;
+      const lift=Math.sin(Math.PI*swing)*.19*pace;
+      const u=side>0?.47:-.46, v=(side>0?.48:.13)+step;
+      const foot=(x,y,z)=>root(u+x,v+y,z+lift);
+      const ankle=[u,v-.17,.24+lift], knee=[u*.85,v*.54-.04,.55+lift*.38];
+      limb([u*.63,-.08,.99],knee,.19,.145,patina,root);
+      limb(knee,ankle,.145,.125,rim,root);
+      loft([[.008,0,.02,.23,.34],[.064,0,.02,.265,.355],[.14,0,-.005,.255,.32],
+        [.21,0,-.08,.206,.245],[.28,0,-.15,.131,.15],[.31,0,-.16,.055,.07]],rim,12,0,foot);
+      for(let toe=0;toe<5;toe++) {
+        const x=side*(-.165+toe*.094), y=.287+(4-toe)*.016;
+        const big=side>0 && toe===0, width=toe===0?.094:.052-toe*.004;
+        const depth=toe===0?.118:.086-toe*.005;
+        loft([[.015,x,y,width*.82,depth*.83],[.056,x,y,width,depth],
+          [.114,x,y-.006,width*.90,depth*.86],[.145,x,y-.01,width*.63,depth*.63],
+          [.152,x,y-.01,.004,.004]],big?polished:rim,10,0,foot);
+        if(big) loft([[.130,x,y+.025,.052,.044],[.153,x,y+.026,.047,.041],
+          [.163,x,y+.025,.035,.034],[.165,x,y+.023,.004,.004]],shine,8,0,foot);
+      }
+    }
 
     // ---- the robe ----------------------------------------------------------
     // Cross sections of the cope, widest and swept back to his right at the hem.
@@ -127,22 +155,26 @@ const Grgur = (() => {
 
     // ---- right arm: elbow out, hand beside the mitre, forefinger raised ----
     const up=lift+breath*.5;
-    const elbow=[-1.14,.08,3.02+up*.4], wrist=[-1.10,.20,3.84+up];
-    limb([-.50,-.02,3.04],elbow,.27,.25,patina);
-    limb(elbow,[-1.11,.18,3.66+up],.26,.14,patina);
-    limb([-1.11,.17,3.52+up],[-1.11,.18,3.72+up],.17,.23,rim);
-    limb([-1.11,.19,3.68+up],[-1.10,.22,3.92+up],.13,.17,skin);
-    limb([-1.10,.22,3.92+up],[-1.09,.24,4.16+up],.17,.13,skin);
-    const finger=(points,r)=>{ for (let i=1;i<points.length;i++) limb(points[i-1],points[i],r-(i-1)*.008,r-i*.008,skin,at,6); };
-    finger([[-1.15,.25,4.10+up],[-1.16,.27,4.46+up],[-1.11,.28,4.74+up],[-1.02,.28,4.84+up]],.066);
+    const armSwing=Math.sin(stride)*pace*.24+.38*draw-.32*follow;
+    const guard=(u,v,z)=>at(u,v+armSwing*Math.max(0,z-3.02),z-.19*follow*Math.max(0,z-3.02));
+    const elbow=[-1.14,.08,3.02+up*.4];
+    limb([-.50,-.02,3.04],elbow,.27,.25,patina,guard);
+    limb(elbow,[-1.11,.18,3.66+up],.26,.14,patina,guard);
+    limb([-1.11,.17,3.52+up],[-1.11,.18,3.72+up],.17,.23,rim,guard);
+    limb([-1.11,.19,3.68+up],[-1.10,.22,3.92+up],.13,.17,skin,guard);
+    limb([-1.10,.22,3.92+up],[-1.09,.24,4.16+up],.17,.13,skin,guard);
+    const finger=(points,r,place=at)=>{
+      for(let i=1;i<points.length;i++) limb(points[i-1],points[i],r-(i-1)*.008,r-i*.008,skin,place,6);
+    };
+    finger([[-1.15,.25,4.10+up],[-1.16,.27,4.46+up],[-1.11,.28,4.74+up],[-1.02,.28,4.84+up]],.066,guard);
     for (let i=0;i<3;i++) {
       const u=-1.05+i*.07, z=4.12-i*.09+up;
-      finger([[u,.26,z],[u+.20,.32,z+.08],[u+.24,.33,z-.10]],.052);
+      finger([[u,.26,z],[u+.20,.32,z+.08],[u+.24,.33,z-.10]],.052,guard);
     }
-    finger([[-1.04,.30,3.92+up],[-.86,.36,4.02+up],[-.80,.38,4.14+up]],.060);
+    finger([[-1.04,.30,3.92+up],[-.86,.36,4.02+up],[-.80,.38,4.14+up]],.060,guard);
 
     // ---- left arm and the book, held up before the shoulder -----------------
-    const back=wind*.34-(e.release||0)*.7, rise=wind*.46+breath;
+    const back=draw*.57-follow*.83, rise=draw*.62-follow*.19+breath;
     const move=(u,v,z)=>[u,v-back,z+rise];
     const low=[.96,.02-back*.4,2.22+rise*.4], hand=move(1.14,.42,2.56);
     limb([.52,-.02,3.04],low,.25,.23,patina);
@@ -174,7 +206,7 @@ const Grgur = (() => {
     }
 
     // ---- head, turned over the book ----------------------------------------
-    const turn=.78-wind*.4-(e.alert?.18:0), ct=Math.cos(turn), st=Math.sin(turn);
+    const turn=(e.alert?.49:.78)-draw*.45+follow*.25, ct=Math.cos(turn), st=Math.sin(turn);
     const head=(u,v,z)=>at(u*ct+v*st,.08+v*ct-u*st,z+breath);
     loft([[3.26,0,.00,.14,.14],[3.44,0,.05,.20,.21],[3.64,0,.06,.23,.23],[3.84,0,.04,.24,.23],[4.00,0,0,.22,.21]],skin,14,0,head);
     for (const side of [-1,1]) {

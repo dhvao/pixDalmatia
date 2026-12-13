@@ -1,6 +1,6 @@
 # pixDalmatia
 
-Explore Split in an isometric world drawn with coloured characters. New games and restarts begin on the Pjaca. The Split region spans **605 × 659 tiles**, with **97,128 walkable mainland tiles** and **6,078 on the islands**. A separate **47 × 52** map covers Kaptol, Dolac and Ban Jelačić Square in Zagreb.
+Explore Split in an isometric world drawn with coloured characters. New games and restarts begin on the Pjaca. The Split region spans **605 × 659 tiles**, with **96,867 walkable mainland tiles** and **6,078 on the islands**. A separate **47 × 52** map covers Kaptol, Dolac and Ban Jelačić Square in Zagreb.
 
 Follow the Riva west to the fishing boats at Matejuška. Turn inland through Veli Varoš and take Senjska to the pine-shaded terrace at Prva Vidilica. Paths through Marjan’s pines split for Bene on the north shore and for Kaštelet, Vila Dalmacija and the pebbles of Kašjuni to the south. North of the old town, tree-lined roads lead between the Kineski zid apartment blocks and the Karamanova towers to Poljud’s south entrance. You can walk onto the pitch. In Brodarica, the green, banded, rose and blue-grey apartment blocks stand joined round a court east of Joker, and across the next road rise Westgate and the taller **Dalmatia Tower** with AC Hotel Split. A yellow Promet Split bus stops in Spinut, a delivery truck serves the eastern districts, and a flatbed, minibus and airport coach work the roads north of Split. Cross with care, as moving traffic can end your run.
 
@@ -16,7 +16,7 @@ Gold pins mark activities and red pins mark danger. The destination menu groups 
 
 From the Pjaca, walk south through Voćni trg and past the Venetian tower to the Riva. Turn along the waterfront to see shuttered homes above the palace arches.
 
-Head east through Diocletian’s Palace, past the Peristil and Sv. Duje, to the working neighbourhoods beyond the market. Olive Court has a stone press and olive trees. The weavers hang cloth beside their stalls. Follow the shaded cloister to the ropewalk, then head south to hulls under construction and the beacon at the end of the Outer Mole. In the Peristil, the granite sphinx rests on its plinth and a stone keyhole waits for the **Palace Key**. Outside the Golden Gate stands Grgur Ninski. [City map and landmark coordinates](docs/maps.md)
+Head east through Diocletian’s Palace and its granite-columned Peristil. The bell tower of Sv. Duje rises beside the former mausoleum. Look up through the Vestibul’s oculus, or take the lane west to Jupiter’s temple and its headless sphinx. The Peristil’s sphinx rests near the **Palace Key** keyhole, and Grgur Ninski stands outside the Golden Gate. Beyond the Silver Gate, pass the Dominican church and Pazar, find the bakeries along Zagrebačka, and follow Radunica to the donkey monument and OŠ Lučac. On the waterfront, the domed Lučka kapetanija and Turistička palača flank the route to Gat sv. Nikole. [City map and landmark coordinates](docs/maps.md)
 
 Watch the water as you go: pods of dolphins leap in open water well off the coast, and in a few deep stretches a shark’s fin circles now and then. Cats wander the old town and the lanes around it, and run if something goes off nearby.
 

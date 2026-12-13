@@ -802,6 +802,15 @@ const MarjanArt=(()=>{
   }
   // The floating line that closes off the swimming water.
   function swimLine(mesh,o) {
+    if(o.course) {
+      for(const [i,[x,y]] of o.course.entries()) {
+        lathe(mesh,x,y,-.095,[[0,.06],[.06,.15],[.16,.18],[.25,.12],[.29,.035]],7,i%3===0?bright:buoyOrange);
+        if(i===0) continue;
+        const [px,py]=o.course[i-1];
+        box(mesh,(x+px)/2,(y+py)/2,.005,Math.hypot(x-px,y-py),.035,.035,bright,1,Math.atan2(y-py,x-px));
+      }
+      return;
+    }
     const e=edges(o);
     box(mesh,e.cx,e.cy,0,o.w,.04,.04,bright);
     for(let u=e.x0+.5;u<e.x1;u+=1) lathe(mesh,u,e.cy,-.05,[[0,.08],[.1,.18],[.26,.05]],7,u%3<1?buoyOrange:bright);
@@ -923,7 +932,7 @@ const MarjanArt=(()=>{
   // lying across its two tiles.
   function mooredBoat(mesh,o) {
     const e=edges(o), v=o.variant, along=o.w>=o.d;
-    const length=(along?o.w:o.d)*.94, angle=(along?0:Math.PI/2)+(v%2?Math.PI:0);
+    const length=(along?o.w:o.d)*.94, angle=o.heading ?? (along?0:Math.PI/2)+(v%2?Math.PI:0);
     const paint=hullColors[(v>>2)%hullColors.length], kind=v%7;
     if(kind===3) {
       const c=Math.cos(angle), s=Math.sin(angle);

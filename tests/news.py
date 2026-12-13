@@ -24,7 +24,7 @@ def player_destruction(page):
     page.keyboard.press("n")
     assert page.locator("#news").is_hidden()
     ids = page.evaluate("""Split.objects.map((o,i)=>({o,i}))
-      .filter(({o})=>o.type==='house' && o.w*o.d>=12 && o.x>=89 && o.x<=118 && o.y>=14 && o.y<=31)
+      .filter(({o})=>o.type==='radunicaHouse' && o.w*o.d>=12 && o.x>=97 && o.x<=140 && o.y>=9 && o.y<=35)
       .slice(0,6).map(({i})=>i)""")
     assert len(ids) == 6, ids
     page.evaluate("ids=>ids.forEach(i=>demolition.collapse(i))", ids[:4])

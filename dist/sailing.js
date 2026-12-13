@@ -2,7 +2,7 @@
 
 const Sailing=(()=>{
   const ports=[
-    {name:"Mandrač landing",land:{x:17.5,y:62.5},water:{x:17.5,y:65.5}},
+    {name:"Mandrač landing",land:{x:17.5,y:52.5},water:{x:17.5,y:55.5}},
     {name:"St Nicholas Island",land:{x:38.5,y:83.5},water:{x:38.5,y:80.5}},
     {name:"Gull Islet",land:{x:108.5,y:105.5},water:{x:108.5,y:102.5}},
     {name:"Hvar harbour",land:{x:-34.5,y:105.5+Hvar.DY},water:{x:-34.5,y:102.5+Hvar.DY}},
@@ -50,6 +50,43 @@ const Sailing=(()=>{
   const wreck={x:79.5,y:127.5,name:"Wreck of the Sirena"};
   const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
   const clamp=t=>Math.max(0,Math.min(1,t));
+  const localHull={length:2.45,width:.9};
+
+  // The outer edge of the bathing water, tucked in beside each beach.
+  function swimBoundaries(objects,water) {
+    const paths=[
+      [[155,69],[157,75],[173,78],[178,74]],
+      [[179,72],[182,76],[190,77],[193,74]],
+      [[193,73],[196,76],[201,75],[204,73]],
+      [[240,83],[245,87],[258,88],[264,85]],
+      [[-248,75],[-245,81],[-237,83],[-229,82]],
+      [[-225,-29],[-220,-33],[-207,-33],[-203,-29]],
+      [[-131,96],[-124,99],[-117,99],[-111,98]],
+      [[-190,89],[-187,95],[-178,98],[-172,95]]
+    ];
+    const afloat=(x,y)=>water(Math.floor(x),Math.floor(y));
+    for(const path of paths) {
+      let course=[];
+      const stamp=()=>{
+        if(course.length>=2) {
+          const xs=course.map(([x])=>x), ys=course.map(([,y])=>y);
+          const x=Math.floor(Math.min(...xs)), y=Math.floor(Math.min(...ys));
+          objects.push({type:"swimLine",x,y,w:Math.ceil(Math.max(...xs))-x+1,d:Math.ceil(Math.max(...ys))-y+1,variant:0,course});
+        }
+        course=[];
+      };
+      for(let i=1;i<path.length;i++) {
+        const [x,y]=path[i-1], [nx,ny]=path[i], length=Math.hypot(nx-x,ny-y);
+        for(let d=0;d<length;d+=.25) {
+          const px=x+(nx-x)*d/length, py=y+(ny-y)*d/length;
+          if(!afloat(px,py)) { stamp(); continue; }
+          const last=course.at(-1);
+          if(!last || Math.hypot(last[0]-px,last[1]-py)>=1.3) course.push([px,py]);
+        }
+      }
+      stamp();
+    }
+  }
 
   // ------------------------------------------------------------------ waves
   // Transient waves on the sea, never baked: rings of swell and foam that
@@ -74,7 +111,8 @@ const Sailing=(()=>{
       if(!was || dt<=0) return;
       const moved=Math.hypot(b.x-was.x,b.y-was.y), speed=moved/dt;
       if(speed<.6 || moved>3) { bows.delete(b); return; }
-      const fx=-Math.sin(b.angle), fy=Math.cos(b.angle);
+      const fx=b.local?(b.x-was.x)/moved:-Math.sin(b.angle);
+      const fy=b.local?(b.y-was.y)/moved:Math.cos(b.angle);
       bows.set(b,{area,x:b.x,y:b.y,fx,fy,speed,beam,length,big,fresh:true});
       const state=b.wakeState ??= {carry:0,count:0};
       state.carry+=moved;
@@ -234,7 +272,192 @@ const Sailing=(()=>{
     Hvar.stamp({fill,place,tile});
     place("wreck",77,126,5,3,null);
   }
-  function create(area) {
+  // Short berth approaches open onto a shared set of offshore routes.
+  function coastalTraffic(area,water,otherVessels,rand) {
+    const point=([x,y])=>({x,y});
+    const coastalPorts=[
+      {mouth:[-16,107], slips:[96,102].flatMap(y=>[-41.5,-39.5,-33.5,-31.5].flatMap(x=>[-1,1].map(side=>{
+        const aisle=y+.5+side*2.75;
+        const exit=x<-38?[[-44.5,aisle],[-44.5,89.5],[-28.5,89.5]]:[[-28.5,aisle],[-28.5,92.5]];
+        return [[x,y+.5+side*1.6],[x,aisle],...exit,[-20.5,92.5]];
+      })))},
+      {mouth:[208,94], slips:[214,221,228,234].flatMap(x=>[-1,1].map(side=>
+        [[x+.5+side*1.55,73.5],[x+.5+side*1.55,78.5],[211.5,78.5],[211.5,82],[208,83.5]]))},
+      {mouth:[-34,172], slips:[-44.5,-40.5,-28.5,-24.5].map(x=>[[x,183.5],[x,178.5]])}
+    ];
+    const offshore=[[-15,129],[21,146],[86,145],[128,126],[176,108],[-34,157]].map(p=>({...point(p),atSea:true}));
+    const harborEntries=[0,4,5];
+    const berths=coastalPorts.flatMap((harbor,port)=>harbor.slips.map(slip=>{
+      const inward=[...slip,harbor.mouth].map(point);
+      const home=inward.shift();
+      return {home,out:inward,port,angle:Math.atan2(home.y-inward[0].y,home.x-inward[0].x)};
+    }));
+    const random=items=>items[Math.floor(rand()*items.length)];
+    const clear=(a,b)=>{
+      const count=Math.max(1,Math.ceil(distance(a,b)*3));
+      for(let i=0;i<=count;i++) {
+        const x=a.x+(b.x-a.x)*i/count,y=a.y+(b.y-a.y)*i/count;
+        if(!water(Math.floor(x),Math.floor(y))) return false;
+      }
+      return true;
+    };
+    const connected=berths.filter(berth=>{
+      const points=[berth.home,...berth.out,offshore[harborEntries[berth.port]]];
+      return points.slice(1).every((p,i)=>clear(points[i],p));
+    });
+    const fleet=connected.filter((_,i)=>i%4!==2).map((home,id)=>({id,home,variant:7+id*13,local:true,maritime:true,hp:1}));
+    const locks=new Map();
+    let dispatch=0;
+    function reset() {
+      dispatch=.5;
+      locks.clear();
+      for(const berth of connected) berth.owner=null;
+      for(const b of fleet) {
+        Object.assign(b,b.home.home,{angle:b.home.angle,berth:b.home,state:"moored",course:[],speed:0,delay:0,
+          hull:100,sink:0,scuttled:false,impact:0,impactSide:1,wakeState:null});
+        b.berth.owner=b;
+      }
+    }
+
+    const leg=(a,p)=>{
+      const d=distance(a,p), offset=Math.min(1.6,d/8);
+      if(!offset) return [p];
+      const mid={x:(a.x+p.x)/2-(p.y-a.y)*offset/d,y:(a.y+p.y)/2+(p.x-a.x)*offset/d,atSea:true};
+      return clear(a,mid) && clear(mid,p)?[mid,p]:[p];
+    };
+    function offshoreRoute(from,to) {
+      const route=[];
+      if(from===5 && to!==5) { route.push(...leg(offshore[5],offshore[0])); from=0; }
+      const end=to===5?0:to, direction=end>=from?1:-1;
+      for(let i=from;i!==end;i+=direction) route.push(...leg(offshore[i],offshore[i+direction]));
+      if(to===5 && from!==5) route.push(...leg(offshore[0],offshore[5]));
+      return route;
+    }
+    function depart(b) {
+      const {berth}=b, start=harborEntries[berth.port];
+      const vacant=connected.filter(d=>!d.owner && d.port!==berth.port);
+      const visiting=vacant.length && rand()<.45;
+      const goal=visiting?random(vacant):berth;
+      const fish=!visiting && rand()<.62;
+      const via=visiting?harborEntries[goal.port]:random(start===4?[2,3]:[1,2]);
+      const previous=berth.out.at(-1);
+      const sailing=[...leg(previous,offshore[start]),...offshoreRoute(start,via)];
+      const returning=visiting?[]:offshoreRoute(via,start);
+      if(fish) {
+        const bearing=b.id*2.4, range=3+rand()*5, mark=offshore[via];
+        const spot={x:mark.x+Math.cos(bearing)*range,y:mark.y+Math.sin(bearing)*range};
+        if(clear(mark,spot)) { sailing.push(spot); returning.unshift(mark); }
+      }
+      goal.owner=b;
+      locks.set(berth.port,b);
+      Object.assign(b,{state:"departing",course:berth.out.slice(),sailing,returning,goal,fish,
+        cruiseSpeed:4.2+rand()*2.6,delay:0});
+    }
+    function arrive(b) {
+      const {goal}=b;
+      if(locks.has(goal.port)) return;
+      locks.set(goal.port,b);
+      b.course=[...goal.out].reverse().concat(goal.home);
+      b.state="docking";
+    }
+    function nextLeg(b) {
+      if(b.state==="departing") {
+        locks.delete(b.berth.port);
+        if(b.berth!==b.goal) b.berth.owner=null;
+        b.berth=null;
+        b.course=b.sailing;
+        b.state="sailing";
+      } else if(b.state==="sailing" && b.fish) {
+        b.state="fishing";
+        b.delay=14+rand()*21;
+      } else if(b.state==="sailing" && b.returning.length) {
+        b.course=b.returning;
+        b.state="returning";
+      } else if(b.state==="sailing" || b.state==="returning") {
+        b.state="waiting";
+      } else if(b.state==="docking") {
+        locks.delete(b.goal.port);
+        Object.assign(b,{state:"moored",angle:b.goal.angle,berth:b.goal,goal:null,delay:17+rand()*25});
+      }
+    }
+
+    function hullGap(o,x,y) {
+      const dx=x-o.x,dy=y-o.y;
+      if(!o.cruise && !o.great && !o.marina && !o.local) return Math.hypot(dx,dy);
+      const c=Math.cos(o.angle),s=Math.sin(o.angle);
+      const length=o.great?8.6:o.cruise?5.2:o.local?localHull.length/2:1.8;
+      const beam=o.great?3:o.cruise?1.5:o.local?localHull.width/2:.75;
+      const along=dx*c+dy*s, across=dy*c-dx*s;
+      return o.local?Math.hypot(Math.max(0,Math.abs(along)-length),Math.max(0,Math.abs(across)-beam)):
+        Math.hypot(Math.max(0,Math.abs(along)-beam),Math.max(0,Math.abs(across)-length));
+    }
+    function step(dt,visible) {
+      dispatch-=dt;
+      if(dispatch<=0) {
+        dispatch=3+rand()*3;
+        const ready=fleet.filter(b=>!b.sink && b.state==="moored" && b.delay<=0 && !locks.has(b.berth.port));
+        const underway=fleet.filter(b=>!b.sink && b.state!=="moored").length;
+        if(underway<5 && ready.length) depart(random(ready));
+      }
+      const occupied=otherVessels(), atSea=[...occupied,...fleet];
+      for(const b of fleet) {
+        if(b.sink) {
+          if(b.berth?.owner===b) b.berth.owner=null;
+          if(b.goal?.owner===b) b.goal.owner=null;
+          for(const [port,boat] of locks) if(boat===b) locks.delete(port);
+          continue;
+        }
+        b.delay-=dt;
+        if(b.state==="waiting") arrive(b);
+        if(b.state==="fishing" && b.delay<=0) {
+          b.course=b.returning;
+          b.state="returning";
+        }
+        const goal=b.course[0];
+        if(!goal) { b.speed=0; continue; }
+        const gap=distance(b,goal), heading=Math.atan2(goal.y-b.y,goal.x-b.x);
+        const harbor=b.state==="departing" || b.state==="docking";
+        // Boats on opposite tracks turn past an offshore mark on their own side.
+        if(goal.atSea && gap<3.2) {
+          b.course.shift();
+          if(!b.course.length) nextLeg(b);
+          continue;
+        }
+        const backing=b.state==="departing" && goal===b.berth.out[0];
+        const speed=harbor?2.25:b.cruiseSpeed, travel=Math.min(gap,speed*dt);
+        const nearby=(harbor?occupied:atSea).filter(o=>o!==b && !o.sink &&
+          Math.abs(o.x-b.x)<(o.great?12:8) && Math.abs(o.y-b.y)<(o.great?12:8));
+        let courseAngle=heading, nx=b.x, ny=b.y, advanced=false;
+        for(const offset of harbor?[0]:[0,.65,-.65,1.3,-1.3,1.8,-1.8]) {
+          courseAngle=heading+offset;
+          nx=b.x+Math.cos(courseAngle)*travel;
+          ny=b.y+Math.sin(courseAngle)*travel;
+          if(!water(Math.floor(nx),Math.floor(ny)) || nearby.some(o=>{
+            const next=hullGap(o,nx,ny);
+            return next<(o.local?1.25:1.1) && next<hullGap(o,b.x,b.y)-.00001;
+          })) continue;
+          advanced=true;
+          break;
+        }
+        if(!advanced) { b.speed=0; continue; }
+        const desire=courseAngle+(backing?Math.PI:0)-b.angle;
+        const turn=Math.atan2(Math.sin(desire),Math.cos(desire));
+        b.angle+=Math.sign(turn)*Math.min(Math.abs(turn),dt*(harbor?3:2.4));
+        if(harbor && Math.abs(turn)>1.2) { b.speed=0; continue; }
+        b.speed=speed;
+        b.x=nx; b.y=ny;
+        if(travel===gap && courseAngle===heading) {
+          b.course.shift();
+          if(!b.course.length) nextLeg(b);
+        }
+        if(visible(b)) waves.wake(area,b,dt,{length:.8,beam:.36});
+      }
+    }
+    reset();
+    return {fleet,reset,step};
+  }
+
+  function create(area,{rand=Math.random}={}) {
     // Reserve water on both sides of the keel, including the decorative moorings.
     const {west,north,width,height}=area;
     const index=(x,y)=>(y-north)*width+x-west;
@@ -257,6 +480,7 @@ const Sailing=(()=>{
     const fleet=marina.map(spec=>({...spec,maritime:true,marina:true,hp:1}));
     let boat;
     let transferBerth;
+    const locals=coastalTraffic(area,water,()=>[tender,cruise,...fleet,...(great.launched?[great]:[])],rand);
     function clearance(x,y,r) {
       const col=x-west,row=y-north;
       if(col<r || row<r || col+r>=width || row+r>=height) return false;
@@ -300,6 +524,7 @@ const Sailing=(()=>{
       Object.assign(cruise,berth.dock || berth.water,{angle:berth.angle ?? Math.PI/2,berth,port:berth.land?berth:null,afloat:false,course:[],attack:0,moving:false});
     }
     function reset() {
+      locals.reset();
       boat=tender;transferBerth=null;
       Object.assign(great,condition(),Works.berth,{crane:{...Works.craneStowed},angle:Math.PI/2,launched:false,port:null,afloat:false,course:[],attack:0,moving:false});
       Object.assign(cruise,condition());
@@ -471,7 +696,7 @@ const Sailing=(()=>{
     function obstruction(point,ux,uy) {
       const reach=boat===cruise?5.25:boat===great?8.8:1.65;
       const width=boat===cruise?1.25:boat===great?3.1:.46;
-      const other=[tender,cruise,great,...fleet].filter(v=>v!==boat && !v.sink && (!v.great || v.launched));
+      const other=[cruise,great].filter(v=>v!==boat && !v.sink && (!v.great || v.launched));
       for (const f of boat===great?[.2,.45,.7,.9,1]:[.35,.72,1]) for (const side of f===1?[0]:[-1,0,1]) {
         const x=point.x+ux*reach*f-uy*width*side,y=point.y+uy*reach*f+ux*width*side;
         if (!sea(Math.floor(x),Math.floor(y)) || reefNear(x,y,.13) ||
@@ -479,7 +704,22 @@ const Sailing=(()=>{
       }
       return null;
     }
-    function step(dt,player) {
+      const smallBoats=[tender,...fleet,...locals.fleet];
+    function smallBoatContact(point) {
+      const hull={...point,length:boat.great?17.2:boat.cruise?10.4:boat.marina?3.7:3,
+        width:boat.great?6:boat.cruise?3:boat.marina?1.45:1.05,angle:boat.angle+Math.PI/2};
+      for(const v of smallBoats) {
+        if(v===boat || v.sink || v.attack || Math.abs(hull.x-v.x)>11 || Math.abs(hull.y-v.y)>11) continue;
+        const target=v.local?{x:v.x,y:v.y,angle:v.angle,...localHull}:{x:v.x,y:v.y,length:v.marina?3.7:3,
+          width:v.marina?1.45:1.05,angle:v.angle+Math.PI/2};
+        if(!Traffic.overlap(hull,target)) continue;
+        // A boat left alongside can move away freely even if the hulls touch.
+        if(distance(point,v)>=distance(boat,v)) continue;
+        return v;
+      }
+      return null;
+    }
+    function step(dt,player,onSink=()=>{}) {
       if(!boat.afloat) return false;
       boat.impact=Math.max(0,boat.impact-dt);
       if (boat.sink) { boat.sink+=dt; return boat.sink>=3.6; }
@@ -530,6 +770,23 @@ const Sailing=(()=>{
         const ease=Math.max(boat===great?.12:.14,Math.min(1,Math.cos(off))), travel=Math.min(d,remaining*ease);
         const candidate={x:boat.x+ux*travel,y:boat.y+uy*travel};
         const contact=boat.direct && obstruction(candidate,ux,uy);
+        const rammed=boat.direct && !contact && smallBoatContact(candidate);
+        if(rammed) {
+          const speed=(boat.direct?boat.speed:top)*ease;
+          const side=(boat.x-rammed.x)*uy-(boat.y-rammed.y)*ux<0?-1:1;
+          boat.impact=rammed.impact=.65;
+          boat.impactSide=-side;
+          rammed.impactSide=side;
+          boat.splash={x:(boat.x+rammed.x)/2,y:(boat.y+rammed.y)/2};
+          if(speed>=2.1) {
+            boat.hull=Math.max(0,boat.hull-Math.round(speed*(boat.great?.8:1.8)));
+            if(!boat.hull) sinkVessel(boat,true);
+            sinkVessel(rammed);
+            onSink(rammed);
+          }
+          boat.course=[]; boat.moving=false; boat.speed=0;
+          break;
+        }
         if (contact) {
           if (boat.impact===0) {
             boat.hull=Math.max(0,boat.hull-Math.round((15+boat.speed*3.1)*(boat===great?.35:1)));
@@ -559,7 +816,7 @@ const Sailing=(()=>{
     // down where it lies and stays down until Restart. The liner's hull is
     // twice as tough. If it is the boat the hero is sailing, the hit is
     // marked `aboard` and game.js calls `abandon`. Returns what was hit.
-    const vessels=()=>[tender,cruise,great,...fleet].filter(v=>!v.great || v.launched);
+    const vessels=()=>[tender,cruise,great,...fleet,...locals.fleet].filter(v=>!v.great || v.launched);
     function blast(x,y,reach=3.5) {
       const hit=[];
       for(const v of vessels()) {
@@ -572,13 +829,14 @@ const Sailing=(()=>{
         v.impact=.65; v.impactSide=(x-v.x)*c+(y-v.y)*s>0?-1:1;
         const sunk=v.hull===0;
         const aboard=sunk && v===boat && boat.afloat;
-        if(sunk) {
-          v.sink=.001; v.course=[]; v.moving=false; v.speed=0;
-          if(!aboard) scuttle(v);
-        }
+        if(sunk) sinkVessel(v,aboard);
         hit.push({vessel:v,sunk,aboard});
       }
       return hit;
+    }
+    function sinkVessel(v,aboard=false) {
+      Object.assign(v,{hull:0,sink:.001,course:[],moving:false,speed:0});
+      if(!aboard) scuttle(v);
     }
     function scuttle(v) {
       v.scuttled=true; v.port=null;
@@ -624,7 +882,7 @@ const Sailing=(()=>{
         if(v.scuttled) v.sink=Math.min(3.45,v.sink+dt);
       }
     }
-    return {boat:tender,cruise,great,marina:fleet,reefs,boardable,get active(){return boat;},
+    return {boat:tender,cruise,great,marina:fleet,locals,reefs,boardable,get active(){return boat;},
       canTransfer,boardCruise,reset,board,canBoard,land,nearbyPort,setCourse,sailToLand,helmTo,step,
       blast,abandon,drift,vessels,park,unpark,refresh:survey};
   }
@@ -836,13 +1094,28 @@ const Sailing=(()=>{
     return mesh;
   }
   function boatModel(b,t,calm) {
-    let mesh=b.marina?marinaBoat(b,calm?0:t):b.cruise?Sailing.liner(b,t):b.great?Works.ship(Works.sections.length,b.x,b.y,b.angle-Math.PI/2,[],b.crane):Sailing.vessel(b,t);
+    let mesh;
+    if(b.local) {
+      mesh=[];
+      MarjanArt.draw(mesh,{type:"mooredBoat",x:b.x-1.3,y:b.y-.6,w:2.6,d:1.2,variant:b.variant,heading:b.angle});
+      if(b.state==="fishing") {
+        const c=Math.cos(b.angle),s=Math.sin(b.angle),x=b.x-.35*c,y=b.y-.35*s;
+        World.box(mesh,x,y,.37,.19,.22,.3,wood,1,b.angle);
+        World.box(mesh,x,y,.67,.15,.15,.14,linen,1,b.angle);
+        World.lathe(mesh,x-1.05*s,y+1.05*c,-.03,[[0,.05],[.09,.06],[.15,.02]],5,coral);
+      }
+      if(!calm && !b.sink) {
+        const bob=Math.sin(t*1.8+b.id)*.045;
+        for(const face of mesh) face.vertices=face.vertices.map(([x,y,z])=>[x,y,z+bob]);
+      }
+    } else mesh=b.marina?marinaBoat(b,calm?0:t):b.cruise?Sailing.liner(b,t):b.great?Works.ship(Works.sections.length,b.x,b.y,b.angle-Math.PI/2,[],b.crane):Sailing.vessel(b,t);
     if (!b.sink && !b.impact && !b.aground) return mesh;
     const progress=clamp(b.sink/3.45);
     // Aground she heels over, and rolls while the engines work her.
     const heel=b.aground ? .07+(calm || !b.aground.pulling ? 0 : Math.sin(b.aground.work*5)*.035) : 0;
     const list=b.impactSide*(progress*.7+heel+(calm?0:Math.sin(b.impact*23)*b.impact*.16));
-    const sink=(b.cruise?6:4)*progress*progress, angle=b.angle;
+    const sink=(b.cruise?6:4)*progress*progress;
+    const angle=b.local?b.angle-Math.PI/2:b.angle;
     const c=Math.cos(angle),s=Math.sin(angle),roll=Math.sin(list),cos=Math.cos(list);
     const out=[];
     for (const face of mesh) {
@@ -914,5 +1187,5 @@ const Sailing=(()=>{
       bulb(side*.66,1.12,1.12,.197,.105,ink);
     }
   }
-  return {ports,berths,wreck,shoals,greatPort,stamp,create,vessel,liner,boatModel,shoalModel,distance,portForLand,waves};
+  return {swimBoundaries,ports,berths,wreck,shoals,greatPort,stamp,create,vessel,liner,boatModel,shoalModel,distance,portForLand,waves};
 })();

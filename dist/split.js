@@ -66,13 +66,9 @@ const Split = (() => {
     {name:"Podrumi",title:"Podrumi · Palace Cellars",approach:[45,43],bounds:[41,43,49,45],labelOffset:[24,4]},
     {name:"Papalićeva palača",title:"Papalićeva palača · Split City Museum",approach:[54,21],bounds:[50,15,59,23],labelOffset:[0,-4]},
     {name:"Etnografski muzej",title:"Etnografski muzej · Ethnographic Museum",approach:[54,38],bounds:[51,37,60,42],labelOffset:[48,8]},
-    {name:"Pazar",title:"Pazar · Green Market",approach:[73,27],labelOffset:[0,16]},
+    {name:"Pazar",title:"Pazar · Green Market",approach:[83,24],bounds:[69,8,88,26],labelOffset:[0,16]},
     {name:"Riva",approach:[43,50],labelOffset:[0,16]},
-    {name:"Mandrač",approach:[12,56],labelOffset:[0,16]},
-    {name:"Olive Court",approach:[101,12],labelOffset:[0,16]},
-    {name:"Weavers’ Square",approach:[106,30],labelOffset:[0,16]},
-    {name:"Cloister Garden",approach:[136,13],labelOffset:[0,16]},
-    {name:"Ropewalk",approach:[137,39],labelOffset:[0,16]},
+    {name:"Mandrač",approach:[12,50],bounds:[1,50,30,60],labelOffset:[0,16]},
     {name:"Shipwrights’ Quay",approach:[111,64],labelOffset:[0,16]},
     {name:"Outer Mole",approach:[141,76],labelOffset:[0,16]}
   ];
@@ -89,6 +85,13 @@ const Split = (() => {
     objects.push({type,x,y,w,d,variant});
     if (code) fill(x,y,w,d,code);
   }
+  function lane(points,size,code) {
+    for (let i=1;i<points.length;i++) {
+      const [ax,ay]=points[i-1], [bx,by]=points[i], steps=Math.max(Math.abs(bx-ax),Math.abs(by-ay));
+      for (let j=0;j<=steps;j++)
+        fill(Math.round(ax+(bx-ax)*j/steps),Math.round(ay+(by-ay)*j/steps),size,size,code);
+    }
+  }
   function terrace(x,y,length,depth,seed) {
     let used=0, i=0;
     while (used<length-2) {
@@ -104,8 +107,6 @@ const Split = (() => {
   fill(12,23,156-12,3,"s");
   fill(43,0,4,47,"s"); fill(14,19,10,11,"q"); fill(40,26,10,12,"q");
   fill(0,47,156,6,"q"); fill(0,52,156,1,"k");
-  fill(4,53,3,10,"j"); fill(4,60,15,3,"j"); fill(11,53,2,6,"j");
-  fill(73,53,3,11,"j"); fill(73,61,11,3,"j");
 
   // Marmontova leads from the theatre to the Riva, between Republic Square
   // and the fish market. The square opens south, with a side passage to the street.
@@ -117,9 +118,7 @@ const Split = (() => {
   // The fruit square sits one turning inland from the Riva, south of the Pjaca.
   fill(12,34,11,9,"q"); fill(20,30,2,4,"s"); fill(18,43,3,4,"s");
 
-  // Eastern neighbourhoods follow the old Roman road and the working harbour.
-  fill(99,0,3,47,"s"); fill(126,4,3,43,"s"); fill(88,37,65,4,"s");
-  fill(96,8,16,8,"q"); fill(100,26,14,9,"q"); fill(131,7,16,12,"q");
+  // The working harbour east of the old town.
   fill(89,53,38,13,"k"); fill(105,66,13,4,"j");
   // The headland that carries the port south and closes Bačvice bay on the west:
   // quays on the harbour side, a park and promenade above the beach.
@@ -138,16 +137,9 @@ const Split = (() => {
   // A roofscape of attached dwellings broken by stepped lanes and small courts.
   for (const [x,y,l,d,seed] of [
     [18,9,5,6,15],
-    [68,3,18,5,30],[70,11,15,4,36],
     [12,26,3,5,40],[12,42,3,3,47],
     [26,14,8,6,53],[35,14,7,5,54],[29,21,12,2,55],[60,14,5,8,56],[27,26,11,4,62],
-    [28,37,10,5,67],[59,36,6,6,69],
-    [71,17,15,4,73],[79,28,7,6,78],[68,36,9,4,82],[81,36,4,4,83],[69,42,8,4,86],[82,42,5,4,87],
-    [88,1,10,5,90],[103,1,21,5,93],[131,2,15,4,96],
-    [88,9,7,6,98],[114,8,10,6,101],[148,9,6,6,104],
-    [89,16,8,5,107],[104,16,19,5,109],[130,18,22,3,114],
-    [88,27,10,6,117],[115,27,10,7,120],[131,27,21,6,123],
-    [88,41,10,5,128],[104,42,18,4,132],[131,43,20,3,135]
+    [28,37,10,5,67],[59,36,6,6,69]
   ]) terrace(x,y,l,d,seed);
 
   // Trg Gaje Bulata (art in gaje-bulata.js), by the real compass: the theatre
@@ -197,13 +189,13 @@ const Split = (() => {
   for (const y of [12,45]) {
     place("wall",24,y,18,1,"w",y===45?2:0);
     place("wall",48,y,19,1,"w",y===45?2:0);
-    place("gate",42,y,6,1,null,y===12?0:2);
+    place("gate",42,y,6,1,null,y===12?3:4);
     for (const post of [42,47]) fill(post,y,1,1,"w");
   }
   for (const x of [24,66]) {
     place("wall",x,13,1,9,"w",1);
     place("wall",x,27,1,18,"w",1);
-    place("gate",x,22,1,5,null,1);
+    place("gate",x,22,1,5,null,x===24?5:6);
     for (const post of [22,26]) fill(x,post,1,1,"w");
   }
   for (const x of [23,65]) for (const y of [11,44]) place("tower",x,y,3,3,"w");
@@ -215,10 +207,10 @@ const Split = (() => {
   place("arnir",36,2,5,4,"c");
   place("arnirTower",40,1,2,2,"c");
   place("bishopPlinth",42,6,3,1,"c");
-  place("temple",31,31,5,5,"c");
+  place("temple",31,31,5,5,"c",1);
   place("cathedral",52,27,7,7,"c"); place("campanile",49,29,3,3,"c");
   for (const x of [40,48]) {
-    for (const y of [26,28,30,32,34]) place("column",x,y,1,1,"c");
+    for (const y of [26,28,30,32,34]) place("column",x,y,1,1,"c",1);
     place("colonnade",x,26,1,9,null);
   }
   place("protiron",41,35,7,2,null);
@@ -241,28 +233,14 @@ const Split = (() => {
   place("loggia",14,17,7,2,"c");
   place("clock",22,26,2,2,"c");
   place("rosette",16,21,5,5,null);
-  place("rosette",42,28,5,5,null);
+  place("rosette",42,28,5,5,null,1);
   place("fountain",16,27,2,2,"c");
 
-  for (const [x,y] of [[70,22],[75,22],[75,29],[70,33],[75,33]])
-    place("stall",x,y,3,2,"m",x+y);
   for (const x of [5,14,22,30,38,51,60,69,79,85]) place("palm",x,49,1,1,"t");
   for (const x of [8,26,35,55,64,82]) place("bench",x,51,2,1,"m");
   for (const [x,v] of [[10,0],[16,0],[53,2],[60,2],[77,1]]) place("cafe",x,47,3,2,"m",v);
   for (const x of [3,9,20,32,45,58,70,80,86]) place("bollard",x,52,1,1,"m");
-  for (const [x,y,w,d,v] of [[7,56,3,1,0],[14,56,4,2,1],[19,58,5,2,2],
-    [35,56,5,2,1],[53,58,5,2,0],[67,55,5,2,2],[77,57,5,2,1],[30,63,7,2,3]])
-    place("boat",x,y,w,d,null,v);
 
-  // Courtyards keep their working fixtures clear of walkable entrances.
-  for (const [x,y] of [[96,8],[107,8],[108,13],[132,8],[142,8],[142,16]])
-    place("olive",x,y,2,2,"t");
-  place("press",95,13,3,2,"m");
-  place("pergola",131,11,4,6,null);
-  for (const x of [131,134]) for (const y of [11,16]) fill(x,y,1,1,"c");
-  place("fountain",138,11,2,2,"c"); place("bench",137,16,2,1,"m");
-  for (const x of [104,110]) { place("stall",x,26,3,2,"m",x); place("loom",x,32,3,2,"m",x); }
-  for (const x of [130,140,148]) place("ropeRack",x,35,4,2,"m");
   for (const x of [89,98,107,118,129,141,152]) place("palm",x,49,1,1,"t");
   for (const x of [94,115,133,145]) place("cafe",x,47,3,2,"m",x);
   // The city port: the coach station, then the derelict Dalmacijavino works
@@ -273,8 +251,6 @@ const Split = (() => {
   place("portCarPark",100,60,22,4,null);
   PortSplit.parking(place);
   for (const x of [92,101,117,124]) place("bollard",x,65,1,1,"m");
-  for (const [x,y,w,d,v] of [[88,67,6,2,2],[99,69,5,2,1],[120,69,7,2,3]])
-    place("boat",x,y,w,d,null,v);
   place("harbourLight",143,93,3,3,"c");
   // Pines, salt cedars and two old villas on the headland.
   place("bacviceVilla",137,56,4,4,"h",1); place("bacviceVilla",145,53,4,4,"h",3);
@@ -298,6 +274,8 @@ const Split = (() => {
   place("bacviceQuay",136,53,16,44,null);
   place("bollard",138,84,1,1,"m"); place("bollard",140,92,1,1,"m");
 
+  // Lučac, the market and the quay east of the palace (art in lucac.js).
+  Lucac.stamp({fill,place,lane,tile:(x,y)=>grid[y-north]?.[x-west]});
   Neighbourhoods.build({fill,place,terrace,tile:(x,y)=>grid[y-north]?.[x-west]});
   RegionalArt.cityPort({fill,place,tile:(x,y)=>grid[y-north]?.[x-west]});
   // Cats and gulls on the old town's paving and quays (no collision).
@@ -306,7 +284,7 @@ const Split = (() => {
   Details.seal({fill,tile:(x,y)=>grid[y-north]?.[x-west]},{west,north,width,height},
     {x:Math.floor(start.x),y:Math.floor(start.y)});
   sites.push(...CityPlan.sites,...EastSplit.sites,...Neighbourhoods.sites,...Marjan.sites);
-  sites.push(...RegionalArt.portSites);
+  sites.push(...RegionalArt.portSites,...Lucac.sites);
   sites.push(...Hvar.sites);
   sites.push(...Solin.sites,...Kastela.sites,...Bunker.sites);
   Sailing.stamp(fill,place,(x,y)=>grid[y-north]?.[x-west]);
@@ -350,6 +328,7 @@ const Split = (() => {
   for(const o of objects) if(["boat","ferry","seaRock","portLiner","portCatamaran","mooredBoat","yacht","researchShip"].includes(o.type)) {
     for(let y=o.y;y<o.y+o.d;y++) for(let x=o.x;x<o.x+o.w;x++) mooredHulls.add(y*width+x);
   }
+  Sailing.swimBoundaries(objects,(x,y)=>grid[y-north]?.[x-west]==="~" && !mooredHulls.has(y*width+x));
   const rows=grid.map(r=>r.join(""));
   const tile=(x,y)=>rows[y-north]?.[x-west] ?? " ";
   // "x" is rubble left by a collapsed building (see demolition.js). It is never
@@ -397,11 +376,7 @@ const Split = (() => {
     else if (x>=88 && y>=53) name="Shipwrights’ Quay";
     else if (y>=53) name="Mandrač";
     else if (y>=46) name="Riva";
-    else if (x>=128 && y<20) name="Cloister Garden";
-    else if (x>=128 && y>=34) name="Ropewalk";
-    else if (x>=88 && y<17) name="Olive Court";
-    else if (x>=99 && x<115 && y>=25 && y<37) name="Weavers’ Square";
-    else if (x>67 && x<88 && y>21 && y<36) name="Pazar";
+    else if (x>67 && x<88 && y<46) name="Pazar";
     else if (x>=12 && x<23 && y>=34 && y<43) name="Voćni trg";
     else if (x<24) name=y>17 && y<31 && x>12?"Pjaca":"Varoš";
     else if (x>66) name="Lučac";
@@ -425,7 +400,7 @@ const Split = (() => {
     // building can later be cracked, scorched or demolished on its own.
     for (const item of objects) {
       const from=mesh.length;
-      if(!RegionalArt.draw(mesh,item) && !EastSplit.draw(mesh,item) && !Koteks.draw(mesh,item) && !Bacvice.draw(mesh,item) &&
+      if(!RegionalArt.draw(mesh,item) && !Lucac.draw(mesh,item) && !EastSplit.draw(mesh,item) && !Koteks.draw(mesh,item) && !Bacvice.draw(mesh,item) &&
         !Brodarica.draw(mesh,item) && !GajeBulata.draw(mesh,item) && !Marmontova.draw(mesh,item) && !PortSplit.draw(mesh,item) &&
         !Hvar.draw(mesh,item) && !MarjanArt.draw(mesh,item) && !Solin.draw(mesh,item) && !Priko.draw(mesh,item) && !Stations.draw(mesh,item) && !Details.draw(mesh,item) && !Bunker.draw(mesh,item)) Dalmatia.draw(mesh,item);
       item.faces=[from,mesh.length];

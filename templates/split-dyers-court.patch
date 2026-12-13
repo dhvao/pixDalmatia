@@ -9,16 +9,16 @@
    let height=389, north=-224;
    const start={x:18.5,y:24.5};
    const grid=Array.from({length:height},()=>Array(width).fill("~"));
-@@ -63,6 +63,7 @@
-     {name:"Cloister Garden",approach:[136,13],labelOffset:[0,16]},
-     {name:"Ropewalk",approach:[137,39],labelOffset:[0,16]},
+@@ -70,6 +70,7 @@
+     {name:"Riva",approach:[43,50],labelOffset:[0,16]},
+     {name:"Mandrač",approach:[12,50],bounds:[1,50,30,60],labelOffset:[0,16]},
      {name:"Shipwrights’ Quay",approach:[111,64],labelOffset:[0,16]},
 +    {name:"Dyers’ Court",approach:[271,26],bounds:[265,19,277,37],labelOffset:[0,11]},
      {name:"Outer Mole",approach:[141,76],labelOffset:[0,16]}
    ];
    const mapColors={p:"#b5a78d",s:"#e3d1ae",k:"#c9b894",q:"#e7d5b5","~":"#3a8494",
-@@ -285,6 +286,12 @@
- 
+@@ -278,6 +279,12 @@
+   Lucac.stamp({fill,place,lane,tile:(x,y)=>grid[y-north]?.[x-west]});
    Neighbourhoods.build({fill,place,terrace,tile:(x,y)=>grid[y-north]?.[x-west]});
    RegionalArt.cityPort({fill,place,tile:(x,y)=>grid[y-north]?.[x-west]});
 +  fill(265,19,12,18,"p"); fill(260,23,17,3,"s");
@@ -32,10 +32,11 @@
    // Dense blocks can enclose a lawn. Make any unreachable floor unwalkable grass.
 --- a/dist/dalmatia.js
 +++ b/dist/dalmatia.js
-@@ -1969,6 +1969,16 @@
+@@ -2092,6 +2092,16 @@
+       lathe(mesh,cx,cy,3.75,[[0,.58],[.89,.58]],8,canvasCloth[1]);
        for (const dx of [-.46,.46]) for (const dy of [-.46,.46]) block(dx,dy,3.69,.10,.10,1.06,iron);
        lathe(mesh,cx,cy,4.72,[[0,.93],[.13,.91],[.57,.17]],8,roofs[0]); return;
-     }
++    }
 +    if (type==="dyeVat") {
 +      // Centre the stone tub on the same 2 × 2 footprint marked on the map.
 +      block(0,0,.05,1.89,1.79,.17,limestone);
@@ -45,7 +46,6 @@
 +      block(0,-.68,1.63,1.82,.12,.12,timber);
 +      for (const dx of [-.43,.05,.48]) block(dx,-.65,.94,.31,.08,.70,canvasCloth[v%2]);
 +      return;
-+    }
+     }
      if (type==="plinth") {
        for (const [z,width,h] of [[.05,1.78,.10],[.15,1.59,.19],[.34,1.66,.08]])
-         block(0,0,z,width,width,h,travertine);

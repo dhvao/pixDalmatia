@@ -36,7 +36,7 @@ const Demolition=(()=>{
   const BREAK_SPEED=3;  // tiles/s at which a car snaps a lamp post or a thin tree
   const fuseTime=5, radius=3.5, maxCharges=24, maxParticles=2600, bagSize=30;
   const kinds={
-    pancake:"karstWall stoneHouse villa obalaRow insula workshopHouse villa bathHouse horreum boatShed rampart houseWall rostra tomb aqueductArch basilica ludus forge kiln oven glassFurnace arenaWall arenaSeats theatreSeats theatreStage "+
+    pancake:"school schoolWing schoolGym vrzovHouse kapetanija dominicanChurch dominicanCloister dalmacijavino portTerminal splitBakery radunicaHouse radunicaTall turistPalace pazarKiosk karstWall stoneHouse villa obalaRow insula workshopHouse villa bathHouse horreum boatShed rampart houseWall rostra tomb aqueductArch basilica ludus forge kiln oven glassFurnace arenaWall arenaSeats theatreSeats theatreStage "+
       "domus fireStation dalmaHouse solinHome solinFlats portAuthority marmontFront parkVilla balconyBlock whiteBlock bulataDormers bulataBrown bulataPrima bulataCorner greatHall hajdukBlock greySlab brodaricaGreen brodaricaStriped brodaricaRose brodaricaSlate brodaricaEnd house wallHouse familyHouse bolBlock cornerFlats stairTowerFlats terraceFlats brickCourt newBuild faculty "+
       "campusFaculties campusResidence splitPrima konzum schoolBlock cubeBlock bacviceRedHouse bacviceResidence bacviceOffices bacviceVilla washingtonBlock osManus hrtSplit drzicevaShops stoneMill drzicevaTower tusculum springHouse airportHangar wharfStore "+
       "palace frontage nama savingsBank popovicHouse radoHouse hotelDubrovnik",
@@ -46,31 +46,37 @@ const Demolition=(()=>{
     sectional:"officeSlab cityHall mhas vilaDalmacija medils institute archMuseum mestrovicPalace crikvine palaceWall romanColonnade romanProtiron romanGate drystone galleryBlock tallSlab splitSlab kineskiZid splitCruiser splitLoggias steppedSlab campusFesb campusLibrary jokerMall "+
       "skverHall hospital arcadeWing wall salonaWall stoneWall dryStoneWall parapet courtWall rampart aqueduct "+
       "airportFootbridge airportFence bacviceWall",
-    tower:"dalmatiaTower westgateTower",
+    tower:"jadranTower dalmatiaTower westgateTower",
     shell:"varosChurch smallChurch cliffChapel capitol tholos macellum nymphaeum springHouse portaGemina portaHerculea gateArch archSergii arenaGate "+
-      "romanTower mausoleum policeStation hotelPark solinChurch solinChapel jadroMills dalmacijavino koteksHall koteksTerraces cathedral temple vestibule protiron colonnade loggia gate tower guard venetianTower bastion nakicPalace "+
+      "romanTower mausoleum policeStation hotelPark solinChurch solinChapel jadroMills koteksHall koteksTerraces cathedral temple vestibule protiron colonnade loggia gate tower guard venetianTower bastion nakicPalace "+
       "bajamontiPalace papalic milesi sulphurBaths theatre fineArtsMuseum sculptureGallery synagogue franeChurch bulataBastion "+
-      "dominicChurch islandChapel arnir cellarVault fishHall sustipanPavilion campusLectureTerrace modernChurch gospaOtok "+
+      "islandChapel arnir cellarVault fishHall sustipanPavilion campusLectureTerrace modernChurch gospaOtok "+
       "bacvicePavilion vranjicChurch salonaTower portaCaesarea stoneParish kastilac vitturi cambiTower hvarArsenal markoChurch",
-    light:"clayCourt villaPool beachTerrace jadranBar jadranLoungers jadranCafe jadranPalm beachBar cabins lapidarium jadranPool zooCages teraca weatherStation harbourOffice marinaClub weaponRack potShelf breadTable workTable fishStall forumStall clothLines smithy pottery bakery glassworks winePress dyeWorks fullery masonYard quarry "+
+    light:"pazarStall pazarTents clayCourt villaPool beachTerrace jadranBar jadranLoungers jadranCafe jadranPalm beachBar cabins lapidarium jadranPool zooCages teraca weatherStation harbourOffice marinaClub weaponRack potShelf breadTable workTable fishStall forumStall clothLines smithy pottery bakery glassworks winePress dyeWorks fullery masonYard quarry "+
       "konobaTerrace busStation campusGlasshouse produceHall platformHall solarPavilion beachCanopy lido pergola cafe stall fishCounter "+
       "flowerStand parasol bacviceUmbrellas busShelter washline loom ropeRack press sportCourt slipway footCage playground coachShelter "+
       "marketKiosk cafeTable tramShelter dolacStand tennisClub centreCourt resnikLookout kastelaVines kastelaYard portCanopy",
-    tree:"forest oak vine shrub willow poplar planeTree tamarisk olive palm pine streetTree cypress oleander agave",
-    prop:"shoreRocks jadranLadder bronzeStatue stecci cradleBoat sconce amphorae cargo altar palus anvil quench potterWheel millstone dyeVat treadTub treadVat stoneBlock columnDrum tuft flowers rock boulder forumFountain bathPool brazier solinMemorial ivyCar stoneWell bacviceBench bench bikeRack bollard stonePlanter parkedCar portParkedCar portParkedCoach fountain campusSundial netBasket gardenFigure marulic antiquity "+
+    tree:"pazarPlane forest oak vine shrub willow poplar planeTree tamarisk olive palm pine streetTree cypress oleander agave",
+    prop:"donkeyStatue lazaretRuin shoreRocks jadranLadder bronzeStatue stecci cradleBoat sconce amphorae cargo altar palus anvil quench potterWheel millstone dyeVat treadTub treadVat stoneBlock columnDrum tuft flowers rock boulder forumFountain bathPool brazier solinMemorial ivyCar stoneWell bacviceBench bench bikeRack bollard stonePlanter parkedCar portParkedCar portParkedCoach fountain campusSundial netBasket gardenFigure marulic antiquity "+
       "palmTub bins scooter basketCourt bridgeRail skverSteel parkedJet baggageTrain kaptolFountain pottedCitrus",
     domino:"poljud",
-    sink:"swimLine buoys mooredBoat yacht researchShip portLiner portCatamaran ferry boat",
+    sink:"buoys mooredBoat yacht researchShip portLiner portCatamaran ferry boat",
     bastion:"gripeFortress",
     landmark:"starMachine sealWall northArena klisFortress basilicaRuin smallStadium runway airportTerminal skverHull campusGarage "+
-      "salonaArena banPlinth hotelMarjan plinth bishopPlinth sphinxDais palaceKeyhole mandusevac footbridge portTerminal portBeacon cementBench bunkerPost",
-    none:"troutFarm vineRows hotelParkPool coastRocks vegBeds bocceCourt portCarPark coachStation marmontPaving bacviceBathers bacvicePicigin bacviceSunbathers bacviceWalkers bacviceShore bacviceQuay gardenBeds lavender beachTowels rosette crossing roadDash railBed karst ridgeFace seaRock wreck cat "+
+      "salonaArena banPlinth hotelMarjan plinth bishopPlinth sphinxDais palaceKeyhole mandusevac footbridge portBeacon cementBench bunkerPost",
+    none:"swimLine troutFarm vineRows hotelParkPool coastRocks vegBeds bocceCourt portCarPark coachStation marmontPaving bacviceBathers bacvicePicigin bacviceSunbathers bacviceWalkers bacviceShore bacviceQuay gardenBeds lavender beachTowels rosette crossing roadDash railBed karst ridgeFace seaRock wreck cat "+
       "gull parkingLot apronGuides boardingMark parkingBays skverSlipway yardWorks resnikField portLane portQuayEdge portRamp bunkerPad"
+  };
+  // These buildings share structural damage across the footprint. Cap the
+  // charge count when a long wing or a high chimney inflates the mesh bounds.
+  const wholeBuildingHp={
+    school:430, kapetanija:440, dominicanChurch:340, dominicanCloister:400,
+    turistPalace:320, dalmacijavino:480, portAuthority:380, portTerminal:370
   };
   const kindOfType=new Map();
   for (const [kind,list] of Object.entries(kinds)) for (const type of list.split(" ")) kindOfType.set(type,kind);
   // Ground paint and animals never hold a tile against rubble.
-  const decals=new Set(("troutFarm vineRows vegBeds bocceCourt bacviceBathers bacvicePicigin bacviceSunbathers bacviceWalkers bacviceShore bacviceQuay gardenBeds lavender beachTowels rosette crossing roadDash railBed cat gull parkingLot apronGuides "+
+  const decals=new Set(("swimLine troutFarm vineRows vegBeds bocceCourt bacviceBathers bacvicePicigin bacviceSunbathers bacviceWalkers bacviceShore bacviceQuay gardenBeds lavender beachTowels rosette crossing roadDash railBed cat gull parkingLot apronGuides "+
     "boardingMark parkingBays skverSlipway yardWorks resnikField portLane portQuayEdge portRamp portCarPark coachStation").split(" "));
   const parkedVehicle=type=>["parkedCar","portParkedCar","portParkedCoach"].includes(type);
   function craneFoundation(o,x,y) {
@@ -204,8 +210,9 @@ const Demolition=(()=>{
     const [a,b,c]=toughness[info.kind] ?? [80,6,6];
     // Slender posts (lamps, signposts, clocks on a column) snap easily.
     const post=info.kind==="topple" && area<=2;
+    const wholeHp=wholeBuildingHp[o.type];
     info.stats={x0,y0,x1,y1,H,bodyH,base:{x0:bx0,y0:by0,x1:bx1,y1:by1},palette,
-      hp:info.kind==="none" ? Infinity : post ? 26+7*H : Math.min(a+b*area+c*H,o.maxHp ?? Infinity),
+      hp:info.kind==="none" ? Infinity : post ? 26+7*H : Math.min(a+b*area+c*H,o.maxHp ?? Infinity,wholeHp ?? Infinity),
       u0:x0*AX-y1*AY,u1:x1*AX-y0*AY};
     // Cracks are laid along the screen, so their reach is measured in the world.
     if (framed(o) && raw.length) {
@@ -213,7 +220,8 @@ const Demolition=(()=>{
       for (const f of raw) for (const [x,y] of f.vertices) { u0=Math.min(u0,x*AX-y*AY); u1=Math.max(u1,x*AX-y*AY); }
       Object.assign(info.stats,{u0,u1});
     }
-    if (!framed(o) && (info.kind==="sectional" || info.kind==="pancake" && Math.max(o.w,o.d)>=8 && Math.max(o.w,o.d)/Math.min(o.w,o.d)>=1.8)) {
+    const longBuilding=Math.max(o.w,o.d)>=8 && Math.max(o.w,o.d)/Math.min(o.w,o.d)>=1.8;
+    if (!framed(o) && (info.kind==="sectional" || info.kind==="pancake" && !wholeHp && longBuilding)) {
       const axis=o.w>=o.d?0:1, start=axis?o.y:o.x, length=axis?o.d:o.w;
       if (length>=4) {
         const count=Math.max(2,Math.round(length/(H>4?3:2.5)));
@@ -2395,6 +2403,10 @@ const Demolition=(()=>{
     let top=null, solid=false;
     for(const index of list) {
       const info=infoOf(s,index);
+      if(info.kind==="sectional" && info.bays) {
+        const [lx,ly]=toLocal(info.o,x,y), at=info.bays.axis?ly:lx;
+        if(info.bays.list.some(bay=>bay.fallen && at>=bay.from && at<bay.to)) continue;
+      }
       // Lamps, benches and the like give way, as they do to her in flight.
       if(info.kind==="prop" || info.kind==="light") continue;
       solid=true;

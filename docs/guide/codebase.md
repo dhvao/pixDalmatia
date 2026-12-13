@@ -38,6 +38,7 @@ Everything that runs is in `dist/`. Each file defines one global object. The lis
 | 12 | `traffic.js` | `Traffic` | Moving vehicles on looped routes, collisions with the player, the drivable 4×4 | `lines`, `create`, `model`, `driving` |
 | 13 | `city-plan.js` | `CityPlan` | Old-town landmarks outside the palace, coast walk and beaches, Kampus, Split 3, Mertojak; calls the east planner | `sites`, `streets`, `build` |
 | 14 | `neighbourhoods.js` | `Neighbourhoods` | Coastline of the peninsula, Marjan, Poljud, Spinut, Lovret, Brodarica, Kopilica, Bačvice; the road stamper; calls CityPlan, Kastela and Solin | `sites`, `streets`, `build`, `district` |
+| 14d | `lucac.js` | Lučac, the Dominican church and cloister, Pazar, Zagrebačka, Radunica, OŠ Lučac, the Jadran tower and the Riva harbour buildings and pier | `stamp`, `draw`, `sites`, `types` |
 | 15 | `split.js` | `Split` | The Split area: grid, `fill`/`place`/`terrace`, the old town and palace, the build order, site list, `roomAt`, walkability, the mesh build | `width height west north rows tile walkable canTravel standingPoint route roomAt start sites mapColors build ...` |
 | 16 | `jelacic.js` | `Jelacic` | Ban Jelačić mounted boss in Zagreb | `create`, `model`, ... |
 | 17 | `zagreb.js` | `Zagreb` | The Zagreb area (Kaptol, Dolac, the square, trams) in one file | same shape as `Split` |

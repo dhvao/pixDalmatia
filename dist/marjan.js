@@ -353,23 +353,18 @@ const Marjan=(()=>{
     for(let i=0;i<9;i++) prop("parkedCar",-126+i*3,-16,2,1,"m",i*5+2,"gqv");
 
     // ------------------------------------------------ Zapadna obala
-    // The west marina: a breakwater off Sustipan, the mole and its pontoons.
-    for(const points of [[[-45,109],[-30,109],[-23,97]]]) {
-      for(let y=93;y<=112;y++) for(let x=-47;x<-18;x++)
-        if(at(x,y)==="~" && gap(x+.5,y+.5,points)<=1.4) fill(x,y,1,1,"k");
+    // ACI Marina: the sea wall is joined to Sustipan at the south. Its
+    // north end leaves an entrance beside the fairway east of the pontoons.
+    for(let y=95;y<=111;y++) for(let x=-48;x<=-22;x++) {
+      if(at(x,y)==="~" && gap(x+.5,y+.5,[[-46,109],[-26,109],[-24,106],[-24,95]])<=1.15)
+        fill(x,y,1,1,"k");
     }
-    pier(-38,91,3,18,"k");
-    for(let y=84;y<=97;y++) for(let x=-38;x<-21;x++)
-      if(at(x,y)==="~" && gap(x+.5,y+.5,[[-23,97],[-36,86]])<=1) fill(x,y,1,1,"j");
-    for(const [row,y] of [94,99,104].entries()) {
-      for(let x=-39;x>=-50 && at(x,y)==="~";x--) fill(x,y,1,1,"j");
-      for(let x=-41,i=0;x>=-47;x-=2,i++) { boat(x,y-2,1,2,row*13+i*9+7); boat(x,y+1,1,2,row*5+i*17+3); }
+    pier(-38,92,3,18,"k");
+    for(const y of [96,102]) {
+      pier(-35,y,5,1);
+      pier(-43,y,5,1);
+      prop("bollard",-37,y);
     }
-    for(const [row,y] of [96,101,106].entries()) {
-      pier(-35,y,7,1);
-      for(let x=-34,i=0;x<=-29;x+=2,i++) { boat(x,y-2,1,2,row*11+i*23+1); boat(x,y+1,1,2,row*19+i*3+5); }
-    }
-    for(const y of [93,98,104]) prop("bollard",-37,y);
     const [ax,ay]=lot("ACI clubhouse",-59,97,9,5);
     paint(ax-1,ay-1,11,8,"q","geab");
     place("marinaClub",ax,ay,9,5,"h",0);

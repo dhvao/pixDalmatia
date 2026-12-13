@@ -41,7 +41,9 @@ const Stations=(()=>{
       lot:[163,-163,181,-150],building:[167,-163,13,5],approach:[178,-154],
       bays:[["fire",169,-155.2,south],["fire",171.7,-155.2,south],["police",174.4,-155.6,south]]},
     // The ambulances wait in front of the hospital.
-    {id:"hitna",kind:"hospital",name:"Hitna pomoć",bays:[["ambulance",187.5,44.5,east],["ambulance",194,44.5,east]]}
+    {id:"hitna",kind:"hospital",name:"Hitna pomoć",bays:[["ambulance",187.5,44.5,east],["ambulance",194,44.5,east]]},
+    // The Marjan crew stages on the shoulder of Marjanski put in fire season.
+    {id:"marjan",kind:"reserve",name:"Marjan fire crew",bays:[["fire",-131.5,37.35,east]]}
   ];
 
   // Called by split.js: clear the ground, pave it and put the stations on it.

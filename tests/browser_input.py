@@ -223,9 +223,9 @@ def scenery_checks(page):
         page.evaluate("([x,y])=>Object.assign(hero,{x,y,angle:0})",[x,y])
         reached(page,x,y)
         return page.evaluate("()=>figureInk")
-    clear=ink_at(93.5,58.4)
+    clear=ink_at(110.5,63.5)
     assert clear>0 and page.evaluate("()=>reversedOutline===0")
-    assert ink_at(92.8,53.65)==0, "Warehouse must hide the hero on its far side"
+    assert ink_at(110.5,53.65)==0, "Dalmacijavino must hide the hero on its far side"
     assert page.evaluate("()=>reversedOutline===1"), "Hidden silhouette must invert the covering scenery"
     assert 0<ink_at(84.65,48.44)<clear*.8, "Palm should cover part of the hero"
     assert page.evaluate("()=>reversedOutline===1"), "A partly covered silhouette needs an outline"

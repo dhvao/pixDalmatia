@@ -141,6 +141,7 @@
   const compassPoints=["N","NE","E","SE","S","SW","W","NW"];
   let boarding=false, sailAfterBoard=null, walkAfterLanding=null;
   const shipGrid={columns:84,rows:77,cellX:2.65,cellY:3.25};
+  const localBoatGrid={...shipGrid,columns:66,rows:65};
   const cruiseGrid={columns:148,rows:108,cellX:4,cellY:4.2};
   const octopusGrid={columns:175,rows:110,cellX:3.9,cellY:3.9};
   const fight = Combat.create(player,Split);
@@ -1493,6 +1494,12 @@
         Demolition.puff(area,thing.x,thing.y,1.2+(area.elevation?.(thing.x,thing.y) ?? 0),14,thing.kind==="cloth"?[220,190,150]:[140,100,66]);
     }
   }
+  function sinkingBoatEffects(vessel) {
+    const big=Boolean(vessel.cruise), r=big?1.6:.6;
+    Sailing.waves.ring(area,vessel.x,vessel.y,{rx:r,ry:r,speed:big?2:1.5,life:big?6:4,crests:3,foam:2,strength:1.1,delay:big?1.6:.6});
+    Demolition.sunkAt(area,vessel.x,vessel.y,r,r,big,Math.floor(vessel.x*7+vessel.y));
+  }
+
   function detonate(charge) {
     const onLiner=area===Split && liner.gap(charge.x,charge.y)<3 && !liner.state.gone && !liner.state.sinking;
     // On her deck the fireball goes off up there, not down at sea level.
@@ -1546,10 +1553,7 @@
     if (area===Split) for (const {vessel,sunk,aboard} of voyage.blast(x,y,R)) {
       if (vessel===ship && ship.afloat) shakeAt(x,y,6);
       if (!sunk) continue;
-      // A boat that goes down leaves rings, bubbles and a little oil.
-      const big=Boolean(vessel.cruise), r=big?1.6:.6;
-      Sailing.waves.ring(area,vessel.x,vessel.y,{rx:r,ry:r,speed:big?2:1.5,life:big?6:4,crests:3,foam:2,strength:1.1,delay:big?1.6:.6});
-      Demolition.sunkAt(area,vessel.x,vessel.y,r,r,big,Math.floor(vessel.x*7+vessel.y));
+      sinkingBoatEffects(vessel);
       if (aboard) abandonShip();
     }
     if(area===Pula) breakMoving(x,y);
@@ -1560,9 +1564,11 @@
       if (heli.state==="grounded" && liner.covers(heli.x,heli.y)) AirResponse.destroy();
       leaveLiner();
     } }
+    const woodsFire=emergencyOpen() && source==="player" && !charge.tank &&
+      Emergency.igniteWoods(area,[...result.collapses.map(o=>o.index),...result.cracked,...result.windows.map(o=>o.index)],charge);
     if (charge.tank) countBuildings(result);
     reportArenaDamage(result);
-    if (!result.collapses.length && !wet) reportBlast(x,y,result);
+    if (!result.collapses.length && !wet && !woodsFire) reportBlast(x,y,result);
     const dirty=growCracks(result.scorch?worldRect(Demolition.scorchBox(result.scorch)):emptyRect(),result);
     for (const order of result.collapses) {
       const r=beginCollapse({...order,source});
@@ -1667,7 +1673,9 @@
     const impact=AirResponse.pilot(dt,area,{...controls,assisted:phoneZoom.matches || touchPilot.id!==null,surface:heliSurface});
     const unit=AirResponse.current();
     Object.assign(player,{x:unit.x,y:unit.y});
-    if(!impact) return;
+    if(impact) crashHelicopter(impact);
+  }
+  function crashHelicopter(impact) {
     const {x,y,z}=impact;
     heliCrashView={x,y,at:time,height:Math.max(8,z+3)};
     Object.assign(player,{x,y});
@@ -1856,8 +1864,8 @@
     if (t.entered!==true) { t.entered=true; tankHint=8; }
     // Whatever light stands under the hull is flattened as it rolls on.
     const crushed=[];
-    Traffic.blockedBody(t,(x,y)=>area.walkable(x,y),crushed);
-    // Kerb lamps stand on walkable pavement, so the hull's footprint is searched for them too.
+    Traffic.blockedBody(t,(x,y)=>!Demolition.crushable(area,x,y),crushed);
+    // Check their actual positions as kerb lamps can overhang their indexed tile.
     const reach=Math.ceil(Math.hypot(t.length,t.width)/2);
     for (let y=Math.floor(t.y)-reach;y<=Math.floor(t.y)+reach;y++) for (let x=Math.floor(t.x)-reach;x<=Math.floor(t.x)+reach;x++) {
       const post=Lamps.kerbAt(area,x,y);
@@ -1885,8 +1893,10 @@
     const tiles=(bump.tiles ?? []).filter(([x,y])=>bump.crush || !area.walkable(x,y));
     if (!tiles.length) return;
     // Hard hits are worth a puff of dust and a jolt, not every frame.
-    if (!bump.crush && time-(t.ramAt ?? -9)<.35) return;
-    t.ramAt=time;
+    if (!bump.crush) {
+      if(time-(t.ramAt ?? -9)<.35) return;
+      t.ramAt=time;
+    }
     const result=Demolition.crash(area,tiles,Math.max(3,bump.speed),{...bump,ram:true,from:{x:t.x,y:t.y}});
     if (!result.collapses.length && !result.cracked.length && !result.windows.length) return;
     if (!bump.crush) countBuildings(result);
@@ -1894,11 +1904,10 @@
     if (!bump.crush) { Demolition.puff(area,bump.x,bump.y,.45,16,[150,147,139]); shakeAt(bump.x,bump.y,5); t.rockV=(t.rockV ?? 0)-1.2; }
     const dirty=growCracks(emptyRect(),result);
     for (const order of result.collapses) {
-      const r=beginCollapse(order);
+      const r=beginCollapse({...order,source:"tank"});
       if (r) grow(dirty,r.c0,r.r0,r.c1,r.r1);
     }
     queueRepaint(dirty);
-    flushRepaints();
     drive.forgetTiles();
     mapStamp=-Infinity;
   }
@@ -2053,7 +2062,10 @@
         fuel:(a,b)=>groups.some(g=>Math.hypot(g.x-a,g.y-b)<3.2)});
       return;
     }
-    if (["tree","prop","light"].includes(kind) || (kind==="topple" && H<4)) { callOut({x,y,level:1,fire:false}); return; }
+    if (["tree","prop","light"].includes(kind) || (kind==="topple" && H<4)) {
+      if(!Emergency.woodTree(o) && collapse.source!=="tank") callOut({x,y,level:1,fire:false});
+      return;
+    }
     const b=collapse.base, fuel=(a,c)=>a>b.x0-2 && a<b.x1+2 && c>b.y0-2 && c<b.y1+2;
     // Towards the side the charge was on.
     const toward=hit ?? {x,y};
@@ -2074,13 +2086,24 @@
       callOut({...loose(),level:2,fire:true,z:.5,wide:Math.max(o.w,o.d)/2,fuel});
   }
   // Boats the water bomber must not skim through.
-  const seaTraffic=()=>[...voyage.marina,voyage.cruise,voyage.boat,...voyage.reefs,ship.afloat?ship:null]
-    .filter(o=>o && Number.isFinite(o.x) && Number.isFinite(o.y));
+  const seaTraffic=()=>[...voyage.locals.fleet,...voyage.marina,voyage.cruise,voyage.boat,...voyage.reefs,ship.afloat?ship:null]
+    .filter(o=>o && !o.sink && Number.isFinite(o.x) && Number.isFinite(o.y));
   function stepEmergency(dt) {
-    if(area===Split) { AirResponse.step(dt); Canadair.step(dt,area,{calm:motionPreference.matches,avoid:seaTraffic,hold:Boolean(flight)}); }
+    if(area===Split) {
+      const crash=AirResponse.step(dt,surfacePoint);
+      if(crash?.occupied) crashHelicopter(crash);
+      else if(crash) {
+        if(seaAt(crash.x,crash.y)) waterBlastEffect(crash.x,crash.y,1.5);
+        else {
+          blastEffect(crash.x,crash.y,1.6,crash.z);
+          callOut({...crash,level:2,fire:true,kind:"fuel"});
+        }
+      }
+      Canadair.step(dt,area,{calm:motionPreference.matches,avoid:seaTraffic,hold:Boolean(flight)});
+    }
     const onFoot=!car.occupied && !ship.afloat && !flight && !AirResponse.piloted;
     const burn=Emergency.step(dt,area,onFoot?player:null,motionPreference.matches,
-      {vehicles:area===Split?[...traffic.vehicles,...drive.vehicles]:[],eye:player});
+      {vehicles:area===Split?[...traffic.vehicles,...drive.vehicles]:[],eye:player,wildfires:emergencyOpen(),visible:onScreen});
     if (burn && battle.hp>0) fight.hurtPlayer(burn,"tnt");
   }
   // Traffic lights stand on the kerb, off the tile grid. The 4×4 snaps one
@@ -2136,6 +2159,7 @@
     Sailing.waves.step(dt);
     if (area!==Split) return;
     voyage.drift(dt);
+    voyage.locals.step(dt,onScreen);
     if (ship.afloat && !ship.sink && !ship.attack) Sailing.waves.wake(area,ship,dt,wakeSize(ship));
     if (ship.afloat && ship.sink && !ship.rung) {
       ship.rung=true;
@@ -2867,9 +2891,9 @@
     const isPlayer = actor === player;
     const isProjectile = Boolean(actor.type);
     const crane=actor===area.crane;
-    const scenery=crane || actor.bunker || actor.aircraft || actor.tram || actor.signal || actor.shoal || actor.cementPart || actor.cementMachine;
+    const scenery=crane || actor.local || actor.bunker || actor.aircraft || actor.tram || actor.signal || actor.shoal || actor.cementPart || actor.cementMachine;
     const grid=actor.summoned ? catGrid : actor.bunker ? bunkerGrid : actor.tank ? tankGrid : actor.tram ? tramGrid : actor.canadair ? canadairGrid : actor.response ? responseGrid : actor.aircraft ? planeGrid : crane || actor.cruise || actor.cementMachine ? cruiseGrid : actor.vehicle ? trafficGrid :
-      actor.maritime ? (actor.attack?octopusGrid:shipGrid) : actor.large ? monumentGrid : hero;
+      actor.maritime ? (actor.local?localBoatGrid:actor.attack?octopusGrid:shipGrid) : actor.large ? monumentGrid : hero;
     if(!actorBuffers.has(grid)) actorBuffers.set(grid,buffer(grid));
     const pixels=actorBuffers.get(grid);
     // Figures stand on top of heaped earth (a fallen half of Gripe, a breach).
@@ -2878,9 +2902,11 @@
       groundAt(area,actor.x,actor.y)+(isPlayer?beamLift():0) : floorAt(area,actor.x,actor.y);
     const [footX,footY] = project(actor.x,actor.y,scenery ? actor.z ?? 0 : lift);
     const anchorX = grid.columns*grid.cellX/2, anchorY = grid.rows*grid.cellY*(scenery || actor.maritime || actor.vehicle ? .56 : .82);
-    const waking=Boolean(actor.statue) && !actor.dormant, k=viewport.dpr*viewport.scale;
+    const statue=actor.statue ?? (actor.kind==="grgur" || actor.kind==="sphinx" ? actor.kind : null);
+    const waking=Boolean(statue) && !actor.dormant, k=viewport.dpr*viewport.scale;
     const kept=waking && keptFigures.get(actor);
-    if(kept && kept.k===k && time-kept.time<1/12 && time>=kept.time) {
+    const figureRate=statue==="grgur" && actor.pace>.05?18:12;
+    if(kept && kept.k===k && time-kept.time<1/figureRate && time>=kept.time) {
       const ox=footX-anchorX, oy=footY-anchorY;
       paintedActors.push({actor,ox,oy,grid,glyphs:kept.glyphs});
       copyKept(kept.image,ox,oy,k);
@@ -2907,7 +2933,7 @@
       actor.cementMachine ? Cementara.machineModel(cement.installed,cementElapsed) :
       actor.tram ? area.tramModel(actor) : crane ? Dalmatia.craneJib(actor,now) : actor.signal ? Traffic.signalModel(actor) : actor.unit ? Emergency.model(actor,now) : actor.vehicle ? Traffic.model(actor,now,motionPreference.matches) : actor.shoal ? Sailing.shoalModel(actor) : actor.maritime ? Sailing.boatModel(actor,now,motionPreference.matches) : isPlayer ? World.avatar(player,now,path.length>0,pose) :
       isProjectile ? (actor.prop ? Demolition.model(actor,now) : area.projectileModel(actor)) :
-      actor.statue ? (actor.statue==="grgur"?Grgur:Sphinx).model(actor,now) : actor.citizen ? area.actorModel(actor,now) : area.enemyModel(actor,now));
+      statue ? (statue==="grgur"?Grgur:Sphinx).model(actor,now,motionPreference.matches) : actor.citizen ? area.actorModel(actor,now) : area.enemyModel(actor,now));
     const ox = footX-anchorX, oy = footY-anchorY;
     const vehicleSurface=actor.tram ? tramSurfaces[actor.id] : actor.vehicle ? actor : null;
     // A resting monument has a fixed pose, position and scenery depth.
@@ -3566,10 +3592,6 @@
     // Every boss carries its name above its head; awake ones add a health bar
     // and the warning for the attack they are winding up. Friendly figures
     // (Jure) get a green plate and their speech line.
-    if (area===RomanSplit && risen) {
-      for (const statue of realmCast) if (onScreen(statue))
-        plate("name",statue.name,...project(statue.x,statue.y,statue.labelHeight).slice(0,2));
-    }
     // The monster's name and health are on the bar at the top (updateBossBar).
     for (const e of battle.enemies) {
       if (e.boss || !e.hp || !onScreen(e)) continue;
@@ -3788,6 +3810,7 @@
       for(const part of AirResponse.fragments) if(onScreen(part)) actors.push(part);
       if(Canadair.visible && onScreen(Canadair.unit)) actors.push(Canadair.unit);
       for(const vessel of voyage.marina) if(onScreen(vessel)) actors.push(vessel);
+      for(const vessel of voyage.locals.fleet) if(vessel.sink<3.45 && onScreen(vessel)) actors.push(vessel);
       if(plantVisible) {
         if(cement.installed) actors.push(Cementara.machine);
         for(const part of cement.looseParts()) if(onScreen(part)) actors.push(part);
@@ -3798,7 +3821,7 @@
     for(const tram of area.tramPoses?.(motionPreference.matches?0:time-areaEnteredAt) ?? [])
       if(onScreen(tram)) actors.push(tram);
     if ((!flight || flight.swapped) && !ship.afloat && !car.occupied && !AirResponse.piloted && !heliCrashView && !hole.absorbed && onScreen(player)) actors.push(player);
-    if (area===RomanSplit) for (const statue of realmCast) {
+    if (area===RomanSplit && !risen) for (const statue of realmCast) {
       const reached=rift?.phase!=="race" || Math.hypot(statue.x-duel.state.x,statue.y-duel.state.y)<Rift.radius(rift);
       if (reached && onScreen(statue)) actors.push(statue);
     }
@@ -4722,15 +4745,43 @@
 
   // ---------------------------------------------------------------------------
   // Anubis (devourer.js): its entrance, the camera that frames it, how it
-  // is drawn and the fresh start the realm gets on every visit. The statues and
-  // he are scenery with a life of their own, not enemies: nothing hits them yet.
+  // is drawn and the fresh start the realm gets on every visit.
   const revealSkip=document.querySelector("#reveal-skip"), riftReplay=document.querySelector("#rift-replay");
   // It drifts: everything that draws it asks where it is now.
   const duel=Boss.moves.create(Boss.art.spot,Boss.art.facing);
   // The fight's health and its one move to Pula (encounter.js). Both areas hold it.
   const bout=Encounter.create(Boss);
   bout.follow(()=>duel.state);
-  RomanSplit.encounter=bout.encounter; Pula.encounter=bout.encounter;
+  let realmEncounter=null;
+  RomanSplit.encounter={
+    kinds:{...bout.encounter.kinds,...Grgur.kinds,sphinx:Sphinx.kind},
+    create(realm,hero,helpers) {
+      const base=bout.encounter.create(), steps=new Map();
+      realmEncounter={
+        enemies:base.enemies,
+        summon([grgur,sphinx]) {
+          this.clear();
+          const bishop=Grgur.create(realm,hero,helpers,grgur,grgur);
+          const landing=realm.standingPoint({x:sphinx.x,y:sphinx.y+2});
+          const cat=Sphinx.create(realm,hero,helpers,{x:sphinx.x,y:sphinx.y,landing},sphinx);
+          Object.assign(grgur,{leave:1,grip:1,recovery:2.1});
+          Object.assign(sphinx,{phase:"rise",head:1,recovery:.8});
+          for(const [actor,encounter] of [[grgur,bishop],[sphinx,cat]]) {
+            Object.assign(actor,{dormant:false,alert:true,introduced:true});
+            steps.set(actor,encounter.stepEnemy);
+            this.enemies.push(actor);
+          }
+        },
+        clear() { steps.clear(); this.enemies.splice(1); },
+        stepEnemy(enemy,dt) {
+          if(enemy===bout.proxy) base.stepEnemy(enemy,dt);
+          else if(!duelHeld && !bout.state.crossDue && bout.state.status==="fighting") steps.get(enemy)(enemy,dt);
+        }
+      };
+      return realmEncounter;
+    }
+  };
+  Pula.encounter=bout.encounter;
   const bossArea=()=>bout.state.stage==="arena" ? Pula : RomanSplit;
   const monsterHere=()=>Boolean(reveal) || risen && area===bossArea() && !journey.gone;
   const colossusActor={get x() { return duel.state.x; },get y() { return duel.state.y; }};
@@ -4777,6 +4828,7 @@
     blasts.length=0; battle.shots=[];
     reveal=null; risen=false; colossusLayer=colossusNext=null;
     duel.reset(); duelTiles="";
+    realmEncounter?.clear();
     realmCast=Boss.art.statues(); vistaOn=true; vista=0;
     Boss.art.clearGrit();
     mapStamp=-Infinity; lastDraw=-Infinity;
@@ -4786,6 +4838,7 @@
     bout.begin();
     duelTiles=""; standOn(duel.state);
     Boss.art.stepStatues(realmCast,Boss.art.beats.end);
+    realmEncounter?.summon(realmCast);
   }
   // The hero never ends up inside him: step them to the nearest open ground.
   function clearOfColossus() {
@@ -4916,7 +4969,7 @@
   }
   duelEnv={player,
     get area() { return bossArea(); },
-    get statues() { return bout.state.stage==="realm" ? realmCast : []; },
+    get statues() { return bout.state.stage==="realm" ? realmCast.filter(statue=>statue.hp>0) : []; },
     hurt(amount,cause) {
       const before=battle.hp;
       fight.hurtPlayer(amount,cause);
@@ -5691,10 +5744,12 @@
     else if (!finished && !expandedMap) {
       if (area===Split) stepWorks(dt);
       const walkingFrom=ship.afloat || car.occupied || AirResponse.piloted?null:{x:player.x,y:player.y};
-      if(AirResponse.piloted && battle.hp>0) pilotHelicopter(dt);
+      if(AirResponse.piloted && battle.hp>0) {
+        if(AirResponse.current().state!=="falling") pilotHelicopter(dt);
+      }
       else if(ship.afloat) {
         const wasAttacking=ship.attack>0;
-        if(voyage.step(dt,player)) {
+        if(voyage.step(dt,player,sinkingBoatEffects)) {
           if (ship.sink) battle.fatalHit="sunk";
           battle.hp=0;
         }

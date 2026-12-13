@@ -28,6 +28,7 @@ The hand-edited game lives in `dist/`. Split is the starting world and Kaptol is
 | Cats, gulls, bins, courts, car parks, playgrounds, Mediterranean planting | `dist/details.js` |
 | Leaping dolphins, shark fins and the cats that wander Split | `dist/split-life.js` (nothing to step: `actors(time)` says where each one is). The cat figure is the one in `dist/pula-life.js` |
 | More Zagreb | [Kaptol exercise](templates/split-block-brief.md#first-kaptol-exercise) and [Zagreb terrain guide](templates/split-authoring.md#extending-zagreb), then `dist/zagreb.js` |
+| Lučac, Pazar, the Dominican complex, Zagrebačka, Radunica, OŠ Lučac and the east end of the Riva | `dist/lucac.js` for the art, paving and lots. `dist/split.js` calls `Lucac.stamp` and adds its destinations. |
 | Architecture or harbour art | `dist/dalmatia.js` contains the geometry kit. [Map and terrain notes](docs/maps.md) list the landmarks. |
 | Marjan, the west coast, its marinas, beaches and churches | `dist/marjan.js` (ground and placing), `dist/marjan-art.js` (models), `dist/marjan-data.js` (traced OpenStreetMap coast, roads and woods). [Map notes](docs/maps.md#marjan-and-the-west-coast) |
 | Sailing, islands and wreck | `dist/sailing.js` owns the ports, ship navigation, hull and octopus poses. `dist/dalmatia.js` draws the chapels and wreck. |

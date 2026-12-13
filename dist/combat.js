@@ -56,6 +56,12 @@ const Combat = (() => {
     const rest={x:enemy.x,y:enemy.y}, speed=kind.speed ?? 1.8, leaveTime=.7;
     let route=[], routeWait=0;
     enemy.leave=0;
+    function face(e,goal,dt) {
+      const heading=Math.atan2(e.x-goal.x,goal.y-e.y);
+      if(!kind.turnSpeed) { e.angle=heading; return; }
+      const delta=heading-e.angle, turn=Math.atan2(Math.sin(delta),Math.cos(delta));
+      e.angle+=Math.sign(turn)*Math.min(Math.abs(turn),kind.turnSpeed*dt);
+    }
     function walk(e,dt) {
       const goal=area.standingPoint(player);
       if (!goal) return;
@@ -72,7 +78,7 @@ const Combat = (() => {
       } else { route=[]; routeWait=0; }
       const dir=direction(e,next), step=Math.min(dist(e,next),speed*dt);
       if (step<.001) return;
-      e.angle=Math.atan2(-dir.x,dir.y);
+      face(e,next,dt);
       if (slide(e,dir,step)) { e.gait=(e.gait||0)+step; e.pace=1; } else routeWait=0;
     }
     function stepEnemy(e,dt) {
@@ -96,6 +102,7 @@ const Combat = (() => {
       }
       if (e.stun>0) { e.stun=Math.max(0,e.stun-dt); return; }
       if (e.wind) {
+        if(kind.turnSpeed) face(e,e.wind.aim,dt);
         e.wind.left-=dt;
         if (e.wind.left<=0) {
           launch(throwFrom(e),e.wind.aim,true,kind.attack);
@@ -106,10 +113,10 @@ const Combat = (() => {
       e.recovery=Math.max(0,e.recovery-dt);
       const sight=inSight(e,player);
       if (!e.recovery && distance<=6.5 && sight) {
-        e.angle=Math.atan2(e.x-player.x,player.y-e.y);
+        face(e,player,dt);
         e.wind={left:kind.windup,duration:kind.windup,aim:point(player)};
       } else if (distance>3.6 || !sight) walk(e,dt);
-      else e.angle=Math.atan2(e.x-player.x,player.y-e.y);
+      else face(e,player,dt);
     }
     return {enemies:[enemy],stepEnemy};
   }

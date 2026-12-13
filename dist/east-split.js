@@ -979,7 +979,8 @@ const EastSplit=(()=>{
   }
   // Where the planner works: the east of the city outside the old town, the
   // campus core and Split 3's named landmarks. Coordinates are [west,north,east,south).
-  const regions=[[150,-101,263,59],[118,-62,150,-4]];
+  // South of Gripe, west of the x = 156 road, is Lučac (lucac.js).
+  const regions=[[156,-101,263,59],[150,-101,156,0],[118,-62,150,-4]];
   const campusCore=[203,-38,227,46];
   // Keep a strip open to the east edge of the map. templates/split-dyers-court.patch
   // (and any future eastward district) joins the street grid through it.

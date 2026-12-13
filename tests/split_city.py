@@ -86,7 +86,10 @@ def exercise(page):
     # Start this leg on the eastern road and exercise the new quay and breakwater.
     page.evaluate("()=>Object.assign(hero,{x:126.5,y:24.5})")
     reached(page,126.5,24.5)
-    for x,y,name in [(136,13,"Cloister Garden"),(137,39,"Ropewalk"),(111,64,"Shipwrights’ Quay"),(141,76,"Outer Mole")]:
+    for x,y,name in [(123,20,"Radunica"),(120,19,"Spomenik tovaru"),
+                     (96,22,"Zagrebačka"),(124,1,"OŠ Lučac"),
+                     (142,29,"Jadran Business Tower"),(61,61,"Lučka kapetanija"),
+                     (42,63,"Gat sv. Nikole"),(111,64,"Shipwrights’ Quay"),(141,76,"Outer Mole")]:
         walk_to(page,x,y)
         assert page.locator("#room-name").inner_text()==name
     walk_to(page,140,84)
