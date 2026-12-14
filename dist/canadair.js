@@ -20,7 +20,7 @@ const Canadair=(()=>{
   // It stands on the apron stand added beside the other aircraft (kastela.js)
   // and taxis out along the connector to the runway, like the Zagreb flight.
   // Coordinates here are the authored ones; Stretch.y moves them onto the map.
-  const at_=(x,y)=>({x,y:Stretch.y(y)});
+  const at_=(x,y)=>({x:x+Kastela.shift.x,y:Stretch.y(y+Kastela.shift.y)});
   const OUT=[at_(-44.5,-178.3),at_(-47,-178.5),at_(-48.6,-181),at_(-47.8,-185),at_(-46.4,-188.2),
     at_(-46.8,-190),at_(-49,-189.6),at_(-51.6,-186.6)];
   const BACK=[onRunway(HALF-19.6),at_(-47.2,-185.2),at_(-48.5,-181.3),at_(-46.8,-178.9),at_(-42.8,-177.3),

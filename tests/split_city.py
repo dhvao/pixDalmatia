@@ -61,8 +61,6 @@ def exercise(page):
     assert page.evaluate("()=>typeof Meadow==='undefined' && typeof Dungeon==='undefined'")
     for name,translation,x,y in [("Peškarija","Fish Market",13,17),("Prokurative","Republic Square",4,36)]:
         page.locator("#map-toggle").click()
-        if name=="Peškarija":
-            page.get_by_role("button",name="Old Town detail").click()
         page.get_by_label("City destination").select_option(label=f"{name} · {translation}")
         page.get_by_role("button",name="Walk here").click()
         page.wait_for_function("([x,y])=>Math.hypot(hero.x-x-.5,hero.y-y-.5)<.09",arg=[x,y],timeout=65000)
@@ -81,7 +79,7 @@ def exercise(page):
     reached(page,18.5,24.5)
     page.locator("#map-toggle").click()
     page.get_by_label("City destination").select_option(label="Outer Mole")
-    assert page.locator("#map-detail").get_attribute("aria-pressed")=="false"
+    assert page.get_by_role("button",name="Center on player").get_attribute("data-away") is not None
     page.locator("#map-toggle").click()
     # Start this leg on the eastern road and exercise the new quay and breakwater.
     page.evaluate("()=>Object.assign(hero,{x:126.5,y:24.5})")

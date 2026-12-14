@@ -11,7 +11,9 @@ def chart(page,name,action):
 
 def chart_point(page,x,y):
     page.locator("#map-toggle").click()
-    page.get_by_role("button",name="Full map",exact=True).click()
+    zoom_out=page.get_by_role("button",name="Zoom map out")
+    while zoom_out.is_enabled():
+        zoom_out.click()
     # Preserve the requested chart tile even when a phone packs two tiles
     # into one physical pixel. Use the same pointer handler as a chart tap.
     page.locator("#minimap").evaluate("""(m,[x,y])=>{

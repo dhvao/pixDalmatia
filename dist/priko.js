@@ -544,8 +544,10 @@ const Priko=(()=>{
     }
     for(const [x,y,angle] of crossings) if(tile(Math.floor(x),Math.floor(y))==="r") place("crossing",x,y,1,1,null,angle);
     // Bridge rails where a street runs over the stream.
-    for(const y of [-172,-134]) for(const side of [-2,2]) if(tile(153,y+side)!=="~" || tile(153,y)==="r")
-      place("drystone",152,y+side-(side<0?0:1),4,1,"m",9);
+    for(const y of [-172,-134]) for(const side of [-2,2]) if(tile(153,y+side)!=="~" || tile(153,y)==="r") {
+      const row=y+side-(side<0?0:1);
+      for(let x=152;x<156;x++) if(tile(x,row)!=="r") place("drystone",x,row,1,1,"m",9);
+    }
 
     // ---- everything that stands on the ground
     const free=(x,y,w,d,codes="g")=>{

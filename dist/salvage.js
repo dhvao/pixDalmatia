@@ -1,0 +1,209 @@
+"use strict";
+
+const Salvage=(()=>{
+  const hvar=Sailing.ports.find(port=>port.name==="Hvar harbour");
+  const fisherman={...hvar.land,name:"Mate · Hvar fisherman"};
+  const range=24, depthLimit=95, bounds={width:1100,height:820};
+  const tiers={Common:"#a5e0c4",Rare:"#f5d481",Mythic:"#db9dff",Legendary:"#ffb36e"};
+  const sites=[
+    {name:"Amphora Shoal",x:-56.5,y:Hvar.DY+74.5,depth:18,theme:"reef",loot:["romanCoin","romanLamp","romanBrooch"]},
+    {name:"The Sunken Merchant",x:-19.5,y:Hvar.DY+65.5,depth:32,theme:"wreck",loot:["romanLamp","romanGold","romanCameo"]},
+    {name:"Emperor’s Anchorage",x:20.5,y:Hvar.DY+62.5,depth:44,theme:"temple",loot:["romanCoin","romanMask","palaceKey"]},
+    {name:"Cistern of the Eels",x:-88.5,y:Hvar.DY+65.5,depth:38,theme:"cistern",loot:["romanLamp","romanBrooch","romanMask"]}
+  ];
+  const practice={name:"Škver Practice Salvage",x:Works.anchorage.x+.5,y:Works.anchorage.y-12.5,
+    depth:12,theme:"yard",loot:["salvageWasher"]};
+  const layout={
+    reef:{wreck:[570,405,-.24],ruins:[780,320],items:[[398,555],[595,508],[770,228]]},
+    wreck:{wreck:[590,368,.27],ruins:[810,560],items:[[352,549],[663,482],[782,303]]},
+    temple:{wreck:[380,330,-.24],ruins:[730,390],items:[[418,570],[632,506],[820,331]]},
+    cistern:{wreck:[760,365,-.49],ruins:[398,359],items:[[350,553],[495,322],[854,466]]},
+    yard:{wreck:[547,407,.26],ruins:[812,285],items:[[305,624]]}
+  };
+  const reach=state=>Market.value(state,"sonar");
+  const clamp=Works.clamp;
+  const ease=Works.ease;
+  const gap=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+  const initial=()=>({
+    euros:0,upgrades:{},sold:0,mirko:false,deal:false,paid:false,radar:false,found:new Set(),recovered:new Set(),dives:0,
+    phase:"deck",age:0,site:null,dive:null,boarded:false,realmEntered:false,notice:"",noticeTime:0
+  });
+  const isOpenWater=phase=>["lowering","floating","descending","rising","hoisting"].includes(phase);
+  const underwater=phase=>["descending","bottom","rising"].includes(phase);
+  const recoverable=bag=>sites.flatMap(site=>site.loot).find(id=>id!=="palaceKey" && bag[id]>0);
+  function tell(state,text) { state.notice=text; state.noticeTime=4.4; }
+  function scan(state,boat,dt) {
+    state.noticeTime=Math.max(0,state.noticeTime-dt);
+    if(!state.radar || boat.sink || boat.aground) return;
+    for(const site of sites) {
+      const d=gap(site,boat);
+      if(d>reach(state) || state.found.has(site)) continue;
+      state.found.add(site);
+      tell(state,"Strong sonar return · "+site.name);
+    }
+  }
+  function nearest(state,boat,includePractice=true) {
+    let closest, distance=Infinity;
+    for(const site of state.found) {
+      if((site===practice && !includePractice) || !remaining(state,site)) continue;
+      const d=gap(site,boat);
+      if(d<distance) { closest=site; distance=d; }
+    }
+    return closest;
+  }
+  const remaining=(state,site)=>site.loot.filter((_,i)=>!state.recovered.has(site.name+i)).length;
+  function field(site,state) {
+    const scene=layout[site.theme], [wx,wy]=scene.wreck, [rx,ry]=scene.ruins;
+    const hazard=(x,y,r,kind)=>({x,y,r,kind,broken:false});
+    return {site,scene,x:250,y:658,angle:-Math.PI/3,vx:0,vy:0,air:Market.value(state,"tanks"),elapsed:0,sediment:0,stowed:0,grab:null,snag:null,grace:0,
+      items:site.loot.map((id,i)=>({id,i,x:scene.items[i][0],y:scene.items[i][1]})),
+      hazards:[hazard(wx-64,wy+21,38,"rib"),hazard(wx+34,wy-20,44,"rib"),
+        hazard(rx-52,ry+24,24,"column"),hazard(rx+28,ry-16,25,"column"),
+        hazard(rx+46,ry+47,40,"net"),hazard(wx+80,wy+83,34,"net")]};
+  }
+  function transition(state,phase) { state.phase=phase; state.age=0; }
+  function launch(state,site) {
+    if(state.phase!=="deck" || !state.radar || !site || !remaining(state,site)) return false;
+    state.site=site; state.dive=field(site,state);
+    transition(state,"lowering");
+    return true;
+  }
+  const itemNear=(state,r=48)=>state.dive?.items.find(item=>!state.recovered.has(state.site.name+item.i) && gap(item,state.dive)<r);
+  function action(state,bag) {
+    const d=state.dive;
+    if(state.phase==="floating") { transition(state,"descending"); return; }
+    if(state.phase!=="bottom") return;
+    if(d.snag) {
+      d.snag.broken=true; d.snag=null; d.grace=1;
+      d.sediment=1; tell(state,"Net cut. You’re clear.");
+      return;
+    }
+    if(d.grab) return;
+    const item=itemNear(state);
+    if(!item) return;
+    // The arm reaches out, lifts the find and stows it. The bag is filled when the arm is home.
+    d.grab={item,bag,age:0,len:Market.value(state,"arm")};
+  }
+  function stow(state) {
+    const grab=state.dive?.grab;
+    if(!grab) return;
+    const {item,bag}=grab;
+    state.dive.grab=null;
+    bag[item.id]=(bag[item.id] || 0)+1;
+    state.recovered.add(state.site.name+item.i);
+    state.dive.stowed=1;
+    tell(state,Items.name(item.id)+" stowed in the bag");
+  }
+  const duration={lowering:3.9,descending:1.85,rising:1.65,hoisting:3.9};
+  function surface(state,emergency=false) {
+    if(state.phase==="floating") transition(state,"hoisting");
+    else if(state.phase==="bottom") {
+      if(state.dive.grab) { if(!emergency) return; stow(state); }
+      if(state.dive.snag && !emergency) { tell(state,"Cut the net before surfacing."); return; }
+      if(emergency) tell(state,"Reserve air fired. Emergency recovery.");
+      transition(state,"rising");
+    }
+  }
+  function stepDive(state,dt,input,calm) {
+    const d=state.dive;
+    state.noticeTime=Math.max(0,state.noticeTime-dt);
+    state.age+=dt;
+    const length=duration[state.phase];
+    if(length && state.age>=length*(calm?.52:1)) {
+      const next={lowering:"floating",descending:"bottom",rising:"hoisting",hoisting:"deck"}[state.phase];
+      transition(state,next);
+      if(next==="bottom" && d.site!==practice) state.dives++;
+      if(next==="deck") { state.site=null; state.dive=null; }
+      return;
+    }
+    if(state.phase!=="bottom") return;
+    d.elapsed+=dt; d.air=Math.max(0,d.air-dt*(d.snag?1.6:1));
+    d.sediment=Math.max(0,d.sediment-dt*1.4);
+    d.grace=Math.max(0,d.grace-dt);
+    d.stowed=Math.max(0,d.stowed-dt*2.2);
+    if(d.air<=0) { surface(state,true); return; }
+    if(d.grab) {
+      // Hold station and face the find while the arm works.
+      const grab=d.grab, it=grab.item;
+      grab.age+=dt;
+      const turn=Math.atan2(Math.sin(Math.atan2(it.y-d.y,it.x-d.x)-d.angle),Math.cos(Math.atan2(it.y-d.y,it.x-d.x)-d.angle));
+      d.angle+=Math.sign(turn)*Math.min(Math.abs(turn),dt*5);
+      const slow=Math.exp(-dt*9);
+      d.vx*=slow; d.vy*=slow;
+      d.x=clamp(d.x+d.vx*dt,45,bounds.width-45); d.y=clamp(d.y+d.vy*dt,58,bounds.height-38);
+      if(grab.age>=grab.len) stow(state);
+      return;
+    }
+    if(d.snag) return;
+    const mag=Math.min(1,Math.hypot(input.x,input.y));
+    const speed=Market.value(state,"thrusters")/100;
+    let target=0, dx=0, dy=0;
+    if(mag>.05) {
+      const heading=Math.atan2(input.y,input.x);
+      const turn=Math.atan2(Math.sin(heading-d.angle),Math.cos(heading-d.angle));
+      d.angle+=Math.sign(turn)*Math.min(Math.abs(turn),dt*12);
+      target=210*mag*speed; dx=Math.cos(d.angle)*target; dy=Math.sin(d.angle)*target;
+    } else {
+      d.angle+=input.turn*dt*3.4;
+      target=input.thrust*(input.thrust>0?188:106)*speed;
+      dx=Math.cos(d.angle)*target; dy=Math.sin(d.angle)*target;
+    }
+    const response=1-Math.exp(-dt*(target?12:19));
+    d.vx+=(dx-d.vx)*response; d.vy+=(dy-d.vy)*response;
+    const next={x:clamp(d.x+d.vx*dt,45,bounds.width-45),y:clamp(d.y+d.vy*dt,58,bounds.height-38)};
+    for(const prop of d.hazards) {
+      if(prop.broken || gap(prop,next)>prop.r+12) continue;
+      if(prop.kind==="net") {
+        if(d.grace>0 || Math.hypot(d.vx,d.vy)<25) continue;
+        d.snag=prop; d.vx=d.vy=0; tell(state,"Propeller snagged. Cut the net.");
+        return;
+      }
+      if(Math.hypot(d.vx,d.vy)>105) {
+        prop.broken=true; d.sediment=1;
+        d.vx*=.36; d.vy*=.36; d.air=Math.max(0,d.air-Market.value(state,"plating"));
+        tell(state,Market.value(state,"plating")?"Loose stone fell. "+Market.value(state,"plating")+" s of air lost.":"Loose stone glanced off the skid plating.");
+      } else { d.vx*=.25; d.vy*=.25; return; }
+    }
+    Object.assign(d,next);
+  }
+  // Fit the next tier of an upgrade, paid in euros.
+  function buy(state,id) {
+    const price=Market.cost(state,id);
+    if(price===null || state.euros<price) return false;
+    state.euros-=price;
+    state.upgrades[id]=Market.level(state,id)+1;
+    tell(state,Market.upgradeById[id].name+" fitted");
+    return true;
+  }
+  const stowedRadar={radar:true,frame:"radar"};
+  function rig(state,boat,time,calm) {
+    const radar=state.radar;
+    if(!isOpenWater(state.phase)) {
+      boat.crane=Works.craneStowed;
+      boat.salvage=radar?stowedRadar:null;
+      return;
+    }
+    const progress=state.phase==="floating" || underwater(state.phase)?1:
+      clamp(state.age/(duration[state.phase]*(calm?.52:1)));
+    const sequence=state.phase==="hoisting"?1-progress:progress;
+    const k=clamp((sequence-.19)/.81);
+    const [u,v,z]=Works.cradle, [cu,cv,cz]=Works.craneMount;
+    const swing=ease(clamp((k-.24)/.43));
+    const from=Math.atan2(v-cv,u-cu)+Math.PI*2, to=Math.PI*2-.09;
+    const slew=from+(to-from)*swing;
+    const radius=Math.hypot(u-cu,v-cv)+(5.2-Math.hypot(u-cu,v-cv))*swing;
+    const lift=ease(clamp(k/.24)), lower=ease(clamp((k-.68)/.32));
+    const subZ=z+1.64*lift-3.89*lower+(calm?0:Math.sin(time*3)*.07*lower);
+    const vertical=1.65;
+    const knuckle=-Math.acos(clamp((radius*radius+vertical*vertical-3.6**2-3.1**2)/(2*3.6*3.1),-1,1));
+    const boom=Math.atan2(vertical,radius)-Math.atan2(3.1*Math.sin(knuckle),3.6+3.1*Math.cos(knuckle));
+    const pose={slew,boom,knuckle,line:Math.max(.14,cz+vertical-subZ-.93)};
+    const move=ease(clamp(sequence/.19));
+    boat.crane=Object.fromEntries(Object.entries(pose).map(([id,value])=>[id,Works.craneStowed[id]+(value-Works.craneStowed[id])*move]));
+    const frame=state.phase==="floating"?Math.floor(time*12):Math.floor(state.age*24);
+    boat.salvage={radar,frame:state.phase+frame,
+      sub:[cu+Math.cos(slew)*radius,cv+Math.sin(slew)*radius,subZ],splash:lower};
+  }
+  return {fisherman,hvar,range,sites,practice,tiers,bounds,depthLimit,duration,gap,initial,isOpenWater,underwater,recoverable,tell,
+    scan,nearest,remaining,launch,action,itemNear,surface,stepDive,rig,reach,buy};
+})();

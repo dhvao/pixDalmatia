@@ -1,6 +1,6 @@
 # Terrain and the tile grid
 
-The finished Split area is a grid of 361 columns × 659 rows. `Split.west=-96` and `Split.north=-284` give x −96…264 and y −284…374 (the rows south of y 164 are open sea for Hvar, the Pakleni islands and Vis). The authored map starts at y −224 before `Stretch` widens Kaštela Bay by 60 rows. Each tile character controls the ground rendering, movement and chart colour.
+The finished Split area is a grid of 905 columns × 735 rows. `Split.west=-640` and `Split.north=-360` give x −640…264 and y −360…374 (the rows south of y 164 are open sea for Hvar, the Pakleni islands and Vis). The authored map starts at y −300 before `Stretch` widens Kaštela Bay by 60 rows. Each tile character controls the ground rendering, movement and chart colour.
 
 Objects (houses, trees, benches) are drawn separately from the tiles, but their footprint is also written into the grid so that collision and the map agree with the art.
 
@@ -63,11 +63,11 @@ Each printed line starts with its y. The first character is the tile at `west`.
 ## Shape of the land
 
 - **The Split peninsula** is the land between two shore profiles in `neighbourhoods.js`: `upper` (north shore) and `lower` (south shore). Each is a list of `[x,y]` points from west to east; `shore(x,points)` interpolates between them. The loop at the top of `Neighbourhoods.build` fills every sea tile between them with `g`, `p` or `e` depending on the place.
-- **Kaštela and the airport** come from `Kastela.terrain`: a coast line from the village positions, land from the ridge at y≈−218 down to that coast.
-- **North-east of Split** (Solin, Mravince, Klis, the Mosor foothills) comes from `Solin.terrain`: every sea tile from the ridge down to y −80 for x 160…264 becomes `g`, and the old beach strips that are now inland become grass.
+- **Kaštela and the airport** come from `Kastela.terrain`: a coast line (`coast`, read with `coastY(x)`) from x −640 to Solin, land from the north edge down to it. `Kastela.build` lays the towns (`town`), Divulje (`west`), the houses and fields behind them (`inland`) and the airport (`airport`, authored in its old frame and moved by `Kastela.shift`). Vranjic is built after the stretch by `Kastela.vranjic`. The airport road continues west through Resnik farms, then disappears into a cloud bank before Trogir.
+- **North-east of Split** (Solin, Mravince, Klis, the Mosor foothills) comes from `Solin.terrain`: the inland strip runs from the northern grid edge down to y −80 for x 160…264. `Solin.build` stamps the extended Jadro, new districts, and solid ridges at Klis and in the Mosor foothills.
 - **Islands and Hvar** are ellipses with a wavy coast in `Sailing.stamp`, added after the mainland.
 - **Beyond the east edge** `Dalmatia.hinterland` draws hills (mesh only, no tiles) along every row whose last column is land.
-- **Beyond the other edges** the sea continues, and `MapClouds` draws a cloud layer where the camera looks past the grid.
+- **Beyond the other edges** the sea continues, and `MapClouds` draws a cloud layer where the camera looks past the grid. `Split.cloudBanks` also feathers clouds over the closed approaches west of Resnik and behind Klis.
 
 The shoreline is rounded automatically. Where a land tile of `e`, `g`, `a` or `b` meets water, `Dalmatia.ground` moves the shared corners towards the contour and adds a shallow rim. Paving (`k`, `q`, `p`) meets water as a straight quay edge.
 
@@ -76,10 +76,10 @@ The shoreline is rounded automatically. Where a land tile of `e`, `g`, `a` or `b
 Roads are centre lines, not painted rectangles.
 
 - Lists of centre lines: `Neighbourhoods.streets` (it also includes every traffic loop, `CityPlan.streets`, `Kastela.streets` and `Solin.streets`). Each line is `[[x,y],[x,y],...]`. Coordinates may be fractional.
-- `roads()` in `neighbourhoods.js` stamps **asphalt `r` within 2 tiles** of the line and **pavement `v` from 2 to 3.7 tiles**. It only stamps over `g s p v r q a`, and only where `y<0` or `x>=87` (the old town is never touched).
+- `roads()` in `neighbourhoods.js` stamps **asphalt `r` within 2 tiles** of the line and **pavement `v` from 2 to 3.7 tiles**. Solin’s local streets use 1.4 tiles of asphalt on either side of the centre line and pavement out to 2.6 tiles. It only stamps over `g s p v r q a`, and only where `y<0` or `x>=87` (the old town is never touched).
 - Roads are stamped **early** in the build. Everything placed later must avoid `r` (and should avoid `v` for buildings).
 - At the very end `finishRoads()` adds lane dashes, crossings at listed points, street lamps and street trees on the verges.
-- The checker walks every street line and asserts the full 4-tile carriageway is `r`. If you `fill`, `lane` or `place` over a road you get `Blocked carriageway at x,y`.
+- The checker walks every street line and asserts the full authored carriageway is `r`. If you `fill`, `lane` or `place` over a road you get `Blocked carriageway at x,y`.
 - Roads cannot cross `e`, `~` or solid tiles. To continue a road across a beach strip, change that strip to `g` before `roads()` runs (that is what `Solin.terrain` does).
 
 To add a road, add a centre line to the right `streets` list. To give it traffic, see [Mechanics → Traffic](mechanics.md#traffic-and-the-44).

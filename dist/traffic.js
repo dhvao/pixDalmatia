@@ -101,7 +101,7 @@ const Traffic=(()=>{
     [2,29,5],
     [3,40,10],
     [4,34,7],  // Split Airport
-    [5,59,13], // Kastela
+    [5,59,6], // Kastela
     [6,39,2]   // Solin
   ];
   for(const signal of signalStops) signal[1]=carry(signal[0],signal[1]);
@@ -352,11 +352,11 @@ const Traffic=(()=>{
       if(car.tank) { tankStep(dt,player,throttle,steer,traffic); return; }
       const forward=touch && steer ? 6 : 9.5;
       const target=throttle*(throttle>=0 ? forward : touch ? 3.6 : 4.5);
-      const rate=car.speed*throttle<0?26:throttle?17:16;
+      const rate=car.speed*throttle<0?(touch?32:26):throttle?(touch?22:17):touch?24:16;
       car.speed+=Math.sign(target-car.speed)*Math.min(Math.abs(target-car.speed),rate*dt);
       const travel=car.speed*dt, n=Math.max(1,Math.ceil(Math.abs(travel)/.13));
       for(let i=0;i<n;i++) {
-        const length=travel/n, turn=length*steer*(touch?.76:.64), heading=car.angle+turn/2;
+        const length=travel/n, turn=length*steer*(touch?.87:.64), heading=car.angle+turn/2;
         const next={...car,x:car.x+Math.cos(heading)*length,y:car.y+Math.sin(heading)*length,angle:car.angle+turn};
         if(!fits(next,traffic)) {bump(next,car.speed,traffic);car.speed=0;break;}
         Object.assign(car,next);

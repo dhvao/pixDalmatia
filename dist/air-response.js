@@ -38,7 +38,7 @@ const AirResponse=(()=>{
     stories.length=0;
     if(unit.state==="return" || unit.state==="observe") {
       // An airborne crew diverts to the airfield if its roof has collapsed.
-      unit.home={x:-70,y:Kastela.runway.y+5,z:0,angle:Math.PI/2};
+      unit.home={x:-70+Kastela.shift.x,y:Kastela.runway.y+5,z:0,angle:Math.PI/2};
       if(unit.state==="return") returnHome(unit);
     }
   }
@@ -158,12 +158,13 @@ const AirResponse=(()=>{
     const travelling=!unit.settled || lift>0;
     if(travelling && heading!==null) {
       const error=Math.atan2(Math.sin(heading-unit.angle),Math.cos(heading-unit.angle));
-      unit.angle=ease(unit.angle,unit.angle+error,3.8);
+      unit.angle=ease(unit.angle,unit.angle+error,assisted?6.4:3.8);
       turn=Math.max(-1,Math.min(1,error*1.6));
-      thrust*=Math.max(0,Math.cos(error));
+      const alignment=Math.max(0,Math.cos(error));
+      thrust*=assisted?alignment**2:alignment;
     } else if(travelling) unit.angle+=turn*dt*1.65;
     const speed=thrust>=0?(assisted?8:12):4;
-    unit.speed=ease(unit.speed,travelling?thrust*speed:0,thrust?8:assisted?26:11);
+    unit.speed=ease(unit.speed,travelling?thrust*speed:0,thrust?(assisted?15:8):assisted?30:11);
     unit.vertical=ease(unit.vertical,lift*(assisted?5.6:7.2),lift?12:assisted?27:18);
     unit.bank=ease(unit.bank,travelling?-turn*.32:0,1.5);
     unit.pitch=ease(unit.pitch,travelling?-unit.speed*.023:0,1.2);

@@ -611,7 +611,7 @@ const RegionalArt=(()=>{
         const c=Math.cos(v),s=Math.sin(v), rotated=(u,n,z,l,span,h,m)=>
           box(mesh,cx+u*c-n*s,cy+u*s+n*c,z,l,span,h,m,1,v);
         rotated(0,0,.048,w,d,.047,asphalt);
-        rotated(w*.451,0,.097,w*.095,d-.12,.012,apron);
+        rotated(w*.451,0,.097,w*.095,d-.12,.012,asphalt);
         for(const side of [-1,1]) rotated(0,side*(d*.5-.16),.114,w-.21,.17,.012,white);
         for(let u=-w/2+10;u<w/2-10;u+=2.8) rotated(u,0,.115,1.48,.13,.012,white);
         for(const side of [-1,1]) {
@@ -620,12 +620,13 @@ const RegionalArt=(()=>{
             paintDigits[digit].forEach((row,j)=>[...row].forEach((value,k)=>{
               if(value==="1") rotated(side*(w/2-3.48-j*.19),side*(.69-i*.83-k*.18),.123,.191,.182,.010,white);
             }));
-          for(let u=5;u<w/2-2;u+=4) rotated(side*u,side*(d*.5+.28),.073,.095,.12,.063,side<0?white:gold);
           for(const n of [-1.67,1.67]) rotated(side*(w/2-8.25),n,.124,1.18,.29,.011,white);
-          for(let i=1;i<5;i++) rotated(side*(w/2+i*.74),0,.074,.12,.25,.09,gold);
         }
         return true;
       }
+      case "runwayLight":
+        block(0,0,.073,.115,.13,.10,v?gold:white);
+        return true;
       case "apronGuides":
         for(let z=0;z<3;z++) {
           const a=-w/2+5.5+11*z;
@@ -855,7 +856,7 @@ const RegionalArt=(()=>{
         return true;
       case "kastelaVines": {
         const leaves=[emerald,shutter,mat([106,142,69])];
-        for(const n of [-d/2+1.5,-d/2+3.5]) {
+        for(let n=-d/2+1.5;n<d/2-.69;n+=2) {
           block(0,n,.048,w-1.23,.72,.064,mat([150,111,78],"earth"));
           block(0,n,.86,w-1.28,.047,.044,iron);
           for(let i=0;i<w-1;i++) {
@@ -903,13 +904,92 @@ const RegionalArt=(()=>{
         for(let i=0;i<w-.7;i++) block(i-w/2+.5,d/2+.068,.17,.058,.051,1.56,zinc);
         ridge(0,0,2.27,w+.16,d+.16,.62,zinc);
         return true;
-      case "airportFence":
-        for(let i=0;i<w;i++) {
-          block(i-w/2+.5,0,.056,.071,.076,.94,zinc);
-          if(i<w-1) beam(mesh,at(i-w/2+.5,0,.22),at(i-w/2+1.5,0,.87),.016,zinc);
+      case "divuljeQuayEdge": {
+        block(0,.32,.035,1,.2,.19,limestone);
+        if(v) {
+          block(0,.27,.22,.13,.13,.44,iron);
+          block(0,.27,.65,.28,.2,.08,iron);
         }
-        for(const z of [.23,.51,.86]) block(0,0,z,w-.91,.036,.036,iron);
         return true;
+      }
+      case "divuljeSign": {
+        for(const u of [-.76,.76]) block(u,0,.04,.075,.08,1.62,iron);
+        block(0,0,.93,1.94,.14,.68,navy);
+        Koteks.pixelText(mesh,cx,cy,"DIVULJE",{at:.088,z:1.09,px:.061,m:white,depth:.023,light:1.25});
+        return true;
+      }
+      case "divuljeRamp": {
+        // Rails laid into the concrete launch ramp, from the quay into the bay.
+        const z=n=>.32-(n+d/2)*.067;
+        const a=-d/2, b=d/2;
+        const ramp=[at(-w/2,a,z(a)),at(w/2,a,z(a)),at(w/2,b,z(b)),at(-w/2,b,z(b))];
+        both(mesh,ramp,concrete);
+        for(const u of [-w/2,w/2])
+          both(mesh,[at(u,a,.02),at(u,b,-.15),at(u,b,z(b)),at(u,a,z(a))],limestone);
+        for(let n=a+.45;n<b;n+=.5)
+          both(mesh,[at(-1.62,n,z(n)+.009),at(1.62,n,z(n)+.009),
+            at(1.62,n+.10,z(n+.10)+.009),at(-1.62,n+.10,z(n+.10)+.009)],apron);
+        return true;
+      }
+      case "divuljeRails": {
+        const z=n=>.32-(n+d/2)*.067;
+        const a=-d/2, b=d/2;
+        for(const u of [-.88,.88]) {
+          beam(mesh,at(u,a+.11,z(a)+.065),at(u,b-.25,z(b)+.08),.035,iron);
+          block(u,a+.27,z(a),.18,.25,.17,iron);
+        }
+        return true;
+      }
+      case "taxiEdgeLight":
+        oval(0,0,.035,[[0,.085],[.06,.085],[.10,.039],[.19,.039]],iron,7);
+        block(0,0,.208,.115,.115,.072,{...azure,bulb:true});
+        return true;
+      case "airportBusBays": {
+        for(let u=-w/2+.5;u<w/2;u+=5.7) {
+          block(u,0,.071,.06,d-.32,.017,white);
+          for(const n of [-1,1]) block(u+2.12,n*1.30,.071,3.76,.06,.017,white);
+          block(u+2.10,-.84,.072,1.16,.16,.018,gold);
+        }
+        return true;
+      }
+      case "resnikMobilities":
+        block(0,0,.05,w-.26,d-.22,1.87,stucco);
+        block(0,d/2-.11,.16,w-.68,.16,1.44,glass);
+        for(let i=1;i<w;i++) block(i-w/2,d/2-.015,.16,.055,.089,1.45,navy);
+        block(0,0,1.92,w-.14,d-.12,.16,zinc);
+        block(0,d/2-.14,1.70,w-.18,.28,.14,navy);
+        for(const u of [-2,0,2]) block(u,d/2+.014,1.74,1.16,.033,.058,white);
+        block(1.92,-.71,2.08,1.44,.71,.36,iron);
+        for(const u of [-2.60,-1.32,-.04,1.24]) {
+          block(u,-.38,2.10,1.16,1.19,.065,navy);
+          for(let k=0;k<4;k++) block(u-.44+k*.29,-.38,2.164,.021,1.12,.014,glint);
+        }
+        return true;
+      case "airportGroundServices":
+        block(0,0,.06,w-.24,d-.26,2.07,stucco);
+        ridge(0,0,2.13,w-.13,d-.15,.47,zinc);
+        for(const u of [-1.17,1.13]) {
+          block(u,d/2-.108,.17,1.68,.15,1.69,emerald);
+          for(let row=0;row<7;row++) block(u,d/2-.026,.25+row*.219,1.55,.023,.035,iron);
+          block(u,d/2-.007,1.79,1.71,.038,.13,white);
+        }
+        block(w/2-.111,-.53,1.12,.082,1.35,.56,glass);
+        block(0,d/2-.06,1.96,w-.32,.17,.09,gold);
+        return true;
+      case "airportServiceTrack":
+        box(mesh,cx,cy,.043,w,d*1.42,.028,concrete,1,v);
+        return true;
+      case "airportFence": {
+        const cos=Math.cos(v), sin=Math.sin(v);
+        const post=(u,z)=>at(u*cos,u*sin,z);
+        for(let i=0;i<w;i++) {
+          const u=i-w/2+.5;
+          box(mesh,...post(u,.056),.071,.076,.94,zinc);
+          if(i<w-1) beam(mesh,post(u,.22),post(u+1,.87),.016,zinc);
+        }
+        for(const z of [.23,.51,.86]) box(mesh,...at(0,0,z),w,.036,.036,iron,1,v);
+        return true;
+      }
       case "parkedJet":
         if(Kastela.flights.open) { plane(mesh,cx,cy,v); return true; }
         // The stand is a materials yard: girders, pallets, sand and a digger.

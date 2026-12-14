@@ -56,7 +56,7 @@ Catchphrases live on each boss's `kind`: `Grgur.kinds.grgur`, `Sphinx.kind`, `Ke
 
 ## The Palace Key and Roman Split
 
-- **The key.** `Items.catalog.palaceKey` is the item. `StartingKit.grant` puts one in the bag at load and on Restart; to make the key a quest reward, remove it from `starting-kit.js` and drop it with `Combat`'s pickups instead. Turning it does not use it up.
+- **The key.** `Items.catalog.palaceKey` is the item. Recover the legendary key from Emperor’s Anchorage in the **What the Sea Kept** quest. Turning it does not use it up.
 - **The keyhole.** A solid stone at tile (44, 32), placed in both `split.js` and `roman-split.js`; its position and reach are `Rift.keyhole` and `Rift.reach`. Move all three together.
 - **Two maps, one footprint.** `RomanSplit` uses the same tile coordinates as `Split`, so `crossRift` in `game.js` swaps the area under the hero without moving hero or camera. Any spot within reach of the keyhole that is walkable in `Split` must be walkable in `RomanSplit`; the content checker asserts it.
 - **The change.** `Rift.enter`: cats gather in modern Split and form Anubis. At the burst beat, the ring spreads from his feet. `game.js` keeps a picture of the old view and shows it outside the ring. Time stands still, the camera is held and controls are inert. `Rift.unlock` glides back to the keyhole and closes the ring, returning the hero to the exact spot they left. With reduced motion both are a short crossfade. A resized screen finishes the change at once.
@@ -252,16 +252,15 @@ To add a sailing destination: add an island ellipse and a port with a jetty (`j`
 - `beginFlight()` in `game.js` pauses walking. `Aviation.trip(outbound,reduced)` returns the timeline: taxi until 2.67 s, lift-off at 4.25 s, clouds start at 4.51 s, area swap (`handoff`) at 5.62 s. `Aviation.pose(time)` gives the jet's position, heading and height; `RegionalArt.plane` draws it.
 - `stepFlight(dt)` calls `enterArea` while the screen is fully covered (`Aviation.cover` returns 1). The return trip and reduced motion use a short fade.
 - `Aviation.clouds(ctx,width,height,flight)` paints the screen-space clouds of the transition: a pale fill plus 13 soft radial wisps that drift sideways.
-- `MapClouds.draw` is different: it paints a drifting cloud layer **outside the edge of the map** so the world does not end in a hard line. It cuts the finite ground out of the layer with a feathered mask (`feather` 4 tiles on Split). An area can override the inward feather with `cloudFeather` and push the whole cloudy boundary outward with `cloudMargin`, as a number for every edge or `{west,north,east,south}` for individual edges. Zagreb uses a north margin and draws grass beyond the map edge there, so the cloud fade falls behind the Kaptol frontage.
+- `MapClouds.draw` is different: it paints a drifting cloud layer **outside the edge of the map** so the world does not end in a hard line. A cached mask curves the corners and varies how far the cloud spills across each edge. An area can set the inward feather with `cloudFeather` and push the whole cloudy boundary outward with `cloudMargin`, as a number for every edge or `{west,north,east,south}` for individual edges. Zagreb uses a north margin and draws grass beyond the map edge there, so the cloud fade falls behind the Kaptol frontage.
 
-To change the look of the transition clouds, edit the colours and wisp count in `Aviation.clouds`. To change the map-edge clouds, edit `cloudPattern()` in `map-clouds.js`. To change timing, edit the constants at the top of `aviation.js` and keep `handoff` after `cloudsIn` so the swap is hidden.
+To change the look of the transition clouds, edit the colours and wisp count in `Aviation.clouds`. For the map-edge texture, edit `cloudPattern()`. For the shape of the cloud front, edit `makeMask()` in `map-clouds.js`. To change timing, edit the constants at the top of `aviation.js` and keep `handoff` after `cloudsIn` so the swap is hidden.
 
 ## Map, chart and HUD
 
-- The small minimap follows the player at street scale. The expanded **Split map** can pan and zoom independently and displays site pins. Both views draw from the same terrain cache built from `mapColors`.
+- The corner chart follows the player until you pan or select a distant destination. Opening **Split map** enlarges the chart and exposes zoom controls and the destination list. The chart keeps its center and zoom when resized and uses a terrain cache built from `mapColors`.
 - The destination list comes from the current area's `sites`. Choosing one and **Walk here** routes to its `approach`.
 - The heading shows `roomAt(camera.x,camera.y).name` and the tile coordinates.
-- **Old Town detail** covers x 0–83, y 0–57.
 
 ## Character and wardrobe
 

@@ -52,16 +52,6 @@
   border:1px solid var(--bronze);border-radius:18px;font:600 13px var(--serif);box-shadow:0 2px 0 var(--sea-lo)}
 .work-task button:disabled {opacity:.55}
 .work-task kbd,.boss-card kbd {padding:0 4px;border:1px solid #d8b06a80;border-radius:3px;font:10px var(--mono)}
-#crane-readout {margin:5px 0 0;font:12px/1.4 var(--mono);white-space:pre-line;color:#bfe9dc}
-#crane-readout:empty {display:none}
-#crane-controls {grid-column:1/-1}
-#crane-controls button {touch-action:none;user-select:none;min-height:34px;margin:0;border-radius:6px}
-.crane-pad {display:grid;grid-template-columns:repeat(3,58px);gap:3px;justify-content:center;margin:8px 0 4px}
-.crane-pad [data-crane=north] {grid-column:2}
-.crane-pad [data-crane=west] {grid-column:1;grid-row:2}
-.crane-pad [data-crane=south] {grid-column:2;grid-row:2}
-.crane-pad [data-crane=east] {grid-column:3;grid-row:2}
-.crane-row {display:flex;justify-content:center;gap:3px;margin-top:3px}
 
 /* The fight's health bar leads the column. */
 .boss-bar {order:-1;width:100%;padding:6px 14px 10px;text-align:center}

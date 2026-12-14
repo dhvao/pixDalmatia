@@ -22,7 +22,7 @@
 //              ferries, small boats): the hull lists towards the blast,
 //              settles by the damaged end, burns on deck and slides under;
 //              a funnel and mast stub, debris and an oil slick stay
-//   landmark   other stadiums, fortresses, the airport: crack and scorch only
+//   landmark   protected landmarks and gameplay fixtures: crack and scorch only
 //   none       paint, decals, rocks, animals: scorch only
 //
 // This file is state and geometry only (no DOM). game.js keeps the baked
@@ -37,35 +37,34 @@ const Demolition=(()=>{
   const fuseTime=5, radius=3.5, maxCharges=24, maxParticles=2600, bagSize=30;
   const kinds={
     pancake:"school schoolWing schoolGym vrzovHouse kapetanija dominicanChurch dominicanCloister dalmacijavino portTerminal splitBakery radunicaHouse radunicaTall turistPalace pazarKiosk karstWall stoneHouse villa obalaRow insula workshopHouse villa bathHouse horreum boatShed rampart houseWall rostra tomb aqueductArch basilica ludus forge kiln oven glassFurnace arenaWall arenaSeats theatreSeats theatreStage "+
-      "domus peristilPalazzi vestibulHouse romanRange fireStation dalmaHouse solinHome solinFlats portAuthority marmontFront parkVilla balconyBlock whiteBlock bulataDormers bulataBrown bulataPrima bulataCorner greatHall hajdukBlock greySlab brodaricaGreen brodaricaStriped brodaricaRose brodaricaSlate brodaricaEnd house wallHouse familyHouse bolBlock cornerFlats stairTowerFlats terraceFlats brickCourt newBuild faculty "+
+      "domus peristilPalazzi vestibulHouse romanRange fireStation dalmaHouse solinHome solinFlats portAuthority marmontFront parkVilla balconyBlock whiteBlock bulataDormers bulataBrown bulataPrima bulataCorner greatHall hajdukBlock greySlab brodaricaGreen brodaricaStriped brodaricaRose brodaricaSlate brodaricaEnd house wallHouse familyHouse solinTownhouse varosHouse resnikMobilities airportGroundServices bolBlock cornerFlats stairTowerFlats terraceFlats brickCourt newBuild faculty "+
       "campusFaculties campusResidence splitPrima konzum schoolBlock cubeBlock bacviceRedHouse bacviceResidence bacviceOffices bacviceVilla washingtonBlock osManus hrtSplit drzicevaShops stoneMill drzicevaTower tusculum springHouse airportHangar wharfStore "+
-      "palace frontage nama savingsBank popovicHouse radoHouse hotelDubrovnik",
+      "campusGarage palace frontage nama savingsBank popovicHouse radoHouse hotelDubrovnik",
     topple:"travelLift marjanCross wallTower watchTower lighthouse statue emperorStatue equestrian lampPost treadCrane "+
       "marmontLamp pointTower spinutTower campanile clock arnirTower harbourLight summitMast column cementWorks hrtBlueTree "+
-      "yardGantry skverJib portCrane airportTower stoneGate ilicaTower maryColumn kerbLamp streetLamp lanternPost waypost cityClock squareLamp",
+      "yardGantry skverJib portCrane portBeacon sirinaCrane airportTower stoneGate ilicaTower maryColumn kerbLamp streetLamp lanternPost waypost cityClock squareLamp",
     sectional:"officeSlab cityHall mhas vilaDalmacija medils institute archMuseum mestrovicPalace crikvine palaceWall romanGallery romanColonnade romanProtiron romanGate drystone galleryBlock tallSlab splitSlab kineskiZid splitCruiser splitLoggias steppedSlab campusFesb campusLibrary jokerMall "+
       "skverHall hospital arcadeWing wall salonaWall stoneWall dryStoneWall parapet courtWall rampart aqueduct "+
-      "airportFootbridge airportFence bacviceWall",
+      "airportFootbridge airportFence bacviceWall airportTerminal salonaArena northArena smallStadium",
     tower:"jadranTower dalmatiaTower westgateTower",
     shell:"varosChurch smallChurch cliffChapel capitol tholos macellum nymphaeum springHouse portaGemina portaHerculea gateArch archSergii arenaGate "+
       "romanTower romanShrine romanBaths romanDining romanTemplePorch ethnographicCourt mausoleum policeStation hotelPark solinChurch solinChapel jadroMills koteksHall koteksTerraces cathedral temple vestibule protiron colonnade loggia gate tower guard venetianTower bastion nakicPalace "+
       "bajamontiPalace papalic milesi sulphurBaths theatre fineArtsMuseum sculptureGallery synagogue franeChurch bulataBastion "+
-      "islandChapel arnir cellarVault fishHall sustipanPavilion campusLectureTerrace modernChurch gospaOtok "+
-      "bacvicePavilion vranjicChurch salonaTower portaCaesarea stoneParish kastilac vitturi cambiTower hvarArsenal markoChurch",
+      "islandChapel arnir cellarVault fishHall sustipanPavilion campusLectureTerrace modernChurch holyFamily gospaOtok "+
+      "basilicaRuin coronationRuins klisFortress bacvicePavilion vranjicChurch salonaTower portaCaesarea stoneParish kastilac vitturi cambiTower hvarArsenal markoChurch",
     light:"pazarStall pazarTents clayCourt villaPool beachTerrace jadranBar jadranLoungers jadranCafe jadranPalm beachBar cabins lapidarium jadranPool zooCages teraca weatherStation harbourOffice marinaClub weaponRack potShelf breadTable workTable fishStall forumStall clothLines smithy pottery bakery glassworks winePress dyeWorks fullery masonYard quarry "+
       "konobaTerrace busStation campusGlasshouse produceHall platformHall solarPavilion beachCanopy lido pergola cafe stall cellarSouvenirs fishCounter "+
       "flowerStand parasol bacviceUmbrellas busShelter washline loom ropeRack press sportCourt slipway footCage playground coachShelter "+
-      "marketKiosk cafeTable tramShelter dolacStand tennisClub centreCourt resnikLookout kastelaVines kastelaYard portCanopy",
-    tree:"pazarPlane forest oak vine shrub willow poplar planeTree tamarisk olive palm pine streetTree cypress oleander agave",
+      "coachStation divuljeRails boardingMark sirinaGate sirinaWorks marketKiosk cafeTable tramShelter dolacStand tennisClub centreCourt resnikLookout kastelaVines kastelaYard portCanopy",
+    tree:"pazarPlane forest oak vine shrub willow jadroWillow poplar planeTree tamarisk olive palm pine streetTree cypress oleander agave",
     prop:"donkeyStatue lazaretRuin shoreRocks jadranLadder bronzeStatue stecci cradleBoat sconce amphorae cargo altar palus anvil quench potterWheel millstone dyeVat treadTub treadVat stoneBlock columnDrum tuft flowers rock boulder forumFountain bathPool brazier solinMemorial tricliniumRemains ivyCar stoneWell bacviceBench bench bikeRack bollard stonePlanter parkedCar portParkedCar portParkedCoach fountain campusSundial netBasket gardenFigure marulic antiquity "+
-      "palmTub bins scooter basketCourt bridgeRail skverSteel parkedJet baggageTrain kaptolFountain pottedCitrus",
+      "taxiEdgeLight runwayLight sirinaDetourSign sirinaExcavator sirinaTruck palmTub bins scooter basketCourt bridgeRail skverSteel parkedJet baggageTrain kaptolFountain pottedCitrus",
     domino:"poljud",
     sink:"buoys mooredBoat yacht researchShip portLiner portCatamaran ferry boat",
     bastion:"gripeFortress",
-    landmark:"starMachine sealWall northArena klisFortress basilicaRuin smallStadium runway airportTerminal skverHull campusGarage "+
-      "salonaArena banPlinth hotelMarjan plinth bishopPlinth sphinxDais palaceKeyhole mandusevac footbridge portBeacon cementBench bunkerPost",
-    none:"swimLine troutFarm vineRows hotelParkPool coastRocks vegBeds bocceCourt portCarPark coachStation marmontPaving bacviceBathers bacvicePicigin bacviceSunbathers bacviceWalkers bacviceShore bacviceQuay gardenBeds lavender beachTowels rosette crossing roadDash railBed karst ridgeFace seaRock wreck cat "+
-      "gull parkingLot apronGuides boardingMark parkingBays skverSlipway yardWorks resnikField portLane portQuayEdge portRamp bunkerPad"
+    landmark:"starMachine sealWall skverHull klisRock banPlinth hotelMarjan plinth bishopPlinth sphinxDais palaceKeyhole mandusevac footbridge cementBench bunkerPost",
+    none:"swimLine troutFarm vineRows hotelParkPool coastRocks vegBeds bocceCourt portCarPark marmontPaving bacviceBathers bacvicePicigin bacviceSunbathers bacviceWalkers bacviceShore bacviceQuay gardenBeds lavender beachTowels rosette crossing roadDash railBed karst ridgeFace mosorRidge mosorBackdrop seaRock wreck cat "+
+      "gull parkingLot apronGuides divuljeRamp runway airportServiceTrack airportBusBays parkingBays skverSlipway yardWorks resnikField portLane portQuayEdge portRamp bunkerPad"
   };
   // These buildings share structural damage across the footprint. Cap the
   // charge count when a long wing or a high chimney inflates the mesh bounds.
@@ -73,11 +72,12 @@ const Demolition=(()=>{
     school:430, kapetanija:440, dominicanChurch:340, dominicanCloister:400,
     turistPalace:320, dalmacijavino:480, portAuthority:380, portTerminal:370
   };
+  if (typeof KastelaArt!=="undefined") for (const [kind,list] of Object.entries(KastelaArt.kinds)) kinds[kind]+=" "+list;
   const kindOfType=new Map();
   for (const [kind,list] of Object.entries(kinds)) for (const type of list.split(" ")) kindOfType.set(type,kind);
   // Ground paint and animals never hold a tile against rubble.
-  const decals=new Set(("swimLine troutFarm vineRows vegBeds bocceCourt bacviceBathers bacvicePicigin bacviceSunbathers bacviceWalkers bacviceShore bacviceQuay gardenBeds lavender beachTowels rosette crossing roadDash railBed cat gull parkingLot apronGuides "+
-    "boardingMark parkingBays skverSlipway yardWorks resnikField portLane portQuayEdge portRamp portCarPark coachStation").split(" "));
+  const decals=new Set(("swimLine troutFarm vineRows vegBeds bocceCourt bacviceBathers bacvicePicigin bacviceSunbathers bacviceWalkers bacviceShore bacviceQuay gardenBeds lavender beachTowels rosette crossing roadDash railBed cat gull parkingLot apronGuides divuljeRamp runway airportBusBays airportServiceTrack "+
+    "parkingBays skverSlipway yardWorks resnikField portLane portQuayEdge portRamp portCarPark").split(" "));
   const parkedVehicle=type=>["parkedCar","portParkedCar","portParkedCoach"].includes(type);
   function craneFoundation(o,x,y) {
     if(["skverJib","portCrane","yardGantry","mallCrane"].includes(o.type)) return true;
@@ -137,7 +137,6 @@ const Demolition=(()=>{
     for (const key of ["monument","sphinx","kerum"]) if (area[key]) spots.push(area[key]);
     const split=typeof Split!=="undefined" && area===Split;
     if (split && typeof Solin!=="undefined") spots.push(Solin.jure);
-    if (split && typeof Aviation!=="undefined") spots.push(Aviation.departures);
     if (typeof Jelacic!=="undefined" && Jelacic.spawn && area.encounter?.kinds?.jelacic) spots.push(Jelacic.spawn);
     return spots;
   }
@@ -171,8 +170,8 @@ const Demolition=(()=>{
     if (info) return info;
     const o=s.objects[index];
     let kind=kindOf(o);
-    // A hull drawn on a slipway or a beach has no water to sink into.
-    if (kind==="sink" && s.area.tile?.(Math.floor(o.x+o.w/2),Math.floor(o.y+o.d/2))!=="~") kind="none";
+    // A boat stored on land breaks up as a prop.
+    if (kind==="sink" && s.area.tile?.(Math.floor(o.x+o.w/2),Math.floor(o.y+o.d/2))!=="~") kind="prop";
     if (kind!=="none" && kind!=="landmark") {
       for (const p of s.spots ??= protectedSpots(s.area)) {
         if (p && p.x>=o.x-1 && p.x<=o.x+o.w+1 && p.y>=o.y-1 && p.y<=o.y+o.d+1) { kind="landmark"; break; }

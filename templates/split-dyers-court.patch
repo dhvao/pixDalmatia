@@ -4,9 +4,9 @@
  const Split = (() => {
    // `height` and `north` grow when the bay is widened at the end of the build.
    // The grid runs west past the tip of Marjan and the channel beyond it.
--  const width=605, west=-340;
-+  const width=617, west=-340;
-   let height=389, north=-224;
+-  const width=905, west=-640;
++  const width=917, west=-640;
+   let height=465, north=-300;
    const start={x:18.5,y:24.5};
    const grid=Array.from({length:height},()=>Array(width).fill("~"));
 @@ -70,6 +70,7 @@
@@ -29,7 +29,7 @@
 +  place("bench",273,31,2,1,"m");
    // Cats and gulls on the old town's paving and quays (no collision).
    Details.scatter({place,tile:(x,y)=>grid[y-north]?.[x-west]},[-20,-10,156,66],2,.5);
-   // Dense blocks can enclose a lawn. Make any unreachable floor unwalkable grass.
+   const groveTile=(x,y)=>grid[y-north]?.[x-west];
 --- a/dist/dalmatia.js
 +++ b/dist/dalmatia.js
 @@ -2092,6 +2092,16 @@

@@ -87,7 +87,7 @@ For a rectangular district, put its public approach and naming rectangle togethe
 
 `bounds` means `[west,north,east,south]`. This example covers x 265–276 and y 19–36. `roomAt` returns the first matching bounded site and uses the broader neighbourhood names elsewhere. If two bounds overlap, put the smaller intended district first and retest the older pin. The optional `title` supplies the longer name in the destination list. Adjust `labelOffset` in minimap pixels to move a label while keeping its walking target fixed.
 
-The expanded map starts near the player. Selecting a destination outside the local view pans the chart to its approach. **Full map** covers the entire region. **Old Town detail** covers x 0–83 and y 0–57 and switches to the full view when you select a destination outside that area.
+The chart opens larger at the same zoom and position as the corner view. Selecting a destination outside the current view pans to its approach. Zoom out to fit the region and use the location button to return to the player.
 
 Run from the project root:
 
@@ -108,7 +108,7 @@ node tools/check-content.cjs "$example_dir"
 xdg-open "$example_dir/dist/index.html"
 ```
 
-The example adds **12 columns** and **138 reachable tiles**, giving a total of **74,587** on the sample mainland. From the expanded city map, order travel to (271,26). Walk around both vats, try a click into a tub and return along the road to (263,24). Check the same approach on a narrow screen.
+The example adds **12 columns** and **138 reachable tiles**, giving a total of **152,023** on the sample mainland. From the expanded city map, order travel to (271,26). Walk around both vats, try a click into a tub and return along the road to (263,24). Check the same approach on a narrow screen.
 
 | Symptom | First check |
 | --- | --- |

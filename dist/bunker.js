@@ -40,9 +40,19 @@ const Bunker=(()=>{
   const spec={name:"Tank",length:3.7,width:1.95,cruise:5.2,tank:true,armour:.1};
 
   // ---- baked: apron, frame, beacon posts, console -------------------------
-  function build({fill,place}) {
+  function build({place,tile}) {
     place("bunkerPad",pad.x,pad.y,pad.w,pad.d,"q");
     place("bunkerPost",post.x,post.y,1,1,"m");
+    // Pines and cypresses ring the meadow. The console and the tank's exit
+    // have open ground on the east and south sides.
+    for(const [x,y,w] of [[120,-216,2],[125,-215,2],[130,-217,2],[135,-215,2],[139,-212,2],
+      [118,-212,2],[122,-211,1],[126,-212,2],[131,-212,1],[135,-211,1],[138,-208,2],
+      [119,-207,2],[122,-205,2],[118,-202,1],[122,-200,1],[119,-198,2],[124,-196,2],
+      [136,-198,1],[140,-200,2],[142,-205,1],[137,-194,2]]) {
+      let grass=true;
+      for(let j=y;j<y+w;j++) for(let i=x;i<x+w;i++) grass &&=tile(i,j)==="g";
+      if(grass) place(w===2?"pine":"cypress",x,y,w,w,"t",x+y+100);
+    }
   }
   function apron(mesh,o) {
     const P=(x,y,z,w,d,h,m)=>box(mesh,x,y,z,w,d,h,m);

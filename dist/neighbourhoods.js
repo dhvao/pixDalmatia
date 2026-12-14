@@ -100,12 +100,15 @@ const Neighbourhoods=(()=>{
     // The street through the houses between the old town and the Chinese walls.
     [[-13,-21],[34,-21]],spinutKerb
   ];
+  const solinStreets=new Set(Solin.streets);
+  const roadHalfWidth=points=>solinStreets.has(points)?1.4:2;
   function roads({fill,place,tile}) {
     const marks=[], verges=[], crossroads=new Set(), owners=new Map();
     const key=(x,y)=>x+','+y;
     for(const [id,points] of streets.entries()) for(let i=1;i<points.length;i++) {
       const [ax,ay]=points[i-1], [bx,by]=points[i], dx=bx-ax, dy=by-ay;
       const len=Math.hypot(dx,dy), ux=dx/len, uy=dy/len, angle=Math.atan2(dy,dx);
+      const halfWidth=roadHalfWidth(points), verge=halfWidth===2?3.7:2.6;
       for(let y=Math.floor(Math.min(ay,by)-4);y<=Math.ceil(Math.max(ay,by)+4);y++)
         for(let x=Math.floor(Math.min(ax,bx)-4);x<=Math.ceil(Math.max(ax,bx)+4);x++) {
           const code=tile(x,y);
@@ -114,19 +117,19 @@ const Neighbourhoods=(()=>{
           const gap=Math.hypot(x+.5-ax-along*ux,y+.5-ay-along*uy);
           // West of the old town the road is drawn smooth over these tiles.
           if(gap<=3.7 && code!=="r" && x<-14 && westRoad(x,y)) Marjan.keep(x,y,code);
-          if(gap<=2) {
+          if(gap<=halfWidth) {
             const k=key(x,y);
             if(points!==spinutKerb) {
               if(owners.has(k) && owners.get(k)!==id) crossroads.add(k);
               owners.set(k,id);
             }
             fill(x,y,1,1,"r");
-          } else if(gap<=3.7 && code!=="r") fill(x,y,1,1,"v");
+          } else if(gap<=verge && code!=="r") fill(x,y,1,1,"v");
         }
       if(points===spinutKerb) continue;
       for(let t=2;t<len-1;t+=3) marks.push([ax+t*ux,ay+t*uy,angle]);
       for(let t=4;t<len-2;t+=7) for(const side of [-1,1]) {
-        const offset=side*3.14;
+        const offset=side*(verge-.56);
         verges.push([Math.floor(ax+t*ux-offset*uy),Math.floor(ay+t*uy+offset*ux),id,angle]);
       }
     }
@@ -155,7 +158,7 @@ const Neighbourhoods=(()=>{
         if(tile(x,y)!=="v" || crossroads.has(key(x,y)) ||
           crossings.some(([cx,cy])=>Math.hypot(x+.5-cx,y+.5-cy)<3.4)) continue;
         // No posts or trees where the buses swing into the station.
-        if(x>=17 && x<31 && y>=-18 && y<8) continue;
+        if(x<-319 && y<-185 || x>=17 && x<31 && y>=-18 && y<8) continue;
         const n=World.noise(x,y,id);
         if(n<.15) place("streetLamp",x,y,1,1,"m");
         else if(n<.31 && !parked && id===2) {
@@ -613,5 +616,5 @@ const Neighbourhoods=(()=>{
       return x<0?"Veli Varoš":"Lučac";
     }
   }
-  return {sites,streets,roadEligible,build,district,hrt};
+  return {sites,streets,roadEligible,roadHalfWidth,build,district,hrt};
 })();

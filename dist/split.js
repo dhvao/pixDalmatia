@@ -4,8 +4,8 @@
 const Split = (() => {
   // `height` and `north` grow when the bay is widened at the end of the build.
   // The grid runs west past the tip of Marjan and the channel beyond it.
-  const width=605, west=-340;
-  let height=389, north=-224;
+  const width=905, west=-640;
+  let height=465, north=-300;
   const start={x:18.5,y:24.5};
   const grid=Array.from({length:height},()=>Array(width).fill("~"));
   const groundCodes="pskqjgaborveuif~";
@@ -286,6 +286,22 @@ const Split = (() => {
   RegionalArt.cityPort({fill,place,tile:(x,y)=>grid[y-north]?.[x-west]});
   // Cats and gulls on the old town's paving and quays (no collision).
   Details.scatter({place,tile:(x,y)=>grid[y-north]?.[x-west]},[-20,-10,156,66],2,.5);
+  const groveTile=(x,y)=>grid[y-north]?.[x-west];
+  const treeExclusions=new Set();
+  const protectTreeLot=(x,y,w,d)=>{
+    for(let j=Math.floor(y);j<y+d;j++) for(let i=Math.floor(x);i<x+w;i++) treeExclusions.add(j*width+i);
+  };
+  for(const site of [...Kastela.sites,...Solin.sites]) protectTreeLot(site.approach[0],site.approach[1],1,1);
+  for(const {x,y,w,d} of objects) if(y<-112) protectTreeLot(x,y,w,d);
+  const plantable=(x,y)=>!treeExclusions.has(y*width+x);
+  Details.groves({tile:groveTile,place},[-474,-293,118,-128],6,403,(x,y)=>{
+    if(!plantable(x,y) || y>=Kastela.coastY(x)-2) return false;
+    // Keep the airfield's mown strip and approaches clear of tall planting.
+    const dx=x-Kastela.runway.x, dy=y-Kastela.runway.y;
+    const c=Math.cos(Kastela.runway.angle), s=Math.sin(Kastela.runway.angle);
+    return Math.abs(dx*c+dy*s)>58 || Math.abs(dy*c-dx*s)>25;
+  });
+  Details.groves({tile:groveTile,place},[110,-276,265,-108],4,589,plantable);
   // Dense blocks can enclose a lawn. Make any unreachable floor unwalkable grass.
   Details.seal({fill,tile:(x,y)=>grid[y-north]?.[x-west]},{west,north,width,height},
     {x:Math.floor(start.x),y:Math.floor(start.y)});
@@ -324,6 +340,8 @@ const Split = (() => {
   Priko.build({fill,place,objects,sites,tile:(x,y)=>grid[y-north]?.[x-west]});
   // Police and fire stations take their lots on the finished map.
   Stations.stamp({fill,place,objects,sites,tile:(x,y)=>grid[y-north]?.[x-west]});
+  // Vranjic grows into a half-island in the finished bay.
+  Kastela.vranjic({fill,place,tile:(x,y)=>grid[y-north]?.[x-west]});
   for(const spot of [Solin.jure,Solin.jure.approach,Cementara.works,Cementara.bench,Cementara.controls,
     ...Cementara.parts,Cementara.machine,Cementara.stack,Cementara.vent,Kastela.departures,
     Kastela.departureJet,Kastela.runway,...Sailing.shoals]) spot.y=Stretch.y(spot.y);
@@ -408,7 +426,7 @@ const Split = (() => {
       const from=mesh.length;
       if(!RegionalArt.draw(mesh,item) && !Lucac.draw(mesh,item) && !EastSplit.draw(mesh,item) && !Koteks.draw(mesh,item) && !Bacvice.draw(mesh,item) &&
         !Brodarica.draw(mesh,item) && !GajeBulata.draw(mesh,item) && !Marmontova.draw(mesh,item) && !PortSplit.draw(mesh,item) &&
-        !Hvar.draw(mesh,item) && !MarjanArt.draw(mesh,item) && !Solin.draw(mesh,item) && !Priko.draw(mesh,item) && !Stations.draw(mesh,item) && !Details.draw(mesh,item) && !Bunker.draw(mesh,item)) Dalmatia.draw(mesh,item);
+        !KastelaArt.draw(mesh,item) && !Hvar.draw(mesh,item) && !MarjanArt.draw(mesh,item) && !Solin.draw(mesh,item) && !Priko.draw(mesh,item) && !Stations.draw(mesh,item) && !Details.draw(mesh,item) && !Bunker.draw(mesh,item)) Dalmatia.draw(mesh,item);
       item.faces=[from,mesh.length];
     }
     Graffiti.paint(mesh,objects);
@@ -417,6 +435,13 @@ const Split = (() => {
   }
   const crane=Dalmatia.craneAt(objects.find(o=>o.type==="hotelMarjan"));
   return {crane,width,height,west,north,rows,objects,setTiles,restoreTiles,mooredHulls,tile,walkable,canTravel,standingPoint,route,roomAt,start,sites,mapColors,build,get drawSea(){return Dalmatia.drawSea;},
+    cloudCornerRadius:38,
+    cloudFeather:{west:7,north:9,east:9,south:6},
+    cloudBanks:[
+      {bounds:[-720,-435,-426,-258],direction:"west",feather:30,sideFeather:33},
+      {bounds:[117,-415,310,-331],direction:"north",feather:24,sideFeather:39,opacity:.81}
+    ],
+    unlitRoad:(x,y)=>x<-319 && y<-245,
     monument,sphinx,kerum,encounter,enemyModel:(actor,now)=>enemyTypes[actor.kind].model(actor,now),
     projectileModel:shot=>shot.type==="pickup"?Items.groundModel(shot):
       (shot.type==="prsut"?Kerum:Grgur).projectile(shot),

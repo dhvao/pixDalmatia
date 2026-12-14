@@ -13,8 +13,8 @@ const Aviation=(()=>{
   // Out of the stand, along the connector, round the hairpin onto the runway,
   // then the roll toward its west end. Drawn as one smooth curve.
   const ROLL_FROM=12.5, toward=runway.angle-Math.PI;
-  const taxiPoints=[departureJet,{x:-60,y:S(-171.75)},{x:-52,y:S(-172.6)},{x:-49.4,y:S(-177.6)},{x:-48.5,y:S(-181)},
-    {x:-47.6,y:S(-185)},{x:-46.4,y:S(-188.2)},{x:-46.8,y:S(-190)},{x:-49,y:S(-189.6)},runwayPoint(ROLL_FROM)];
+  const taxiPoints=[departureJet,{x:-60+Kastela.shift.x,y:S(-171.75+Kastela.shift.y)},{x:-52+Kastela.shift.x,y:S(-172.6+Kastela.shift.y)},{x:-49.4+Kastela.shift.x,y:S(-177.6+Kastela.shift.y)},{x:-48.5+Kastela.shift.x,y:S(-181+Kastela.shift.y)},
+    {x:-47.6+Kastela.shift.x,y:S(-185+Kastela.shift.y)},{x:-46.4+Kastela.shift.x,y:S(-188.2+Kastela.shift.y)},{x:-46.8+Kastela.shift.x,y:S(-190+Kastela.shift.y)},{x:-49+Kastela.shift.x,y:S(-189.6+Kastela.shift.y)},runwayPoint(ROLL_FROM)];
   const taxiRoute=(()=>{
     const P=[taxiPoints[0],...taxiPoints,taxiPoints.at(-1)], dense=[];
     for(let i=1;i<P.length-2;i++) for(let k=0;k<12;k++) {

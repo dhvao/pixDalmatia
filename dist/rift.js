@@ -7,7 +7,7 @@
 const Rift=(()=>{
   const {slope,rise,axisX,axisY,noise}=World;
   const keyhole={x:44.5,y:32.5}, reach=1.7;
-  const hint="An old stone keyhole. It wants a Palace Key.";
+  const hint="An old stone keyhole. The Palace Key lies off Hvar. See What the Sea Kept in Quests.";
   const near=p=>Math.hypot(p.x-keyhole.x,p.y-keyhole.y)<=reach;
 
   // ---- timeline -------------------------------------------------------------

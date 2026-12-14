@@ -578,7 +578,7 @@ const Sailing=(()=>{
     function reset() {
       locals.reset();
       boat=tender;transferBerth=null;
-      Object.assign(great,condition(),Works.berth,{crane:{...Works.craneStowed},angle:Math.PI/2,launched:false,port:null,afloat:false,course:[],attack:0,moving:false});
+      Object.assign(great,condition(),Works.berth,{crane:{...Works.craneStowed},design:0,outfit:0,salvage:null,angle:Math.PI/2,launched:false,port:null,afloat:false,course:[],attack:0,moving:false});
       Object.assign(cruise,condition());
       Object.assign(tender,condition());
       Object.assign(tender,ports[0].water,{angle:.74,afloat:false,port:ports[0],course:[],attack:0,moving:false});
@@ -677,7 +677,10 @@ const Sailing=(()=>{
         if(transferBerth && !transferBerth.land && distance(boat,transferBerth.water)<=1.5) return transferBerth;
         return nearestQuay(boat,"water",q=>(!preferred || portForLand(preferred)===q.port) && pass(boat,q.water),2.1);
       }
-      if(boat===great) return distance(boat,greatPort.water)<7 ? greatPort : null;
+      if(boat===great) {
+        if(distance(boat,greatPort.water)<7) return greatPort;
+        return nearestQuay(boat,"water",q=>(!preferred || portForLand(preferred)===q.port) && pass(boat,q.water),2.1);
+      }
       const named=[...ports,...(boat.marina?[boat.home]:[])].find(p=>distance(boat,p.water)<2.2 && (!preferred || portForLand(preferred)===p));
       if(named) return named;
       let best=null,gap=reach;
@@ -700,6 +703,7 @@ const Sailing=(()=>{
       if(!canBoard(player,vessel)) return false;
       boat=vessel;
       if(boat===cruise) Object.assign(cruise,cruise.berth.water,{berth:null});
+      if(vessel===great) Object.assign(great, great.port.water);
       boat.afloat=true;boat.port=null;Object.assign(player,{x:boat.x,y:boat.y});return true;
     }
     function land(player,preferred=null) {
@@ -712,7 +716,7 @@ const Sailing=(()=>{
           Object.assign(player,{x:tender.x,y:tender.y,angle:tender.angle});
           return true;
         }
-      } else Object.assign(boat,port.water,{afloat:false,port,course:[],moving:false,speed:0},boat===great?{angle:Math.PI/2}:null);
+      } else Object.assign(boat,boat===great && port.dock?port.dock:port.water,{afloat:false,port,course:[],moving:false,speed:0},boat===great?{angle:port.angle ?? Math.PI/2}:null);
       Object.assign(player,port.land);return true;
     }
     function mooringNear(point,shore=null) {
@@ -728,6 +732,11 @@ const Sailing=(()=>{
       const region=portForLand(destination);
       if(boat===cruise) {
         const quay=nearestQuay(destination,"land",q=>q.port===region);
+        return !!quay && setCourse(quay.water);
+      }
+      if(boat===great) {
+        if(region===ports[0] && distance(destination,greatPort.land)<12) return setCourse(greatPort.water);
+        const quay=nearestQuay(destination,"land",q=>q.port===region && open(Math.floor(q.water.x),Math.floor(q.water.y)));
         return !!quay && setCourse(quay.water);
       }
       if(distance(destination,region.land)<1) return setCourse(region.water);
@@ -1156,7 +1165,7 @@ const Sailing=(()=>{
   }
   function boatModel(b,t,calm) {
     const mesh=b.local || b.marina ? marinaBoat(b,calm?0:t) :
-      b.cruise?Sailing.liner(b,t):b.great?Works.ship(Works.sections.length,b.x,b.y,b.angle-Math.PI/2,[],b.crane):Sailing.vessel(b,t);
+      b.cruise?Sailing.liner(b,t):b.great?Works.ship(Works.sections.length,b.x,b.y,b.angle-Math.PI/2,[],b.crane,b.design,b.salvage,b.outfit):Sailing.vessel(b,t);
     if(b.local && b.state==="fishing") {
       const c=Math.cos(b.angle),s=Math.sin(b.angle);
       World.lathe(mesh,b.x-1.15*s,b.y+1.15*c,-.03,[[0,.05],[.09,.06],[.15,.02]],5,coral);

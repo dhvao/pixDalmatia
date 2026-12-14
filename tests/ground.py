@@ -74,7 +74,12 @@ def exercise(page):
     check(page, "Split, travelled in strips")
     zoom(page, 5)
     check(page, "Split, zoomed out")
-    zoom(page, -2)
+    for _ in range(3):
+        page.locator("#camera-zoom-out").click()
+    wait(page, "Math.abs(pula.view.zoom-.2)<.005")
+    travel(page, [(x, 24) for x in range(62, 95, 8)])
+    check(page, "Split, travelling at 20% zoom")
+    zoom(page, -5)
     travel(page, [(95, 24)])
     check(page, "Split, zoomed part way back")
     page.evaluate("()=>{ for(const [x,y] of [[95.4,20],[93.5,21.4],[95.4,18]]) demolition.place(x,y); demolition.detonateAll() }")

@@ -129,13 +129,7 @@ Details that make a modern Split building believable (use several, not all, and 
 
 ## Landmarks on a hill
 
-The walking grid has no ground height: the hero always stands at z 0. A landmark that sits higher than the street (Klis) is therefore drawn on a hill made of mesh, and its **whole footprint, hill included, is solid**. The public approach is at the foot of a stair or road, outside the footprint. See `klisFortress`:
-
-1. Four sloping `surface` faces from the footprint edge (z 0) up to a plateau (z 2–3), plus a flat top. Emit both corner orders so the visible ones survive culling.
-2. Draw the building on the plateau, adding the plateau height to every z.
-3. Put pines, rocks and dry patches on the south and east slopes, at the height of the slope where they stand, and keep them clear of the stair.
-4. A stair of stepped boxes from the street up the south slope to the gate, with low side walls.
-5. `place(type,x,y,w,d,"c")`, then a paved forecourt and the site approach just south of the footprint.
+The walking grid has no ground height. In Solin, `rockHeight` shapes the limestone slopes and marks the steep part of each hill solid on the grid. The skirts and village roads remain walkable. `drawRidge` samples that same profile for the hill mesh and places the fortress courtyards, ramparts, church and stair above it. The public approach is on the paved bend at the foot of the stair.
 
 Real colours matter more than detail: Klis is pale grey-white limestone, while the walls of Tvrđava Gripe are dark weathered grey (about `[122,118,106]`) with a lighter rounded cordon and dry grass above. Avoid tan or yellow stone for them. Gripe stands on level ground; its outline is `gripeTrace` in `east-split.js`, shared with its ruin.
 

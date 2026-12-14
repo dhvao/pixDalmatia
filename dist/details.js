@@ -212,6 +212,17 @@ const Details=(()=>{
       else if((t==="k" || t==="j" || t==="e" || t==="a") && k<.8) place("gull",px,py,1,1,null,Math.floor(k*97));
     }
   }
+  function groves({tile,place},[west,north,east,south],spacing,seed,eligible) {
+    for(let y=north;y<south;y+=spacing) for(let x=west;x<east;x+=spacing) {
+      const u=x+Math.floor(World.noise(x,y,seed)*spacing);
+      const v=y+Math.floor(World.noise(x,y,seed+1)*spacing);
+      const cover=World.noise(Math.floor(u/24),Math.floor(v/18),seed+2);
+      const chance=World.noise(u,v,seed+3);
+      if(chance>.31+cover*.52 || !eligible(u,v) || !open(tile,u-1,v-1,3,3,"g")) continue;
+      const type=chance<.30?"pine":chance<.50?"olive":chance<.65?"cypress":"tamarisk";
+      place(type,u,v,1,1,"t",Math.floor(cover*23));
+    }
+  }
   // Remove walkable pockets that the flood fill from `start` never reaches, so
   // a packed block can never leave an unreachable lawn behind.
   function seal({fill,tile},{west,north,width,height},start,walkable="pskqjgaborve") {
@@ -232,5 +243,5 @@ const Details=(()=>{
       if(!seen[id(x,y)] && walkable.includes(tile(x,y))) { fill(x,y,1,1,"i"); sealed++; }
     return sealed;
   }
-  return {draw,amenities,scatter,seal,types:Object.keys(types)};
+  return {draw,amenities,scatter,groves,seal,types:Object.keys(types)};
 })();

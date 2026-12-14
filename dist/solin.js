@@ -26,19 +26,28 @@ const Solin=(()=>{
   const leaf=[mat([88,134,88]),mat([110,150,92]),mat([72,118,84])];
 
   // The river centre line, east to west. The wide stretch holds the island.
-  const jadro=[[207,-157],[199,-153],[190,-149],[181,-145],[177,-141],[162,-141],[156,-136],
+  const jadro=[[239,-166],[231,-167],[223,-165],[217,-160],[207,-157],[199,-153],[190,-149],[181,-145],[177,-141],[162,-141],[156,-136],
     [148,-132],[140,-130],[133,-129],[127,-126],[123,-121],[120,-121]];
   const island={x:169.5,y:-141,rx:6,ry:1.9};
   // Jure squats by the west wall of the island church (trenerka.js).
   const jure={x:166.5,y:-142.5,approach:{x:167.5,y:-140.5}};
-  const klis={x:176,y:-198,w:21,d:11};
+  const klis={x:176,y:-270,w:60,d:34};
+  const foothills=[[139,-265,31,27],[239,-269,24,29],[232,-230,26,20],[235,-207,25,15]];
+  const mountains=[
+    {x:104,y:-321,w:166,d:53,peaks:[[.24,.48,39,.24],[.44,.37,51,.20],[.65,.43,43,.24],[.84,.48,53,.25]]},
+    {x:205,y:-298,w:86,d:29,peaks:[[.17,.50,23,.23],[.40,.44,33,.28],[.72,.44,39,.32]]}
+  ];
+  const spring={x:239,y:-166};
   const stadium={x:181,y:-143,w:14,d:9};
   // Old Split north shore, kept to name the new land behind it.
   const oldShore=[[143,-108],[161,-112],[176,-106],[192,-103],[210,-104],[226,-98],[244,-98],[264,-89]];
 
   const sites=[
+    {name:"Širina",title:"Širina · Jadro overpass under construction",approach:[136,-123],bounds:[126,-138,148,-122],mapOverview:true},
+    {name:"Guliver Energija",title:"Guliver Energija · Fitness centre",approach:[169,-120],bounds:[165,-126,175,-119]},
+    {name:"Salona Mall",title:"Salona Mall · Shopping centre",approach:[181,-120],bounds:[175,-127,195,-119]},
     {name:"Gospin otok",title:"Gospin otok · Island church of Our Lady",approach:[167,-140],bounds:[163,-144,177,-139]},
-    {name:"Vranjic",title:"Vranjic · Peninsula village and Sv. Martin",approach:[118,-115],bounds:[113,-120,125,-114]},
+    {name:"Vranjic",title:"Vranjic · Peninsula village and Sv. Martin",approach:[118,-115],bounds:[86,-134,126,-113]},
     {name:"Porta Caesarea",title:"Porta Caesarea · Salona's east gate",approach:[162,-160],bounds:[156,-166,164,-152]},
     {name:"Manastirine",title:"Manastirine · Early Christian cemetery",approach:[131,-170],bounds:[124,-176,137,-167]},
     {name:"Tusculum",title:"Tusculum · Salona museum house",approach:[142,-169],bounds:[138,-176,146,-167]},
@@ -46,12 +55,26 @@ const Solin=(()=>{
     {name:"Cementara Sv. Kajo",title:"Cementara Sv. Kajo · Cement works",
       approach:[Math.floor(Cementara.bench.x),Math.floor(Cementara.bench.y)],bounds:[110,-135,127,-119],activity:"service"},
     {name:"Stadion pokraj Jadra",title:"Stadion pokraj Jadra · NK Solin",approach:[188,-136],bounds:[180,-144,196,-134]},
-    {name:"Izvor Jadra",title:"Izvor Jadra · Jadro spring at Majdan",approach:[202,-150],bounds:[195,-163,214,-148]},
-    {name:"Tvrđava Klis",title:"Tvrđava Klis · Klis Fortress",approach:[174,-185],bounds:[168,-200,198,-183],mapOverview:true}
+    {name:"Crkva Svete Obitelji",title:"Crkva Svete Obitelji · Church of the Holy Family",approach:[176,-131],bounds:[170,-136,180,-127]},
+    {name:"Gašpina mlinica",title:"Gašpina mlinica · Jadro watermill",approach:[185,-153],bounds:[183,-156,191,-150]},
+    {name:"Šuplja crkva",title:"Šuplja crkva · Coronation basilica ruins",approach:[202,-162],bounds:[197,-171,207,-160]},
+    {name:"Izvor Jadra",title:"Izvor Jadra · Jadro spring at Majdan",approach:[234,-161],bounds:[232,-172,248,-158]},
+    {name:"Rupotina",title:"Rupotina · The old road to Klis",approach:[160,-203],bounds:[155,-208,168,-199]},
+    {name:"Klis Varoš",title:"Klis Varoš · Village below the fortress",approach:[205,-216],bounds:[197,-228,220,-215]},
+    {name:"Tvrđava Klis",title:"Tvrđava Klis · Klis Fortress",approach:[188,-233],bounds:[176,-270,236,-229],mapOverview:true}
   ];
   const streets=[
-    [[160,-141],[166,-155],[170,-170],[172,-185]],
-    [[163,-126],[178,-127],[198,-133],[204,-146]]
+    [[160,-141],[166,-155],[170,-170],[172,-185],[164,-194],[160,-203],
+      [170,-211],[185,-213],[194,-220],[196,-227],[188,-232]],
+    [[163,-126],[178,-127],[198,-133],[204,-146],[215,-148],[228,-153],[234,-158]],
+    [[170,-170],[183,-173],[191,-177],[207,-178],[218,-182],[232,-185],[247,-181]],
+    [[172,-185],[185,-190],[196,-185],[207,-178]],
+    [[185,-213],[203,-214],[215,-221],[227,-224]],
+    [[191,-177],[195,-166],[197,-156],[204,-146]],
+    [[218,-182],[222,-172],[227,-161],[228,-153]],
+    [[204,-146],[215,-137],[232,-131],[246,-135],[254,-143],[254,-155],[247,-164],[247,-181]],
+    [[143,-177],[151,-182],[162,-183],[172,-185]],
+    [[151,-182],[148,-194],[152,-205],[160,-203]]
   ];
 
   function shoreAt(x) {
@@ -61,22 +84,25 @@ const Solin=(()=>{
     return h+(k-h)*(x-a)/(b-a);
   }
   function district(x,y) {
-    if(x>=112 && x<126 && y>=-121 && y<-113) return "Vranjic";
+    if(x>=86 && x<126 && y>=-134 && y<-113) return "Vranjic";
     if(x<112 || y>=shoreAt(x)) return;
-    if(x>=164 && x<200 && y<-180) return "Klis";
+    if(x>=171 && x<236 && y<-212) return "Klis";
+    if(x>=143 && x<186 && y<-195) return "Rupotina";
     if(y<-190) return "Mosor foothills";
-    if(x>=196 && y<-145) return "Majdan";
+    if(x>=204 && y<-150) return "Majdan";
+    if(x>=174 && y<-155) return "Srednja strana";
     if(x>=200) return y<-150?"Mosor foothills":"Mravince";
     if(x>=116) return "Solin";
   }
 
   function terrain(fill,tile) {
-    // Behind Split the hills continue east. The top row keeps the same wavy
-    // margin as the Kaštela ridge.
+    // The bay ends at Solin. Inland limestone continues north behind the pass.
     for(let x=160;x<=264;x++) {
-      const ridge=-218+Math.round(3*Math.sin(x*.10));
-      for(let y=ridge;y<=-80;y++) if(tile(x,y)==="~") fill(x,y,1,1,"g");
-      fill(x,ridge,1,2,"e");
+      for(let y=-300;y<=-80;y++) if(tile(x,y)==="~") fill(x,y,1,1,"g");
+    }
+    for(let x=128;x<=264;x++) {
+      const limit=-272+Math.round(2*Math.sin(x*.09)+2*Math.sin(x*.23));
+      fill(x,-300,1,limit+300,"i");
     }
     // The old beach strip where Kaštela's coast met that sea is now inland.
     for(let y=-122;y<=-100;y++) for(let x=136;x<=175;x++)
@@ -96,7 +122,7 @@ const Solin=(()=>{
     }
     return best;
   }
-  const halfWidth=x=>x>=162 && x<=178?3.7:x>=200?1.9:1.45;
+  const halfWidth=x=>x>=162 && x<=178?3.7:x>=218?1.35:x>=200?1.9:1.45;
 
   function build({fill,place,tile,lane,terrace,clear}) {
     // Paint ground without cutting through a road or its pavement.
@@ -107,23 +133,35 @@ const Solin=(()=>{
       for(let j=y;j<y+d;j++) for(let i=x;i<x+w;i++) if(!codes.includes(tile(i,j))) return false;
       return true;
     };
-    // Hills: the Mosor ridge closes the north edge east of the Kozjak faces.
-    for(let x=146;x<=258;x+=12) {
-      place("ridgeFace",x,-216,8,3,"c",Math.abs(x)%3);
-      if(open(x+9,-215,2,2,"g")) place("pine",x+9,-215,1,1,"t",x%7);
+    // Leave the skirt of each hill on the walking grid. The steep slopes and
+    // fortress rock occupy the cells where the raised mesh meets the ground.
+    function hill(type,x,y,w,d) {
+      place(type,x,y,w,d,null);
+      const height=(u,v)=>rockHeight(u,v,w,d,type==="klisRock");
+      for(let v=0;v<d;v++) for(let u=0;u<w;u++)
+        if(tile(x+u,y+v)==="g" && height(u+.5,v+.5)>.55) fill(x+u,y+v,1,1,"c");
+    }
+    for(const [x,y,w,d] of foothills) hill("mosorRidge",x,y,w,d);
+    hill("klisRock",klis.x,klis.y,klis.w,klis.d);
+    place("klisFortress",klis.x,klis.y,klis.w,klis.d,null);
+    for(const [variant,{x,y,w,d}] of mountains.entries()) {
+      place("mosorBackdrop",x,y,w,d,null,variant);
+      for(let v=0;v<d;v++) for(let u=0;u<w;u++)
+        if(tile(x+u,y+v)==="g" && mountainHeight(mountains[variant],u,v)>1) fill(x+u,y+v,1,1,"i");
     }
 
     // The Jadro. Road and pavement cells over the water become bridges.
     const bridges=[];
-    for(let y=-162;y<=-117;y++) for(let x=118;x<=210;x++) {
+    for(let y=-171;y<=-117;y++) for(let x=118;x<=244;x++) {
       if(riverDistance(x+.5,y+.5)>halfWidth(x)) continue;
       const t=tile(x,y);
       if(t==="r" || t==="v") { bridges.push([x,y]); continue; }
       fill(x,y,1,1,"~");
     }
     // Spring pool at Majdan below the cliff.
-    for(let y=-161;y<=-155;y++) for(let x=203;x<=211;x++)
-      if(Math.hypot((x+.5-207.5)/4.2,(y+.5-157.5)/3.0)<1) fill(x,y,1,1,"~");
+    for(let y=spring.y-4;y<=spring.y+4;y++) for(let x=spring.x-5;x<=spring.x+5;x++)
+      if("g~".includes(tile(x,y)) && Math.hypot((x+.5-spring.x)/4.3,(y+.5-spring.y)/2.9)<1)
+        fill(x,y,1,1,"~");
     for(const [x,y] of bridges) {
       for(const [side,dx,dy] of [[0,0,-1],[1,1,0],[2,0,1],[3,-1,0]])
         if(tile(x+dx,y+dy)==="~") place("bridgeRail",x,y,1,1,null,side);
@@ -199,41 +237,37 @@ const Solin=(()=>{
     fill(sx,sy,sw,2,"h");
     for(const [x,y] of [[sx,sy+sd-1],[sx+sw-1,sy+sd-1]]) fill(x,y,1,1,"m");
 
-    // Jadro spring and the first arches of Diocletian's aqueduct.
-    pave(198,-150,8,2,"q");
-    place("springHouse",209,-164,4,3,"h");
-    place("aqueduct",188,-158,10,1,null);
-    for(let x=188;x<198;x+=2) fill(x,-158,1,1,"c");
-    place("bench",199,-149,2,1,"m");
-
-    // Klis on its rock above the pass, reached by the hairpin road.
-    place("klisFortress",klis.x,klis.y,klis.w,klis.d,"c");
-    pave(168,-187,10,3,"q");
-    if(open(176,-186,2,1,"qg")) place("bench",176,-186,2,1,"m");
-    for(const [x,y] of [[166,-190],[198,-192],[180,-185],[192,-185]]) if(open(x,y,1,1,"g")) place("pine",x,y,1,1,"t",x%6);
-    for(const [x,y,w,d] of [[163,-196,4,3],[199,-196,3,4],[186,-184,4,2]]) if(open(x,y,w,d,"g")) place("karst",x,y,w,d,"c");
-
-    // Footpaths from Visoka and Mravince up to the fortress. Drawn before the
-    // houses so that the packer builds around them, never across them.
-    lane([[226,-106],[224,-122],[214,-140],[205,-150]],1,"b");
-    lane([[205,-150],[200,-170],[197,-182]],1,"b");
-    // Solin's houses, then the hillside villages and dry-stone terraces.
-    const ruins=[[117,-177,165,-146]];
-    const placed=EastSplit.pack({fill,place,tile,clear},[[124,-178,200,-112]],
-      (x,y)=>y>-150?"solin":"solinNorth",{avoid:[...ruins,[166,-200,200,-182]],anchor:.26});
-    Details.amenities({fill,place,tile},placed.filter(p=>p.type!=="familyHouse"));
-    // Villages: Mravince, Kučine under Mosor, and Klis-Varoš below the fortress.
-    // Everything between them stays as karst, pine and olive terraces.
-    const villages=EastSplit.pack({fill,place,tile,clear},[[212,-158,240,-118],[242,-186,262,-152],[182,-181,206,-166]],
-      ()=>"village",{avoid:[[168,-200,198,-183]],anchor:.10});
-    for(let row=-208;row<=-112;row+=7) for(let col=150;col<=258;col+=8) {
-      const n=noise(col,row,707), px=col+Math.floor(n*3), py=row+Math.floor(noise(row,col,708)*3);
-      if(district(px,py)===undefined) continue;
-      if(n>.78 && open(px,py,5,1,"g")) place("stoneWall",px,py,5,1,"w",0);
-      else if(n>.6 && open(px,py+1,2,2,"g")) place("olive",px,py+1,2,2,"t");
-      else if(n>.42 && open(px,py,1,1,"g")) place("pine",px,py,1,1,"t",Math.floor(n*20));
-      else if(n>.3 && open(px,py,3,2,"g")) place("karst",px,py,3,2,"c");
+    // Mostly decked over, with exposed steel at the Split end. The access
+    // ramps and work pads are closed at grade while the detour carries traffic.
+    for(let y=-137;y<=-122;y++) for(let x=128;x<=148;x++) {
+      const u=(x+.5-130)*.75+(y+.5+136)*.66;
+      const n=(y+.5+136)*.75-(x+.5-130)*.66;
+      if(u>=0 && u<21 && Math.abs(n)<2 && "gpqvb".includes(tile(x,y))) fill(x,y,1,1,"c");
     }
+    for(let i=0;i<4;i++)
+      place("sirinaDeck",131+3.54*i,-133.7+3.1*i,2,2,null,i===3?1:0);
+    place("sirinaGate",129,-135,2,2,"c",0);
+    place("sirinaGate",144,-123,1,1,"c",1);
+    place("sirinaCrane",126,-133,2,2,"c",0);
+    place("sirinaCrane",142,-130,2,2,"c",1);
+    place("sirinaExcavator",137,-126,2,2,"c");
+    place("sirinaTruck",140,-124,3,2,"c");
+    place("sirinaWorks",130,-133,2,1,"c");
+    place("sirinaWorks",139,-124,2,1,"c");
+    for(const [x,y,v] of [[126,-136,0],[137,-137,0],[146,-122,0],[154,-121,1]])
+      if("gpqvb".includes(tile(x,y))) place("sirinaDetourSign",x,y,1,1,"m",v);
+    pave(136,-123,1,1,"q");
+
+    // The mall is east of the gym, on the Split side of the Jadro.
+    pave(164,-120,31,1,"q");
+    pave(174,-124,5,4,"q");
+    place("guliverEnergija",166,-124,8,4,"h");
+    place("salonaMall",179,-125,15,5,"h");
+
+    const landscape={fill,place,tile,pave,open,clear};
+    riverside(landscape);
+    const placed=districtLots(landscape);
+
     // Between the Visoka towers and the hillside lanes, step down through
     // a few blocks and garden courts rather than ending all the towers in a row.
     const transition=[
@@ -265,7 +299,123 @@ const Solin=(()=>{
       if (open(x,y,1,1,"g")) place("cypress",x,y,1,1,"t",v);
     }
     Details.scatter({place,tile},[118,-200,214,-112],3,1.3);
-    return [...placed,...villages];
+    return placed;
+  }
+
+  function path({fill,tile},points,width=1,code="b") {
+    for(let i=1;i<points.length;i++) {
+      const [ax,ay]=points[i-1], [bx,by]=points[i];
+      const steps=Math.max(Math.abs(bx-ax),Math.abs(by-ay));
+      for(let step=0;step<=steps;step++) {
+        const x=Math.round(ax+(bx-ax)*step/steps), y=Math.round(ay+(by-ay)*step/steps);
+        for(let j=0;j<width;j++) for(let k=0;k<width;k++)
+          if(tile(x+k,y+j)==="g") fill(x+k,y+j,1,1,code);
+      }
+    }
+  }
+
+  function riverside(api) {
+    const {fill,place,tile,pave,open}=api;
+    const lot=(type,x,y,w,d,code,v=0)=>{
+      if(open(x,y,w,d,"gqb")) place(type,x,y,w,d,code,v);
+    };
+    // A promenade between the old island sanctuary, the round church and the pitch.
+    path(api,[[167,-137],[171,-136],[176,-136],[180,-135]],2,"q");
+    path(api,[[170,-136],[170,-130],[177,-129],[180,-129]],2,"q");
+    pave(172,-130,8,2,"q");
+    lot("holyFamily",172,-136,7,5,"h");
+    lot("cypress",172,-137,1,1,"t",4);
+    lot("bench",174,-129,2,1,"m");
+    lot("stonePlanter",179,-130,1,1,"m");
+    lot("stonePlanter",172,-128,1,1,"m",1);
+
+    // Walled gardens and the coronation basilica on the north bank of the Jadro.
+    for(let y=-170;y<-162;y++) for(let x=198;x<207;x++)
+      if(tile(x,y)==="g" && noise(Math.floor(x/3),Math.floor(y/2),70)<.7) fill(x,y,1,1,"b");
+    path(api,[[197,-164],[202,-162],[207,-162],[213,-162],[223,-158],[234,-161]],1,"q");
+    lot("coronationRuins",199,-169,7,5,"c");
+    lot("antiquity",201,-164,2,1,"c",1);
+    lot("cypress",198,-167,1,1,"t",4);
+    lot("cypress",206,-170,1,1,"t",2);
+    lot("bench",204,-162,2,1,"m");
+
+    // The water supply buildings and the spring pool at the head of the valley.
+    path(api,[[231,-158],[234,-161],[238,-161],[243,-162]],2,"b");
+    lot("springHouse",233,-176,5,3,"h");
+    lot("aqueduct",229,-172,9,1,null);
+    for(let x=229;x<238;x+=2) if(tile(x,-172)==="g") fill(x,-172,1,1,"c");
+    lot("bench",236,-161,2,1,"m");
+    lot("stoneWall",242,-162,3,1,"w");
+    for(const [x,y] of [[191,-151],[200,-152],[211,-156],[215,-158],[220,-161],[231,-163],[244,-164]])
+      lot("jadroWillow",x,y,2,2,"t",x%3);
+  }
+
+  function districtLots(api) {
+    const {fill,place,tile,open,clear}=api;
+    const houses=[
+      ["solinTownhouse",151,-149,5,3,0],["solinTownhouse",155,-144,3,4,1],
+      ["solinTownhouse",175,-153,5,4,2],["solinTownhouse",177,-160,5,4,1],
+      ["solinTownhouse",185,-165,6,4,0],["solinTownhouse",180,-183,5,4,0],
+      ["newBuild",203,-193,5,4,9],["solinTownhouse",200,-183,5,3,2],["solinTownhouse",217,-191,6,4,1],
+      ["solinTownhouse",218,-141,5,4,2],["solinTownhouse",231,-142,5,4,1],
+      ["varosHouse",148,-210,5,4,0],["varosHouse",156,-209,4,3,1],
+      ["varosHouse",172,-208,5,3,2],["varosHouse",178,-207,5,4,3],
+      ["varosHouse",200,-230,5,4,1],["varosHouse",208,-228,5,4,0],
+      ["varosHouse",213,-216,5,4,2],["varosHouse",222,-219,5,4,3],
+      ["varosHouse",220,-201,5,4,1],["varosHouse",231,-199,5,4,2]
+    ];
+    for(const [type,x,y,w,d,v] of houses) {
+      if(!open(x,y,w,d,"g")) continue;
+      place(type,x,y,w,d,"h",v);
+      for(let i=x;i<x+w;i++) if(tile(i,y+d)==="g") fill(i,y+d,1,1,"q");
+      if(open(x+w,y,1,1,"g")) place("cypress",x+w,y,1,1,"t",v);
+      if(open(x,y+d+1,1,1,"g")) place("stonePlanter",x,y+d+1,1,1,"m",v);
+    }
+    for(const points of [
+      [[165,-174],[161,-178],[153,-177]],[[173,-167],[180,-166],[185,-169]],
+      [[175,-184],[179,-181],[185,-181]],[[203,-193],[208,-190],[218,-185]],
+      [[216,-145],[222,-141],[232,-142]],[[238,-146],[242,-152],[248,-153]],
+      [[154,-207],[154,-211],[159,-215]],[[176,-210],[175,-205],[179,-202]],
+      [[198,-226],[204,-225],[208,-224],[211,-221]],[[208,-214],[210,-209],[220,-205]],
+      [[184,-232],[188,-234],[193,-236]],[[226,-106],[224,-122],[214,-140],[205,-150]]
+    ]) path(api,points);
+
+    const ruins=[117,-177,165,-146];
+    const riverPark=[162,-145,180,-127];
+    const urban=EastSplit.pack({place,clear},[
+      [126,-151,198,-118],[163,-186,193,-146],[206,-184,226,-171],
+      [213,-151,251,-127],[142,-197,174,-181],[172,-194,216,-180]
+    ],(x,y)=>x>204 || y<-161?"solinNorth":"solin",
+    {avoid:[ruins,riverPark,[194,-172,229,-153]],anchor:.20});
+    Details.amenities({fill,place,tile},urban.filter(p=>p.type!=="familyHouse"));
+    const village=EastSplit.pack({place,clear},[
+      [148,-220,193,-199],[196,-234,229,-211],[198,-209,227,-195],
+      [212,-158,241,-118],[246,-175,263,-145]
+    ],()=>"village",{avoid:[[176,-270,236,-235],[231,-172,247,-157]],anchor:.10});
+
+    // A small cluster on the shelf between the fortress and the eastern hill.
+    path(api,[[227,-225],[231,-229],[232,-235],[239,-239],[250,-239]],1);
+    for(const [x,y,w,d,v] of [[235,-236,4,3,11],[240,-244,5,4,12],[245,-236,5,4,13],
+      [252,-238,4,3,14],[256,-244,4,3,15]]) {
+      if(!open(x,y,w,d,"g")) continue;
+      place("varosHouse",x,y,w,d,"h",v);
+      for(let u=x;u<x+w;u++) if(tile(u,y+d)==="g") fill(u,y+d,1,1,"q");
+      if(open(x+w,y,1,1,"g")) place("cypress",x+w,y,1,1,"t",v);
+    }
+
+    // Olive terraces follow the foot of the pass. Cypress and exposed stone
+    // thicken towards the foothills, leaving the Jadro valley open.
+    for(const [x,y,w] of [[145,-219,10],[155,-222,13],[161,-228,11],[173,-224,9],
+      [202,-208,12],[215,-211,10],[225,-206,7],[239,-193,9]]) {
+      if(open(x,y,w,1,"g")) place("stoneWall",x,y,w,1,"w",x%4);
+      for(let u=x+1;u<x+w-1;u+=3) if(open(u,y+1,2,2,"g")) place("olive",u,y+1,2,2,"t",u%3);
+    }
+    for(let y=-266;y<-177;y+=5) for(let x=136;x<264;x+=6) {
+      const n=noise(x,y,707), u=x+Math.floor(n*3), v=y+Math.floor(noise(y,x,708)*3);
+      if(n>.55 && open(u,v,2,2,"g")) place("pine",u,v,2,2,"t",Math.floor(n*20));
+      else if(n<.15 && open(u,v,3,2,"g")) place("karst",u,v,3,2,"c");
+    }
+    return [...urban,...village];
   }
 
   // Art ---------------------------------------------------------------------
@@ -303,10 +453,409 @@ const Solin=(()=>{
     pyramid(mesh,cx+dx,cy+dy,z+h+.1,s+.1,.9,tiles);
   }
 
+  function rockHeight(x,y,w,d,fortress) {
+    const u=2*x/w-1;
+    const v=(2*y/d-1)+(fortress?.28*u:0);
+    const outline=Math.max(0,1-u*u-v*v*(fortress?1.43:1.14));
+    const folds=.94+.034*Math.sin(u*11+v*7)+.026*Math.cos(v*22-u*5);
+    return Math.pow(outline,fortress?.92:1.35)*(fortress?18.2*(.91+.28*u):7.9)*folds;
+  }
+
+  function mountainHeight({w,d,peaks},u,v) {
+    const x=u/w, y=v/d;
+    const folds=.92+.07*Math.sin(u*.58+v*.36)+.045*Math.cos(u*.41-v*.92);
+    const foot=.90+.065*Math.sin(u*.16)+.025*Math.cos(u*.38);
+    const edge=Math.max(0,Math.min(1,x*22,(1-x)*22,y*13,(foot-y)*7));
+    return edge*folds*Math.max(...peaks.map(([px,py,h,span])=>{
+      const ridge=px+.13*(y-py);
+      const distance=Math.hypot((x-ridge)/span,(y-py)/.56);
+      return h*Math.pow(Math.max(0,1-distance),1.12);
+    }));
+  }
+
+  function drawMountains(mesh,{x,y,w,d,variant}) {
+    const colors=(variant===0
+      ? [[106,132,120],[120,143,134],[135,151,146],[153,165,159],[169,178,171]]
+      : [[105,132,93],[117,138,108],[134,149,129],[153,160,143],[178,178,164]]).map(color=>mat(color));
+    const at=(u,v)=>[x+u,y+v,mountainHeight(mountains[variant],u,v)+.035];
+    for(let j=0;j<d;j+=2.5) for(let i=0;i<w;i+=2.5) {
+      const u=Math.min(w,i+2.5), v=Math.min(d,j+2.5);
+      const [a,b,c,e]=[at(i,j),at(u,j),at(u,v),at(i,v)];
+      if(Math.max(a[2],b[2],c[2],e[2])<.10) continue;
+      for(const face of [[a,b,c,c],[a,c,e,e]]) {
+        const z=face.slice(0,3).map(point=>point[2]);
+        const crest=Math.max(...z);
+        const stone=(crest-Math.min(...z))*.48*Math.min(1,crest/5)+crest*.036;
+        const strata=.58*Math.sin(i*.35+j*.47)+.4*noise(i,j,619);
+        const shade=Math.max(0,Math.min(4,Math.round(stone+strata)));
+        surface(mesh,face,colors[shade]);
+      }
+    }
+  }
+
+  function drawRidge(mesh,{type,x,y,w,d}) {
+    const fortress=type==="klisRock";
+    const chalk=mat([184,178,161]), broken=mat([151,148,131]);
+    const slopes=[[103,123,81],[114,129,90],[126,135,102],[142,143,119],
+      [155,151,134],[169,161,146],[180,173,157]].map(color=>mat(color));
+    const height=(u,v)=>rockHeight(u,v,w,d,fortress);
+    const at=(u,v)=>[x+u,y+v,height(u,v)+.03];
+    for(let j=0;j<d;j+=1.5) for(let i=0;i<w;i+=1.5) {
+      const u=Math.min(w,i+1.5), v=Math.min(d,j+1.5);
+      const [a,b,c,e]=[at(i,j),at(u,j),at(u,v),at(i,v)];
+      const low=Math.min(a[2],b[2],c[2],e[2]), high=Math.max(a[2],b[2],c[2],e[2]);
+      if(high<.11) continue;
+      const exposure=Math.min(1,(high-low)/1.62)*Math.min(1,high/3.3);
+      const ledges=Math.sin(i*.53+j*.48)+.62*Math.cos(j*.91-i*.22);
+      const tint=Math.max(0,Math.min(slopes.length-1,Math.round(exposure*(fortress?5.2:3.8)+ledges*.83)));
+      const lighting=.94+.075*Math.sin((low+high)*1.71+i*.14-j*.08);
+      surface(mesh,[a,b,c,c],slopes[tint],lighting);
+      surface(mesh,[a,c,e,e],slopes[tint],lighting);
+    }
+    for(let j=2;j<d;j+=3) for(let i=2;i<w;i+=3) {
+      const n=noise(i,j,870), u=i+n, v=j+noise(i,j,871);
+      const z=height(u,v), grade=Math.abs(height(u,v+1)-height(u,v-1));
+      if(z<.6 || fortress && (z>10 || u>11 && u<20 && v>d*.59)) continue;
+      if(n>(fortress?.61:.49) && grade<1.64) {
+        const h=.65+n*.87;
+        lathe(mesh,x+u,y+v,z-.12,[[0,.12],[h*.78,.075]],5,timber);
+        lathe(mesh,x+u,y+v,z+h*.39,[[0,.16],[.21,h*.47],[.50,h*.38],[h*.82,.04]],7,n>.83?leaf[0]:leaf[2],n);
+      } else if(n<.37) {
+        lathe(mesh,x+u,y+v,z-.24,[[0,.68],[.49,.57],[.74,.19]],6,n<.19?chalk:broken,n);
+      } else if(grade<1.7) {
+        lathe(mesh,x+u,y+v,z-.05,[[0,.39],[.16,.42],[.31,.26],[.38,.04]],7,leaf[(i+j)%3],n);
+      }
+    }
+  }
+
+  function drawFortress(mesh,{x,y,w,d}) {
+    const height=(u,v)=>rockHeight(u,v,w,d,true);
+    const stone=mat([195,190,175],"ashlar"), cap=mat([214,210,192],"ashlar");
+    const scree=mat([155,151,132],"pavers");
+    const B=(u,v,z,w,d,h,m,rotation=0)=>box(mesh,x+u,y+v,z,w,d,h,m,1,rotation);
+    const wards=[
+      {outline:[[9,20],[10,15],[19,13],[22,15],[20,21],[14,23]],height:1.65},
+      {outline:[[19,15],[24,11],[32,10],[38,12],[35,17],[27,20],[21,20]],height:1.85},
+      {outline:[[35,12],[40,8],[50,8],[54,11],[51,16],[45,17],[37,16]],height:2.1}
+    ];
+    for(const ward of wards) {
+      const {outline}=ward;
+      const u=outline.reduce((sum,p)=>sum+p[0],0)/outline.length;
+      const v=outline.reduce((sum,p)=>sum+p[1],0)/outline.length;
+      ward.floor=Math.max(height(u,v),...outline.map(([a,b])=>height(a,b)))+.25;
+      for(let i=0;i<outline.length;i++) {
+        const [a,b]=outline[i], [c,e]=outline[(i+1)%outline.length];
+        const top=ward.floor+ward.height;
+        const len=Math.hypot(c-a,e-b), angle=Math.atan2(e-b,c-a);
+        const z=Math.min(height(a,b),height(c,e),height((a+c)/2,(b+e)/2))-.10;
+        const point=(u,v,z)=>[x+u,y+v,z];
+        const deck=ward.floor;
+        both(mesh,[point(u,v,deck),point(a,b,deck),point(c,e,deck),point(c,e,deck)],scree);
+        B((a+c)/2,(b+e)/2,z,len+.15,.48,top-z,stone,angle);
+        B((a+c)/2,(b+e)/2,top,len+.16,.59,.16,cap,angle);
+        for(let k=0;k<len-.48;k+=.76) {
+          const t=(k+.3)/len, px=a+(c-a)*t, py=b+(e-b)*t;
+          B(px,py,top+.16,.40,.50,.37,stone,angle);
+        }
+        if(i%2===1) {
+          const nx=Math.sin(angle)*.27, ny=-Math.cos(angle)*.27;
+          for(const t of [.26,.69])
+            B(a+(c-a)*t+nx,b+(e-b)*t+ny,top-1.03,.18,.035,.47,ink,angle);
+        }
+      }
+    }
+
+    // South-west entrance, with a limestone stair climbing up from the bend.
+    const lower=wards[0].floor, middle=wards[1].floor, upper=wards[2].floor;
+    for(let i=0;i<26;i++) {
+      const t=i/25, u=13.2+t*1.2, v=d-.17-t*(d-22.35);
+      const z=Math.max(height(u,v)+.20,lower*t*t);
+      B(u,v,z-.26,1.72,.51,.32,cap,.1);
+      for(const side of [-1,1]) B(u+side*.91,v,z-.25,.24,.48,.55,stone,.1);
+    }
+    B(14.5,22.0,lower-.14,2.65,1.4,2.40,stone);
+    B(14.5,22.74,lower-.05,1.1,.065,1.40,ink);
+    lathe(mesh,x+14.5,y+22.73,lower+1.15,[[0,.56],[.30,.29],[.38,.07]],9,ink,0,.065);
+    B(14.5,22.0,lower+2.26,2.86,1.53,.16,cap);
+    merlons(B,14.5,22.64,lower+2.42,2.7,true,stone);
+
+    for(const [u,v,z] of [[18,16,lower],[47.1,11,upper]]) {
+      B(u,v,z,3.8,2.0,1.15,weathered);
+      gable(mesh,x+u,y+v,z+1.15,4.05,2.16,.72,tiles,stone);
+      for(const offset of [-1.15,0,1.15]) B(u+offset,v+1.02,z+.34,.23,.052,.51,ink);
+    }
+    // St Vitus, the courtyard cistern and the tower at the high end of the ridge.
+    B(28.5,14.4,middle,3.05,2.75,2.05,stone);
+    B(28.5,14.4,middle+1.92,3.24,2.93,.22,cap);
+    lathe(mesh,x+28.5,y+14.4,middle+2.12,[[0,1.27],[.32,1.24],[.65,1.01],[.91,.62],[1.03,.06]],16,weathered);
+    B(28.5,15.80,middle,.59,.055,1.35,ink);
+    B(29.34,15.81,middle+.89,.20,.045,.42,ink);
+    lathe(mesh,x+33,y+15.7,middle,[[0,.62],[.15,.65],[.27,.52],[.27,.42],[.12,.41]],10,cap);
+    B(51,10.55,upper,2.56,2.32,3.02,stone);
+    B(51,10.55,upper+3.02,2.73,2.52,.16,cap);
+    merlons(B,51,11.70,upper+3.18,2.5,true,stone);
+    for(const z of [upper+.8,upper+1.82]) B(51.15,11.73,z,.21,.045,.53,ink);
+    B(51.4,10.2,upper+3.12,.056,.056,1.9,steel);
+    for(const [i,m] of [[0,red],[1,white],[2,seat]]) B(51.91,10.2,upper+4.85-i*.21,1.0,.048,.21,m);
+  }
+
+  function holyFamily(mesh,{x,y,w,d}) {
+    const cx=x+w*.40, cy=y+d*.48;
+    const drum=mat([218,216,201],"stucco"), copper=mat([134,153,150]);
+    const glass=mat([61,92,108]), doors=mat([74,63,56]);
+    lathe(mesh,cx,cy,.04,[[0,2.25],[.17,2.25],[.18,2.06],[1.58,2.06],[1.73,2.18]],24,drum,0,.88);
+    lathe(mesh,cx,cy,1.76,[[0,2.18],[.15,2.18],[.39,1.72],[.56,1.18],[.64,.39],[.68,.05]],24,copper,0,.88);
+    for(let i=0;i<24;i++) {
+      const a=i*Math.PI/12;
+      box(mesh,cx+2.04*Math.cos(a),cy+1.80*Math.sin(a),1.07,.083,.21,.36,glass,1,a);
+    }
+    box(mesh,cx,cy+1.82,.15,1.10,.11,.89,doors);
+    box(mesh,cx,cy+1.91,1.02,1.45,.33,.15,white);
+    box(mesh,cx,cy,2.44,.058,.058,.60,steel);
+    box(mesh,cx,cy,2.86,.36,.054,.058,steel);
+    const tx=x+w-1.30, ty=y+d*.38;
+    box(mesh,tx,ty,.05,1.42,1.48,4.2,drum);
+    for(const z of [1.12,2.1,3.12]) box(mesh,tx,ty+.749,z,.16,.042,.52,glass);
+    for(const u of [-.33,.33]) box(mesh,tx+u,ty+.751,3.57,.26,.044,.51,ink);
+    box(mesh,tx,ty,4.24,1.58,1.65,.14,white);
+    box(mesh,tx,ty,4.38,.052,.052,.47,steel);
+    box(mesh,tx,ty,4.68,.31,.05,.056,steel);
+    box(mesh,cx+1.19,y+d-.24,.04,3.82,.41,.10,limestone);
+  }
+
+  function solinHouse(mesh,{x,y,w,d,variant:v},varos) {
+    const cx=x+w/2, cy=y+d/2;
+    const plaster=[mat([216,203,179],"stucco"),mat([197,177,150],"stucco"),
+      mat([224,219,198],"stucco"),mat([187,183,168],"ashlar")][v%4];
+    const frame=[mat([78,108,94]),mat([79,114,136]),mat([114,83,66]),mat([96,119,100])][v%4];
+    const B=(u,n,z,w,d,h,m)=>box(mesh,cx+u,cy+n,z,w,d,h,m);
+    const front=d/2-.21, right=w/2-.23, h=varos?2.05:2.95;
+    B(0,0,.04,w-.36,d-.35,.31,weathered);
+    B(0,0,.35,w-.44,d-.42,h-.35,plaster);
+    B(0,0,h-.15,w-.29,d-.31,.16,limestone);
+    gable(mesh,cx,cy,h,w-.16,d-.18,varos?.78:1.0,tiles,plaster);
+    B(-right*.56,-d*.18,h+.30,.31,.38,.69,weathered);
+    B(-right*.56,-d*.18,h+.96,.41,.45,.12,limestone);
+    B(-right*.62,front+.02,.26,.53,.062,1.12,timber);
+    B(-right*.62,front+.021,1.36,.71,.09,.13,limestone);
+    B(-right*.62,front+.115,.07,.88,.18,.16,limestone);
+    for(let i=0;i<Math.floor(w);i++) {
+      const u=(i/(Math.floor(w)-1)-.5)*(w-1.12);
+      const z=varos?1.40:1.89;
+      B(u,front+.012,z,.38,.049,.52,ink);
+      B(u,front+.058,z-.04,.52,.10,.068,limestone);
+      for(const sign of [-1,1]) B(u+sign*.25,front+.038,z,.13,.051,.52,frame);
+      if(varos || i===0) continue;
+      B(u,front+.10,.72,.36,.064,.39,ink);
+      if((i+v)%2===0) {
+        B(u,front+.18,z-.18,.76,.28,.10,limestone);
+        B(u,front+.302,z-.08,.73,.039,.28,steel);
+        for(const offset of [-.3,0,.30]) B(u+offset,front+.29,z-.01,.027,.031,.38,steel);
+      }
+    }
+    for(const n of [-d*.24,d*.24]) {
+      B(right+.017,n,h*.53,.056,.38,.51,ink);
+      B(right+.054,n,h*.52,.063,.53,.065,limestone);
+      B(right+.023,n+.26,h*.53,.055,.13,.52,frame);
+    }
+    if(!varos) {
+      B(right-.70,-d*.18,h+.12,.63,.78,.08,seat);
+      B(right-.70,-d*.18,h+.17,.66,.047,.145,steel);
+      B(right-.72,front+.052,1.31,.32,.12,.27,cement);
+    } else {
+      B(right-.35,front+.094,.27,.46,.21,.32,cliff);
+      for(const u of [right-.48,right-.20])
+        lathe(mesh,cx+u,cy+front+.065,.55,[[0,.07],[.22,.16],[.42,.08]],7,leaf[1]);
+    }
+  }
+
+  function coronationRuins(mesh,{x,y,w,d}) {
+    const cx=x+w/2, cy=y+d/2;
+    for(const v of [-d/2+.29,d/2-.29]) {
+      for(let i=0;i<w-1.35;i+=.65)
+        box(mesh,x+.35+i,cy+v,.04,.72,.43,.25+noise(i,v,711)*.30,ruin);
+    }
+    for(const u of [-w*.31,-w*.05,w*.18]) {
+      for(const side of [-1,1]) {
+        box(mesh,cx+u,cy+side*.85,.035,.42,.41,.19,weathered);
+        lathe(mesh,cx+u,cy+side*.85,.20,[[0,.23],[.09,.23],[.25+noise(u,side,710)*.46,.16]],9,limestone);
+      }
+    }
+    for(const radius of [1.55,.94]) for(let i=-3;i<=3;i++) {
+      const a=i*Math.PI/7;
+      box(mesh,x+w-1.85+Math.cos(a)*radius,cy+Math.sin(a)*radius,.04,.45,.62,.34+noise(radius,i,712)*.31,ruin,1,a);
+    }
+    box(mesh,x+w-2.0,cy,.05,.85,.62,.19,limestone);
+    box(mesh,x+.28,cy-.76,.04,.46,1.08,.43,ruin);
+    box(mesh,x+.28,cy+.76,.04,.46,1.08,.43,ruin);
+  }
+
+  function willow(mesh,{x,y,variant:v}) {
+    const cx=x+1, cy=y+1;
+    lathe(mesh,cx,cy,.04,[[0,.20],[.28,.13],[1.81,.09],[2.53,.025]],8,timber);
+    for(let i=0;i<7;i++) {
+      const a=i*Math.PI*2/7+v*.2, r=.31+noise(i,v,646)*.37;
+      lathe(mesh,cx+Math.cos(a)*r,cy+Math.sin(a)*r,1.31,
+        [[0,.09],[.22,.28],[.56,.43],[1.14,.4],[1.54,.12],[1.60,.026]],8,leaf[(i+v)%3],a);
+    }
+  }
+
+  function drawRetail(mesh,o) {
+    const {type,x,y,w,d}=o, cx=x+w/2, cy=y+d/2, front=d/2-.35;
+    const B=(dx,dy,z,l,s,h,m)=>box(mesh,cx+dx,cy+dy,z,l,s,h,m);
+    const glass=mat([63,109,128]), darkGlass=mat([42,72,86]), roof=mat([222,223,217]);
+    if(type==="guliverEnergija") {
+      const rose=mat([157,102,92],"stucco"), rib=mat([184,119,105],"stucco");
+      B(-.7,0,.05,w-1.75,d-.72,.45,cementDark);
+      B(-.7,0,.5,w-1.75,d-.72,2.5,rose);
+      B(1.61,front-.008,.08,.85,.11,.23,cementDark);
+      B(1.61,front+.012,.31,.72,.1,1.27,darkGlass);
+      for(let i=-3.55;i<2.25;i+=.45) B(i,front,.52,.16,.08,2.43,rib);
+      B(-.7,0,3,w-1.8,d-.72,.13,cementDark);
+      B(-.7,front-.22,3.1,w-2,.22,.55,ink);
+      Koteks.pixelText(mesh,cx,cy,"GULIVER ENERGIJA",{at:front-.09,mid:-.7,z:3.13,px:.097,depth:.025,m:white,light:1.25});
+      lathe(mesh,cx+2.65,cy+.32,.06,[[0,1.13],[.43,1.13],[.43,1],[2.33,1]],16,darkGlass);
+      for(const z of [1.2,2.27]) lathe(mesh,cx+2.65,cy+.32,z,[[0,1.04],[.11,1.04]],16,cement);
+      B(-.6,-.45,3.13,2,1.45,.45,cementDark);
+      return;
+    }
+    const blue=mat([49,68,98]), deepBlue=mat([32,47,70]), canopy=mat([237,235,226]);
+    B(0,0,.04,w-.62,d-.7,.48,cementDark);
+    B(0,0,.52,w-.68,d-.78,2.84,blue);
+    B(0,0,3.36,w-.48,d-.59,.18,roof);
+    for(let i=-6;i<=6;i+=3) B(i,-.35,3.54,.75,.54,.28,cementDark);
+    const entrance=-3.9, half=2.1;
+    B(entrance,front-.035,.24,4.35,.12,1.6,darkGlass);
+    for(const u of [-2.06,-1.04,0,1.04,2.06]) B(entrance+u,front+.045,.25,.055,.07,1.54,steel);
+    B(entrance,front+.01,2.51,4.65,.12,.67,deepBlue);
+    Koteks.pixelText(mesh,cx,cy,"SALONA MALL",{at:front+.09,mid:entrance,z:2.6,px:.105,depth:.02,m:white,light:1.25});
+    for(let i=0;i<8;i++) {
+      const a=-1+i/4,b=a+.25;
+      const arch=t=>.52*(1-t*t);
+      both(mesh,[[cx+entrance+a*half,cy+front-.25,2.18+arch(a)],[cx+entrance+b*half,cy+front-.25,2.18+arch(b)],
+        [cx+entrance+b*half,y+d-.04,1.75+arch(b)],[cx+entrance+a*half,y+d-.04,1.75+arch(a)]],canopy);
+    }
+    for(const u of [-1.95,1.95]) B(entrance+u,front+.25,.08,.085,.085,1.72,steel);
+    for(const [u,z,l,m] of [[.6,1.72,2.5,red],[3.6,1.72,2.7,seat],[6.1,1.72,1.35,white],
+      [.6,1.06,2.5,seat],[3.6,1.06,2.7,white],[6.1,1.06,1.35,rust]]) B(u,front+.015,z,l,.11,.42,m);
+    for(let i=-1.8;i<=1.8;i+=.65) B(w/2-.34,i,.85,.1,.46,.59,glass);
+  }
+
   function draw(mesh,o) {
     const {type,x,y,w,d,variant:v}=o, cx=x+w/2, cy=y+d/2;
     const B=(dx,dy,z,l,s,h,m)=>box(mesh,cx+dx,cy+dy,z,l,s,h,m);
     switch(type) {
+      case "salonaMall":
+      case "guliverEnergija":
+        drawRetail(mesh,o);
+        return true;
+      case "sirinaDeck": {
+        const angle=.72,c=Math.cos(angle),s=Math.sin(angle);
+        const block=(u,n,z,l,b,h,m)=>box(mesh,cx+u*c-n*s,cy+u*s+n*c,z,l,b,h,m,1,angle);
+        const asphalt=mat([83,87,89]), steelBlue=mat([58,81,90]), zinc=mat([196,200,195]);
+        const length=4.74;
+        block(0,0,.03,1.62,2.6,.35,cementDark);
+        for(const n of [-.78,.78]) block(0,n,.36,1.02,.79,3.33,cement);
+        block(0,0,3.69,1.43,3.06,.41,cement);
+        for(const n of [-1.17,-.39,.39,1.17]) {
+          block(0,n,4.1,length,.19,.39,steelBlue);
+          block(0,n,4.47,length,.32,.09,zinc);
+        }
+        for(const u of [-1.8,0,1.8]) block(u,0,4.18,.17,2.67,.23,steelBlue);
+        if(v) {
+          block(-1.49,0,4.56,2.23,3.35,.25,cement);
+          for(let n=-1.44;n<1.5;n+=.17) block(-.31,n,4.66,.43,.038,.04,rust);
+          for(let u=-2.4;u<2.46;u+=.38) block(u,-1.47,4.59,.055,.055,.36,rust);
+        } else {
+          block(0,0,4.56,length,3.42,.25,cement);
+          block(0,0,4.81,length-.028,2.9,.04,asphalt);
+          block(0,0,4.854,1.32,.055,.012,lineWhite);
+          for(const n of [-1.58,1.58]) {
+            block(0,n,4.82,length,.16,.28,cement);
+            for(const u of [-1.95,-.65,.65,1.95]) block(u,n,5.1,.06,.06,.28,steel);
+            block(0,n,5.32,length,.065,.07,zinc);
+          }
+        }
+        return true;
+      }
+      case "sirinaCrane": {
+        const yellow=mat([242,171,35]), z=v?8.6:9.35;
+        B(0,0,.05,1.72,1.72,.36,cementDark);
+        for(const dx of [-.34,.34]) for(const dy of [-.34,.34]) B(dx,dy,.4,.10,.10,z-.4,yellow);
+        for(let h=.51;h<z-.48;h+=.67) {
+          B(0,0,h,.77,.77,.06,yellow);
+          both(mesh,[[cx-.35,cy+.34,h],[cx+.35,cy+.34,h+.59],
+            [cx+.35,cy+.34,h+.69],[cx-.35,cy+.34,h+.1]],yellow);
+          both(mesh,[[cx+.34,cy-.35,h],[cx+.34,cy+.35,h+.59],
+            [cx+.34,cy+.35,h+.69],[cx+.34,cy-.35,h+.1]],yellow);
+        }
+        mesh.push(...Dalmatia.craneJib({x:cx,y:cy,z,heading:v?2.29:.28},0));
+        return true;
+      }
+      case "sirinaTruck": {
+        const yellow=mat([232,157,31]), window=mat([62,96,112]);
+        for(const u of [-.92,.54,.98]) for(const n of [-.56,.56]) {
+          B(u,n,.06,.43,.26,.44,ink);
+          B(u,n*1.14,.19,.21,.12,.18,steel);
+        }
+        B(0,0,.38,2.55,1.12,.28,steel);
+        B(-.91,0,.66,.76,1.13,.82,yellow);
+        B(-.94,.568,1,.47,.035,.33,window);
+        B(-1.299,0,1,.035,.82,.29,window);
+        B(.44,0,.66,1.63,1.08,.14,cementDark);
+        for(const n of [-.55,.55]) B(.44,n,.78,1.64,.08,.48,yellow);
+        B(1.25,0,.78,.08,1.12,.48,yellow);
+        for(const n of [-.32,0,.32]) B(.44,n,.8,1.42,.29,.16,rust);
+        return true;
+      }
+      case "sirinaGate":
+      case "sirinaDetourSign": {
+        const amber={...mat([255,204,47]),bulb:true}, orange=mat([246,151,41]);
+        const gate=type==="sirinaGate", angle=gate?2.29:0, c=Math.cos(angle),s=Math.sin(angle);
+        const block=(u,n,z,l,b,h,m)=>box(mesh,cx+u*c-n*s,cy+u*s+n*c,z,l,b,h,m,1,angle);
+        if(gate) {
+          for(const u of [-.92,0,.92]) {
+            block(u,0,.05,.97,.64,.4,cement);
+            block(u,0,.45,.97,.32,.75,u===0?red:white);
+            block(u,0,1.2,.28,.28,.12,ink);
+            block(u,0,1.32,.23,.23,.23,amber);
+          }
+        } else {
+          B(0,0,.05,.54,.55,.26,cement);
+          B(0,0,.3,.09,.1,1.11,steel);
+          B(0,0,1.16,.98,.19,.79,orange);
+          B(0,0,1.95,.22,.21,.19,amber);
+          Koteks.pixelText(mesh,cx,cy,"OBILAZAK",{at:.107,z:1.72,px:.029,m:ink,depth:.03,light:1.12});
+          const dir=v?-1:1;
+          B(0,.107,1.48,.57,.027,.075,ink);
+          for(const i of [-1,0,1]) B((.26-Math.abs(i)*.085)*dir,.107,1.48+i*.074,.105,.038,.086,ink);
+        }
+        return true;
+      }
+      case "sirinaExcavator": {
+        const yellow=mat([230,160,43]), glass=mat([61,91,105]);
+        for(const dy of [-.36,.36]) B(-.27,dy,.04,1.35,.27,.28,ink);
+        B(-.27,0,.32,1.18,.72,.36,yellow);
+        B(-.57,.16,.68,.43,.43,.51,glass);
+        B(-.57,.16,1.19,.46,.46,.07,yellow);
+        both(mesh,[[.03,-.19,.62],[.45,-.19,1.35],[.59,-.19,1.3],[.16,-.19,.57]]
+          .map(([u,n,z])=>[cx+u,cy+n,z]),yellow);
+        both(mesh,[[.45,-.19,1.35],[.79,-.19,.39],[.68,-.19,.36],[.37,-.19,1.29]]
+          .map(([u,n,z])=>[cx+u,cy+n,z]),yellow);
+        B(.76,-.19,.09,.32,.42,.26,steel);
+        return true;
+      }
+      case "sirinaWorks": {
+        const orange=mat([231,126,42]);
+        B(0,0,.04,1.9,.95,.09,cementDark);
+        for(const u of [-.75,-.25,.25,.75]) {
+          B(u,.32,.13,.055,.055,.95,steel);
+          B(u,.32,.41,.47,.055,.43,orange);
+          B(u,.35,.56,.2,.018,.11,white);
+        }
+        for(const z of [.14,.35]) B(0,-.2,z,1.72,.24,.11,rust);
+        return true;
+      }
       case "bridgeRail": {
         const t=.18, h=.55;
         if(v===0) box(mesh,x+.5,y+t/2,.05,1.02,t,h,limestone);
@@ -483,57 +1032,33 @@ const Solin=(()=>{
         B(0,0,2.5,w-.2,.4,.08,weathered);
         return true;
       }
-      case "klisFortress": {
-        // The rock: stacked cliff blocks rising to the east.
-        // The rock: ledges of grey limestone that rise steeply to the east,
-        // broken by scrub. Each ward of the fortress sits on its own ledge.
-        const rock=[[0,0,0,w-.2,d-.2,2.2],[-.2,-.2,2.2,w-1.4,d-1.6,1.9],[2.4,-.4,4.1,w-8,d-3.4,1.7]];
-        for(const [u,n,z,l,s,h] of rock) B(u,n,z,l,s,h,z>3?cliff:cliffDark);
-        for(let i=0;i<14;i++) {
-          // Buttresses and fallen blocks on the two faces the camera sees.
-          const along=noise(i,1,91), south=i%2===0, h=1.2+noise(i,5,91)*2.6;
-          const u=south?(along-.5)*(w-2):w/2-.5-noise(i,2,91)*1.2, n=south?d/2-.5-noise(i,2,91)*1.2:(along-.5)*(d-2);
-          B(u,n,.05,.9+noise(i,3,91)*1.4,.8+noise(i,4,91)*1.2,h,i%3?cliffDark:cliff);
-          if(i%3===0) B(u,n,h,.7,.6,.3,scrub);
-        }
-        for(let i=0;i<7;i++) B(-w/2+1.2+i*3.0,d/2-.4,.05,.9,.4,.5+noise(i,6,91)*.6,scrub);
-        // Lower ward (west), middle ward with the domed church, upper ward and keep (east).
-        const wards=[[-6.6,0,2.2,6.0,d-2.4,1.5],[-.4,-.2,4.1,7.0,d-3.4,1.6],[5.8,-.4,5.8,6.2,d-4.6,1.8]];
-        for(const [u,n,z,l,s,h] of wards) {
-          B(u,n+s/2-.15,z,l,.3,h,limestone);
-          B(u+l/2-.15,n,z,.3,s,h,limestone);
-          B(u,n-s/2+.15,z,l,.3,h*.8,weathered);
-          B(u-l/2+.15,n,z,.3,s,h*.8,weathered);
-          merlons(B,u,n+s/2-.15,z+h,l,true,limestone);
-          merlons(B,u+l/2-.15,n,z+h,s,false,limestone);
-          B(u,n,z,l-.6,s-.6,.12,mat([196,184,156],"pavers"));
-        }
-        // Gate tower at the west end of the south wall.
-        B(-8.4,d/2-1.4,.05,1.4,1.2,4.6,limestone);
-        B(-8.4,d/2-.79,.1,.55,.05,1.0,ink);
-        merlons(B,-8.4,d/2-.8,4.65,1.4,true,limestone);
-        // A ramp climbs from the gate to the lower ward.
-        for(let k=0;k<4;k++) B(-7.0+k*.9,d/2-.9,.05,.9,.7,.5+k*.45,weathered);
-        // St Vitus with its dome.
-        B(-.8,-.3,4.2,1.8,1.8,1.6,limestone);
-        lathe(mesh,cx-.8,cy-.3,5.8,[[0,.85],[.35,.78],[.7,.5],[.9,.12],[.95,.02]],12,mat([170,170,160]));
-        B(-.8,.61,4.4,.4,.05,.9,ink);
-        // Keep with a flag.
-        B(7.6,-.6,5.8,1.8,1.8,4.2,limestone);
-        merlons(B,7.6,.3,10.0,1.8,true,limestone);
-        merlons(B,8.5,-.6,10.0,1.8,false,limestone);
-        B(7.6,.31,7.1,.25,.05,.5,ink); B(8.51,-.6,8.1,.05,.25,.5,ink);
-        B(7.2,-1.0,10.0,.05,.05,1.6,steel);
-        for(const [k,m] of [[0,red],[1,white],[2,seat]]) B(7.55,-1.0,11.25-k*.2,.7,.04,.2,m);
-        // Barracks roofs in the lower ward.
-        B(-6.6,-1.2,3.7,3.0,1.4,1.0,weathered);
-        gable(mesh,cx-6.6,cy-1.2,4.7,3.2,1.6,.5,tiles,weathered);
+      case "holyFamily":
+        holyFamily(mesh,o);
         return true;
-      }
+      case "solinTownhouse":
+      case "varosHouse":
+        solinHouse(mesh,o,type==="varosHouse");
+        return true;
+      case "coronationRuins":
+        coronationRuins(mesh,o);
+        return true;
+      case "jadroWillow":
+        willow(mesh,o);
+        return true;
+      case "mosorRidge":
+      case "klisRock":
+        drawRidge(mesh,o);
+        return true;
+      case "klisFortress":
+        drawFortress(mesh,o);
+        return true;
+      case "mosorBackdrop":
+        drawMountains(mesh,o);
+        return true;
       default: return false;
     }
   }
-  const types=["bridgeRail","footbridge","gospaOtok","vranjicChurch","stoneMill","salonaWall","salonaTower",
-    "portaCaesarea","basilicaRuin","tusculum","cementWorks","cementBench","smallStadium","springHouse","aqueduct","klisFortress"];
+  const types=["salonaMall","guliverEnergija","sirinaDeck","sirinaCrane","sirinaTruck","sirinaGate","sirinaDetourSign","sirinaWorks","sirinaExcavator","bridgeRail","footbridge","gospaOtok","vranjicChurch","stoneMill","salonaWall","salonaTower",
+    "portaCaesarea","basilicaRuin","tusculum","cementWorks","cementBench","smallStadium","springHouse","aqueduct","holyFamily","coronationRuins","solinTownhouse","varosHouse","jadroWillow","mosorRidge","klisRock","klisFortress","mosorBackdrop"];
   return {sites,streets,terrain,build,draw,district,types,jadro,jure};
 })();

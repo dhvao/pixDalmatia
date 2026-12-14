@@ -6,15 +6,12 @@
   const minimap = document.querySelector("#minimap");
   const mapPanel = document.querySelector(".map-panel");
   const mapToggle = document.querySelector("#map-toggle");
-  const mapViews={nearby:document.querySelector("#map-nearby"),
-    full:document.querySelector("#map-overview"),oldTown:document.querySelector("#map-detail")};
+  const mapLocate=document.querySelector("#map-locate");
   const mapZoomIn=document.querySelector("#map-zoom-in"), mapZoomOut=document.querySelector("#map-zoom-out");
-  let expandedMap = false;
-  const chartScales=[.8,1.1,1.5,1.9,2.5,3.4,4.7,6.5,9,12.5,17];
-  const nearbyZoom=chartScales.indexOf(6.5);
-  let mapMode="nearby", mapCenter, mapZoom=nearbyZoom, mapGesture=null;
-  const minimapScale=8;
-  const oldTown={west:0,north:0,width:84,height:58};
+  let expandedMap=false;
+  const chartScales=[.25,.35,.5,.7,1,1.4,2,2.8,4,5.6,8,11.2,16];
+  const defaultChartScale=4;
+  let mapCenter=null, mapScale=defaultChartScale, mapGesture=null;
   const destinations=document.querySelector("#city-destination");
   const mapContext = minimap.getContext("2d",{willReadFrequently:true});
   const objective = document.querySelector("#objective-text");
@@ -24,7 +21,7 @@
   const cameraZoomOut=document.querySelector("#camera-zoom-out"), cameraZoomIn=document.querySelector("#camera-zoom-in");
   const cameraZoomValue=document.querySelector("#camera-zoom-value");
   const phoneZoom=window.matchMedia("(max-width: 680px), (pointer: coarse)");
-  const minimumZoom=()=>phoneZoom.matches ? .2 : .4;
+  const minimumZoom=.2;
   const maximumZoom=1.1;
   const startingZoom=1;
   const fullscreen = document.querySelector("#fullscreen");
@@ -51,6 +48,12 @@
   const player = { ...area.start, angle: -.25, appearance:Wardrobe.read() };
   const voyage=Sailing.create(Split);
   const works=Works.create();
+  let salvage=Salvage.initial();
+  const mate={...Salvage.fisherman,salvageNpc:true,citizen:true,fall:.46};
+  // Baba Ana sells vegetables just inside the Silver Gate at Pazar. Mirko stands in the auction house (auction.js).
+  const ana={x:76.5,y:22.5,name:"Baba Ana · Pazar",salvageNpc:true,vendor:"ana",citizen:true,fall:.46};
+  const marketAction=document.querySelector("#market-action");
+  const fishermanAction=document.querySelector("#fisherman-action");
   const craneView={x:0,y:0};
   // Swimmers a boat has gone over, and the red water it left (runover.js).
   const runOver=RunOver.create((x,y)=>Split.tile(x,y)==="~");
@@ -100,8 +103,8 @@
   const garageCondition=document.querySelector("#garage-condition"), garageConditionText=document.querySelector("#garage-condition-text");
   let garageAngle=.52, garageDrag=null;
   const yardTask=document.querySelector("#yard-task"), yardAction=document.querySelector("#yard-action");
-  const yardHint=document.querySelector("#yard-hint"), craneReadout=document.querySelector("#crane-readout");
-  const craneControls=document.querySelector("#crane-controls");
+  const yardHint=document.querySelector("#yard-hint"), craneStep=document.querySelector("#crane-step");
+  const debugExplorer=document.querySelector("#debug-explorer");
   const cementTask=document.querySelector("#cement-task"), cementAction=document.querySelector("#cement-action");
   const cementHint=document.querySelector("#cement-hint");
   const flightAction=document.querySelector("#flight-action");
@@ -182,7 +185,13 @@
   const paintedActors = [];
   let marker = null;
   let hovered = null;
-  let zoom = startingZoom;
+  let zoom = startingZoom, explorerZoom=null;
+  const atExplorerHelm=()=>ship.great && ship.afloat;
+  const atGangway=()=>area===Split && !ship.afloat && !car.occupied && !AirResponse.piloted &&
+    explorerAtYard() && Salvage.gap(player,Works.gangway)<7;
+  const explorerView=()=>atExplorerHelm() || atGangway();
+  let lastExplorerView=false;
+  const explorerCameraZoom=()=>explorerZoom ?? Math.min(zoom,phoneZoom.matches?.4:.6);
   let finished = false;
   let time = 0;
   let areaEnteredAt = 0;
@@ -566,7 +575,8 @@
   function scheduleBake() {
     if (!bake?.left || bakeScheduled) return;
     bakeScheduled=true;
-    const run=deadline=>{ bakeScheduled=false; bakeInBackground(deadline); };
+    // The world is hidden underwater; surfacing resumes the bake from the frame loop.
+    const run=deadline=>{ bakeScheduled=false; if(!Salvage.underwater(salvage.phase)) bakeInBackground(deadline); };
     if (window.requestIdleCallback) requestIdleCallback(run,{timeout:200});
     else setTimeout(run,16);
   }
@@ -633,7 +643,7 @@
     return {u0:-dx/scale,v0:-dy/scale,u1:(width-dx)/scale,v1:(height-dy)/scale};
   }
 
-  const yardView=YardView.create({project,raster,buffer,paintFigure,sceneDepth,unit,world});
+  const yardView=YardView.create({project,raster,buffer,paintFigure,sceneDepth,unit,world,radarHead:Works.radarHead});
   const liner=Liner.create({project,raster,buffer,unit,world,glyphStamp:(...a)=>glyphStamp(...a),
     copyStamp:(...a)=>copyStamp(...a),stampW:6,stampH:8,sign,blob:(...a)=>blob(...a),
     rgbOf:(r,g,b)=>rgbOf(r,g,b),visible:(x,y,m)=>onScreenAt(x,y,m)});
@@ -667,7 +677,9 @@
     const x=-Math.round(viewport.dpr*viewport.dx), y=-Math.round(viewport.dpr*viewport.dy);
     const {width,height}=canvas, m=ground.margin;
     const w=pageColumns*world.cellX*k, h=pageRows*world.cellY*k;
-    return {k,x,y,width,height,w,h,
+    // At the widest view a glyph is narrower than two CSS pixels.
+    const overview=area===Split && viewport.scale*unit/viewport.base<=minimumZoom+.005;
+    return {k,x,y,width,height,w,h,overview,
       x0:Math.floor((x-m)/w),y0:Math.floor((y-m)/h),x1:Math.ceil((x+width+m)/w),y1:Math.ceil((y+height+m)/h)};
   }
   function prepareGround(view) {
@@ -675,6 +687,7 @@
     const x0=Math.max(0,view.x0), y0=Math.max(0,view.y0), x1=Math.min(pagesAcross,view.x1), y1=Math.min(pagesDown,view.y1);
     // The pages in view, and one page around them for figures at the edge, must be baked.
     ensureBaked((x0-1)*pageColumns,(y0-1)*pageRows,(x1+1)*pageColumns-1,(y1+1)*pageRows-1);
+    if(view.overview) return;
     const missing=[], cx=view.x+view.width/2, cy=view.y+view.height/2;
     for (let py=y0;py<y1;py++) for (let px=x0;px<x1;px++) {
       const key=py*pagesAcross+px, page=terrainPages.get(key);
@@ -736,6 +749,18 @@
   // Paint one stretch of the ground; `g` shows ground pixels from (gx,gy).
   function paintGround(g,gx,gy,x0,y0,x1,y1,view) {
     const {k,w,h}=view, pagesAcross=Math.ceil(world.columns/pageColumns);
+    if(view.overview) {
+      const sx=world.cellX*k, sy=world.cellY*k;
+      const c0=Math.max(0,Math.floor(x0/sx)), r0=Math.max(0,Math.floor(y0/sy));
+      const c1=Math.min(world.columns,Math.ceil(x1/sx)), r1=Math.min(world.rows,Math.ceil(y1/sy));
+      if(c1>c0 && r1>r0) {
+        g.imageSmoothingEnabled=false;
+        g.setTransform(sx,0,0,sy,-gx,-gy);
+        // A single projection keeps its pixels aligned when the cache fills a new strip.
+        g.drawImage(terrainOverview,c0,r0,c1-c0,r1-r0,c0,r0,c1-c0,r1-r0);
+      }
+      return;
+    }
     const px1=Math.min(pagesAcross,Math.ceil(x1/w)), py1=Math.min(Math.ceil(world.rows/pageRows),Math.ceil(y1/h));
     for (let py=Math.max(0,Math.floor(y0/h));py<py1;py++) for (let px=Math.max(0,Math.floor(x0/w));px<px1;px++) {
       const col=px*pageColumns, row=py*pageRows;
@@ -1307,7 +1332,7 @@
   // On a phone the whole reach is wider than the screen, so an armed throw
   // steps the view back until the circle fits. The player's zoom is untouched.
   function viewZoomNow() {
-    let view=zoom;
+    let view=explorerView()?explorerCameraZoom():zoom;
     if(heliCrashView) {
       const fit=viewport.height*.73/(viewport.base*(heliCrashView.height+4)*rise);
       return Math.max(.29,Math.min(view,fit));
@@ -1318,7 +1343,6 @@
       view=Math.min(view,(viewport.width*.5-10)/reach,viewport.height*.36/(reach*slope));
     }
     if(area===Split && (works.operating || works.phase==="launching")) view=Math.min(view,phoneZoom.matches?.4:.65);
-    if(ship.great && ship.afloat) view=Math.min(view,phoneZoom.matches?.4:.6);
     const framed=realmFraming(view);
     if(framed) view=framed.zoom;
     const flyover=AirPatrol.active(area);
@@ -1331,7 +1355,7 @@
     }
     const held=journey.framing(view);
     if(held) return held.zoom;
-    return Math.max(minimumZoom(),view);
+    return Math.max(minimumZoom,view);
   }
   // The reach of an armed throw, drawn on the ground round the thrower.
   function throwCircle() {
@@ -2732,7 +2756,14 @@
         const tx=launch ? works.ship.x-3 : (c.x+Works.berth.x)/2-2.5, ty=launch ? works.ship.y+1 : (c.y-117)/2-2.5;
         craneView.x+=(tx-craneView.x)*.07; craneView.y+=(ty-craneView.y)*.07;
         camera.x=craneView.x; camera.y=craneView.y;
-      } else { craneView.x=camera.x; craneView.y=camera.y; }
+      } else {
+        if(atGangway()) {
+          const weight=.53*Works.clamp((7-Salvage.gap(player,Works.gangway))/4);
+          camera.x+=(Works.anchorage.x-camera.x)*weight;
+          camera.y+=(Works.anchorage.y-camera.y)*weight;
+        }
+        craneView.x=camera.x; craneView.y=camera.y;
+      }
     }
     const framed=realmFraming(zoom);
     if(framed && camera.locked) { camera.x=framed.x; camera.y=framed.y; }
@@ -2838,16 +2869,16 @@
   function resize() {
     const { width,height } = canvas.getBoundingClientRect();
     if (!width || !height) return;
-    zoom=Math.max(zoom,minimumZoom());
+    zoom=Math.max(zoom,minimumZoom);
     updateCameraZoom();
     const dpr = Math.min(window.devicePixelRatio || 1,2,renderDensity);
     const base = Math.min(76, Math.max(31, Math.min(width/(width<750 ? 9.6 : 18),height/10.9)));
-    viewport = {width,height,dpr,base,scale:base*zoom/unit};
+    viewport = {width,height,dpr,base,scale:base*(explorerView()?explorerCameraZoom():zoom)/unit};
     mapStamp=-Infinity;
     canvas.width = Math.round(width*dpr);
     canvas.height = Math.round(height*dpr);
     follow();
-    if(expandedMap) sizeMap();
+    sizeMap();
     lastDraw = -Infinity;
   }
 
@@ -2903,11 +2934,16 @@
     const anchorX = grid.columns*grid.cellX/2, anchorY = grid.rows*grid.cellY*(scenery || actor.maritime || actor.vehicle ? .56 : .82);
     const statue=actor.statue ?? (actor.kind==="grgur" || actor.kind==="sphinx" ? actor.kind : null);
     const waking=Boolean(statue) && !actor.dormant, k=viewport.dpr*viewport.scale;
-    const kept=waking && keptFigures.get(actor);
+    const parked=actor.vehicle && actor.drivable && !actor.tank && !actor.unit && !actor.occupied &&
+      !actor.wrecked && !actor.lights && actor.condition===100;
+    const fixed=!layers.length && (actor.signal || parked);
+    const poseKey=actor.signal?[actor.color,actor.broken,actor.tilt,demolitionStats.repaints].join():
+      parked?[actor.x,actor.y,actor.angle,actor.finish?.paint ?? actor.paint,actor.finish?.wheels,demolitionStats.repaints].join():null;
+    const kept=(waking || fixed) && keptFigures.get(actor);
     const figureRate=statue==="grgur" && actor.pace>.05?18:12;
-    if(kept && kept.k===k && time-kept.time<1/figureRate && time>=kept.time) {
+    if(kept && kept.k===k && (fixed?kept.poseKey===poseKey:time-kept.time<1/figureRate && time>=kept.time)) {
       const ox=footX-anchorX, oy=footY-anchorY;
-      paintedActors.push({actor,ox,oy,grid,glyphs:kept.glyphs});
+      if(kept.glyphs) paintedActors.push({actor,ox,oy,grid,glyphs:kept.glyphs});
       copyKept(kept.image,ox,oy,k);
       return;
     }
@@ -2928,7 +2964,7 @@
       plane=[];
       RegionalArt.plane(plane,actor.x,actor.y,actor.angle,actor.z,actor.pitch||0);
     }
-    const model = plane || (actor.summoned ? PulaLife.actorModel(actor) : actor.cementPart ? Cementara.partModel(actor) :
+    const model = plane || (actor.salvageNpc ? MarketArt.sign(actor,now) : actor.summoned ? PulaLife.actorModel(actor) : actor.cementPart ? Cementara.partModel(actor) :
       actor.cementMachine ? Cementara.machineModel(cement.installed,cementElapsed) :
       actor.tram ? area.tramModel(actor) : crane ? Dalmatia.craneJib(actor,now) : actor.signal ? Traffic.signalModel(actor) : actor.unit ? Emergency.model(actor,now) : actor.vehicle ? Traffic.model(actor,now,motionPreference.matches) : actor.shoal ? Sailing.shoalModel(actor) : actor.maritime ? Sailing.boatModel(actor,now,motionPreference.matches) : isPlayer ? World.avatar(player,now,path.length>0,pose) :
       isProjectile ? (actor.prop ? Demolition.model(actor,now) : area.projectileModel(actor)) :
@@ -2973,8 +3009,9 @@
       ctx.fill(hiddenEdge);
       ctx.restore();
     }
+    let glyphs=null;
     if (!scenery && !isProjectile && (!actor.vehicle || (actor.drivable && !actor.wrecked))) {
-      const glyphs=pixels.glyphs.slice();
+      glyphs=pixels.glyphs.slice();
       paintedActors.push({actor,ox,oy,grid,glyphs});
       if (actor.dormant) {
         const image=document.createElement("canvas");
@@ -2988,14 +3025,14 @@
         return;
       }
     }
-    if(waking) {
+    if(waking || fixed) {
       const image=kept?.image ?? document.createElement("canvas");
       const width=Math.ceil(grid.columns*grid.cellX*k), height=Math.ceil(grid.rows*grid.cellY*k);
       if(image.width!==width || image.height!==height) { image.width=width; image.height=height; }
       const g=image.getContext("2d",{willReadFrequently:true});
       g.setTransform(1,0,0,1,0,0); g.clearRect(0,0,width,height); g.setTransform(k,0,0,k,0,0);
       paintFigure(g,grid,pixels,0,0,undefined,true);
-      keptFigures.set(actor,{image,k,time,glyphs:paintedActors[paintedActors.length-1].glyphs});
+      keptFigures.set(actor,{image,k,time,glyphs,poseKey});
       copyKept(image,ox,oy,k);
       return;
     }
@@ -3323,7 +3360,14 @@
       const text=document.createElement("div");
       const title=document.createElement("b"); title.textContent=item.name+(battle.items[id]>1?" × "+battle.items[id]:"");
       const note=document.createElement("small"); note.textContent=item.description;
-      text.append(title,note); li.append(icon,text);
+      text.append(title);
+      if(item.rarity) {
+        const rarity=document.createElement("span");
+        rarity.className="inventory-rarity"; rarity.textContent=item.rarity;
+        rarity.style.color=Salvage.tiers[item.rarity];
+        text.append(rarity);
+      }
+      text.append(note); li.append(icon,text);
       // Add click handler to view item enlarged
       li.addEventListener("click",()=>{
         Items.drawIcon(itemViewerIcon,id);
@@ -3776,6 +3820,11 @@
       realmGloom();
     }
     if (area===Split) paintRedSea();
+    if(area===Split && ship===voyage.great && ship.afloat && salvage.radar && !ship.sink && water) {
+      ctx.save(); ctx.clip(water);
+      SalvageView.radar(ctx,project,salvage,ship,time,motionPreference.matches);
+      ctx.restore();
+    }
     if (area===Split) BlackHole.drawGround(hole,ctx,holeFx,animationTime);
     drawLayers();
     if (journey.crossing) journey.crossing.ground(ctx,{project,unit},duel.state);
@@ -3788,6 +3837,7 @@
     if (yardShown) { yardView.hull(ctx,works,look); yardView.ground(ctx,works,look); yardView.crane(ctx,works,look); }
     if (area===Split && voyage.great.launched && onScreenAt(voyage.great.x,voyage.great.y,16))
       yardView.atSea(ctx,voyage.great,look,boat=>Sailing.boatModel(boat,animationTime,motionPreference.matches));
+    if(yardShown && explorerAtYard()) yardView.gangway(ctx,motionPreference.matches,animationTime);
     if(reveal && area===Split) realmGloom();
     if(bare && reveal) return;
     if(reveal && rift?.phase==="race") {
@@ -3801,9 +3851,12 @@
     for (const charge of Demolition.charges) if (charge.area===area && onScreen(charge)) actors.push(charge);
     for (const depot of Demolition.depots(area)) if (onScreen(depot)) actors.push(depot);
     actors.push(...patrolJets);
+    if(area===Auction && onScreen(Auction.mirko)) actors.push(Auction.mirko);
     if(area===Split) {
       for(const vehicle of roadObstacles()) if(onScreen(vehicle) && !vehicle.stowed) actors.push(vehicle);
       for(const signal of traffic.signals) if(onScreen(signal)) actors.push(signal);
+      if(onScreen(mate)) actors.push(mate);
+      if(area===Split && onScreen(ana)) actors.push(ana);
       for(const object of [area.crane,voyage.cruise,voyage.boat,Kastela.flights.open?jet:null]) if(object && onScreen(object)) actors.push(object);
       for(const unit of AirResponse.aircraft) if(unit.state!=="disabled" && onScreen(unit)) actors.push(unit);
       for(const part of AirResponse.fragments) if(onScreen(part)) actors.push(part);
@@ -3886,6 +3939,7 @@
     if (area===Pula) paintPulaAir();
     if (area===Split && car.occupied && car.tank) gunSight();
     if (yardShown) yardView.effects(ctx,works,look);
+    if(area===Split && ship===voyage.great && onScreenAt(ship.x,ship.y,18)) SalvageView.splash(ctx,project,ship,time,motionPreference.matches);
     drawFlashes();
     strikeArcs();
     if (battle.beam) BeamArt.draw(ctx,{project,floor:(x,y)=>floorAt(area,x,y)},
@@ -3922,6 +3976,11 @@
   function doorEffects(t) {
     const calm=motionPreference.matches;
     if(area===Split && onScreen(House.door)) sign(House.door.x,House.door.y-.3,1.75+(calm?0:Math.sin(t*3)*.12),"v",0xffd27a);
+    // Only a small brass mark by the door: the villa does not advertise itself.
+    if(area===Split && onScreen(Auction.door)) sign(Auction.door.x+.55,Auction.door.y-.15,.5,"·",0xd9b45a);
+    if(area===Split && onScreen(ana)) arc(ana.x,ana.y,.85+(calm?0:Math.sin(t*2.2)*.06),.1,0xffd27a,"o",30,t);
+    if(area===Split && onScreen(ana) && !nearDealer()) sign(ana.x,ana.y,2.5+(calm?0:Math.sin(t*3)*.14),"v",0xffd27a);
+    if(area===Auction) sign(Auction.exit.x,Auction.exit.y,.3,"·",0xd9b45a);
     if(area===Split && onScreen(Rift.keyhole)) sign(Rift.keyhole.x,Rift.keyhole.y,2.2+(calm?0:Math.sin(t*2.4)*.1),"*",0xffb84e);
     if(area!==House) return;
     sign(House.exit.x,House.exit.y,.45+(calm?0:Math.sin(t*3)*.08),"v",0xffd27a);
@@ -4015,7 +4074,11 @@
     }
     for(const depot of Demolition.depots(area)) live.push(activitySite(depot.name+" TNT refill",depot,"service"));
     if(!works.launched) live.push(activitySite("Škver crane",Works.booth,"service"));
-    for(const [vessel,name] of [[voyage.boat,"Small boat"],[voyage.cruise,"Cruise ship"],[voyage.great,"Explorer"],...voyage.marina.map(v=>[v,v.title])]) {
+    live.push({...activitySite(mate.name,mate,"service"),salvageMate:true});
+    live.push({...activitySite(ana.name,ana,"service"),marketDealer:"ana"});
+    for(const site of salvage.found) if(Salvage.remaining(salvage,site))
+      live.push({...activitySite(site.name,site,"service"),salvageSite:site,scoutOnly:ship!==voyage.great || !ship.afloat});
+    for(const [vessel,name] of [[voyage.boat,"Small boat"],[voyage.cruise,"Cruise ship"],[voyage.great,"Explorer · "+Works.designs[works.design].name],...voyage.marina.map(v=>[v,v.title])]) {
       if(vessel.sink || (vessel.great && !vessel.launched)) continue;
       const dock=vessel.port ?? vessel.berth;
       live.push({...activitySite(name,vessel,"travel",dock?.land ?? vessel),
@@ -4065,24 +4128,21 @@
       destinations.selectedIndex=sites.findIndex(site=>site.name===closest.name);
     }
   }
+  function mapFitScale() {
+    return Math.min((minimap.width-20)/area.width,(minimap.height-18)/area.height);
+  }
+
   function mapLayout() {
-    if (!expandedMap) {
-      const width=minimap.width/minimapScale, height=minimap.height/minimapScale;
-      const west=player.x-width/2, north=player.y-height/2;
-      return {west,north,width,height,size:minimapScale,left:-west*minimapScale,top:-north*minimapScale};
-    }
-    const w=minimap.width-20, h=minimap.height-18;
-    let {west,north,width,height}=mapMode==="oldTown"?oldTown:area;
-    let size=Math.min(w/width,h/height);
-    if(mapMode==="nearby") {
-      size=chartScales[mapZoom];
-      width=w/size;
-      height=h/size;
-      west=Math.max(area.west,Math.min(area.west+area.width,mapCenter.x))-width/2;
-      north=Math.max(area.north,Math.min(area.north+area.height,mapCenter.y))-height/2;
-    }
-    return {west,north,width,height,size,left:(minimap.width-width*size)/2-west*size,
-      top:(minimap.height-height*size)/2-north*size};
+    const size=Math.max(mapFitScale(),mapScale);
+    const width=minimap.width/size, height=minimap.height/size;
+    const center=mapCenter ?? player;
+    const bounded=(value,start,span,view)=>{
+      const inset=Math.min(span,view)/2;
+      return Math.max(start+inset,Math.min(start+span-inset,value));
+    };
+    const west=bounded(center.x,area.west,area.width,width)-width/2;
+    const north=bounded(center.y,area.north,area.height,height)-height/2;
+    return {west,north,width,height,size,left:-west*size,top:-north*size};
   }
 
   const overviewPlaces=new Set([
@@ -4095,7 +4155,10 @@
     const g=mapContext, layout=mapLayout();
     const {size,left,top,west,north,width,height}=layout;
     const px=x=>left+x*size, py=y=>top+y*size;
-    const overview=expandedMap && mapMode==="full";
+    const overview=size<2;
+    mapZoomIn.disabled=size>=chartScales.at(-1);
+    mapZoomOut.disabled=size<=mapFitScale();
+    mapLocate.toggleAttribute("data-away",mapCenter!==null);
     const playerInView=onMap(player.x,player.y,layout);
     if (!mapCache) {
       mapCache=document.createElement("canvas");
@@ -4115,7 +4178,7 @@
     }
     if(area===Split) paintMapCrater();
     if(expandedMap) mapFireLegend.hidden=area!==Split || !Emergency.fires.some(f=>f.delay<=0 && f.heat>0);
-    g.fillStyle=area.sealed?area.background:"#2a5260";
+    g.fillStyle=area.sealed?area.background:"#294b54";
     g.fillRect(0,0,minimap.width,minimap.height);
     g.save();
     g.beginPath();
@@ -4129,7 +4192,7 @@
       g.drawImage(mapCache,x0-area.west,y0-area.north,x1-x0,y1-y0,px(x0),py(y0),(x1-x0)*size,(y1-y0)*size);
     }
     if(expandedMap) {
-      const step=overview?40:10;
+      const step=size<.6?100:overview?40:20;
       g.beginPath();
       for(let x=Math.ceil(west/step)*step;x<west+width;x+=step) {
         g.moveTo(px(x),py(north)); g.lineTo(px(x),py(north+height));
@@ -4137,7 +4200,7 @@
       for(let y=Math.ceil(north/step)*step;y<north+height;y+=step) {
         g.moveTo(px(west),py(y)); g.lineTo(px(west+width),py(y));
       }
-      g.strokeStyle="#183b471f"; g.lineWidth=1; g.stroke();
+      g.strokeStyle="#1b40461a"; g.lineWidth=1; g.stroke();
     }
     if(area===Split) {
       g.beginPath();
@@ -4153,20 +4216,9 @@
       g.fillStyle="#513930cc"; g.fill();
       g.strokeStyle="#d7a37a"; g.lineWidth=.8; g.stroke();
     }
-    if (viewport && (expandedMap || !camera.locked)) {
-      g.beginPath();
-      for(const [sx,sy] of [[0,0],[viewport.width,0],[viewport.width,viewport.height],[0,viewport.height]]) {
-        const pos=unproject(sx,sy);
-        g.lineTo(px(pos.x),py(pos.y));
-      }
-      g.closePath();
-      g.fillStyle=camera.locked?"#ffefce20":"#ffcf8038"; g.fill();
-      g.strokeStyle=camera.locked?"#fff0c6bb":"#ffcf80";
-      g.lineWidth=1.2; g.stroke();
-    }
     if(area===RomanSplit) Rift.chartSeal(g,RomanSplit.perimeter,px,py);
     const route=car.occupied?car.route:ship.afloat?ship.course:path;
-    if(expandedMap && route.length) {
+    if(route.length) {
       g.beginPath();
       g.moveTo(px(player.x),py(player.y));
       for(const point of route) g.lineTo(px(point.x),py(point.y));
@@ -4184,7 +4236,7 @@
       g.lineTo(x,y+radius); g.lineTo(x-radius,y);
       g.closePath(); g.fillStyle=fill; g.fill();
     };
-    const entries=expandedMap ? sites : [...area.sites.filter(activityType),...activeChartSites()];
+    const entries=expandedMap?sites:currentChartSites();
     const visible=entries.flatMap((site,index)=>{
       const point=sitePoint(site);
       return onMap(point.x,point.y,layout)?[{site,point,selected:expandedMap && index===destinations.selectedIndex}]:[];
@@ -4206,7 +4258,7 @@
       }
     }
     for(const {site,point,selected} of visible) {
-      if(!activityType(site)) diamond(point,selected?"#ffe7aa":pinColor(site),selected?4.5:overview?1.5:2.6);
+      if(!activityType(site) && (!overview || selected || overviewPlaces.has(site.name) || site.mapOverview)) diamond(point,selected?"#ffe7aa":pinColor(site),selected?4.5:overview?1.5:2.6);
     }
     for(const {site,point,selected} of visible) {
       if(activityType(site)) {
@@ -4214,56 +4266,64 @@
         diamond(point,selected?"#ffe7aa":pinColor(site),selected?4:overview?1.7:2.8);
       }
     }
-    if(expandedMap) {
-      mapViews.nearby.setAttribute("aria-pressed",String(mapMode==="nearby" && playerInView));
+    {
       g.save();
-      g.font="600 11px system-ui";
+      g.font=expandedMap?'12px Georgia, serif':'11px Georgia, serif';
       g.textBaseline="middle";
       g.textAlign="center";
       const labels=[];
+      const labelLimit=Math.max(2,Math.floor(minimap.width*minimap.height/15500));
       const priority=({site,selected})=>selected?4:overviewPlaces.has(site.name)?3:
         site.mapOverview && !site.scoutOnly?2:activityType(site)==="danger"?1:0;
       visible.sort((a,b)=>priority(b)-priority(a));
       for(const {site,point,selected} of visible) {
+        if(labels.length>=labelLimit) break;
         const activity=activityType(site), text=site.mapLabel || site.name;
-        if(overview && !selected && !overviewPlaces.has(site.name) && (!site.mapOverview || site.scoutOnly)) continue;
+        const regional=overviewPlaces.has(site.name) || site.mapOverview && !site.scoutOnly;
+        if(!selected && (overview && !regional || !expandedMap && !regional && !activity)) continue;
         const x=px(point.x),y=py(point.y),w=Math.ceil(g.measureText(text).width)+10;
-        const [dx,dy]=!overview && site.labelOffset || [0,0];
+        const [dx,dy]=expandedMap && !overview && site.labelOffset || [0,0];
         const offsets=activity || overview ? [[0,-12],[0,16],[0,-29],[0,33],[w/2+10,-5],[-w/2-10,-5],[0,-46],[0,50]] :
           [[0,-12],[0,5],[0,-29],[0,22],[0,-46]];
         for(const [ox,oy] of offsets) {
           const u=Math.max(w/2+4,Math.min(minimap.width-w/2-4,x+dx+ox));
           const v=Math.max(11,Math.min(minimap.height-11,y+dy+oy));
-          if(u+w/2>minimap.width-38 && v<45) continue;
-          if(v>minimap.height-38 && (u-w/2<110 || u+w/2>minimap.width-100)) continue;
-          if(labels.some(label=>Math.abs(label.u-u)<(label.w+w)/2+3 && Math.abs(label.v-v)<17)) continue;
+          if(w>minimap.width-10 || expandedMap && u+w/2>minimap.width-38 && v<42) continue;
+          if(expandedMap && v>minimap.height-42 && (u-w/2<95 || u+w/2>minimap.width-123)) continue;
+          if(playerInView && Math.abs(px(player.x)-u)<w/2+12 && Math.abs(py(player.y)-v)<17) continue;
+          if(labels.some(label=>Math.abs(label.u-u)<(label.w+w)/2+3 && Math.abs(label.v-v)<22)) continue;
           labels.push({text,activity,x,y,u,v,w,selected});
           break;
         }
       }
-      for(const {text,activity,x,y,u,v,w,selected} of labels) {
-        const danger=activity==="danger";
-        g.strokeStyle=selected?"#ffe7aa":danger?"#ef9b86":activity?"#ffcb7c":"#334640";
-        g.lineWidth=1;
-        g.beginPath(); g.moveTo(x,y); g.lineTo(u,v); g.stroke();
-        g.fillStyle=selected?"#ffe7aa":danger?"#542d32":activity?"#523c28":"#24453e";
-        g.fillRect(u-w/2,v-7,w,15);
-        g.fillStyle=selected?"#273f37":"#fff1cf";
-        g.fillText(text,u,v+.5);
+      for(const {text,activity,x,y,u,v,selected} of labels) {
+        if(expandedMap && Math.hypot(x-u,y-v)>16) {
+          g.strokeStyle="#263c3866";
+          g.lineWidth=.65;
+          g.beginPath(); g.moveTo(x,y); g.lineTo(u,v); g.stroke();
+        }
+        g.lineJoin="round";
+        g.lineWidth=2;
+        g.strokeStyle="#253c3bcf";
+        g.strokeText(text,u,v);
+        g.fillStyle=selected?"#ffe1a0":activity==="danger"?"#ffb3a3":activity?"#f9d6a0":"#fff3da";
+        g.fillText(text,u,v);
       }
-      // North arrow and a scale in game tiles.
-      const x=minimap.width-25,y=22;
-      g.fillStyle="#25434b"; g.beginPath(); g.arc(x,y,14,0,2*Math.PI); g.fill();
-      g.fillStyle="#fff0c9"; g.font="600 10px system-ui"; g.fillText("N",x,y-5);
-      g.beginPath(); g.moveTo(x,y+1); g.lineTo(x+4,y+9); g.lineTo(x,y+7); g.lineTo(x-4,y+9); g.fill();
-      const tiles=[5,10,20,40,80,160].find(n=>n*size>=36) || 160;
-      const bar=tiles*size, by=minimap.height-13;
-      g.fillStyle="#24434a"; g.fillRect(12,by-18,Math.max(45,bar+12),24);
-      g.strokeStyle="#fff0c9"; g.beginPath();
-      g.moveTo(18,by-3); g.lineTo(18,by); g.lineTo(18+bar,by); g.lineTo(18+bar,by-3);
-      g.stroke();
-      g.fillStyle="#fff0c9";
-      g.fillText(tiles+" tiles",18+bar/2,by-9);
+      if(expandedMap) {
+        const x=minimap.width-23, y=22;
+        g.strokeStyle="#efdcb48c"; g.lineWidth=1;
+        g.fillStyle="#193d45e0"; g.beginPath(); g.arc(x,y,14,0,2*Math.PI); g.fill(); g.stroke();
+        g.fillStyle="#ffedc6"; g.font="10px Georgia, serif"; g.fillText("N",x,y-6);
+        g.beginPath(); g.moveTo(x,y-1); g.lineTo(x+4,y+8); g.lineTo(x,y+5); g.lineTo(x-4,y+8); g.fill();
+        const tiles=[5,10,20,40,80,160].find(n=>n*size>=36) || 160;
+        const bar=tiles*size, by=minimap.height-13;
+        g.fillStyle="#193d45e0"; g.fillRect(10,by-17,Math.max(45,bar+12),23);
+        g.strokeStyle="#ffedc6"; g.beginPath();
+        g.moveTo(16,by-3); g.lineTo(16,by); g.lineTo(16+bar,by); g.lineTo(16+bar,by-3);
+        g.stroke();
+        g.fillStyle="#ffedc6";
+        g.fillText(tiles+" tiles",16+bar/2,by-10);
+      }
       g.restore();
     }
     if(area===Split) {
@@ -4289,13 +4349,28 @@
       g.strokeStyle="#223640"; g.lineWidth=1; g.stroke(); g.restore();
     }
     if(route.length) diamond(route.at(-1),"#ffe4a2",3);
+    const radius=expandedMap?7:6;
+    const inset=radius+5;
+    const x=Math.max(inset,Math.min(minimap.width-inset,px(player.x)));
+    const y=Math.max(inset,Math.min(minimap.height-inset,py(player.y)));
+    g.save();
+    g.translate(x,y);
     if(playerInView) {
-      g.beginPath(); g.arc(px(player.x),py(player.y),expandedMap?5.9:5.1,0,2*Math.PI);
-      g.fillStyle="#84e8d3"; g.fill();
-      g.strokeStyle="#21453e"; g.lineWidth=2; g.stroke();
-      g.beginPath(); g.arc(px(player.x),py(player.y),2.1,0,2*Math.PI);
-      g.fillStyle="#faffed"; g.fill();
+      g.beginPath(); g.arc(0,0,radius+3,0,2*Math.PI);
+      g.fillStyle="#16393d99"; g.fill();
+      g.beginPath(); g.arc(0,0,radius,0,2*Math.PI);
+      g.fillStyle="#70e6d4"; g.fill();
+      g.strokeStyle="#f7ffef"; g.lineWidth=1.3; g.stroke();
+      g.rotate(player.angle);
+      g.beginPath(); g.moveTo(4,0); g.lineTo(-2,3); g.lineTo(-1.3,0); g.lineTo(-2,-3); g.closePath();
+      g.fillStyle="#143c41"; g.fill();
+    } else {
+      g.rotate(Math.atan2(py(player.y)-y,px(player.x)-x));
+      g.beginPath(); g.moveTo(radius+1,0); g.lineTo(-radius,5); g.lineTo(-radius,-5); g.closePath();
+      g.fillStyle="#70e6d4"; g.fill();
+      g.strokeStyle="#16393d"; g.lineWidth=1.5; g.stroke();
     }
+    g.restore();
   }
 
   // The dark wedge that winds back round an ability while it recovers.
@@ -4350,7 +4425,7 @@
     if(bunkerAction.hidden!==hideBunker) bunkerAction.hidden=hideBunker;
     const hideDoor=!canUseDoor();
     if(doorAction.hidden!==hideDoor) doorAction.hidden=hideDoor;
-    const doorLabel=area===House?"Go outside":"Go inside";
+    const doorLabel=area.indoor?"Go outside":"Go inside";
     if(doorAction.textContent!==doorLabel) doorAction.textContent=doorLabel;
     driveControls.hidden=!car.occupied;
     if(craneDeck.hidden===works.operating) craneDeck.hidden=!works.operating;
@@ -4365,8 +4440,9 @@
       if(driveTnt.getAttribute("aria-label")!==chargeLabel) driveTnt.setAttribute("aria-label",chargeLabel);
     }
     helm.hidden=!riding || flyingHrt;
-    if(skillbar.hidden!==riding) {
-      skillbar.hidden=riding;
+    const hideSkills=riding || works.operating;
+    if(skillbar.hidden!==hideSkills) {
+      skillbar.hidden=hideSkills;
       canvas.title=flyingHrt?"Fly with WASD or arrows. R climbs, C descends. Land and press F to get out.":car.occupied?(car.tank?"Drive with WASD or arrows or click open ground. Right-click or T fires the gun. Press F to climb out.":"Click open ground or drive with WASD or arrows. Press F to park."):ship.afloat?"Tap or click to steer":"Select the ground to walk or a foe to attack";
       if(flyingHrt) canvas.setAttribute("aria-label",canvas.title);
       else if(car.occupied) canvas.setAttribute("aria-label",canvas.title);
@@ -4398,13 +4474,24 @@
     const enterable=inSplit && !ship.afloat && drive.nearby(player);
     const boardable=inSplit && !car.occupied && voyage.boardable(player);
     const cruiseBoardable=boardable===voyage.cruise;
-    const hideBoatAction=flyingHrt || finished || expandedMap || !!flight || ship.afloat && !!(ship.attack || ship.sink) || !(ship.afloat?(nearby || transfer):boardable || enterable || car.occupied) && !linerAction();
+    const hideBoatAction=salvage.phase!=="deck" || flyingHrt || finished || expandedMap || !!flight || ship.afloat && !!(ship.attack || ship.sink) || !(ship.afloat?(nearby || transfer):boardable || enterable || car.occupied) && !linerAction();
     if(boatAction.hidden!==hideBoatAction) boatAction.hidden=hideBoatAction;
     const atLiner=linerAction();
     const action=atLiner==="board"?"Board the liner":atLiner==="leave"?"Back to your boat":car.occupied?"Park and get out":enterable?"Drive "+enterable.name:
-      ship.afloat && ship.cruise?(nearby && !nearby.land?"Return to small boat":"Dock cruise ship"):(transfer || cruiseBoardable)?"Board cruise ship":ship.afloat?"Go ashore":boardable?.great?"Board the explorer":boardable?.marina?"Board "+boardable.title:"Board ship";
+      ship.afloat && ship.cruise?(nearby && !nearby.land?"Return to small boat":"Dock cruise ship"):(transfer || cruiseBoardable)?"Board cruise ship":ship.afloat?"Go ashore":boardable?.great?(explorerAtYard()?"Board via gangway":"Board the explorer"):boardable?.marina?"Board "+boardable.title:"Board ship";
     if(boatAction.textContent!==action)boatAction.textContent=action;
     boatAction.title=action+" (F)";
+    const dealer=nearDealer(), hideMarket=!dealer;
+    if(marketAction.hidden!==hideMarket) marketAction.hidden=hideMarket;
+    if(dealer) { const label=dealer.vendor==='mirko'?'Talk to Mirko':'Sell finds to Baba Ana'; if(marketAction.textContent!==label) marketAction.textContent=label; }
+    const hideFisherman=!nearMate();
+    if(fishermanAction.hidden!==hideFisherman) fishermanAction.hidden=hideFisherman;
+    const explorer=atExplorerHelm(), viewingExplorer=explorer || atGangway();
+    if(viewingExplorer!==lastExplorerView) {
+      lastExplorerView=viewingExplorer; updateCameraZoom();
+    }
+    const hideDebugExplorer=!debugTools || !(onFoot() || explorer) || salvage.phase!=="deck" || !!rift || !!reveal;
+    if(debugExplorer.hidden!==hideDebugExplorer) debugExplorer.hidden=hideDebugExplorer;
     updateYard(inSplit && !riding && !flight && !finished && !expandedMap);
     updateCementara();
 
@@ -4443,7 +4530,7 @@
         wait>0 ? Math.ceil(wait*10)/10+"s" : Combat.abilities[id].role;
       if (timer.textContent!==text) timer.textContent=text;
       const helmThrow=tnt && ship.afloat && !car.occupied && !flyingHrt && !ship.sink && !ship.attack;
-      const disabled=(riding && !helmThrow) || finished || wait>0 || Boolean(battle.beam) || expandedMap || Boolean(flight) || (tnt && !(battle.items.tnt>0));
+      const disabled=(riding && !helmThrow) || works.operating || finished || wait>0 || Boolean(battle.beam) || expandedMap || Boolean(flight) || (tnt && !(battle.items.tnt>0));
       if (button.disabled!==disabled) button.disabled=disabled;
       sweep(button,wait);
     }
@@ -4498,10 +4585,11 @@
     roomName.textContent = room;
     if (status.textContent !== character) status.textContent = character;
     coordinates.textContent=chartPosition;
-    if(!flight) drawMinimap();
   }
 
   function reset() {
+    mapCenter=null;
+    mapScale=defaultChartScale;
     // The crater and the black hole go first, so the redraw below is the old Marjan.
     BlackHole.reset(hole); craterOnMap=null; mapCache=null;
     if(garage.open) garage.close();
@@ -4537,6 +4625,7 @@
     Bunker.reset(bunker); shells.length=0; tankKills=0; tankWarn=0;
     traffic.reset();
     leaveCrane(); works.reset(); yardView.reset();
+    salvageUI.reset(); marketUI.close(); salvage=Salvage.initial(); explorerZoom=null;
     voyage.reset();ship=voyage.active;boarding=false;sailAfterBoard=null;walkAfterLanding=null;
     liner.reset();
     cancelRift();
@@ -4589,7 +4678,8 @@
       areaEnteredAt=time;
       loadWorld();
       mapPanel.hidden=Boolean(area.indoor);
-      mapViews.oldTown.hidden=area!==Split;
+      mapCenter=null;
+      mapScale=defaultChartScale;
       document.querySelector("#map-title").textContent=area.mapName;
       minimap.setAttribute("aria-label",area.mapName+". Select a point to travel.");
       labelWalkingCanvas();
@@ -4610,7 +4700,7 @@
     // Indoors, start at the closest zoom that still shows the whole room.
     if(area.indoor && viewport) {
       const fit=Math.min(viewport.width/area.span.u,viewport.height/area.span.v)/viewport.base;
-      zoom=Math.max(minimumZoom(),Math.min(maximumZoom,Math.floor(fit*20)/20));
+      zoom=Math.max(minimumZoom,Math.min(maximumZoom,Math.floor(fit*20)/20));
       updateCameraZoom();
     }
     setMapExpanded(false);
@@ -4623,23 +4713,28 @@
       ". Select the ground to walk. Q attacks, W teleports, E fires a beam, and T throws TNT.");
   }
 
-  // The house door, from either side. A cracked or fallen house stays shut.
-  const testHouseIndex=Split.objects.findIndex(o=>o.type==="house" && o.x===82 && o.y===-49);
+  // Doors into the two interiors, from either side. A cracked or fallen building stays shut.
+  const doors=[
+    {inside:House,door:House.door,exit:House.exit,start:House.start,index:Split.objects.findIndex(o=>o.type==="house" && o.x===82 && o.y===-49)},
+    {inside:Auction,door:Auction.door,exit:Auction.exit,start:Auction.start,index:Split.objects.findIndex(o=>o.type==="vilaPlevna")}
+  ];
+  const doorStanding=d=>d.index<0 || Demolition.infoOf(Demolition.stateOf(Split),d.index).status==="standing";
+  const doorHere=()=>area===Split?doors.find(d=>Math.hypot(player.x-d.door.x,player.y-d.door.y)<=1.3 && doorStanding(d)):
+    doors.find(d=>d.inside===area && Math.hypot(player.x-d.exit.x,player.y-d.exit.y)<=1.2);
   function canUseDoor() {
     if(finished || flight || expandedMap || ship.afloat || car.occupied || AirResponse.piloted || battle.beam) return false;
-    if(area===House) return Math.hypot(player.x-House.exit.x,player.y-House.exit.y)<=1.2;
-    return area===Split && Math.hypot(player.x-House.door.x,player.y-House.door.y)<=1.3 &&
-      Demolition.infoOf(Demolition.stateOf(Split),testHouseIndex).status==="standing";
+    return Boolean(doorHere());
   }
   function useDoor() {
     if(!canUseDoor()) return false;
+    const d=doorHere();
     boarding=false; sailAfterBoard=null; walkAfterLanding=null;
     clearDriveInput(); armTeleport(false); armThrow(false);
     if(area===Split) {
-      enterArea(House,House.start);
+      enterArea(d.inside,d.start);
       player.angle=-Math.PI/2;
     } else {
-      enterArea(Split,House.door);
+      enterArea(Split,d.door);
       player.angle=Math.PI/2;
     }
     return true;
@@ -4660,7 +4755,7 @@
   function useKeyhole() {
     if(!canUseKeyhole()) return false;
     if(!(battle.items.palaceKey>0)) { sayRift(Rift.hint,3.5); updateHud(); return true; }
-    // The key stays in the bag for now.
+    salvage.realmEntered=true;
     startRift(Rift.enter(motionPreference.matches));
     return true;
   }
@@ -5008,7 +5103,7 @@
   function frameOn(box,view,hero) {
     const {width,height,base}=viewport, anchor=width<750?.61:.59;
     const fit=Math.min(width*.97/((box.right-box.left)*base),(height-56)/((box.bottom-box.top)*base));
-    const zoomTo=Math.max(minimumZoom(),Math.min(1,fit));
+    const zoomTo=Math.max(minimumZoom,Math.min(1,fit));
     const size=base*(hero?Math.min(view,Math.max(zoomTo,Math.min(view,.55))):zoomTo);
     let u=(box.left+box.right)/2, v=(box.top+box.bottom)/2+(anchor-.5)*height/size;
     if(hero) {
@@ -5730,17 +5825,33 @@
     // Keep the key cinematic on time even when a busy frame exceeds 50 ms.
     const dt = lastTime ? Math.min(reveal ? .2 : .05, (stamp - lastTime) / 1000) : 0;
     lastTime = stamp;
-    if (wardrobe.open || garage.open || introEnemy || newsDesk.open) { requestAnimationFrame(tick); return; }
+    if (wardrobe.open || garage.open || introEnemy || newsDesk.open || salvageUI.modal || marketUI.modal) { requestAnimationFrame(tick); return; }
     time += dt;
     if (marker && time - marker.time > (marker.blocked ? .45 : 2.4)) marker = null;
-    stepVista(dt);
+    const diving=salvage.phase!=="deck";
+    if(diving) {
+      const phase=salvage.phase;
+      if(inventoryPanel.hidden) Salvage.stepDive(salvage,dt,salvageUI.input(),motionPreference.matches);
+      Salvage.rig(salvage,voyage.great,time,motionPreference.matches);
+      if(Salvage.underwater(salvage.phase) && !Salvage.underwater(phase)) setInventoryOpen(false);
+      if(salvage.phase==="deck") {
+        setInventoryOpen(false); canvas.focus({preventScroll:true}); lastDraw=-Infinity; mapStamp=-Infinity;
+      }
+      salvageUI.update(time);
+      renderInventory();
+      if(Salvage.underwater(salvage.phase)) {
+        put(status,salvage.phase==="bottom"?"Piloting the submersible":salvage.phase==="descending"?"Descending":"Surfacing");
+        requestAnimationFrame(tick); return;
+      }
+    }
+    if(!diving) stepVista(dt);
     bout.state.present=area===bossArea();
     if(!finished) journey.step(dt);
     if(rift) stepRift(dt);
     else if(reveal) stepReveal(dt);
     else if(journey.holding() && journey.state.mode!=="fight" && journey.state.mode!=="victory") Boss.art.stepGrit(0);
     else if(flight) stepFlight(dt);
-    else if (!finished && !expandedMap) {
+    else if (!diving && !finished && !expandedMap) {
       if (area===Split) stepWorks(dt);
       const walkingFrom=ship.afloat || car.occupied || AirResponse.piloted?null:{x:player.x,y:player.y};
       if(AirResponse.piloted && battle.hp>0) {
@@ -5751,6 +5862,12 @@
         if(voyage.step(dt,player,sinkingBoatEffects)) {
           if (ship.sink) battle.fatalHit="sunk";
           battle.hp=0;
+        }
+        if(ship===voyage.great) {
+          salvage.boarded=true;
+          const count=salvage.found.size;
+          Salvage.scan(salvage,ship,dt);
+          if(count!==salvage.found.size) mapStamp=-Infinity;
         }
         stepRunOver(dt);
         if (ship.splash) {
@@ -5817,6 +5934,11 @@
       }
     }
     shake.amp=shake.amp>.1?shake.amp*Math.exp(-dt*5.5):0;
+    if(!diving) {
+      if(area===Split) Salvage.rig(salvage,voyage.great,time,motionPreference.matches);
+      if(!ship.afloat || ship!==voyage.great) salvage.noticeTime=Math.max(0,salvage.noticeTime-dt);
+      salvageUI.update(time);
+    }
     updateHud();
     if (viewport && !flight && !rift && !reveal && !finished && !expandedMap && (edge.x || edge.y)) {
       panCamera(edge.x*dt*760,edge.y*dt*760);
@@ -5832,7 +5954,7 @@
       paint();
       if (bake?.left) bakeSlice(Math.max(3,14-(performance.now()-frameStarted)));
       if (area.pieces) scenery.warm(area,Math.max(2,12-(performance.now()-frameStarted)));
-      if (mapStamp===-Infinity || (!expandedMap && !flight && stamp-mapStamp>=40)) { drawMinimap(); mapStamp=stamp; }
+      if (mapStamp===-Infinity || (!flight && stamp-mapStamp>=90)) { drawMinimap(); mapStamp=stamp; }
       lastDraw=redraw ? stamp : lastDraw+intervals*frameInterval;
     }
     requestAnimationFrame(tick);
@@ -5874,7 +5996,7 @@
     boarding=vessel;sailAfterBoard=goal;setCameraLocked(true);return true;
   }
   function steer(destination) {
-    if (!destination || !voyage.helmTo(destination)) return false;
+    if (salvage.phase!=="deck" || !destination || !voyage.helmTo(destination)) return false;
     walkAfterLanding=null;
     marker=null;mapStamp=-Infinity;return true;
   }
@@ -5884,7 +6006,7 @@
     return true;
   }
   function operateVehicle(preferred=null) {
-    if(finished || expandedMap || ship.attack)return;
+    if(finished || expandedMap || ship.attack || salvage.phase!=="deck")return;
     if(atGate()) {beginFlight();return;}
     if(flight || area!==Split) return;
     const atLiner=linerAction();
@@ -5966,8 +6088,12 @@
   // The one thing F does here, if anything: it depends where the hero stands.
   function worksChoice() {
     if(!onFoot() || works.operating || works.wreck || works.sink) return null;
-    if(["quiet","making","rolling","ready","carried","setting","welding"].includes(works.phase) &&
-        Math.hypot(player.x-Works.booth.x,player.y-Works.booth.y)<2.2) return {label:"Take the crane",run:takeCrane};
+    if(Math.hypot(player.x-Works.booth.x,player.y-Works.booth.y)<2.2) {
+      if(works.phase==="quiet") return {label:"Open explorer catalogue",run:()=>salvageUI.openCatalogue()};
+      if(["making","rolling","ready","carried","setting","welding"].includes(works.phase))
+        return {label:"Take the crane",run:takeCrane};
+      if(works.launched) return {label:"Fit explorer upgrades",run:()=>salvageUI.openCatalogue()};
+    }
     if(works.phase==="complete") {
       const i=Works.lines.findIndex((l,n)=>!works.lines[n] && Math.hypot(player.x-l.x,player.y-l.y)<1.8);
       if(i>=0) return {label:"Cast off this line",run:()=>{ works.release(i); path=[]; }};
@@ -5990,55 +6116,78 @@
     if(stage.classList.contains("craning") && !works.operating) leaveCrane();
     const great=voyage.great;
     if(works.launched && !great.launched) {
-      Object.assign(great,Works.anchorage,{launched:true,port:Sailing.greatPort,angle:Math.PI/2});
+      Object.assign(great,Works.anchorage,{launched:true,port:Sailing.greatPort,angle:Math.PI/2,design:works.design,outfit:works.outfit});
       mapStamp=-Infinity;
     }
   }
   const put=(node,text)=>{ if(node.textContent!==text) node.textContent=text; };
   function updateYard(visible) {
-    // Nothing starts until the driver takes the crane: before that the panel only
-    // appears beside the post.
-    const great=voyage.great, nearPost=Math.hypot(player.x-Works.booth.x,player.y-Works.booth.y)<4;
-    const near=works.operating || (works.phase==="quiet" ? nearPost : inYard());
-    yardTask.hidden=!visible || !near || works.launched && !great.port;
-    if(yardTask.hidden) { return; }
-    const part=works.section.short, count=Math.min(works.placed+1,Works.sections.length)+" of "+Works.sections.length;
-    const crane=works.operating;
-    let hint="", readout="";
-    if(works.sink) hint="The hull is going down!";
-    else if(works.wreck && !works.launched) hint="The crane has collapsed, so no more ship can be built. Restart to rebuild the yard.";
-    else if(!hallStands() && ["quiet","making"].includes(works.phase)) hint="The great hall is wrecked. Restart to rebuild it.";
-    else if(works.phase==="quiet") hint="The hall is idle. Press F at the crane post to start the day's work.";
-    else if(works.phase==="making") hint=`Section ${count}: the hall is making the ${part}.`;
-    else if(works.phase==="rolling") hint=`The ${part} is rolling out to the pad.`;
-    else if(works.phase==="ready") hint=crane?`Steer the hook right over the ${part} (W A S D), then hold still to hook it.`:
-      `The ${part} is on the pad. Go to the crane post, under the orange lamp, and press F.`;
-    else if(works.phase==="carried") {
-      hint=crane?"Steer it over the glowing outline. The outline turns yellow when you are over it: hold still and it lowers.":"A section is hanging from the crane. Go back to the post.";
-      const f=works.fit();
-      if(crane && f) {
-        const way=(v,plus,minus)=>Math.abs(v)<.3?"✓":Math.abs(v).toFixed(1)+" "+(v>0?plus:minus);
-        readout=`Across  ${way(f.dx,"east · D","west · A")}\nAlong   ${way(f.dy,"south · S","north · W")}`+
-          (works.auto.down?"\nLowering…":f.near?"\nOver the outline · hold still":"\nNot over the outline yet");
-      }
-    } else if(works.phase==="setting" || works.phase==="welding") hint="Welding it fast…";
-    else if(works.phase==="complete") hint=`She is built. Cast off both mooring lines on the quay (${works.lines.filter(Boolean).length} of 2).`;
-    else if(works.phase==="launching") hint="Launching!";
-    else hint="She is afloat. Walk to the gangway and board her.";
-    if(works.note && works.noteAge<3.5 && crane) hint=works.note;
-    put(yardHint,hint); put(craneReadout,readout);
-    craneControls.hidden=!crane;
-    const choice=worksChoice();
-    yardAction.hidden=!choice;
+    const nearPost=Math.hypot(player.x-Works.booth.x,player.y-Works.booth.y)<4;
+    const near=works.phase==="quiet"?nearPost:inYard();
+    const choice=visible && near?worksChoice():null;
+    const hint=works.sink?"Hull sinking":works.wreck && !works.launched?"Crane damaged":
+      !hallStands() && works.phase==="making"?"Hall damaged":
+      works.phase==="complete"?`Cast off · ${Number(works.lines[0])+Number(works.lines[1])}/2`:
+      works.phase==="launching"?"Launching…":"";
+    const hideTask=!visible || !near || works.operating || !hint;
+    if(yardTask.hidden!==hideTask) yardTask.hidden=hideTask;
+    put(yardHint,hint);
+    if(yardAction.hidden===Boolean(choice)) yardAction.hidden=!choice;
     if(choice) put(yardAction,choice.label);
+
+    if(!works.operating) return;
+    const count=Math.min(works.placed+1,Works.sections.length);
+    const phase=works.auto.down?(works.load?"Lowering":"Hooking"):({
+      making:"Making",rolling:"On cart",ready:"Pickup",carried:"Fit",setting:"Fitting",welding:"Welding"
+    })[works.phase];
+    put(craneStep,`${count}/${Works.sections.length} · ${phase ?? works.section.short}`);
+    craneAlign.hidden=!works.load && works.phase!=="ready";
+    put(craneAlign,works.load?"Align load":"Align hook");
   }
-  yardAction.addEventListener("click",()=>useWorks());
-  document.querySelector("#crane-leave").addEventListener("click",()=>{ leaveCrane(); updateHud(); canvas.focus({preventScroll:true}); });
-  for(const button of craneControls.querySelectorAll("[data-crane]")) {
-    button.addEventListener("pointerdown",event=>{ event.preventDefault(); button.setPointerCapture(event.pointerId); craneHeld.set("p"+event.pointerId,button.dataset.crane); });
-    for(const type of ["pointerup","pointercancel","lostpointercapture"])
-      button.addEventListener(type,event=>craneHeld.delete("p"+event.pointerId));
+  yardAction.addEventListener("click",useWorks);
+  const craneAlign=document.querySelector("#crane-align");
+  craneAlign.addEventListener("click",()=>{
+    const point=works.load?works.seat(works.load.i):works.waiting;
+    if(works.operating && point) works.crane.target={x:point.x,y:point.y};
+    canvas.focus({preventScroll:true});
+  });
+  function explorerAtYard() {
+    const great=voyage.great;
+    return great.launched && !great.sink && !great.afloat && great.port===Sailing.greatPort;
   }
+  function gangwayAt(x,y) {
+    if(!explorerAtYard()) return false;
+    const points=Works.gangwayRoute().map(p=>screenPoint(...p));
+    return points.slice(1).some(([bx,by],i)=>{
+      const [ax,ay]=points[i], dx=bx-ax, dy=by-ay;
+      const t=Works.clamp(((x-ax)*dx+(y-ay)*dy)/(dx*dx+dy*dy));
+      return Math.hypot(x-ax-t*dx,y-ay-t*dy)<Math.max(13,viewport.scale*unit);
+    });
+  }
+  debugExplorer.addEventListener("click",()=>{
+    if(!debugTools || salvage.phase!=="deck" || !(onFoot() || atExplorerHelm()) || rift || reveal) return;
+    if(!atExplorerHelm()) {
+      const {design,outfit}=works;
+      leaveCrane();
+      works.reset();
+      Object.assign(works,{phase:"afloat",placed:Works.sections.length,launched:true,design,outfit,lines:[true,true]});
+      Object.assign(works.crane,Works.parkedCrane);
+      const great=voyage.great;
+      Object.assign(great,Works.anchorage,{launched:true,port:Sailing.greatPort,angle:Math.PI/2,design,outfit,
+        afloat:false,hull:100,sink:0,scuttled:false,aground:null,attack:0,impact:0,course:[],wake:[],moving:false,speed:0});
+      Object.assign(player,Works.gangway);
+      if(!voyage.board(player,great)) return;
+      ship=voyage.active;
+      boarding=false; sailAfterBoard=null; walkAfterLanding=null; path=[]; marker=null; battle.target=null;
+      cancelGesture(); armThrow(false); armTeleport(false); setCameraLocked(true);
+    }
+    Object.assign(salvage,{deal:true,boarded:true,radar:true});
+    salvage.found.add(Salvage.practice);
+    battle.items.salvageRadar=0;
+    Salvage.tell(salvage,"Explorer ready · salvage radar online");
+    mapStamp=lastDraw=-Infinity;
+    canvas.focus({preventScroll:true});
+  });
   const craneKeys={KeyW:"north",ArrowUp:"north",KeyS:"south",ArrowDown:"south",KeyA:"west",ArrowLeft:"west",KeyD:"east",ArrowRight:"east",
     };
   // Captured, so that the spell keys and walking never see them at the crane.
@@ -6078,6 +6227,134 @@
       // The crane towers over a wide stretch of water on screen.
       nearLand:great.launched && (great.x>2 && great.x<86 && great.y>-170 && great.y<-80 || [[14,0],[0,14],[10,10],[6,0],[0,6],[14,14],[0,22],[14,22],[-14,14]].some(([dx,dy])=>area.tile(Math.floor(great.x+dx),Math.floor(great.y+dy))!=="~"))};
   }
+
+  const nearMate=()=>onFoot() && !works.operating && !battle.beam && Salvage.gap(mate,player)<=2.7;
+  function talkToMate() {
+    if(!nearMate()) return false;
+    path=[]; battle.target=null; cancelGesture();
+    salvageUI.talk();
+    return true;
+  }
+  fishermanAction.addEventListener("click",talkToMate);
+  // Baba Ana at Pazar and Mirko in the auction house take finds for euros.
+  const nearDealer=()=>{
+    if(finished || flight || expandedMap || ship.afloat || car.occupied || AirResponse.piloted || works.operating || battle.beam || salvage.phase!=="deck") return null;
+    if(area===Split && Salvage.gap(ana,player)<=2.7) return ana;
+    if(area===Auction && Salvage.gap(Auction.mirko,player)<=3.6) return Auction.mirko;
+    return null;
+  };
+  function talkToDealer() {
+    const dealer=nearDealer();
+    if(!dealer) return false;
+    path=[]; battle.target=null; cancelGesture();
+    if(dealer.vendor==="mirko") salvage.mirko=true;
+    marketUI.open(dealer.vendor);
+    return true;
+  }
+  marketAction.addEventListener("click",talkToDealer);
+  function tradeWithMate() {
+    if(!onFoot() || Salvage.gap(mate,player)>2.7 || salvage.paid) return;
+    if(!salvage.deal) {
+      salvage.deal=true; battle.items.salvageRadar=1;
+      Salvage.tell(salvage,"Mate’s radar received. Fit it aboard your explorer.");
+      return;
+    }
+    const item=Salvage.recoverable(battle.items);
+    if(!item) return;
+    battle.items[item]--;
+    salvage.paid=true;
+    Salvage.tell(salvage,"Mate accepted the "+Items.name(item).toLowerCase()+".");
+  }
+  function routeExplorer(point) {
+    const ok=voyage.sailToLand(point);
+    if(ok) { walkAfterLanding=point; mapStamp=-Infinity; }
+    else Salvage.tell(salvage,"There is no clear berth on that course.");
+    return ok;
+  }
+  function routeSalvage(route) {
+    if(area!==Split || finished || flight || salvage.phase!=="deck" || works.operating) return;
+    const great=voyage.great;
+    if(expandedMap) setMapExpanded(false);
+    setCameraLocked(true);
+    canvas.focus({preventScroll:true});
+    const site=typeof route==="object"?route:route==="key"?Salvage.sites.find(s=>s.loot.includes("palaceKey")):
+      route==="search"?Salvage.nearest(salvage,great,false) ?? Salvage.sites[0]:null;
+    if(site) {
+      walkAfterLanding=null;
+      if(ship===great && ship.afloat && voyage.setCourse(site)) {
+        mapStamp=-Infinity;
+      } else if(!ship.afloat && great.port && localPort(player)===localPort(great.port.land)) {
+        requestBoard(site,great);
+      } else Salvage.tell(salvage,"Board your explorer to sail to that return.");
+      return;
+    }
+    if(route==="board") {
+      if(!ship.afloat && great.port && localPort(player)===localPort(great.port.land)) requestBoard(null,great);
+      else Salvage.tell(salvage,"Your explorer is marked on the Split map.");
+      return;
+    }
+    const nextLine=Works.lines.find((_,i)=>!works.lines[i]);
+    const point=route==="hvar"?mate:route==="ana"?ana:route==="mirko"?{x:Auction.door.x,y:Auction.door.y+.2}:route==="palace"?{x:43.5,y:33.5}:
+      route==="lines"?nextLine ?? Works.gangway:Works.booth;
+    if(ship.afloat) {
+      if(ship===great && route!=="hvar") {
+        if(voyage.setCourse(Sailing.greatPort.water)) walkAfterLanding=point;
+        else Salvage.tell(salvage,"Clear the shoal before setting a course for Škver.");
+      } else routeExplorer(point);
+    } else if(car.occupied) {
+      moveTo(point);
+    } else if(localPort(point)===localPort(player)) {
+      if(!moveTo(point) && route==="palace") {
+        const approach=area.standingPoint(point);
+        if(approach) moveTo(approach);
+      }
+    } else {
+      const vessel=great.port && localPort(great.port.land)===localPort(player)?great:ship;
+      if(requestBoard(null,vessel)) walkAfterLanding=point;
+    }
+  }
+  function launchSub(site) {
+    if(ship!==voyage.great || !ship.afloat || ship.aground || ship.sink || Salvage.gap(ship,site)>2.7) return;
+    if(!Salvage.launch(salvage,site)) return;
+    Object.assign(ship,{course:[],moving:false,speed:0});
+    walkAfterLanding=null; cancelGesture(); armThrow(false); armTeleport(false);
+    setCameraLocked(true); setInventoryOpen(false);
+  }
+  function salvageSurface() {
+    if(area!==Split || finished || flight || expandedMap || works.operating) return null;
+    if(ship!==voyage.great || !ship.afloat || ship.sink || ship.attack) return null;
+    const phase=salvage.phase;
+    if(phase==="lowering" || phase==="hoisting")
+      return {title:salvage.site.name,text:phase==="lowering"?"Crane lowering the submersible…":"Crane lifting the submersible aboard…"};
+    if(phase==="floating")
+      return {title:"Submersible afloat",text:"Dive when ready. Your oxygen timer starts at the seabed.",label:"Descend",
+        run:()=>Salvage.action(salvage,battle.items),secondary:{label:"Recover to deck",run:()=>Salvage.surface(salvage)}};
+    if(phase!=="deck") return null;
+    if(salvage.deal && !salvage.radar) return {title:"Mate’s radar",text:"Mount the set on the explorer’s mast to scan the seabed.",
+      label:"Fit salvage radar",run:()=>{
+        salvage.radar=true; battle.items.salvageRadar=0; Salvage.tell(salvage,"Salvage radar online.");
+      }};
+    if(!salvage.radar) return null;
+    const site=Salvage.nearest(salvage,ship), distance=site?Salvage.gap(ship,site):Infinity;
+    if(distance<=2.7 && !ship.aground)
+      return {title:site.name,mode:"ping",text:`Strong return · ${site.depth} m · ${Salvage.remaining(salvage,site)} signals below`,
+        label:"Launch submersible",run:()=>launchSub(site)};
+    if(site && distance<=Salvage.reach(salvage))
+      return {title:site.name,mode:"ping",text:`Sonar return · ${Math.ceil(distance)} tiles to the mark`,label:"Sail to return",run:()=>routeSalvage(site)};
+    return {title:"Salvage radar",text:`Sweeping the seabed · ${Salvage.reach(salvage)}-tile range`,
+      ...(site?{label:"Sail to logged return",run:()=>routeSalvage(site)}:{})};
+  }
+  const salvageUI=SalvageUI.mount({
+    ascii:{raster,buffer,paintFigure},
+    state:()=>salvage, works:()=>works, boat:()=>voyage.great, bag:()=>battle.items,
+    realm:()=>Boolean(salvage.realmEntered), route:routeSalvage, surface:salvageSurface, trade:tradeWithMate,
+    order:(design,outfit)=>{ if(onFoot() && works.order(design,outfit)) takeCrane(); },
+    collect:()=>Salvage.action(salvage,battle.items), ascend:()=>Salvage.surface(salvage),
+    buyUpgrade:id=>Salvage.buy(salvage,id),
+    inventory:()=>setInventoryOpen(inventoryPanel.hidden)
+  });
+  const marketUI=MarketUI.mount({state:()=>salvage,bag:()=>battle.items,
+    sold:total=>{ Salvage.tell(salvage,"Sold for €"+total.toLocaleString("en-GB")); lastHud=""; }});
 
   function nearCementara() {
     return area===Split && !ship.afloat && !car.occupied && !flight && !finished && !expandedMap && Cementara.inYard(player);
@@ -6162,7 +6439,7 @@
     let bestDistance=Infinity, nearest=null;
     for (let i=paintedActors.length-1;i>=0;i--) {
       const {actor,ox,oy,grid,glyphs}=paintedActors[i];
-      if (actor!==player && !actor.drivable && !actor.hp) continue;
+      if (actor!==player && !actor.drivable && !actor.hp && !actor.salvageNpc) continue;
       const x=px-ox, y=py-oy;
       const firstCol=Math.max(0,Math.floor((x-padding)/grid.cellX)-1);
       const lastCol=Math.min(grid.columns-1,Math.floor((x+padding)/grid.cellX)+1);
@@ -6274,6 +6551,8 @@
       return;
     }
     const enemy=enemyAt(event);
+    if(enemy===mate && onFoot()) { if(!talkToMate()) moveTo(mate); return; }
+    if(enemy?.vendor && !ship.afloat && !car.occupied) { if(!talkToDealer()) moveTo(enemy); return; }
     if(enemy?.drivable && !ship.afloat) {
       if(drive.nearby(player,enemy)) operateVehicle(enemy);
       else moveTo(drive.doors(roadObstacles(),enemy)[0]);
@@ -6295,8 +6574,9 @@
     if(enemy?.maritime){requestBoard(null,enemy);return;}
     // The great ship is painted by the yard view, so she is not among the clickable actors.
     if(area===Split && !car.occupied && voyage.great.launched && !voyage.great.sink) {
-      const bounds=canvas.getBoundingClientRect(), at=unproject(event.clientX-bounds.left,event.clientY-bounds.top);
-      if(Sailing.distance(at,voyage.great)<8) { requestBoard(null,voyage.great); return; }
+      const bounds=canvas.getBoundingClientRect(), u=event.clientX-bounds.left, v=event.clientY-bounds.top;
+      const at=unproject(u,v);
+      if(gangwayAt(u,v) || Sailing.distance(at,voyage.great)<8) { requestBoard(null,voyage.great); return; }
     }
     if (enemy?.dormant) { moveTo(enemy.approach); return; }
     if (enemy) {
@@ -6322,7 +6602,7 @@
   }
 
   canvas.addEventListener("pointerdown",event=>{
-    if (!viewport || finished || drag || event.button>2) return;
+    if (!viewport || finished || drag || event.button>2 || salvage.phase!=="deck") return;
     event.preventDefault();
     if (event.button===2 && car.occupied && car.tank) {
       const bounds=canvas.getBoundingClientRect();
@@ -6407,23 +6687,26 @@
   canvas.addEventListener("contextmenu", event => event.preventDefault());
 
   function updateCameraZoom() {
-    const percent=Math.round(zoom*100)+"%";
+    const value=explorerView()?explorerCameraZoom():zoom;
+    const percent=Math.round(value*100)+"%";
     zoomLabel.textContent="ZOOM "+percent;
     cameraZoomValue.value=percent;
-    cameraZoomOut.disabled=zoom<=minimumZoom();
-    cameraZoomIn.disabled=zoom>=maximumZoom;
+    cameraZoomOut.disabled=value<=minimumZoom;
+    cameraZoomIn.disabled=value>=maximumZoom;
   }
 
   function changeCameraZoom(step) {
     if (!viewport || finished || flight || rift || reveal || expandedMap || journey.holding()) return;
     if (area===RomanSplit && risen && vista>.05) {
       // Start from what is on screen, so the step never jumps.
-      zoom=Math.max(minimumZoom(),Math.min(maximumZoom,Math.round(viewZoomNow()*10)/10));
+      zoom=Math.max(minimumZoom,Math.min(maximumZoom,Math.round(viewZoomNow()*10)/10));
       vistaOn=false; vista=0; updateCameraZoom(); lastDraw=-Infinity;
     }
-    const next = Math.min(maximumZoom,Math.max(minimumZoom(),Math.round((zoom+step*.10)*10)/10));
-    if (next === zoom) return;
-    zoom = next;
+    const explorer=explorerView(), current=explorer?explorerCameraZoom():zoom;
+    const next=Math.min(maximumZoom,Math.max(minimumZoom,Math.round((current+step*.1)*10)/10));
+    if(next===current) return;
+    if(explorer) explorerZoom=next;
+    else zoom=next;
     mapStamp=-Infinity;
     hovered = null;
     updateCameraZoom();
@@ -6439,56 +6722,37 @@
   }, { passive: false });
 
   function sizeMap() {
-    const width=expandedMap?minimap.parentElement.clientWidth:300;
-    const height=expandedMap?Math.round(Math.min(500,viewport.height*.59,width*.93)):186;
+    const width=minimap.parentElement.clientWidth;
+    if(!width) return;
+    const height=Math.round(expandedMap?Math.min(520,viewport.height*.57,width*.93):width*.70);
     if(minimap.width!==width) minimap.width=width;
     if(minimap.height!==height) minimap.height=height;
   }
 
   function updateMapHelp() {
-    const action=!camera.locked?"look around":car.occupied?"drive":ship.afloat?"sail":"travel";
-    const hint=mapMode==="nearby"?"Drag the map to pan. Tap to "+action+".":"Tap the map to "+action+".";
+    const action=!camera.locked?"scout":car.occupied?"drive":ship.afloat?"sail":"travel";
+    const hint="Drag to pan · Tap to "+action;
     if(mapHelp.textContent!==hint) mapHelp.textContent=hint;
   }
 
-  function setMapView(mode) {
-    mapMode=mode;
-    for(const [view,button] of Object.entries(mapViews)) button.setAttribute("aria-pressed",String(view===mode));
-    minimap.toggleAttribute("data-pannable",mode==="nearby");
-    mapZoomIn.disabled=mode==="nearby" && mapZoom===chartScales.length-1;
-    mapZoomOut.disabled=mode==="full";
-    updateMapHelp();
+  function changeMapZoom(step,anchor={x:minimap.width/2,y:minimap.height/2}) {
+    const {left,top,size}=mapLayout();
+    const fit=mapFitScale();
+    const next=step>0?chartScales.find(scale=>scale>size+.001)
+      :chartScales.findLast(scale=>scale<size-.001) ?? fit;
+    if(next===undefined) return;
+    mapScale=Math.max(fit,next);
+    if(mapScale===size) return;
+    mapCenter={x:(anchor.x-left)/size+(minimap.width/2-anchor.x)/mapScale,
+      y:(anchor.y-top)/size+(minimap.height/2-anchor.y)/mapScale};
     drawMinimap();
   }
 
-  function showNearby() {
-    mapCenter={x:player.x,y:player.y};
-    mapZoom=nearbyZoom;
-    setMapView("nearby");
-  }
-
-  function changeMapZoom(step,anchor={x:minimap.width/2,y:minimap.height/2}) {
-    const fullScale=Math.min((minimap.width-20)/area.width,(minimap.height-18)/area.height);
-    if(step<0 && (mapMode!=="nearby" || mapZoom===0 || chartScales[mapZoom-1]<=fullScale*1.1)) {
-      if(mapMode!=="full") setMapView("full");
-      return;
-    }
-    const {left,top,size,west,north,width,height}=mapLayout();
-    const maxZoom=chartScales.length-1;
-    const next=chartScales.findIndex(scale=>scale>size*1.1);
-    const index=mapMode==="nearby"?Math.min(mapZoom+step,maxZoom):next===-1?maxZoom:next;
-    if(mapMode==="nearby" && index===mapZoom) return;
-    const x=Math.max(west,Math.min(west+width,(anchor.x-left)/size));
-    const y=Math.max(north,Math.min(north+height,(anchor.y-top)/size));
-    mapZoom=index;
-    mapCenter={x:x+(minimap.width/2-anchor.x)/chartScales[index],
-      y:y+(minimap.height/2-anchor.y)/chartScales[index]};
-    setMapView("nearby");
-  }
-
-  mapViews.nearby.addEventListener("click",showNearby);
-  mapViews.full.addEventListener("click",()=>setMapView("full"));
-  mapViews.oldTown.addEventListener("click",()=>setMapView("oldTown"));
+  mapLocate.addEventListener("click",()=>{
+    mapCenter=null;
+    if(expandedMap) drawMinimap();
+    else setMapExpanded(true);
+  });
   mapZoomIn.addEventListener("click",()=>changeMapZoom(1));
   mapZoomOut.addEventListener("click",()=>changeMapZoom(-1));
 
@@ -6501,11 +6765,15 @@
     if(open && changed) {
       clearDriveInput();
       refreshChartDestinations();
-      showNearby();
-    } else drawMinimap();
+      updateMapHelp();
+    }
+    drawMinimap();
     if(!open) endMapGesture();
     edge={x:0,y:0};
     updateMapAction();
+    const locateLabel=open?"Center on player":"Open map centered on player";
+    mapLocate.setAttribute("aria-label",locateLabel);
+    mapLocate.title=locateLabel;
     mapToggle.setAttribute("aria-expanded",String(open));
     mapToggle.setAttribute("aria-label",(open?"Collapse ":"Expand ")+area.mapName.toLowerCase());
   }
@@ -6539,21 +6807,18 @@
     if(AirResponse.piloted) { submit.textContent="Fly manually"; return; }
     if(site?.scoutOnly) {submit.textContent="Map marker";return;}
     if(car.occupied) {submit.textContent="Drive nearby";return;}
-    const bySea=area===Split && (ship.afloat || site?.sea || site?.berth || (site && localPort(siteTarget(site))!==localPort(player)));
+    const bySea=area===Split && (ship.afloat || site?.salvageSite || site?.sea || site?.berth || (site && localPort(siteTarget(site))!==localPort(player)));
     submit.textContent=bySea?"Sail here":"Walk here";
   }
   destinations.addEventListener("change",()=>{
     updateMapAction();
     const point=sitePoint(sites[destinations.selectedIndex]);
-    if(mapMode==="oldTown" && !onMap(point.x,point.y,oldTown)) setMapView("full");
-    else {
-      if(mapMode==="nearby" && !onMap(point.x,point.y,mapLayout())) mapCenter={x:point.x,y:point.y};
-      drawMinimap();
-    }
+    if(!onMap(point.x,point.y,mapLayout())) mapCenter={x:point.x,y:point.y};
+    drawMinimap();
   });
   document.querySelector("#city-directions").addEventListener("submit",event=>{
     event.preventDefault();
-    if (finished || AirResponse.piloted) return;
+    if (finished || AirResponse.piloted || salvage.phase!=="deck") return;
     const site=sites[destinations.selectedIndex], point=siteTarget(site);
     if(site.scoutOnly || site.vehicle?.wrecked || (car.occupied && (site.sea || site.port || site.vessel || site.vehicle))) return;
     setCameraLocked(true); setMapExpanded(false);
@@ -6562,6 +6827,12 @@
       canvas.focus({preventScroll:true});
       return;
     }
+    if(site.marketDealer) { routeSalvage("ana"); return; }
+    if(site.salvageSite || site.salvageMate) {
+      routeSalvage(site.salvageMate?"hvar":site.salvageSite);
+      return;
+    }
+    if(ship===voyage.great && ship.afloat && site.port) { routeExplorer(site.port.land); return; }
     const berth=site.berth;
     const goal=berth?(ship.cruise?berth.water:berth.tender):site.sea?Sailing.wreck:site.port?.water;
     if(ship.cruise && site.port && (ship.afloat || localPort(player)!==site.port)) {
@@ -6621,7 +6892,7 @@
 
   minimap.addEventListener("contextmenu",event=>event.preventDefault());
   minimap.addEventListener("wheel",event=>{
-    if(!expandedMap || !event.deltaY) return;
+    if(!event.deltaY || event.ctrlKey || event.metaKey) return;
     event.preventDefault();
     changeMapZoom(event.deltaY<0?1:-1,mapPixel(event));
   },{passive:false});
@@ -6630,10 +6901,10 @@
     if(finished || mapGesture || ![0,2].includes(event.button)) return;
     event.preventDefault();
     const pixel=mapPixel(event), scout=event.button===2 || event.shiftKey;
-    if(!expandedMap || scout) { chooseMapPoint(pixel,scout); return; }
+    if(scout) { chooseMapPoint(pixel,scout); return; }
     const {west,north,width,height,size}=mapLayout();
     mapGesture={id:event.pointerId,start:pixel,x:west+width/2,y:north+height/2,size,dragging:false};
-    if(mapMode==="nearby") minimap.setPointerCapture(event.pointerId);
+    if(event.isTrusted) minimap.setPointerCapture(event.pointerId);
   });
   minimap.addEventListener("pointermove",event=>{
     if(mapGesture?.id!==event.pointerId) return;
@@ -6641,7 +6912,6 @@
     const dx=pixel.x-mapGesture.start.x, dy=pixel.y-mapGesture.start.y;
     if(!mapGesture.dragging && Math.hypot(dx,dy)<5) return;
     mapGesture.dragging=true;
-    if(mapMode!=="nearby") return;
     minimap.setAttribute("data-dragging","");
     mapCenter={x:mapGesture.x-dx/mapGesture.size,y:mapGesture.y-dy/mapGesture.size};
     drawMinimap();
@@ -6686,7 +6956,7 @@
     const dy=(event.clientY-stick.top-stick.height*.5)/radius;
     const length=Math.max(1,Math.hypot(dx,dy));
     const u=overRail?0:dx/length, v=overRail?0:dy/length;
-    const strength=Math.max(0,(Math.hypot(u,v)-.13)/.87);
+    const strength=Math.max(0,Math.min(1,(Math.hypot(u,v)-.10)/.73));
     const x=u*axisX+v*axisY/slope, y=-u*axisY+v*axisX/slope;
     touchPilot.thrust=strength;
     touchPilot.heading=strength>0?Math.atan2(y,x):null;
@@ -6729,10 +6999,10 @@
     const range=Math.max(radius,Math.hypot(dx,dy));
     const x=dx/range, y=dy/range;
     // A little slack on each axis, so straight up is straight ahead.
-    const axis=v=>Math.sign(v)*Math.max(0,Math.min(1,(Math.abs(v)-.22)/.45));
+    const axis=v=>Math.sign(v)*Math.max(0,Math.min(1,(Math.abs(v)-.14)/.55));
     driveStick.steer=axis(x);
     // A car cannot turn on the spot: pushed straight sideways it creeps round.
-    driveStick.throttle=axis(-y) || Math.abs(driveStick.steer)*.35;
+    driveStick.throttle=axis(-y) || Math.abs(driveStick.steer)*.44;
     driveJoystick.style.setProperty("--stick-x",`${x*radius}px`);
     driveJoystick.style.setProperty("--stick-y",`${y*radius}px`);
   }
@@ -6874,6 +7144,7 @@
       if (battle.beam) return;
       if (useHelicopter()) return;
       if (useDoor()) return;
+      if (talkToDealer()) return;
       if (useKeyhole()) return;
       if (journey.turnCrank()) return;
       if (useBunker()) return;
@@ -6964,6 +7235,36 @@
     hero:(x,y)=>{ Object.assign(player,{x,y}); path=[]; },
     blast:(x,y)=>detonate({x,y,id:0}),
     get great() { const g=voyage.great; return {x:g.x,y:g.y,angle:g.angle,launched:g.launched,afloat:g.afloat,hull:g.hull}; }};
+  if(debugTools) window.salvageTest={
+    get state() {
+      const d=salvage.dive;
+      return {phase:salvage.phase,deal:salvage.deal,paid:salvage.paid,radar:salvage.radar,
+        found:[...salvage.found].map(s=>s.name),bag:{...battle.items},site:salvage.site?.name,
+        dive:d && {x:d.x,y:d.y,air:d.air,snag:Boolean(d.snag),hazards:d.hazards,items:d.items},
+        sailing:ship.course.length,player:{x:player.x,y:player.y}};
+    },
+    advance(seconds) {
+      // Fast-forward physical work and voyages in browser tests using their normal simulation rules.
+      for(let left=seconds;left>0;left-=.04) {
+        if(salvage.phase!=="deck") Salvage.stepDive(salvage,.04,salvageUI.input(),motionPreference.matches);
+        else if(ship.afloat && ship===voyage.great) {
+          voyage.step(.04,player,sinkingBoatEffects);
+          Salvage.scan(salvage,ship,.04);
+        } else stepWorks(.04);
+      }
+      Salvage.rig(salvage,voyage.great,time,motionPreference.matches);
+      mapStamp=lastDraw=-Infinity;
+      updateHud(); salvageUI.update(time);
+    },
+    give(id,count=1) { battle.items[id]=(battle.items[id] || 0)+count; renderInventory(); },
+    get salvage() { return salvage; },
+    get ana() { return ana; },
+    steerSub(x,y,seconds) {
+      for(let left=seconds;left>0 && salvage.phase==="bottom";left-=.02) {
+        Salvage.stepDive(salvage,.02,{x,y,turn:0,thrust:0},motionPreference.matches);
+      }
+    }
+  };
   window.demolition={
     stats:demolitionStats,
     get area() { return area===Split?"Split":"Zagreb"; },
@@ -7057,7 +7358,8 @@
     get state() { return rift && {kind:rift.kind,phase:rift.phase,radius:Rift.radius(rift)}; },
     get returnPoint() { return riftReturn && {...riftReturn}; },
     get view() { return {camera:{x:camera.x,y:camera.y},zoom,scale:viewport.scale*unit,player:{x:player.x,y:player.y},items:{...battle.items}}; },
-    takeKey:()=>{ battle.items.palaceKey=0; inventoryKey=""; lastHud=""; }
+    takeKey:()=>{ battle.items.palaceKey=0; inventoryKey=""; lastHud=""; },
+    giveKey:()=>{ battle.items.palaceKey=1; inventoryKey=""; lastHud=""; }
   };
   // Test hooks for tests/roman_reveal.py: read the entrance, hold it at a
   // moment, skip it, and see where the figures are.

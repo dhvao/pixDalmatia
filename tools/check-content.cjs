@@ -12,8 +12,8 @@ const read = name => fs.readFileSync(path.join(root, "dist", name), "utf8");
 for (const file of fs.readdirSync(path.join(root, "dist")).filter(f=>f.endsWith(".js")))
   assert.ok(!/getContext\(\s*["']2d["']\s*\)/.test(read(file)), `${file}: 2D contexts need {willReadFrequently:true}`);
 const context = vm.createContext({ Math });
-for (const name of ["world.js","hero.js","stretch.js","items.js","starting-kit.js","combat.js","dalmatia.js","grgur.js","sphinx.js","kerum.js","works.js","hvar.js","sailing.js","kastela.js",
-  "regional-art.js","details.js","east-split.js","koteks.js","bacvice.js","brodarica.js","gaje-bulata.js","marmontova.js","port.js","cementara.js","solin.js","trenerka.js","bunker.js","traffic.js","marjan-data.js","marjan-art.js","marjan.js","lucac.js","city-plan.js","poljud.js","neighbourhoods.js","priko.js","graffiti.js","stations.js","split.js","air-response.js","emergency.js","jelacic.js","zagreb.js","house.js","roman-split.js","rift.js","devourer.js","devourer-fight.js","boss.js","encounter.js","pula-kit.js","pula-plan.js","pula-clouds.js","pula-arena.js","pula-city.js","pula.js","pula-life.js","split-life.js","crossing.js","star-machine.js","pula-stage.js","scenery.js","aviation.js","demolition.js","blackhole.js","news.js","air-patrol.js","canadair.js"])
+for (const name of ["world.js","hero.js","stretch.js","items.js","starting-kit.js","combat.js","dalmatia.js","grgur.js","sphinx.js","kerum.js","works.js","hvar.js","sailing.js","kastela.js","kastela-art.js",
+  "regional-art.js","details.js","east-split.js","koteks.js","bacvice.js","brodarica.js","gaje-bulata.js","marmontova.js","port.js","cementara.js","solin.js","trenerka.js","bunker.js","traffic.js","marjan-data.js","marjan-art.js","marjan.js","lucac.js","city-plan.js","poljud.js","neighbourhoods.js","priko.js","graffiti.js","stations.js","split.js","air-response.js","emergency.js","jelacic.js","zagreb.js","house.js","roman-split.js","rift.js","devourer.js","devourer-fight.js","boss.js","encounter.js","pula-kit.js","pula-plan.js","pula-clouds.js","pula-arena.js","pula-city.js","pula.js","pula-life.js","split-life.js","crossing.js","star-machine.js","pula-stage.js","scenery.js","aviation.js","demolition.js","blackhole.js","news.js","air-patrol.js","canadair.js","market.js","salvage.js"])
   vm.runInContext(read(name), context, {filename:name});
 const [c,world,city,sailing] = vm.runInContext("[Combat, World, Split, Sailing]",context);
 // A legal diagonal requires two open side cells, so cardinal flood fill suffices.
@@ -43,7 +43,7 @@ function checkMesh(mesh,label) {
 // Rows beyond the bay are written as authored; Y moves them with the map.
 const Y=vm.runInContext("Stretch",context).y;
 const cityTiles=reachableFromStart(city);
-if (!process.argv[2]) assert(city.width===605 && city.height===449+130+vm.runInContext('Hvar.DY',context),"The east coast and Kaštela must fit the default map");
+if (!process.argv[2]) assert(city.width===905 && city.height===525+130+vm.runInContext('Hvar.DY',context),"The east coast and Kaštela must fit the default map");
 for (const [x,y,code] of [[0,-51,"h"],[3,-39,"h"],[5,-45,"r"],[2,-84,"g"],
   [-176,-19,"e"],[163,59,"a"]]) {
   assert.equal(city.tile(x,y),code,"Unexpected Split landmark surface at "+x+","+y);
@@ -65,24 +65,28 @@ const islands=[...new Map(sailing.ports.slice(1).map(p=>{
 })).values()];
 const allLand=new Set([...cityTiles,...islands.flatMap(tiles=>[...tiles])]);
 assert.equal(allLand.size,islands.reduce((count,tiles)=>count+tiles.size,cityTiles.size),"Island shores must be separate");
-// A road has one continuous four-tile carriageway, including its junctions.
+// Each road has a continuous carriageway at its authored width.
 // Check its full width independently of the order in which plots were built.
 const districts=vm.runInContext("Neighbourhoods",context);
-for(const street of districts.streets.map(points=>vm.runInContext("Stretch",context).line(points,false))) for(let i=1;i<street.length;i++) {
-  const [a,b]=street[i-1],[c,d]=street[i],dx=c-a,dy=d-b;
-  for(let y=Math.floor(Math.min(b,d)-2);y<=Math.max(b,d)+2;y++)
-    for(let x=Math.floor(Math.min(a,c)-2);x<=Math.max(a,c)+2;x++) {
-      if(!districts.roadEligible(x,vm.runInContext("Stretch",context).back(y))) continue;
-      const t=Math.max(0,Math.min(1,((x+.5-a)*dx+(y+.5-b)*dy)/(dx*dx+dy*dy)));
-      if(Math.hypot(x+.5-a-t*dx,y+.5-b-t*dy)<=2)
-        assert.equal(city.tile(x,y),"r","Blocked carriageway at "+x+","+y);
-    }
+const stretch=vm.runInContext("Stretch",context);
+for(const points of districts.streets) {
+  const street=stretch.line(points,false), halfWidth=districts.roadHalfWidth(points);
+  for(let i=1;i<street.length;i++) {
+    const [a,b]=street[i-1],[c,d]=street[i],dx=c-a,dy=d-b;
+    for(let y=Math.floor(Math.min(b,d)-halfWidth);y<=Math.max(b,d)+halfWidth;y++)
+      for(let x=Math.floor(Math.min(a,c)-halfWidth);x<=Math.max(a,c)+halfWidth;x++) {
+        if(!districts.roadEligible(x,stretch.back(y))) continue;
+        const t=Math.max(0,Math.min(1,((x+.5-a)*dx+(y+.5-b)*dy)/(dx*dx+dy*dy)));
+        if(Math.hypot(x+.5-a-t*dx,y+.5-b-t*dy)<=halfWidth)
+          assert.equal(city.tile(x,y),"r","Blocked carriageway at "+x+","+y);
+      }
+  }
 }
 // Include eaves, balconies and canopies in the setback check. Capture the
 // actual geometry while performing the normal scene build.
 const art=vm.runInContext("Dalmatia",context), draw=art.draw;
 const regional=vm.runInContext("RegionalArt",context), drawRegional=regional.draw;
-const streetBuildings=new Set(["house","poljud","spinutTower","kineskiZid","northArena",
+const streetBuildings=new Set(["resnikMobilities","airportGroundServices","house","poljud","spinutTower","kineskiZid","northArena",
   "terraceFlats","brickCourt","cornerFlats","stairTowerFlats","konzum","schoolBlock","cubeBlock","bacviceRedHouse","bacviceResidence","bacviceOffices","bacviceVilla","bacvicePavilion","washingtonBlock","osManus","hrtSplit","drzicevaTower","drzicevaShops",
   "platformHall","lido","bastion","rampart","produceHall","islandChapel","loggia","fermai","lavcevic","lavcevicAnnex","smallMallFrame",
   "banovina","pomorskaPrivreda","branimirFrontage","ambasador","mejeVilla","zvoncacIsland"]);
@@ -90,9 +94,10 @@ const newLandmarks=new Set(["nakicPalace","sulphurBaths","bajamontiPalace",
   "synagogue","fineArtsMuseum","sustipanPavilion","campusLibrary","campusFaculties","campusFesb","campusResidence","splitCruiser","splitSlab",
   "splitLoggias","splitPrima","solarPavilion","campusLectureTerrace","campusGlasshouse","campusSundial"]);
 const regionalLandmarks=new Set(["airportTerminal","airportFootbridge","boardingMark","runway","parkedJet","resnikLookout","resnikDepot",
-  "resnikField","kastelaVines","kastelaYard","pottedCitrus",
+  "divuljeRamp","airportServiceTrack","airportBusBays","resnikMobilities","airportGroundServices","taxiEdgeLight",
+  "kastelaVines","kastelaYard","pottedCitrus",
   "portTerminal","portCanopy","portRamp","portLiner","portCatamaran","portBeacon",
-  "vitturi","kastilac","stoneParish","salonaArena","greatHall","yardWorks","skverJib","portCrane","hvarArsenal",
+  "vitturi","kastilac","salonaArena","greatHall","yardWorks","skverJib","portCrane","hvarArsenal",
   "fermai","lavcevic","lavcevicAnnex","cubeBlock","smallMallFrame","mallCrane","mallHoarding","mallMaterials",
   "branimirFrontage","ambasador","zvoncacIsland"]);
 function checkStreetSetback(faces,type) {
@@ -126,8 +131,9 @@ const unplaced=new Set(artModules.flatMap(([,module])=>module.types));
 const onRoad=new Set(["bridgeRail","footbridge","cat","gull","parkingLot"]);
 const solidTypes=new Set(["pointTower","galleryBlock","steppedSlab","bolBlock","familyHouse","newBuild",
   "modernChurch","hospital","faculty","gospaOtok","vranjicChurch","stoneMill","salonaTower","tusculum",
-  "cementWorks","springHouse","klisFortress","gripeFortress","bins","playground",
-  "brodaricaGreen","brodaricaStriped","brodaricaRose","brodaricaSlate","brodaricaEnd","westgateTower","dalmatiaTower","jokerMall"]);
+  "cementWorks","springHouse","holyFamily","solinTownhouse","varosHouse","coronationRuins","gripeFortress","bins","playground",
+  "brodaricaGreen","brodaricaStriped","brodaricaRose","brodaricaSlate","brodaricaEnd","westgateTower","dalmatiaTower","jokerMall",
+  "salonaMall","guliverEnergija"]);
 function insideGripe(o,x,y) {
   const T=vm.runInContext("EastSplit",context).gripeTrace, u=x-(o.x+o.w/2), n=y-(o.y+o.d/2);
   let c=false;
@@ -166,12 +172,57 @@ assert.equal(unplaced.size,0,"Art type never placed: "+[...unplaced].join(", "))
 for(const l of vm.runInContext("EastSplit",context).landmarks)
   assert(l.placed,"EastSplit landmark "+l.type+" at "+l.x+","+l.y+" was skipped: its lot is not open p/g/q ground");
 // The Jadro runs through Solin under the main road, and Gospin otok is an island.
-assert.equal(city.tile(150,Y(-133)),"~","The Jadro should flow through Solin");
+assert.equal(city.tile(144,Y(-132)),"~","The Jadro stays open between the two crossings");
+const detour=vm.runInContext("Kastela.sirinaDetour",context);
+const roadNetwork=reachableFromStart({width:city.width,walkable:(x,y)=>city.tile(x,y)==="r"},
+  {x:129.5,y:Y(-137.5)});
+for(const [x,y] of [...detour,[90,-156],[-269,-188],[178,-127]])
+  assert(roadNetwork.has(Math.floor(Y(y))*city.width+Math.floor(x)),"The Širina detour joins the Kaštela, airport and Solin roads");
+assert(city.objects.filter(o=>o.type==="sirinaDetourSign").length>=2,"Both approaches are signed");
 assert.equal(city.tile(169,Y(-142)),"c","Gospin otok church footprint");
 assert.equal(city.tile(169,Y(-145)),"~","Water north of Gospin otok");
-assert(city.route({x:135.5,y:Y(-121.5)},176,Y(-185)),"Klis must be reachable from Solin");
+const northSite=name=>city.sites.find(site=>site.name===name);
+for(const name of ["Crkva Svete Obitelji","Gašpina mlinica","Šuplja crkva","Izvor Jadra","Rupotina","Klis Varoš","Tvrđava Klis"]) {
+  const {approach:[x,y]}=northSite(name);
+  assert(city.route({x:135.5,y:Y(-121.5)},x,y),name+" must be reachable from Solin");
+}
+for(let x=165;x<=264;x++) for(let y=Y(-279);y<Y(-209);y++)
+  assert.notEqual(city.tile(x,y),"~","Open water behind Klis at "+x+","+y);
+const fortress=city.objects.find(o=>o.type==="klisFortress");
+assert(fortress.w>=55 && fortress.d>=30,"The fortress must stand on a full ridge");
+assert(!city.walkable(fortress.x+30,fortress.y+16),"The crest is solid ground");
+assert(!city.walkable(199,Y(-282)) && city.tile(199,Y(-282))==="i","The pass beyond Klis is closed under the cloud bank");
+const ridge=city.objects.find(o=>o.type==="mosorRidge");
+const cliff=city.objects.find(o=>o.type==="klisRock");
+assert(ridge && cliff && cliff.faces[1]>cliff.faces[0],"Klis needs its own cliff geometry");
+const demolition=vm.runInContext("Demolition",context), damage=demolition.stateOf(city);
+const kind=o=>demolition.infoOf(damage,city.objects.indexOf(o)).kind;
+assert.equal(kind(fortress),"shell","Klis walls can collapse separately from their cliff");
+assert.equal(kind(cliff),"landmark","Klis limestone survives a collapse");
+const backdrop=city.objects.filter(o=>o.type==="mosorBackdrop");
+assert(backdrop.length>=2 && backdrop.every(o=>o.y<fortress.y && o.faces[1]>o.faces[0]),
+  "Visible ridges extend behind Klis");
+for(const type of ["divuljeRails","boardingMark","taxiEdgeLight","runwayLight","coachStation","campusGarage","portBeacon"]) {
+  const object=city.objects.find(o=>o.type===type);
+  assert(object && !["none","landmark"].includes(kind(object)),type+" must be destructible");
+}
+
+const ramp=city.objects.find(o=>o.type==="divuljeRamp");
+assert(city.walkable(ramp.x+1,ramp.y-1) && city.tile(ramp.x+1,ramp.y)==="j",
+  "The Divulje launch ramp joins the quay");
+assert.equal(city.tile(ramp.x+1,ramp.y+ramp.d),"~","The Divulje launch ramp reaches the bay");
+const farmSite=northSite("Put prema Trogiru"), airportSite=northSite("Split Airport");
+assert.equal(city.tile(...farmSite.approach),"r","The airport road reaches the farms");
+assert(city.route({x:airportSite.approach[0]+.5,y:airportSite.approach[1]+.5},...farmSite.approach),
+  "The western farms are reachable from the airport");
+assert.equal(city.tile(-470,Y(-240)),"i","Land beyond the western farms is closed");
+const ruralLots=city.objects.filter(o=>o.x<-320 && o.x>=-455 && o.y<Y(-200));
+const ruralHomes=ruralLots.filter(o=>["kastelaHouse","kastelaVilla","kastelaFlats"].includes(o.type));
+const ruralFields=ruralLots.filter(o=>["kastelaGarden","kastelaVines","kastelaOrchard"].includes(o.type));
+assert(ruralHomes.length>=5 && ruralFields.length>2*ruralHomes.length,
+  "Western Resnik should be a strip of working farms with scattered houses");
 assert.equal(newLandmarks.size,0,"A new landmark was not placed");
-assert.equal(regionalLandmarks.size,0,"A regional landmark was not placed");
+assert.equal(regionalLandmarks.size,0,"A regional landmark was not placed: "+[...regionalLandmarks].join(", "));
 assert.equal(city.objects.filter(o=>o.type==="mallCrane").length,2,"Small Mall needs two tower cranes");
 assert.equal(city.objects.filter(o=>o.type==="hotelMarjan").length,1,"There is one Hotel Marjan construction site");
 assert.equal(city.tile(-62,91),"c","The Zvončac roundabout has a solid centre island");
@@ -303,7 +354,7 @@ for (const [j,row] of city.rows.entries()) {
 // A whole lap must fit on asphalt, including the bus overhang on a turn.
 {
   const traffic=vm.runInContext("Traffic",context), fleet=traffic.create();
-  assert.deepEqual(Array.from(fleet.vehicles,v=>v.vehicle),["bus","hatch","wagon","delivery","coach","minibus","flatbed",
+  assert.deepEqual(Array.from(fleet.vehicles,v=>v.vehicle),["bus","hatch","wagon","delivery","coach","minibus","flatbed","minibus",
     "police","ambulance","fire","pickup","coupe","rover",...Array(4).fill("bus")]);
   for(const v of fleet.vehicles) checkMesh(traffic.model(v),v.vehicle);
   for(let frame=0;frame<2500;frame++) {
@@ -392,7 +443,7 @@ for (const [j,row] of city.rows.entries()) {
   const [plan,traffic]=vm.runInContext("[Kastela,Traffic]",context);
   const {departures,runway}=plan;
   assert(city.canTravel(departures,departures) && city.roomAt(departures.x,departures.y).name==="Split Airport");
-  for(const fraction of [-.46,0,.46]) {
+  for(let fraction=-.46;fraction<=.46;fraction+=.0125) {
     const x=Math.floor(runway.x+runway.length*fraction*Math.cos(runway.angle));
     const y=Math.floor(runway.y+runway.length*fraction*Math.sin(runway.angle));
     assert.equal(city.tile(x,y),"u");
@@ -402,7 +453,7 @@ for (const [j,row] of city.rows.entries()) {
   const drive=traffic.driving(city), fleet=traffic.create(), driver={...drive.car};
   assert(drive.enter(driver) && drive.driveTo(departures,true));
   const destination={...drive.car.route.at(-1)};
-  for(let frame=0;frame<3200 && drive.car.route.length;frame++) {
+  for(let frame=0;frame<12000 && drive.car.route.length;frame++) {
     drive.step(.04,driver,0,0,fleet.vehicles);
     fleet.step(.04,null,null,drive.car);
   }
@@ -914,6 +965,56 @@ for (const {label,look} of Object.values(world.presets)) {
   assert(trip.setCourse({x:20.5,y:-150.5}),"She can set a course for open water");
   for(let i=0;i<900 && great.course.length;i++) trip.step(1/30,player);
   assert(great.x<26 && great.hull===100,"She gets there unharmed: "+great.x+","+great.y+" hull "+great.hull);
+}
+// The explorer berths at Hvar, reaches the returns, and earns the Palace Key once.
+{
+  const [Works,Salvage,Items,Market]=vm.runInContext("[Works,Salvage,Items,Market]",context);
+  assert.equal(Works.designs.length,8);
+  for(const [i,design] of Works.designs.entries()) {
+    const yard=Works.create();
+    assert(yard.order(i) && !yard.order(i),"Each build has a single catalogue order");
+    checkMesh(Works.ship(Works.sections.length,0,0,.37,[],null,i),design.name);
+  }
+  const voyage=sailing.create(city,{rand:()=>.5}), boat=voyage.great, player={...Works.gangway};
+  Object.assign(boat,Works.anchorage,{launched:true,port:sailing.greatPort});
+  assert(voyage.board(player,boat) && voyage.sailToLand(Salvage.hvar.land),"The explorer can plot a course to Hvar");
+  for(let i=0;i<6000 && boat.course.length;i++) voyage.step(.04,player);
+  assert(!boat.course.length && voyage.land(player,Salvage.hvar.land),"The explorer can go ashore on Hvar");
+  assert(city.route(player,Math.floor(Salvage.fisherman.x),Math.floor(Salvage.fisherman.y)),"The fisherman is walkable from the berth");
+  assert(voyage.board(player,boat),"The explorer can reboard from Hvar");
+  for(const site of Salvage.sites) assert(voyage.setCourse(site),site.name+" needs a navigable launch point");
+  assert(voyage.sailToLand(Works.gangway),"The explorer can return to Škver");
+  const state=Salvage.initial(), bag=Items.empty(), site=Salvage.sites.find(p=>p.loot.includes("palaceKey"));
+  const input={x:0,y:0,turn:0,thrust:0};
+  const step=seconds=>{ for(let i=0;i<seconds*25;i++) Salvage.stepDive(state,.04,input,true); };
+  Salvage.scan(state,site,.04);
+  assert.equal(state.found.size,0,"Sonar starts when installed");
+  state.radar=true;
+  Salvage.scan(state,{x:site.x+25,y:site.y},.04);
+  assert(!state.found.has(site),"A return beyond the ring stays unlogged");
+  Salvage.scan(state,site,.04);
+  assert(state.found.has(site) && Salvage.launch(state,site),"The radar logs a nearby return that can be dived");
+  step(3);
+  assert.equal(state.phase,"floating");
+  Salvage.action(state,bag); step(2);
+  assert.equal(state.phase,"bottom");
+  const rib=state.dive.hazards.find(hazard=>hazard.kind==="rib");
+  Object.assign(state.dive,{x:rib.x-rib.r-13,y:rib.y,angle:0,vx:180,vy:0});
+  const air=state.dive.air;
+  Salvage.stepDive(state,.04,{...input,x:1},true);
+  assert(rib.broken && state.dive.air<air-3,"A fast impact breaks loose timbers and spends oxygen");
+  const key=state.dive.items.find(item=>item.id==="palaceKey");
+  Object.assign(state.dive,{x:key.x,y:key.y});
+  Salvage.action(state,bag);
+  step(Market.value(state,"arm")+.08);
+  assert.equal(bag.palaceKey,1,"The legendary find is only recoverable once");
+  assert.equal(Salvage.recoverable(bag),undefined,"Mate cannot take the unique key");
+  step(105);
+  assert(state.phase==="deck" && bag.palaceKey===1,"Reserve air returns the diver with the recovered key");
+  assert(Salvage.launch(state,site),"A wreck can be revisited for its remaining finds");
+  step(3); Salvage.action(state,bag); step(2);
+  Object.assign(state.dive,{x:key.x,y:key.y});
+  assert.equal(Salvage.itemNear(state),undefined,"Revisiting the wreck does not respawn its key");
 }
 // Local boats leave the marina, fish or cruise, and turn up at other harbours.
 {
@@ -1458,7 +1559,7 @@ for (const {label,look} of Object.values(world.presets)) {
   assert(items.catalog.palaceKey?.name==="Palace Key","The key needs its own catalog entry");
   assert.equal(items.empty().palaceKey,0,"An empty bag has no key: the grant is separate");
   const bag=items.empty(); kit.grant(bag); kit.grant(bag);
-  assert.equal(bag.palaceKey,1,"A run starts with exactly one Palace Key");
+  assert.equal(bag.palaceKey,0,"The Palace Key must be recovered at sea");
 
   const k=rift.keyhole, kx=Math.floor(k.x), ky=Math.floor(k.y);
   assert(!city.walkable(kx,ky) && !realm.walkable(kx,ky),"The keyhole is a solid stone in both maps");

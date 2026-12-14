@@ -139,15 +139,28 @@ const YardView=(()=>{
       const c=Math.cos(f.tilt), s=Math.sin(f.tilt), z0=f.z+1;
       return mesh.map(face=>({...face,vertices:face.vertices.map(([x,y,z])=>[x,y+(z-z0)*s*.3,z0+(z-z0)*c+(x-f.x)*s*.25])}));
     }
-    function snapshot(key,mesh,light) {
+    function snapshot(key,mesh,light,scale=2) {
       const r=render(key,mesh,light);
       if(!r) return null;
       const image=document.createElement("canvas");
-      image.width=r.width*2; image.height=r.height*2;
+      image.width=Math.ceil(r.width*scale); image.height=Math.ceil(r.height*scale);
       const g=image.getContext("2d",{willReadFrequently:true});
-      g.scale(2,2);
+      g.scale(scale,scale);
       paintFigure(g,r.grid,r.pixels,0,0,undefined,true,false,{});
       return {...r,image,depth:r.pixels.depth.slice(),glyphs:r.pixels.glyphs.slice()};
+    }
+    const cranePictures=new Map();
+    function drawCranePart(ctx,id,pose,make,light) {
+      const m=ctx.getTransform(), key=pose+"|"+m.a;
+      let part=cranePictures.get(id);
+      if(part?.key!==key) {
+        part={key,...snapshot(id,make(),light,m.a)};
+        cranePictures.set(id,part);
+      }
+      if(!part.image) return;
+      ctx.setTransform(1,0,0,1,0,0);
+      ctx.drawImage(part.image,Math.round(m.e+part.ox*m.a),Math.round(m.f+part.oy*m.d));
+      ctx.setTransform(m);
     }
     const behind=layer=>layer && ((u,v,depth)=>{
       const c=Math.floor((u-layer.ox)/CELL.cellX), r=Math.floor((v-layer.oy)/CELL.cellY);
@@ -197,11 +210,11 @@ const YardView=(()=>{
         const k=ease(clamp((w.t-.9)/(Works.ROLL-.9)));
         const x=Works.door.x-1+(Works.pad.x-Works.door.x+1)*k;
         const a=w.placed===2?Math.PI/2:0;
-        const mesh=[]; cart(mesh,x,dy,x*4); Works.posed(w.placed,x,dy,CART,a,mesh);
+        const mesh=[]; cart(mesh,x,dy,x*4); Works.posed(w.placed,x,dy,CART,a,mesh,Works.appearance(w.placed,w));
         draw(ctx,"cart",mesh,dim(x,dy));
       } else if(w.phase==="ready") {
         const s=w.waiting, mesh=[];
-        Works.posed(w.placed,s.x,s.y,0,s.a,mesh);
+        Works.posed(w.placed,s.x,s.y,0,s.a,mesh,Works.appearance(w.placed,w));
         draw(ctx,"waiting",mesh,dim(s.x,s.y));
       }
     }
@@ -211,8 +224,8 @@ const YardView=(()=>{
       const {light}=view;
       const dim=(x,y)=>light && (rgb=>light(rgb,x,y));
       if(w.placed && !w.launched) {
-        const key=w.placed+":"+view.stamp;
-        if(!kept || kept.key!==key) kept={key,...snapshot("kept",Works.ship(w.placed),dim(Works.berth.x,Works.berth.y))};
+        const key=[w.design,w.outfit,w.placed,view.stamp].join();
+        if(!kept || kept.key!==key) kept={key,...snapshot("kept",Works.ship(w.placed,Works.berth.x,Works.berth.y,0,[],null,w.design,null,w.outfit),dim(Works.berth.x,Works.berth.y))};
         if(w.phase==="launching") {
           // She waits for the lines to go, slides off the ways, drops into the
           // water, dips and rolls back up: the picture is moved, not repainted.
@@ -233,7 +246,7 @@ const YardView=(()=>{
       } else kept=null;
       // Sections dropped by the crane: falling, then sinking at the berth.
       for(const f of w.falling) {
-        const mesh=Works.posed(f.i,f.x,f.y,Math.max(0,f.z),f.a);
+        const mesh=Works.posed(f.i,f.x,f.y,Math.max(0,f.z),f.a,[],Works.appearance(f.i,w));
         if(f.landed==="water") {
           const r=snapshot("fallen",mesh,dim(f.x,f.y));
           if(r) sunk(ctx,r,f.x,f.y,ease(clamp(f.age/3))*Works.sections[f.i].height*1.6,.05*ease(clamp(f.age/3)),1-clamp(f.age/3),[Works.sections[f.i].length+.4,Works.sections[f.i].beam+.4,f.a]);
@@ -242,7 +255,7 @@ const YardView=(()=>{
       if(w.phase==="setting") {
         const {from,to,i}=w.settle, k=ease(clamp(w.t/Works.SET));
         const at=n=>from[n]+(to[n]-from[n])*k;
-        draw(ctx,"setting",Works.posed(i,at("x"),at("y"),at("z"),from.a+Math.atan2(Math.sin(to.a-from.a),Math.cos(to.a-from.a))*k),
+        draw(ctx,"setting",Works.posed(i,at("x"),at("y"),at("z"),from.a+Math.atan2(Math.sin(to.a-from.a),Math.cos(to.a-from.a))*k,[],Works.appearance(i,w)),
           dim(to.x,to.y),behind(kept));
       }
     }
@@ -263,26 +276,18 @@ const YardView=(()=>{
       }
       return out;
     }
-    let railShots=[null,null];
     function rails(ctx,w,view) {
       const {light}=view, dim=side=>{ const x=side<0?Works.rails.west:Works.rails.east; return light && (rgb=>light(rgb,x,-115)); };
       for(const side of [-1,1]) {
         const slot=side>0?1:0, age=w.wreck?w.wreck.age:0;
         if(!w.wreck || age<.15) {
-          const key="whole:"+view.stamp;
-          if(!railShots[slot] || railShots[slot].key!==key) railShots[slot]={key,...snapshot("rails"+slot,railModel(side),dim(side))};
-          const shot=railShots[slot];
-          if(shot.image) ctx.drawImage(shot.image,shot.ox,shot.oy,shot.width,shot.height);
+          drawCranePart(ctx,"rails"+slot,"whole:"+view.stamp,()=>railModel(side),dim(side));
         } else if(age<2.4) {
           // Slow at first, then faster as it goes over.
           const theta=Math.min(1.52,age*age*.95);
           draw(ctx,"railfall"+slot,toppled(side,theta),dim(side));
-          railShots[slot]=null;
         } else {
-          const key="down:"+view.stamp;
-          if(!railShots[slot] || railShots[slot].key!==key) railShots[slot]={key,...snapshot("rails"+slot,toppled(side,1.52),dim(side))};
-          const shot=railShots[slot];
-          if(shot.image) ctx.drawImage(shot.image,shot.ox,shot.oy,shot.width,shot.height);
+          drawCranePart(ctx,"rails"+slot,"down:"+view.stamp,()=>toppled(side,1.52),dim(side));
         }
       }
     }
@@ -304,10 +309,13 @@ const YardView=(()=>{
       }
       const h=w.hookAt();
       const dim=(x,y)=>light && (rgb=>light(rgb,x,y));
-      const under=[];
+      const copyPart=(id,pose,make,x,y)=>{
+        if(w.operating || w.load) draw(ctx,id,make(),dim(x,y));
+        else drawCranePart(ctx,id,view.stamp+"|"+pose.map(n=>Math.round(n*48)).join(","),make,dim(x,y));
+      };
       if(w.load) {
         const base=w.loadBase(), top=base+Works.sections[w.load.i].height;
-        draw(ctx,"load",Works.posed(w.load.i,h.x,h.y,base,w.load.a),dim(h.x,h.y),
+        draw(ctx,"load",Works.posed(w.load.i,h.x,h.y,base,w.load.a,[],Works.appearance(w.load.i,w)),dim(h.x,h.y),
           h.y<Works.berth.y+1 ? behind(kept) : null);
         // Four slings from the hook to the corners.
         const s=Works.sections[w.load.i], cos=Math.cos(w.load.a), sin=Math.sin(w.load.a);
@@ -318,20 +326,25 @@ const YardView=(()=>{
       }
       // Two falls of cable from the trolley to the hook block.
       for(const s of [-.18,.18]) line(ctx,[c.x+s,c.y,z],[h.x+s,h.y,h.z+.5],"#23282e",2);
-      box(under,h.x,h.y,h.z+.2,.8,.6,.55,yellow);
-      box(under,h.x,h.y,h.z+.3,.84,.64,.12,black);
-      box(under,h.x,h.y,h.z-.05,.16,.16,.3,dark);
-      box(under,h.x+.14,h.y,h.z-.12,.34,.14,.12,dark);
-      draw(ctx,"hook",under,dim(h.x,h.y));
+      copyPart("hook",[h.x,h.y,h.z],()=>{
+        const under=[];
+        box(under,h.x,h.y,h.z+.2,.8,.6,.55,yellow);
+        box(under,h.x,h.y,h.z+.3,.84,.64,.12,black);
+        box(under,h.x,h.y,h.z-.05,.16,.16,.3,dark);
+        box(under,h.x+.14,h.y,h.z-.12,.34,.14,.12,dark);
+        return under;
+      },h.x,h.y);
       const left=Works.rails.west, span=Works.rails.east-left;
-      for(let i=0;i<4;i++) draw(ctx,"bridge"+i,bridge(left+span*i/4,left+span*(i+1)/4,c.y),dim(left+span*(i+.5)/4,c.y));
-      const trolley=[];
-      box(trolley,c.x,c.y,z+1.34,1.7,1.5,.5,red);
-      box(trolley,c.x,c.y,z+1.84,.9,.9,.34,dark);
-      lathe(trolley,c.x+.55,c.y+.4,z+1.84,[[0,.16],[.2,.16],[.3,.07]],8,
-        mat(w.operating && Math.floor(time*4)%2 ? [255,176,40] : [150,100,40]));
-      for(const x of [left,Works.rails.east]) box(trolley,x,c.y,z+.12,.9,1.7,.4,dark);
-      draw(ctx,"trolley",trolley,dim(c.x,c.y));
+      for(let i=0;i<4;i++) copyPart("bridge"+i,[c.y],()=>bridge(left+span*i/4,left+span*(i+1)/4,c.y),left+span*(i+.5)/4,c.y);
+      copyPart("trolley",[c.x,c.y],()=>{
+        const trolley=[];
+        box(trolley,c.x,c.y,z+1.34,1.7,1.5,.5,red);
+        box(trolley,c.x,c.y,z+1.84,.9,.9,.34,dark);
+        lathe(trolley,c.x+.55,c.y+.4,z+1.84,[[0,.16],[.2,.16],[.3,.07]],8,
+          mat(w.operating && Math.floor(time*4)%2 ? [255,176,40] : [150,100,40]));
+        for(const x of [left,Works.rails.east]) box(trolley,x,c.y,z+.12,.9,1.7,.4,dark);
+        return trolley;
+      },c.x,c.y);
     }
 
     function line(ctx,a,b,color,width,sag=0) {
@@ -359,6 +372,15 @@ const YardView=(()=>{
       const {time,calm,hallStands}=view;
       ctx.save();
       ctx.lineCap="round"; ctx.lineJoin="round";
+      if(!calm) for(const [i,s] of w.sparks.entries()) {
+        if(s.age<0) continue;
+        const a=i*2.4, t=s.age, d=t*(1+noise(i,12)*3);
+        const x=s.x+Math.cos(a)*d, y=s.y+Math.sin(a)*d, z=s.z+Math.max(0,t*(4-5*t));
+        ctx.globalAlpha=1-t;
+        line(ctx,[s.x,s.y,s.z],[x,y,z],"#ffc77a",1.2);
+        dot(ctx,x,y,z,.14*(1-t),i%3?"#ffae40":"#d7ffff",1-t);
+      }
+      ctx.globalAlpha=1;
       // Where the load belongs, and where it is.
       if(w.load) {
         const i=w.load.i, s=Works.sections[i], goal=w.seat(i), fit=w.fit(), h=w.hookAt(), base=w.loadBase();
@@ -416,9 +438,10 @@ const YardView=(()=>{
       }
       ctx.globalAlpha=1;
       // Mooring lines.
-      if(w.placed>=3 && !w.launched) Works.lines.forEach((l,i)=>{
-        const bollard=[l.x,l.y-.15,.7], deck=[w.ship.x+l.end,w.ship.y+2.1,2.2];
-        if(!w.lines[i]) line(ctx,bollard,deck,"#d8c088",3,.5);
+      if(w.placed>=Works.sections.length && !w.launched) Works.lines.forEach((l,i)=>{
+        const [bollard,deck]=Works.mooringEnds(w.ship,l);
+        if(!w.lines[i] || w.phase==="complete")
+          line(ctx,...(w.lines[i]?[deck,[deck[0],deck[1]-.85,2.66]]:[bollard,deck]),"#d8c088",3,.3);
         else if(w.phase==="launching" && w.t<3.5) line(ctx,deck,[deck[0],deck[1]+1.4,Math.max(0,2-w.t)],"#d8c088",3,.4);
       });
       // The hall at work: chimney smoke and the glare of welding in its windows.
@@ -550,7 +573,7 @@ const YardView=(()=>{
       ctx.textAlign="center"; ctx.textBaseline="middle";
       Works.lines.forEach((l,i)=>{
         if(w.lines[i]) return;
-        const bollard=[l.x,l.y-.15,.7], deck=[w.ship.x+l.end,w.ship.y+2.1,2.2];
+        const [bollard,deck]=Works.mooringEnds(w.ship,l);
         const pulse=calm?1:.6+.4*Math.sin(time*5+i);
         const near=hero && Math.hypot(hero.x-l.x,hero.y-l.y)<1.8, close=hero && Math.hypot(hero.x-l.x,hero.y-l.y)<9;
         const color=near?"#6dff9a":"#ffd23c";
@@ -564,7 +587,7 @@ const YardView=(()=>{
         ctx.globalAlpha=pulse; ctx.strokeStyle=color; ctx.lineWidth=3;
         ctx.beginPath(); ctx.ellipse(u,v+unit*.15,unit*(.55+.12*pulse),unit*(.3+.07*pulse),0,0,Math.PI*2); ctx.stroke();
         ctx.globalAlpha=1;
-        const label=near?"F · cast off":close?"cast off the line":"line "+(i+1);
+        const label=near?"F · cast off":close?"Cast off":String(i+1);
         ctx.font=`600 ${Math.round(unit*.3)}px Spectral, Georgia, serif`;
         const wide=ctx.measureText(label).width+unit*.4, y=v-unit*1.5-(calm?0:Math.abs(Math.sin(time*3+i))*unit*.12);
         ctx.fillStyle="#12313af2"; ctx.beginPath(); ctx.roundRect(u-wide/2,y-unit*.24,wide,unit*.48,unit*.08); ctx.fill();
@@ -572,6 +595,37 @@ const YardView=(()=>{
         ctx.fillStyle=color; ctx.fillText(label,u,y+1);
         ctx.beginPath(); ctx.moveTo(u,y+unit*.24); ctx.lineTo(u,v-unit*.1); ctx.strokeStyle=color; ctx.stroke();
       });
+      ctx.restore();
+    }
+
+    function gangway(ctx,calm,time) {
+      const points=Works.gangwayRoute();
+      ctx.save();
+      for(let i=0;i<points.length-1;i++) {
+        const a=points[i], b=points[i+1], dx=b[0]-a[0], dy=b[1]-a[1], length=Math.hypot(dx,dy);
+        const across=[-dy/length,dx/length];
+        const at=(t,side=0,z=0)=>[a[0]+dx*t+across[0]*side,a[1]+dy*t+across[1]*side,a[2]+(b[2]-a[2])*t+z];
+        const width=.86;
+        const face=(vertices,color)=>{
+          ctx.fillStyle=color; ctx.beginPath();
+          vertices.forEach((p,n)=>{const pt=project(...p); if(n) ctx.lineTo(...pt); else ctx.moveTo(...pt);});
+          ctx.closePath(); ctx.fill();
+        };
+        face([at(0,-width,-.22),at(1,-width,-.22),at(1,-width),at(0,-width)],"#24383d");
+        const n=Math.ceil(length*3);
+        for(let p=0;p<n;p++) face([at(p/n,-width),at(p/n,width),at((p+1)/n-.008,width),at((p+1)/n-.008,-width)],
+          (i?["#a1a49a","#7b928e","#90a49e"]:["#a48155","#b39164","#98764e"])[p%3]);
+        for(const side of [-width,width]) {
+          line(ctx,at(0,side,.04),at(1,side,.04),"#354e50",3);
+          for(let s=0;s<=4;s++) {
+            const t=s/4;
+            line(ctx,at(t,side),at(t,side,.82),"#d2d2ad",3);
+            if(s===0 || s===4) dot(ctx,...at(t,side,.86),.075,"#ffe08a",calm?1:.82+.18*Math.sin(time*4+s));
+          }
+          ctx.globalAlpha=1;
+          line(ctx,at(0,side,.82),at(1,side,.82),"#c4c7a4",3);
+        }
+      }
       ctx.restore();
     }
 
@@ -663,8 +717,14 @@ const YardView=(()=>{
       const turned=Math.round(boat.angle*40)/40;
       const shaken=boat.sink || boat.impact;
       if(boat.great) foam(ctx,boat.x,boat.y,turned-Math.PI/2,time,calm,.8);
-      moving(ctx,{...boat,angle:turned},view,view.nearLand,model,shaken?time.toFixed(2):"",boat.great?DRAFT:0);
+      moving(ctx,{...boat,angle:turned},view,view.nearLand,model,[boat.design,boat.outfit,boat.salvage?.frame,shaken?time.toFixed(2):""].join(),boat.great?DRAFT:0);
       if(!boat.sink) {
+        if(boat.salvage?.radar) {
+          // The mast spins independently of the cached hull.
+          const mesh=[], spin=calm?0:Math.floor(time*12)/12*2.8;
+          kit.radarHead(mesh,boat.x,boat.y,turned-Math.PI/2,spin,DRAFT);
+          draw(ctx,"radar",mesh);
+        }
         ctx.save();
         if(!calm) for(let i=0;i<10;i++) {
           const k=(time*(boat.moving?.6:.25)+i/10)%1, drag=boat.moving?7:1.5;
@@ -675,8 +735,8 @@ const YardView=(()=>{
       }
     }
 
-    return {ground,hull,crane,effects,fireworks,atSea,ropes,
-      reset() { kept=null; sailing=null; tracks.stern.length=tracks.funnel.length=0; }};
+    return {ground,hull,crane,effects,fireworks,atSea,ropes,gangway,
+      reset() { kept=null; sailing=null; cranePictures.clear(); tracks.stern.length=tracks.funnel.length=0; }};
   }
   return {create};
 })();

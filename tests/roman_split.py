@@ -52,6 +52,8 @@ def open_game(browser, errors, debug=False, **options):
     page.on("console", lambda message: message.type == "error" and errors.append(message.text))
     page.goto(ENTRY + ("?debug" if debug else ""))
     page.wait_for_function("()=>!!window.rift && !!window.works")
+    # The salvage suite earns the key through gameplay. Seed it here to exercise the realm.
+    page.evaluate("rift.giveKey()")
     # These suites look at the realm itself: Anubis waits for the test to start the fight.
     page.evaluate("realm.hold()")
     time.sleep(1)
@@ -94,16 +96,17 @@ def desktop(browser, errors):
     action.wait_for()
     assert action.inner_text() == "Examine the keyhole"
     page.keyboard.press("f")
-    page.wait_for_function("()=>document.body.innerText.includes('It wants a Palace Key')")
+    page.wait_for_function("()=>document.body.innerText.includes('The Palace Key lies off Hvar')")
     shot(page, "desktop-no-key")
     time.sleep(1)
     assert area(page) == "Split" and page.evaluate("rift.state") is None
 
-    # Restart gives back exactly one, however often.
+    # Restart clears recovered quest items.
     for _ in range(3):
         page.locator("#reset").click()
         time.sleep(.3)
-        one_key(page)
+        assert view(page)["items"]["palaceKey"] == 0
+    page.evaluate("rift.giveKey()")
 
     # Away from the keyhole there is nothing to turn.
     hero(page, 45.5, 24.5)
@@ -197,7 +200,8 @@ def desktop(browser, errors):
     page.locator("#reset").click()
     time.sleep(.5)
     assert area(page) == "Split"
-    one_key(page)
+    assert view(page)["items"]["palaceKey"] == 0
+    page.evaluate("rift.giveKey()")
     hero(page, *BY_KEYHOLE)
     page.keyboard.press("f")
     page.locator("#dungeon").focus()
@@ -205,7 +209,7 @@ def desktop(browser, errors):
     time.sleep(3.5)
     assert area(page) == "Split" and page.evaluate("rift.state") is None
     assert page.evaluate("!document.querySelector('#dungeon').closest('[inert]')"), "Controls stayed locked"
-    one_key(page)
+    assert view(page)["items"]["palaceKey"] == 0
     page.close()
 
 

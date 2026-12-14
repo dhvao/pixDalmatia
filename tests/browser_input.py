@@ -49,7 +49,9 @@ def reached(page, x, y, tolerance=.04):
 
 def scout(page, tx, ty):
     page.locator("#map-toggle").click()
-    page.get_by_role("button", name="Full map", exact=True).click()
+    zoom_out=page.get_by_role("button",name="Zoom map out")
+    while zoom_out.is_enabled():
+        zoom_out.click()
     pixel = page.evaluate("""([x,y]) => {
       const m=document.querySelector('#minimap'), b=m.getBoundingClientRect();
       const s=Math.min((m.width-20)/Split.width,(m.height-18)/Split.height);
@@ -82,7 +84,7 @@ def chart_checks(page, start, move_x, move_y):
     page.wait_for_function("""([start,x,y])=>chartView.scale===start.scale &&
         Math.abs(chartView.x-start.x+x*start.scale)<.5 &&
         Math.abs(chartView.y-start.y+y*start.scale)<.5""", arg=[start,move_x,move_y])
-    assert start["scale"]>5
+    assert start["scale"]>1
     toggle=page.locator("#map-toggle")
     toggle.click()
     activities=page.locator('#city-destination optgroup[label="Activities"] > option').all_text_contents()
@@ -105,7 +107,15 @@ def chart_checks(page, start, move_x, move_y):
     assert page.evaluate("chartView.scale")==expanded["scale"]
     toggle.click()
     assert page.evaluate("chartView.scale")==start["scale"]
-    assert abs(page.evaluate("chartView.x")-start["x"]+move_x*start["scale"])<.5
+    page.wait_for_function("()=>document.querySelector('#map-locate').hasAttribute('data-away')")
+    assert abs(page.evaluate("chartView.x")-start["x"]+move_x*start["scale"]-35)<1
+    page.get_by_role("button", name="Open map centered on player").click()
+    page.wait_for_function("""([dx,dy])=>{
+        const map=document.querySelector('#minimap'), {x,y,scale}=chartView;
+        return Math.abs((map.width/2-x)/scale-(Split.start.x-Split.west+dx))<.07 &&
+               Math.abs((map.height/2-y)/scale-(Split.start.y-Split.north+dy))<.07;
+    }""",arg=[move_x,move_y])
+    toggle.click()
 
 
 def camera_checks(page):
@@ -170,7 +180,7 @@ def camera_checks(page):
     for _ in range(9): page.mouse.wheel(0,100)
     phone = page.viewport_size["width"]<600
     page.wait_for_function("value=>document.querySelector('#zoom-value').textContent===value",
-                           arg="ZOOM 20%" if phone else "ZOOM 40%")
+                           arg="ZOOM 20%")
     if phone:
         zoom_out=page.get_by_role("button",name="Zoom game out")
         zoom_in=page.get_by_role("button",name="Zoom game in")
@@ -179,9 +189,8 @@ def camera_checks(page):
         assert page.locator("#camera-zoom-value").text_content()=="30%"
         zoom_out.tap()
         assert page.locator("#camera-zoom-value").text_content()=="20%"
-        # Keep the same camera scale for the sea animation samples.
-        zoom_in.tap()
-        zoom_in.tap()
+    # Keep the same camera scale for the sea animation samples.
+    page.locator("#camera-zoom-in").click(click_count=2)
 
 
 def sea_checks(page):

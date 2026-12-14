@@ -5,7 +5,7 @@
 // delete it here and drop it in the world instead (helpers.drop in an
 // encounter, as Kerum does with the cigarette).
 const StartingKit = (() => {
-  const items={palaceKey:1};
+  const items={};
   // Sets the counts, so calling it twice never stacks a second key.
   const grant=bag=>Object.assign(bag,items);
   return {items,grant};

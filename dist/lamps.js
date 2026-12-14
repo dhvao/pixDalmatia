@@ -20,7 +20,7 @@ const Lamps=(()=>{
       return false;
     };
     for(let y=area.north+1;y<area.north+area.height-1;y++) for(let x=area.west+1;x<area.west+area.width-1;x++) {
-      if(area.tile(x,y)==="r" || !area.walkable(x,y)) continue;
+      if(area.tile(x,y)!=="v" || area.unlitRoad?.(x,y)) continue;
       const side=[[1,0],[-1,0],[0,1],[0,-1]].find(([dx,dy])=>area.tile(x+dx,y+dy)==="r");
       if(!side || near(x,y)) continue;
       const spot={x:x+.5+side[0]*.3,y:y+.5+side[1]*.3,dx:side[0],dy:side[1],tx:x,ty:y};

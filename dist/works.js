@@ -21,24 +21,48 @@ const Works=(()=>{
   const white=mat([238,238,230]), cream=mat([226,220,200]), red=mat([186,52,44]), navy=mat([28,48,84]);
   const teak=mat([176,128,82]), glass=mat([66,104,132],{window:true}), orange=mat([232,116,40]), blue=mat([40,110,180]);
   const rope=mat([196,168,112]), rust=mat([150,92,64]), skin=mat([224,178,142]), plate=mat([96,116,130]);
+  const designs=[
+    {name:"Red Mullet",detail:"Vermilion hull · orange trim",outfit:"Survey · instrument racks",color:[186,52,44],trim:[232,116,40]},
+    {name:"Blue Adriatic",detail:"Deep blue hull · turquoise trim",outfit:"Research · enclosed lockers",color:[46,93,156],trim:[75,174,190]},
+    {name:"Olive Current",detail:"Olive hull · brass trim",outfit:"Salvage · open cargo rack",color:[91,125,74],trim:[232,178,70]},
+    {name:"Pearl Gull",detail:"Pearl-white hull · sea-blue trim",outfit:"Expedition · stowed tenders",color:[222,224,214],trim:[56,128,170]},
+    {name:"Midnight Fathom",detail:"Near-black hull · gold trim",outfit:"Deep · sealed dive lockers",color:[34,44,62],trim:[218,170,70]},
+    {name:"Saffron Skiff",detail:"Saffron hull · charcoal trim",outfit:"Rescue · tow winches",color:[224,166,52],trim:[52,56,60]},
+    {name:"Coral Reef",detail:"Coral hull · turquoise trim",outfit:"Survey · mast arrays",color:[214,104,92],trim:[70,184,176]},
+    {name:"Slate Mariner",detail:"Slate-grey hull · crimson trim",outfit:"Archaeology · sorting tables",color:[96,108,122],trim:[196,56,60]}
+  ];
 
   // ---- the yard ------------------------------------------------------------
   const berth={x:44,y:-124};                  // centre of the ship as it is built
   const pad={x:44,y:-107};                    // where the cart sets sections down
   const door={x:32.4,y:-107};                 // the hall's east door
   const booth={x:39.5,y:-100.5};              // the crane driver stands here
-  const lines=[{x:37.5,y:-117.5,end:-7.5},{x:51.5,y:-117.5,end:7}]; // mooring bollards
+  const lines=[
+    {x:37.5,y:-117.5,deck:[-4.4,2.62,2.6]},
+    {x:51.5,y:-117.5,deck:[6.8,2.94,2.6]}
+  ];
   const gangway={x:44.5,y:-117.5};
   const anchorage={x:44,y:-132};              // where the launched ship lies
-  const rails={west:32.5,east:55.5,north:-129.5,south:-101.5,height:11,posts:[-101.5,-112.5,-117.5,-129.5]};
+  const boardingGate=[3.05,3.13,2.6];
+  function shipPoint(ship,[u,v,z]) {
+    const c=Math.cos(ship.a), s=Math.sin(ship.a);
+    return [ship.x+u*c-v*s,ship.y+u*s+v*c,z];
+  }
+  const mooringEnds=(ship,line)=>[[line.x,line.y-.15,.71],shipPoint(ship,[line.deck[0],line.deck[1],line.deck[2]+.27])];
+  function gangwayRoute() {
+    return [[gangway.x,gangway.y-.2,.22],[46.5,-125.5,.63],
+      shipPoint({...anchorage,a:0},[boardingGate[0],boardingGate[1]-.07,boardingGate[2]-.3])];
+  }
+  const rails={west:32.5,east:55.5,north:-129.5,south:-101.5,height:12.4,posts:[-101.5,-112.5,-117.5,-129.5]};
   const reach={x0:35,x1:53,y0:-128.5,y1:-103};  // where the hook can go
+  const parkedCrane={x:booth.x+8,y:reach.y1,z:10};
   const SLING=1.7;
 
   // ---- the sections ---------------------------------------------------------
   // Each is modelled about its own centre with its base at z=0: u runs from
   // bow (−) to stern (+), v across. `at` is its place on the ship (u, base z).
   // A loft: stations are [u, half beam]; bands are [z0, z1, scale0, scale1, material].
-  function loft(m,stations,bands,deck,off=0) {
+  function loft(m,stations,bands,deck,off=0,paintEnds=false) {
     const both=(q,k)=>{ q=q.map(([u,v,z])=>[u,v+off,z]); surface(m,q,k); surface(m,[q[3],q[2],q[1],q[0]],k); };
     for(let i=1;i<stations.length;i++) {
       const [u0,w0]=stations[i-1], [u1,w1]=stations[i];
@@ -48,9 +72,9 @@ const Works=(()=>{
       both([[u0,-w0*top[3],top[1]],[u1,-w1*top[3],top[1]],[u1,w1*top[3],top[1]],[u0,w0*top[3],top[1]]],deck);
     }
     // Close the two ends, where a section meets its neighbour.
-    for(const [u,w] of [stations[0],stations[stations.length-1]]) for(const [z0,z1,a,b] of bands) {
+    for(const [u,w] of [stations[0],stations[stations.length-1]]) for(const [z0,z1,a,b,k] of bands) {
       if(w<.05) continue;
-      both([[u,-w*a,z0],[u,w*a,z0],[u,w*b,z1],[u,-w*b,z1]],rust);
+      both([[u,-w*a,z0],[u,w*a,z0],[u,w*b,z1],[u,-w*b,z1]],paintEnds?k:rust);
     }
   }
   const hullBands=[[0,.45,.8,.9,red],[.45,.62,.9,.93,white],[.62,2,.93,1,navy],[2,2.18,1.03,1.03,white]];
@@ -102,6 +126,22 @@ const Works=(()=>{
     const [hx,hy,hz]=W(j.hook); World.box(out,hx,hy,hz,.26,.22,.2,orange,1,a+pose.slew);
     return out;
   }
+  const cradle=[5.95,-.9,2.8];
+  function submersible(m,u,v,z) {
+    lathe(m,u,v,z,[[0,.25],[.23,.52],[.57,.53],[.86,.37],[.97,.06]],12,yellow,0,1.85);
+    B(m,u-.64,v,z+.54,.48,.62,.21,glass);
+    for(const side of [-1,1]) {
+      B(m,u+.45,v+side*.48,z+.12,.55,.19,.36,dark);
+      B(m,u-.48,v+side*.37,z+.33,.29,.16,.12,white);
+    }
+    B(m,u+.28,v,z+.81,.12,.1,.24,orange);
+  }
+  function subModel(out,x,y,z,heading,scale) {
+    const mesh=[];
+    ROT=heading+Math.PI;
+    try { submersible(mesh,0,0,0); } finally { ROT=0; }
+    for(const face of mesh) out.push({...face,vertices:face.vertices.map(([u,v,h])=>[x+u*scale,y+v*scale,z+h*scale])});
+  }
   function rail(m,u0,u1,v,z) {
     B(m,(u0+u1)/2,v,z+.42,u1-u0,.07,.07,white);
     for(let u=u0+.1;u<u1;u+=.7) B(m,u,v,z,.06,.06,.45,white);
@@ -119,16 +159,13 @@ const Works=(()=>{
     loft(m,[[u-1,.05],[u-.55,.36],[u+.55,.36],[u+1,.05]],[[z,z+.35,.7,1,orange]],white,v);
     for(const a of [-.6,.6]) B(m,u+a,v,z-.35,.1,.1,.75,steel);
   }
-  // The explorer: an ice-class expedition ship in three pieces. A red hull
-  // with a work deck aft (A-frame, the deck crane's pedestal, a yellow
-  // submersible), the white accommodation and laboratory block, and the
-  // bridge under its mast. The crane's boom moves, so it is drawn by
-  // `deckCrane` rather than baked into the hull.
-  const iceBands=[[0,.55,.55,.82,black],[.55,.75,.82,.88,white],[.75,2.42,.88,1,red],[2.42,2.6,1.03,1.03,white]];
+  // The explorer's seven lifts fit from the hull up. The deck crane moves
+  // separately from its pedestal, and the sub has its own cradle.
+  const iceBands=color=>[[0,.55,.55,.82,black],[.55,.75,.82,.88,white],[.75,2.42,.88,1,mat(color)],[2.42,2.6,1.03,1.03,white]];
   const sections=[
     {name:"Ice-class hull and work deck",short:"hull",length:16,beam:6.4,height:2.6,at:[0,0],
-      draw(m) {
-        loft(m,[[-8,.02],[-6.6,1.3],[-4.4,2.8],[-1.2,3.2],[4.4,3.2],[6.9,3.05],[8,2.65]],iceBands,plate);
+      draw(m,design) {
+        loft(m,[[-8,.02],[-6.6,1.3],[-4.4,2.8],[-1.2,3.2],[4.4,3.2],[6.9,3.05],[8,2.65]],iceBands(designs[design].color),plate,0,true);
         // An ice knife at the stem and a row of portholes along both sides.
         B(m,-7.85,0,.1,.55,.18,1.8,black);
         for(let u=-4.2;u<=4.2;u+=.9) for(const s of [-1,1]) B(m,u,s*(u<-3.2?2.95:3.22),1.5,.24,.06,.24,glass);
@@ -137,17 +174,16 @@ const Works=(()=>{
         B(m,-4.4,0,2.6,4,4.4,.05,teak);
         for(const v of [-.6,.6]) lathe(m,-5.3,v,2.65,[[0,.24],[.34,.17],[.42,.24]],8,dark);
         B(m,-6.6,0,2.6,.13,.13,2.1,white); B(m,-6.6,0,4.65,.2,.2,.18,yellow);
-        // Work deck aft: hatches, the crane pedestal, a submersible and the A-frame over the stern.
+        // Work deck aft and foredeck fittings.
         for(const u of [1.8,3.4]) B(m,u,0,2.6,1.2,3,.08,dark);
-        const [cu,cv]=craneMount;
-        lathe(m,cu,cv,2.6,[[0,.5],[.25,.42],[1.05,.36]],10,yellow); B(m,cu,cv,3.6,.9,.9,.2,dark);
-        B(m,cu-1.6,cv-.4,2.6,.18,.18,1.05,yellow); B(m,cu-1.6,cv-.4,3.62,.4,.18,.08,dark);
-        B(m,5.9,-1.2,2.6,1.7,1.2,.2,dark);
-        lathe(m,5.9,-1.2,2.8,[[0,.36],[.55,.54],[1.05,.42],[1.22,.13]],10,yellow,0,1.6);
-        B(m,5.55,-1.2,3.9,.4,.34,.27,glass);
-        for(const v of [-2.65,2.65]) { B(m,7.5,v,2.6,.3,.3,2.7,orange); B(m,7.4,v,2.6,.66,.4,.27,dark); }
-        B(m,7.5,0,5.3,.36,5.66,.32,orange); B(m,7.5,0,4.85,.06,.06,.5,dark);
-        for(const s of [-1,1]) rail(m,1.2,7,s*3.08,2.6);
+        rail(m,1.2,7,-3.08,2.6);
+        rail(m,1.2,2.19,3.08,2.6); rail(m,3.93,7,3.08,2.6);
+        for(const line of lines) {
+          const [u,v,z]=line.deck;
+          B(m,u,v,z,.5,.32,.07,dark);
+          for(const side of [-1,1]) B(m,u+side*.13,v,z+.07,.12,.14,.2,steel);
+          B(m,u,v,z+.24,.49,.14,.09,steel);
+        }
       }},
     {name:"Accommodation and laboratories",short:"lab block",length:8,beam:5.4,height:1.9,at:[-1.6,2.6],
       draw(m) {
@@ -167,7 +203,7 @@ const Works=(()=>{
         lathe(m,2.8,0,3.12,[[0,.61],[.2,.58]],10,black,0,.8);
         for(const u of [-2.5,-.8]) B(m,u,0,1.86,.75,.75,.12,steel);
       }},
-    {name:"Bridge and radar mast",short:"bridge",length:4.2,beam:6.6,height:2.5,at:[-3.4,4.5],
+    {name:"Bridge and navigation mast",short:"bridge",length:4.2,beam:6.6,height:4.4,at:[-3.4,4.5],
       draw(m) {
         B(m,.2,0,0,3.6,4.4,1,white);
         B(m,-.15,0,1,3.3,4.4,.76,glass);
@@ -181,34 +217,93 @@ const Works=(()=>{
         B(m,.6,0,2.85,.13,2.1,.13,dark); B(m,.6,0,3.72,.13,1.6,.1,dark);
         for(const v of [-1.1,1.1]) lathe(m,1.3,v,1.92,[[0,.15],[.38,.13],[.54,.37],[.86,.39],[1.12,.2],[1.18,.02]],10,white);
         B(m,.6,.8,4.1,.15,.15,.15,red); B(m,.6,-.8,4.1,.15,.15,.15,mat([60,200,110])); B(m,.6,0,4.12,.15,.15,.22,yellow);
+      }},
+    {name:"Hydraulic deck crane",short:"rescue crane",length:1.9,beam:1.65,height:1.2,at:[4.6,2.6,1.9],
+      draw(m) {
+        lathe(m,0,0,0,[[0,.54],[.25,.46],[1.05,.36]],10,yellow);
+        B(m,0,0,1,.9,.9,.2,dark);
+        B(m,-.65,-.43,0,.22,.22,.83,yellow); B(m,-.65,-.43,.83,.4,.33,.12,glass);
+      }},
+    {name:"Stern gantry and winch",short:"stern gantry",length:1.2,beam:5.65,height:3,at:[7.45,2.6],
+      draw(m,design) {
+        const trim=mat(designs[design].trim);
+        for(const v of [-2.64,2.64]) {
+          B(m,0,v,0,.33,.33,2.7,trim); B(m,0,v,0,.74,.53,.25,dark);
+          B(m,0,v,1.78,.37,.37,.25,white);
+        }
+        B(m,0,0,2.7,.4,5.58,.27,trim); B(m,0,0,2.45,.65,.82,.3,dark);
+        for(const v of [-.6,0,.6]) B(m,0,v,2.36,.16,.12,.16,yellow);
+      }},
+    {name:"Salvage and science equipment",short:"deck equipment",length:2.1,beam:2.15,height:1.42,at:[2.65,2.64,-.95],outfitting:true,
+      draw(m,design) {
+        const trim=mat(designs[design].trim);
+        B(m,0,0,0,2,2,.15,steel);
+        for(const v of [-.62,.62]) {
+          if(design===0) {
+            for(const u of [-.56,.46]) lathe(m,u,v,.18,[[0,.25],[.85,.25],[1.1,.09]],8,trim);
+          } else if(design===1) {
+            B(m,0,v,.15,1.85,.66,.85,trim); B(m,0,v,.96,1.95,.72,.12,white);
+          } else {
+            B(m,0,v,.15,1.85,.64,.43,teak);
+            for(const u of [-.8,.8]) B(m,u,v,.18,.12,.7,1.2,trim);
+          }
+        }
+      }},
+    {name:"Two-seat submersible and cradle",short:"submersible",length:2.2,beam:1.45,height:1.26,at:[cradle[0],2.6,cradle[1]],
+      draw(m) {
+        B(m,0,0,0,1.85,1.35,.2,dark);
+        submersible(m,0,0,.2);
       }}
   ];
-  const TURNS=8, built=sections.map(()=>[]);
-  function modelAt(i,q) {
-    if(!built[i][q]) { const m=[]; ROT=q*Math.PI*2/TURNS; try { sections[i].draw(m); } finally { ROT=0; } built[i][q]=m; }
-    return built[i][q];
+  const appearance=(section,build)=>sections[section].outfitting?build.outfit ?? build.design:build.design;
+  const TURNS=8, built=designs.map(()=>sections.map(()=>[]));
+  function modelAt(i,q,design) {
+    const turns=built[design][i];
+    if(!turns[q]) { const m=[]; ROT=q*Math.PI*2/TURNS; try { sections[i].draw(m,design); } finally { ROT=0; } turns[q]=m; }
+    return turns[q];
   }
 
   // Faces of section `i` set down at x,y,z and turned by `a`.
-  function posed(i,x,y,z,a=0,out=[]) {
+  function posed(i,x,y,z,a=0,out=[],design=0) {
     // The nearest eighth-turn model, turned by what is left over.
     const q=Math.round(a*TURNS/(Math.PI*2)), rest=a-q*Math.PI*2/TURNS, c=Math.cos(rest), s=Math.sin(rest);
-    for(const f of modelAt(i,((q%TURNS)+TURNS)%TURNS)) {
+    for(const f of modelAt(i,((q%TURNS)+TURNS)%TURNS,design)) {
       const vertices=f.vertices.map(([u,v,h])=>[x+u*c-v*s,y+u*s+v*c,z+h]);
       // Turning a face can turn its back to the camera, so light it afresh.
       surface(out,vertices,f.material,1);
     }
     return out;
   }
-  const seat=i=>({x:berth.x+sections[i].at[0],y:berth.y,z:sections[i].at[1],a:0});
+  const seat=i=>({x:berth.x+sections[i].at[0],y:berth.y+(sections[i].at[2] ?? 0),z:sections[i].at[1],a:0});
+  const radarMount=[-2.9,0,8.95], radarInk=mat([93,246,202]);
+  function radarHead(out,x,y,a,spin,draft=0) {
+    const [u,v,z]=radarMount;
+    World.box(out,x+u*Math.cos(a)-v*Math.sin(a),y+u*Math.sin(a)+v*Math.cos(a),
+      z+.35-draft,1.32,.19,.16,radarInk,1,a+spin);
+  }
   // The whole ship as it stands, centred on x,y and heading a (0 = bow west).
-  function ship(count,x=berth.x,y=berth.y,a=0,out=[],crane=null) {
+  function ship(count,x=berth.x,y=berth.y,a=0,out=[],crane=null,design=0,salvage=null,outfit=design) {
     const c=Math.cos(a), s=Math.sin(a);
     for(let i=0;i<count;i++) {
-      const [u,z]=sections[i].at;
-      posed(i,x+u*c,y+u*s,z,a,out);
+      const [u,z,v=0]=sections[i].at;
+      if(i===sections.length-1 && salvage?.sub) {
+        World.box(out,x+u*c-v*s,y+u*s+v*c,z,1.85,1.35,.2,dark,1,a);
+      } else posed(i,x+u*c-v*s,y+u*s+v*c,z,a,out,appearance(i,{design,outfit}));
     }
-    if(count>=1) deckCrane(x,y,a,crane ?? craneStowed,out);
+    if(count>=4) deckCrane(x,y,a,crane ?? craneStowed,out);
+    if(salvage?.sub) {
+      const [u,v,z]=salvage.sub;
+      ROT=a;
+      try {
+        const mesh=[];
+        submersible(mesh,u,v,z);
+        for(const face of mesh) World.surface(out,face.vertices.map(([dx,dy,h])=>[x+dx,y+dy,h]),face.material);
+      } finally { ROT=0; }
+    }
+    if(salvage?.radar) {
+      const [u,v,z]=radarMount;
+      World.box(out,x+u*c-v*s,y+u*s+v*c,z,.23,.23,.38,steel,1,a);
+    }
     return out;
   }
 
@@ -218,7 +313,7 @@ const Works=(()=>{
     const w={};
     function reset() {
       Object.assign(w,{
-        placed:0, phase:"quiet", t:0, operating:false,
+        placed:0, phase:"quiet", t:0, operating:false, design:0, outfit:0,
         crane:{x:booth.x+3,y:-112,z:8,vx:0,vy:0,swing:[0,0],spin:[0,0],target:null},
         sink:null, wreck:null, craneHp:100, debris:[], falling:[], load:null, auto:{dwell:0,down:false,hold:0}, lines:[false,false], note:"", noteAge:0,
         ship:{x:berth.x,y:berth.y,a:0}, fireworks:[], sparks:[], splashes:[], smoke:[], launched:false
@@ -287,6 +382,10 @@ const Works=(()=>{
     }
     // The hall starts work the first time anyone walks into the yard.
     function wake() { if(w.phase==="quiet") { w.phase="making"; w.t=0; } }
+    function order(design,outfit=design) {
+      if(w.phase!=="quiet" || !designs[design] || !designs[outfit]) return false;
+      w.design=design; w.outfit=outfit; wake(); return true;
+    }
 
     // Height of whatever lies under a footprint: finished sections, else the ground.
     function floorUnder(x,y,i,angle) {
@@ -416,10 +515,10 @@ const Works=(()=>{
         }
         for(let n=0;n<2;n++) { c.swing[n]*=1-Math.min(1,dt*3); c.spin[n]*=1-Math.min(1,dt*3); }
       }
-      goal=Math.max(goal,floor);
+      goal=auto.down && w.load?goal:Math.max(goal,floor);
       const gap=goal-c.z, rate=Math.min(3.4,.5+Math.abs(gap)*2.2);
       c.z+=Math.sign(gap)*Math.min(Math.abs(gap),rate*dt);
-      if(w.load && c.z<floor) c.z=floor;
+      if(w.load && !auto.down && c.z<floor) c.z=floor;
       else if(!w.load && w.phase!=="ready") for(let k=0;k<w.placed;k++) {
         const o=sections[k], p=seat(k);
         if(Math.abs(c.x-p.x)<o.length/2 && Math.abs(c.y-p.y)<o.beam/2) c.z=Math.max(c.z,p.z+o.height+.5);
@@ -503,7 +602,9 @@ const Works=(()=>{
         w.placed=i+1; w.phase="welding"; w.t=0;
         const p=seat(i);
         if(i===0) w.splashes.push({x:p.x,y:p.y,age:0});
-        say(i===0?"Splash! The hull is afloat.":"Seated. The welders are on it.");
+        for(let n=0;n<18;n++) w.sparks.push({x:p.x+(noise(n,i)-.5)*sections[i].length,
+          y:p.y+(noise(n,i,9)-.5)*sections[i].beam,z:p.z+.2,age:-n*.023});
+        say(i===0?"Splash! The hull is afloat.":sections[i].short+" seated. The welders are on it.");
       } else if(w.phase==="welding" && w.t>=WELD) {
         if(w.placed===sections.length) {
           w.phase="complete"; w.t=0; w.operating=false;
@@ -524,8 +625,13 @@ const Works=(()=>{
       if(["complete","launching","afloat"].includes(w.phase)) {
         const c=w.crane, k=Math.min(1,dt*1.2);
         c.target=null;
-        c.x+=(booth.x+8-c.x)*k; c.y+=(reach.y1-c.y)*k; c.z+=(10-c.z)*k;
+        for(const axis of ["x","y","z"]) {
+          const gap=parkedCrane[axis]-c[axis];
+          c[axis]=Math.abs(gap)<.02?parkedCrane[axis]:c[axis]+gap*k;
+        }
       }
+      for(const spark of w.sparks) spark.age+=dt;
+      w.sparks=w.sparks.filter(spark=>spark.age<.72);
       for(const f of w.fireworks) f.age+=dt;
       w.fireworks=w.fireworks.filter(f=>f.age<1.9);
       for(const s of w.splashes) s.age+=dt;
@@ -534,7 +640,7 @@ const Works=(()=>{
 
     // The section being made, carried or waiting.
     Object.defineProperty(w,"section",{get:()=>sections[Math.min(w.placed,sections.length-1)]});
-    return Object.assign(w,{reset,wake,step,hook,canHook,fit,release,hookAt,loadBase,say,seat,blast,smash});
+    return Object.assign(w,{reset,wake,order,step,hook,canHook,fit,release,hookAt,loadBase,say,seat,blast,smash});
   }
 
   // ---- fixed scenery, baked with the city -----------------------------------
@@ -614,6 +720,6 @@ const Works=(()=>{
     for(const s of [-.75,.75]) { P(gangway.x+s,gangway.y-.1,.05,.1,.1,1,white); }
   }
 
-  return {create,sections,posed,ship,seat,hall,yardFloor,railMesh,berth,pad,door,booth,lines,gangway,anchorage,rails,reach,
+  return {create,designs,appearance,sections,posed,ship,subModel,radarHead,seat,cradle,hall,yardFloor,railMesh,berth,pad,door,booth,lines,gangway,mooringEnds,gangwayRoute,anchorage,rails,reach,parkedCrane,
     SLING,SINKT,MAKE,ROLL,WELD,SET,LAUNCH,mat,clamp,ease,deckCrane,craneJoints,craneMount,craneStowed};
 })();

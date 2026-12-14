@@ -33,11 +33,10 @@ def measure(browser, entry, zoom):
     page = browser.new_page(viewport={"width":1280, "height":800})
     page.add_init_script("("+PROBE+")()")
     page.goto(entry.as_uri())
+    for _ in range((100-zoom)//10):
+        page.locator("#camera-zoom-out").click()
+    page.wait_for_function("(zoom)=>Math.abs(pula.view.zoom-zoom/100)<.005",arg=zoom)
     page.mouse.move(640,380)
-    if zoom == 40:
-        for _ in range(7):
-            page.mouse.wheel(0,100)
-        page.wait_for_function("document.querySelector('#zoom-value').textContent.includes('40%')")
     page.wait_for_timeout(800)
     page.evaluate("""()=>document.querySelector('#dungeon').addEventListener('pointerdown',
         e=>window.samplePointer=e.pointerId,{once:true})""")
@@ -58,6 +57,6 @@ if __name__ == "__main__":
     entry = Path(sys.argv[1]).resolve() if len(sys.argv)>1 else ENTRY
     with sync_playwright() as playwright:
         browser = playwright.firefox.launch()
-        for zoom in (100,40):
+        for zoom in (100,40,20):
             measure(browser,entry,zoom)
         browser.close()
