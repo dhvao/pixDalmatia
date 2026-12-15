@@ -600,6 +600,50 @@ const SalvageView=(()=>{
       g.restore();
     }
   }
+  function xray(g,state,d,project,scale,w,h,calm) {
+    const age=d.elapsed-d.pulseAt;
+    if(age>=Orbital.pulseDuration) return;
+    const color="#9fffe1", sweep=.93, phase=Works.clamp(age/sweep);
+    g.save();
+    if(!calm && phase<1) {
+      const r=Orbital.pulseRange*phase;
+      const ring=Array.from({length:65},(_,i)=>{
+        const a=i*Math.PI/32;
+        return project(d.pulseOrigin.x+Math.cos(a)*r,d.pulseOrigin.y+Math.sin(a)*r,1);
+      });
+      g.globalAlpha=(1-phase)*.83;
+      path(g,ring,"#74efd31c",color,1.8);
+    }
+    const alpha=Math.min(.92,(Orbital.pulseDuration-age)*.85);
+    for(const {item,distance} of d.echoes) {
+      if(state.recovered.has(d.site.name+item.i) || (!calm && phase<distance/Orbital.pulseRange)) continue;
+      const [x,y]=project(item.x,item.y,5);
+      const px=Works.clamp(x,18,w-18), py=Works.clamp(y,126,h-104);
+      const fade=calm?alpha:alpha*(.88+Math.sin(age*8+item.i)*.12);
+      g.globalAlpha=fade;
+      if(px!==x || py!==y) {
+        g.save(); g.translate(px,py); g.rotate(Math.atan2(y-py,x-px));
+        path(g,[[9,0],[-5,-6],[-1,0],[-5,6]],"#1d5d61",color,1.4);
+        g.restore(); continue;
+      }
+      const r=Works.clamp(16*scale,12,25);
+      g.setLineDash([3,4]);
+      oval(g,x,y,r*1.2,r*.78,"#227a842d",color,1.35);
+      g.setLineDash([]);
+      for(const side of [-1,1]) {
+        path(g,[[x+r*side,y-5],[x+r*side,y-12],[x+r*.63*side,y-12]],null,color,1.4);
+        path(g,[[x+r*side,y+5],[x+r*side,y+12],[x+r*.63*side,y+12]],null,color,1.4);
+      }
+      if(x>54 && x<w-54 && y>146 && y<h-110) {
+        const label=Items.name(item.id);
+        g.font="bold 10px monospace"; g.textAlign="center"; g.textBaseline="middle";
+        const width=g.measureText(label).width+10;
+        g.fillStyle="#123c47"; g.fillRect(x-width/2,y-32,width,15);
+        g.fillStyle=color; g.fillText(label,x,y-24);
+      }
+    }
+    g.restore();
+  }
   // The recovery arm: shoulder on the bow, an elbow, and a two-finger claw that closes on the find.
   function arm(g,d,project,scale,t) {
     const grab=d.grab;
@@ -923,7 +967,7 @@ const SalvageView=(()=>{
       }
       const next=d.items.filter(item=>!state.recovered.has(d.site.name+item.i))
         .sort((a,b)=>Salvage.gap(a,d)-Salvage.gap(b,d))[0];
-      if(next) {
+      if(next && (!d.echoes.length || d.elapsed-d.pulseAt>=Orbital.pulseDuration)) {
         const [x,y]=project(next.x,next.y,4);
         const clippedX=Works.clamp(x,15,w-15),clippedY=Works.clamp(y,118,h-95);
         if(x!==clippedX || y!==clippedY) {
@@ -933,6 +977,7 @@ const SalvageView=(()=>{
           g.restore();
         }
       }
+      if(state.phase==="bottom") xray(g,state,d,project,scale,w,h,calm);
     } else {
       g.fillStyle=state.phase==="descending"?"#18454d":"#235867"; g.fillRect(0,0,w,h);
     }

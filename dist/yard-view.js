@@ -13,7 +13,7 @@ const YardView=(()=>{
 
   function create(kit) {
     const {project,raster,buffer,paintFigure,sceneDepth,unit}=kit;
-    const surfaces=new Map();
+    const surfaces=new Map(), craneLayers=[];
     let kept=null; // the finished sections, painted once until they change
     let sailing=null; // the launched ship, painted once per heading
     const tracks={stern:[],funnel:[]}; // where the ship has been, for her foam and smoke
@@ -52,9 +52,11 @@ const YardView=(()=>{
       }
       return {...held,ox,oy,width:columns*CELL.cellX,height:rows*CELL.cellY};
     }
-    function draw(ctx,key,mesh,light,hidden) {
+    function draw(ctx,key,mesh,light,hidden,occluder=false) {
       const r=render(key,mesh,light,hidden);
-      if(r) paintFigure(ctx,r.grid,r.pixels,r.ox,r.oy,undefined,true,false,r.surface);
+      if(!r) return;
+      paintFigure(ctx,r.grid,r.pixels,r.ox,r.oy,undefined,true,false,r.surface);
+      if(occluder) craneLayers.push({...r,depth:r.pixels.depth,glyphs:r.pixels.glyphs});
     }
     // A picture lowered `depth` tiles into the water at x,y. Everything below
     // its own bottom edge as it floated (the waterline) is clipped away.
@@ -139,8 +141,8 @@ const YardView=(()=>{
       const c=Math.cos(f.tilt), s=Math.sin(f.tilt), z0=f.z+1;
       return mesh.map(face=>({...face,vertices:face.vertices.map(([x,y,z])=>[x,y+(z-z0)*s*.3,z0+(z-z0)*c+(x-f.x)*s*.25])}));
     }
-    function snapshot(key,mesh,light,scale=2) {
-      const r=render(key,mesh,light);
+    function snapshot(key,mesh,light,scale=2,hidden) {
+      const r=render(key,mesh,light,hidden);
       if(!r) return null;
       const image=document.createElement("canvas");
       image.width=Math.ceil(r.width*scale); image.height=Math.ceil(r.height*scale);
@@ -158,16 +160,23 @@ const YardView=(()=>{
         cranePictures.set(id,part);
       }
       if(!part.image) return;
+      craneLayers.push(part);
       ctx.setTransform(1,0,0,1,0,0);
       ctx.drawImage(part.image,Math.round(m.e+part.ox*m.a),Math.round(m.f+part.oy*m.d));
       ctx.setTransform(m);
     }
-    const behind=layer=>layer && ((u,v,depth)=>{
+    function depthIn(layer,u,v) {
       const c=Math.floor((u-layer.ox)/CELL.cellX), r=Math.floor((v-layer.oy)/CELL.cellY);
-      if(c<0 || r<0 || c>=layer.grid.columns || r>=layer.grid.rows) return false;
+      if(c<0 || r<0 || c>=layer.grid.columns || r>=layer.grid.rows) return -Infinity;
       const i=r*layer.grid.columns+c;
-      return layer.glyphs[i] && layer.depth[i]>depth+.05;
-    });
+      return layer.glyphs[i]?layer.depth[i]:-Infinity;
+    }
+    const behind=layer=>layer && ((u,v,depth)=>depthIn(layer,u,v)>depth+.05);
+    function craneDepth(u,v) {
+      let depth=-Infinity;
+      for(const layer of craneLayers) depth=Math.max(depth,depthIn(layer,u,v));
+      return depth;
+    }
 
     // ---- little models ------------------------------------------------------
     function cart(mesh,x,y,roll) {
@@ -285,7 +294,7 @@ const YardView=(()=>{
         } else if(age<2.4) {
           // Slow at first, then faster as it goes over.
           const theta=Math.min(1.52,age*age*.95);
-          draw(ctx,"railfall"+slot,toppled(side,theta),dim(side));
+          draw(ctx,"railfall"+slot,toppled(side,theta),dim(side),null,true);
         } else {
           drawCranePart(ctx,"rails"+slot,"down:"+view.stamp,()=>toppled(side,1.52),dim(side));
         }
@@ -301,16 +310,16 @@ const YardView=(()=>{
       if(w.wreck) {
         const left=Works.rails.west, span=Works.rails.east-left, dim=(x,y)=>light && (rgb=>light(rgb,x,y));
         ctx.save(); ctx.globalAlpha=clamp(3.2-w.wreck.age);
-        for(let i=0;i<4;i++) draw(ctx,"bridge"+i,lower(bridge(left+span*i/4,left+span*(i+1)/4,c.y),fall),dim(left+span*(i+.5)/4,c.y));
+        for(let i=0;i<4;i++) draw(ctx,"bridge"+i,lower(bridge(left+span*i/4,left+span*(i+1)/4,c.y),fall),dim(left+span*(i+.5)/4,c.y),null,true);
         const trolley=[]; box(trolley,c.x,c.y,z+1.34,1.7,1.5,.5,red); box(trolley,c.x,c.y,z+1.84,.9,.9,.34,dark);
-        draw(ctx,"trolley",lower(trolley,fall),dim(c.x,c.y));
+        draw(ctx,"trolley",lower(trolley,fall),dim(c.x,c.y),null,true);
         ctx.restore();
         return;
       }
       const h=w.hookAt();
       const dim=(x,y)=>light && (rgb=>light(rgb,x,y));
       const copyPart=(id,pose,make,x,y)=>{
-        if(w.operating || w.load) draw(ctx,id,make(),dim(x,y));
+        if(w.operating || w.load) draw(ctx,id,make(),dim(x,y),null,true);
         else drawCranePart(ctx,id,view.stamp+"|"+pose.map(n=>Math.round(n*48)).join(","),make,dim(x,y));
       };
       if(w.load) {
@@ -658,10 +667,12 @@ const YardView=(()=>{
     // so that she is cut around it where she is now.
     function moving(ctx,boat,view,cut,model,extra="",draft=0) {
       const {light,stamp}=view;
-      const key=[boat.angle,stamp,extra,cut?Math.round(boat.x*2)+","+Math.round(boat.y*2):""].join();
+      const key=[boat.angle,stamp,extra,view.cranePose,cut?Math.round(boat.x*2)+","+Math.round(boat.y*2):""].join();
       if(!sailing || sailing.key!==key) {
         const dim=light && (rgb=>light(rgb,boat.x,boat.y));
-        sailing={key,x:boat.x,y:boat.y,...snapshot("sail",model(boat),dim)};
+        const [,v0,d0]=project(boat.x,boat.y), [,v1,d1]=project(boat.x,boat.y,-draft);
+        const hidden=craneLayers.length?(u,v,d)=>craneDepth(u,v+v1-v0)>d+d1-d0+.1:undefined;
+        sailing={key,x:boat.x,y:boat.y,...snapshot("sail",model(boat),dim,2,hidden)};
       }
       if(!sailing.image) return;
       const [u,v]=project(boat.x,boat.y), [x,y]=project(sailing.x,sailing.y);
@@ -736,7 +747,8 @@ const YardView=(()=>{
     }
 
     return {ground,hull,crane,effects,fireworks,atSea,ropes,gangway,
-      reset() { kept=null; sailing=null; cranePictures.clear(); tracks.stern.length=tracks.funnel.length=0; }};
+      craneDepth, clearCraneDepth() { craneLayers.length=0; },
+      reset() { craneLayers.length=0; kept=null; sailing=null; cranePictures.clear(); tracks.stern.length=tracks.funnel.length=0; }};
   }
   return {create};
 })();

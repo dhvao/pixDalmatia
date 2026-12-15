@@ -182,6 +182,12 @@ const MapClouds = (() => {
     const drift=(u*sx+time*3)%480, lift=(v*sy+time*.8)%300;
     const world=[(ux-u)*sx,(vx-v)*sy,(uy-u)*sx,(vy-v)*sy,u*sx,v*sy];
     paintClouds(brush,cols,rows,drift,lift);
+    if(area.cloudBody) {                      // a solid body under the drifting puffs, so a bank hides what lies behind it
+      brush.setTransform(1,0,0,1,0,0);
+      brush.globalCompositeOperation="destination-over";
+      brush.fillStyle=`rgba(226,236,240,${area.cloudBody})`;
+      brush.fillRect(0,0,cols,rows);
+    }
     brush.setTransform(...world);
     brush.globalCompositeOperation="destination-out";
     brush.imageSmoothingEnabled=true;

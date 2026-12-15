@@ -7,19 +7,51 @@ const World = (() => {
   const rise = Math.sqrt(1 - slope * slope);
   const directions = [[1, 0], [0, 1], [-1, 0], [0, -1], [1, 1], [-1, 1], [-1, -1], [1, -1]];
 
-  function routeOn({width, walkable}, from, x, y) {
-    const sx = Math.floor(from.x);
-    const sy = Math.floor(from.y);
+  function routeOn({width, walkable, sea=false, canStep, weight=1}, from, x, y) {
+    const sx = Math.floor(from.x), sy = Math.floor(from.y);
     if (!walkable(x, y)) return null;
-    const goal = y * width + x;
-    const origin = sy * width + sx;
-    const open = [{ x: sx, y: sy, distance: 0, score: 0 }];
-    const costs = new Map([[origin, 0]]);
-
+    const goal = y * width + x, origin = sy * width + sx;
+    const open = [], costs = new Map([[origin, 0]]);
+    let order=0;
+    // Keep the cheapest frontier cell at the root. Equal-cost sea routes
+    // favor the point closer to their destination across large open bays.
+    const before=(a,b)=>{
+      const delta=a.score-b.score;
+      if(!sea) return delta<0 || delta===0 && a.order<b.order;
+      return Math.abs(delta)>1e-9?delta<0:a.distance>b.distance || a.distance===b.distance && a.order<b.order;
+    };
+    function push(entry) {
+      let i=open.length;
+      open.push(entry);
+      while(i>0) {
+        const parent=(i-1)>>1;
+        if(!before(entry,open[parent])) break;
+        open[i]=open[parent]; i=parent;
+      }
+      open[i]=entry;
+    }
+    function pop() {
+      const first=open[0], last=open.pop();
+      if(!open.length) return first;
+      let i=0;
+      while(i*2+1<open.length) {
+        let child=i*2+1;
+        if(child+1<open.length && before(open[child+1],open[child])) child++;
+        if(!before(open[child],last)) break;
+        open[i]=open[child]; i=child;
+      }
+      open[i]=last;
+      return first;
+    }
+    function estimate(nx,ny) {
+      const dx=Math.abs(x-nx), dy=Math.abs(y-ny);
+      return sea ? Math.max(dx,dy)+(Math.SQRT2-1)*Math.min(dx,dy) : Math.hypot(dx,dy);
+    }
+    push({x:sx,y:sy,distance:0,score:estimate(sx,sy),order:order++});
     while (open.length) {
-      open.sort((a, b) => b.score - a.score);
-      const next = open.pop();
+      const next = pop();
       const id = next.y * width + next.x;
+      if (next.distance > costs.get(id)) continue;
       if (id === goal) {
         const path = [];
         for (let cell = next; cell.parent; cell = cell.parent) {
@@ -27,22 +59,19 @@ const World = (() => {
         }
         return path.reverse();
       }
-      if (next.distance > costs.get(id)) continue;
 
       for (const [dx, dy] of directions) {
-        const nx = next.x + dx;
-        const ny = next.y + dy;
-        if (!walkable(nx, ny)) continue;
+        const nx = next.x + dx, ny = next.y + dy;
         const diagonal = dx !== 0 && dy !== 0;
-        if (diagonal && (!walkable(next.x + dx, next.y) || !walkable(next.x, next.y + dy))) continue;
         const distance = next.distance + (diagonal ? Math.SQRT2 : 1);
         const key = ny * width + nx;
-        if (distance >= (costs.get(key) ?? Infinity)) continue;
+        if (distance >= (costs.get(key) ?? Infinity)-(sea?1e-9:0) || !walkable(nx, ny)) continue;
+        if (canStep ? !canStep(next.x,next.y,nx,ny) :
+          diagonal && (!walkable(nx,next.y) || !walkable(next.x,ny))) continue;
         costs.set(key, distance);
-        open.push({ x: nx, y: ny, parent: next, distance, score: distance + Math.hypot(x - nx, y - ny) });
+        push({x:nx,y:ny,parent:next,distance,score:distance+estimate(nx,ny)*weight,order:order++});
       }
     }
-
     return null;
   }
 

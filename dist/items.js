@@ -48,7 +48,7 @@ const Items = (() => {
     },
     salvageRadar:{
       name:"Mate’s salvage radar",
-      description:"A second-hand seabed set from Hvar. Fit it to the mast from the helm of your explorer.",
+      description:"A second-hand seabed set from Mate. Fit it to the mast from the helm of your explorer.",
       icon:[
         "................",".......bb.......",".....bb..bb.....","....b..bb..b....",
         "...b..b..b..b...",".........b......",".......gg.......","..sssssggsssss..",
@@ -263,6 +263,94 @@ const Items = (() => {
       return g;
     }
   };
+  // These silhouettes are also voxelized for the dive view and the item viewer.
+  const salvageShapes={
+    amphoraSeal(g) {
+      blob(g,8,9,4.8,5.4,"aabbcde"); rect(g,6,2,4,4,"c"); rect(g,5,2,6,2,"b");
+      for(const side of [-1,1]) line(g,7+side*2,5,7+side*5,9,"d");
+      blob(g,7.5,8.5,2.5,2.55,"dggc"); line(g,6,9,8,7,"a");
+    },
+    seaGlassFlask(g) {
+      blob(g,8,10,5.4,4.5,"abbccde"); rect(g,6,3,4,5,"b"); rect(g,5,2,6,2,"d");
+      line(g,5,8,4,12,"a"); line(g,6,12,9,13,"g"); put(g,5,11,"g");
+    },
+    pilotCompass(g) {
+      blob(g,8,8.5,6.2,5.8,"bbccdde"); rect(g,6,1,4,3,"d");
+      blob(g,8,8,4.75,4.4,"caabc"); line(g,4,9,11,6,"e"); line(g,7,10,10,6,"g");
+      for(const [x,y] of [[8,4],[8,12],[4,8],[12,8]]) put(g,x,y,"d");
+    },
+    coralComb(g) {
+      rect(g,3,4,10,3,"b"); rect(g,4,3,8,1,"a");
+      for(let x=3;x<=12;x+=2) line(g,x,7,x-1,12+(x%3),"c");
+      line(g,4,5,11,5,"g"); put(g,7,4,"a");
+    },
+    chapelBell(g) {
+      blob(g,8,8,4.4,5.3,"abbccd"); rect(g,6,1,4,3,"d");
+      rect(g,3,10,10,3,"d"); rect(g,3,10,9,1,"a");
+      blob(g,8,13,5.5,2.1,"cdeee"); put(g,8,14,"g"); line(g,6,6,5,9,"a");
+    },
+    enamelReliquary(g) {
+      rect(g,3,4,10,9,"c"); rect(g,4,3,8,2,"a"); rect(g,5,5,6,6,"e");
+      line(g,5,10,10,5,"g"); line(g,6,5,10,9,"g"); blob(g,8,8,2.2,2.1,"aabc");
+      rect(g,4,12,8,1,"d");
+    },
+    leadSounder(g) {
+      for(let y=4;y<14;y++) rect(g,5-(y>8?1:0),y,y>8?8:6,1,y%4?"c":"d");
+      blob(g,8,3.1,2.5,2.6,"bcd",(x,y,dx,dy)=>dx*dx+dy*dy>.28);
+      line(g,6,5,5,12,"a"); line(g,6,11,10,11,"g"); rect(g,5,13,6,1,"e");
+    },
+    pearlEarring(g) {
+      blob(g,8,7,5.1,5.4,"abccd",(x,y,dx,dy)=>dx*dx+dy*dy>.43);
+      blob(g,8,11,3.3,3.4,"aabggd"); put(g,6,9,"a");
+    },
+    shipLantern(g) {
+      rect(g,4,5,8,8,"d"); rect(g,5,6,6,6,"g"); rect(g,7,6,2,5,"a");
+      rect(g,5,4,6,2,"c"); blob(g,8,3,2.8,2.5,"bcde",(x,y,dx,dy)=>dx*dx+dy*dy>.3);
+      rect(g,3,12,10,2,"c"); line(g,4,6,4,11,"b"); line(g,10,6,10,11,"e");
+    },
+    glazedTile(g) {
+      rect(g,2,3,12,10,"d"); rect(g,3,4,10,8,"b"); rect(g,12,3,2,3,".");
+      for(const [x,y] of [[7,5],[7,10],[4,8],[10,8]]) blob(g,x+.5,y+.5,1.7,1.55,"ccgge");
+      blob(g,8,8,2.2,2.1,"gaabc"); line(g,4,4,10,4,"a");
+    },
+    silverCup(g) {
+      blob(g,7.5,7,5,4.9,"aabccd"); rect(g,6,9,3,4,"d"); rect(g,4,13,7,2,"b");
+      blob(g,11.5,7,3.1,3.15,"cdd",(x,y,dx,dy)=>dx*dx+dy*dy>.45 && x>10);
+      blob(g,7.1,4.2,4.5,1.55,"bbdde"); line(g,5,7,6,10,"a"); put(g,6,7,"g");
+    },
+    bronzeAstrolabe(g) {
+      blob(g,8,8.7,6.25,5.65,"abccde"); rect(g,6,1,4,3,"c");
+      blob(g,8,8.5,4.85,4.6,"eeddcc");
+      for(const [x,y] of [[5,5],[10,5],[12,8],[8,12],[4,9]]) put(g,x,y,"a");
+      line(g,4,10,11,6,"g"); line(g,7,5,9,11,"b"); put(g,8,8,"a");
+    },
+    ivoryGamePiece(g) {
+      blob(g,8,7,3.6,5.2,"aabbccd"); blob(g,8,11.4,5.5,2.8,"bbcde");
+      line(g,6,8,10,8,"g"); rect(g,6,4,4,1,"d"); put(g,6,5,"a"); put(g,9,5,"a");
+    },
+    rubySignet(g) {
+      blob(g,8,9,5.7,5.2,"abccde",(x,y,dx,dy)=>dx*dx+dy*dy>.49);
+      blob(g,8,5,4.2,3.7,"bbccdd");
+      blob(g,8,5,2.9,2.4,"aagggd");
+      line(g,7,4,9,4,"a"); put(g,8,6,"e");
+    }
+  };
+  const artifacts=[
+    ["amphoraSeal","Stamped amphora","Common","The clay still bears a wine merchant’s seal.",["e8b48b","ca8c66","a85c45","783b32","3d2929","e2b46f","281b21"]],
+    ["seaGlassFlask","Sea-green perfume flask","Rare","A trail of tiny air bubbles runs through this hand-blown glass.",["e5fff0","9be1c0","55af9f","3e7f7d","204c55","f2fff0","112b30"]],
+    ["pilotCompass","Pilot’s pocket compass","Rare","The needle swings freely in its brass case.",["fff1c8","d2be80","a59357","7c6239","433523","b94e47","29241e"]],
+    ["coralComb","Coral hair comb","Rare","Five carved teeth survive on this rose-colored comb.",["ffbba8","e98a79","c76b66","985052","593c45","ffe4c4","351f2b"]],
+    ["chapelBell","Wreck chapel bell","Rare","A cross sits above the inscription on this small bronze bell.",["e0d596","c5b278","90925b","6a7855","414b3d","cbb17b","243238"]],
+    ["enamelReliquary","Blue enamel reliquary","Mythic","A gold knot closes a casket lined in lapis enamel.",["fae6a9","cdb475","9c8459","73644b","234565","77c2d6","202837"]],
+    ["leadSounder","Lead sounding weight","Common","The hollow base once held tallow to sample the seabed.",["c0cbd3","9ca9b4","72818d","53636d","36444b","b1d6c9","233137"]],
+    ["pearlEarring","Adriatic pearl earring","Mythic","An iridescent pearl hangs from a worked gold loop.",["fff8dc","ead7ac","ceac6a","9e8455","635442","b7ced2","382e2e"]],
+    ["shipLantern","Bullseye ship lantern","Rare","Salt has clouded its thick amber lens.",["fff0b5","d3b787","a18762","6c5a47","3c3531","d9a252","251e22"]],
+    ["glazedTile","Cobalt rosette tile","Common","A chipped tile with a blue flower painted under its glaze.",["fff2db","e0d4ba","8bb3cc","9e826a","365f86","406d9f","35292e"]],
+    ["silverCup","Engraved silver cup","Rare","A ring of vines circles the bowl and its curled handle.",["f5faf4","d9e3df","a9babc","778d91","455a60","9ae0cb","26383e"]],
+    ["bronzeAstrolabe","Mariner’s astrolabe","Mythic","The openwork rete still turns against the engraved bronze plate.",["fff0b4","d9c181","b1a16a","847853","504d41","e4b66b","332d2a"]],
+    ["ivoryGamePiece","Carved game piece","Rare","A tiny ivory figure with ink still caught in the cut lines.",["fff6db","e5d8b6","c1b491","8d876e","595746","996659","282b27"]],
+    ["rubySignet","Ruby merchant’s signet","Mythic","A ship and a crescent are cut into its red seal stone.",["ffd5bf","deba77","b39357","796444","533c36","a63750","30212c"]]
+  ];
   const finds=[
     ["salvageWasher","Bent iron washer","Common","Worth little more than the rust on it.",{a:"#d6cfc0",b:"#a9a69e",c:"#797772",d:"#a8643a",e:"#7a4a30",g:"#d9944f",o:"#1d1614"}],
     ["romanCoin","Bronze as","Common","A bronze coin bearing a worn laurel crown.",{a:"#fff0b8",b:"#e6bd62",c:"#bf8a3c",d:"#8d5f28",e:"#5e3d1d",g:"#6fae8b",o:"#2b1a0e"}],
@@ -272,16 +360,23 @@ const Items = (() => {
     ["romanCameo","Emerald sea cameo","Mythic","Green stone carved with a sea god and two dolphins.",{a:"#d6ffe9",b:"#59d6a2",c:"#2ba474",d:"#16704f",e:"#0b412f",g:"#e5c36a",o:"#08241b"}],
     ["romanMask","Gilded theatre mask","Mythic","Gilded bronze, with the fierce expression of a Roman stage mask.",{a:"#fff4b8",b:"#f4cf58",c:"#cf9d34",d:"#946a22",e:"#2c1b0a",g:"#b03030",o:"#3a2410"}]
   ];
-  for(const [id,name,rarity,description,palette] of finds) {
-    const rows=outline(drawers[id]());
+  function addFind(id,name,rarity,description,palette,rows) {
+    const colors=Object.fromEntries(Object.entries(palette).map(([ink,value])=>[
+      ink,material(value.match(/\w{2}/g).map(hex=>parseInt(hex,16)))
+    ]));
     catalog[id]={name,rarity,description,icon:rows,palette,
       ground(mesh,x,y) {
-        const rgb=value=>value.match(/\w{2}/g).map(hex=>parseInt(hex,16));
         rows.forEach((row,b)=>[...row].forEach((pixel,a)=>{
-          if(pixel!=="." && palette[pixel]) World.box(mesh,x+(a-7.5)*.028,y+(b-7.5)*.028,.04+(pixel==="a"?.02:0),.028,.028,.06,
-            material(rgb(palette[pixel])));
+          if(colors[pixel]) World.box(mesh,x+(a-7.5)*.028,y+(b-7.5)*.028,.04+(pixel==="a"?.02:0),.028,.028,.06,colors[pixel]);
         }));
       }};
+  }
+  for(const [id,name,rarity,description,palette] of finds)
+    addFind(id,name,rarity,description,palette,outline(drawers[id]()));
+  for(const [id,name,rarity,description,colors] of artifacts) {
+    const palette=Object.fromEntries([..."abcdego"].map((key,i)=>[key,"#"+colors[i]]));
+    const g=canvas16(); salvageShapes[id](g);
+    addFind(id,name,rarity,description,palette,outline(g));
   }
   const ids=Object.keys(catalog);
   // A fresh inventory: every known item at zero.

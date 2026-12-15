@@ -1,4 +1,4 @@
-"""An island fire calls the water bomber: taxi, takeoff, sea scoop, drop, landing, and a cooler fire."""
+"""A woodland fire calls the water bomber: taxi, takeoff, sea scoop, drop, landing, and a cooler fire."""
 from playwright.sync_api import sync_playwright
 from browser_input import ENTRY, PROBE
 
@@ -15,9 +15,9 @@ def exercise(page):
     page.wait_for_timeout(9000)
     assert page.evaluate("()=>Canadair.unit.state")=="parked"
     page.evaluate("()=>{Emergency.fires.length=0;Emergency.incidents.length=0}")
-    # An island fire does.
-    page.evaluate("""()=>{const x=30,y=240;Emergency.report(Split,{x,y,level:3,wide:3,z:.5,fuel:()=>true,
-      spots:[{x,y},{x:x+2,y:y+1},{x:x-2,y},{x:x+1,y:y-2}]});window.seen=new Set();
+    # A woodland fire does.
+    page.evaluate("""()=>{const x=-559,y=111;Emergency.report(Split,{x,y,level:3,wide:3,z:.5,wildfire:true,fuel:()=>true,
+      spots:[{x,y},{x:x+2,y:y+1},{x:x-2,y},{x:x+1,y:y-2}].map(p=>({...p,kind:"wildfire"}))});window.seen=new Set();
       setInterval(()=>{seen.add(Canadair.unit.state+(Canadair.unit.scooping?":scoop":"")+(Canadair.unit.doors>.5?":drop":""))},50)}""")
     page.wait_for_function("seen.has('taxi') && seen.has('takeoff') && seen.has('fly:scoop') && seen.has('fly:drop')"
                            " && seen.has('rollout') && seen.has('taxiin')",timeout=240000)

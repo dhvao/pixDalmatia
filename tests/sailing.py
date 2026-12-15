@@ -9,22 +9,6 @@ def chart(page,name,action):
     page.get_by_role("button",name=action,exact=True).click()
 
 
-def chart_point(page,x,y):
-    page.locator("#map-toggle").click()
-    zoom_out=page.get_by_role("button",name="Zoom map out")
-    while zoom_out.is_enabled():
-        zoom_out.click()
-    # Preserve the requested chart tile even when a phone packs two tiles
-    # into one physical pixel. Use the same pointer handler as a chart tap.
-    page.locator("#minimap").evaluate("""(m,[x,y])=>{
-        const b=m.getBoundingClientRect(), s=Math.min((m.width-20)/Split.width,(m.height-18)/Split.height);
-        const clientX=b.x+((m.width-Split.width*s)/2+(x+.5-Split.west)*s)*b.width/m.width;
-        const clientY=b.y+((m.height-Split.height*s)/2+(y+.5-Split.north)*s)*b.height/m.height;
-        for(const type of ['pointerdown','pointerup'])
-            m.dispatchEvent(new PointerEvent(type,{clientX,clientY,button:0,bubbles:true,cancelable:true}));
-    }""",[x,y])
-
-
 def exercise(page):
     errors=[]
     page.on("pageerror",lambda error:errors.append(str(error)))
@@ -49,8 +33,8 @@ def exercise(page):
     page.get_by_role("button",name="Board cruise ship").click()
     page.evaluate("""()=>{window.mooring={x:vessel.x,y:vessel.y};
         const model=Sailing.liner; Sailing.liner=(ship,t)=>{window.liner=ship;return model(ship,t)};}""")
-    chart(page,"Hvar harbour","Sail here")
-    page.wait_for_function("window.liner && Sailing.distance(liner,Sailing.berths[1].water)<.1",timeout=110000)
+    chart(page,"Outer Mole","Sail here")
+    page.wait_for_function("window.liner && !liner.course.length && liner.x>110",timeout=110000)
     page.get_by_role("button",name="Dock cruise ship").click()
     page.wait_for_function("!liner.afloat && Split.canTravel(hero,hero)")
     assert page.evaluate("()=>Sailing.distance(vessel,mooring)===0 && !vessel.afloat")
@@ -59,22 +43,9 @@ def exercise(page):
     page.wait_for_function("Sailing.distance(liner,Sailing.berths[0].water)<.1",timeout=110000)
     page.get_by_role("button",name="Return to small boat").click()
     page.wait_for_function("vessel.afloat && !liner.afloat && Sailing.distance(vessel,mooring)===0")
-    for name in ["St Nicholas Island","Gull Islet"]:
-        chart(page,name,"Sail here")
-        page.wait_for_function("name=>Sailing.distance(vessel,Sailing.ports.find(p=>p.name===name).water)<1",arg=name,timeout=110000)
-        page.get_by_role("button",name="Go ashore").click(timeout=110000)
-        page.wait_for_function("!vessel.afloat")
-        page.wait_for_function("name=>document.querySelector('#room-name').textContent===name",arg=name)
-        page.get_by_role("button",name="Board ship").click()
-    # Point steering is straight. Choose an offshore waypoint before turning
-    # along the coast of Gull Islet.
-    chart_point(page,117,102)
-    page.wait_for_function("Math.hypot(vessel.x-117.5,vessel.y-102.5)<.04 && !vessel.course.length",timeout=20000)
-    chart_point(page,117,115)
-    page.wait_for_function("Math.hypot(vessel.x-117.5,vessel.y-115.5)<.04 && !vessel.course.length",timeout=20000)
-    page.keyboard.press("f")
-    page.wait_for_function("!vessel.afloat && !Sailing.ports.includes(vessel.port)")
-    assert page.evaluate("()=>Split.canTravel(hero,hero) && Math.hypot(vessel.x-117.5,vessel.y-115.5)<.04")
+    chart(page,"Outer Mole","Sail here")
+    page.get_by_role("button",name="Go ashore").click(timeout=110000)
+    page.wait_for_function("!vessel.afloat && Split.canTravel(hero,hero)")
     page.get_by_role("button",name="Board ship").click()
     page.wait_for_function("vessel.afloat")
     chart(page,"Wreck of the Sirena","Sail here")
@@ -95,6 +66,6 @@ if __name__=="__main__":
         for width,height in [(1280,800),(390,844)]:
             page=browser.new_page(viewport={"width":width,"height":height})
             exercise(page)
-            print(f"Firefox {width}×{height}: cruise transfer, island landings, sinking and restart passed",flush=True)
+            print(f"Firefox {width}×{height}: cruise transfer, Split shore landings, sinking and restart passed",flush=True)
             page.close()
         browser.close()

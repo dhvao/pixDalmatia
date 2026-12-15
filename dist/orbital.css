@@ -1,0 +1,173 @@
+/* ---- the orbital chart: stone header, framed sea chart and a paper ledger, like the explorer catalogue ---- */
+.orbital-dialog {
+  width: min(46rem, calc(100% - 1.2rem));
+  max-height: min(92dvh, 50rem);
+  margin: auto;
+  padding: 0;
+  overflow: hidden;
+  border: 1.5px solid var(--bronze);
+  border-radius: 10px;
+  color: #382f24;
+  background:
+    repeating-linear-gradient(97deg,#ffffff0d 0 2px,#00000008 2px 5px),
+    radial-gradient(ellipse at 38% 6%,#f6edd2,#e8d6ad 75%,#d8c295);
+  box-shadow: var(--plaque-rim), 0 1.5rem 4rem #020e14b3;
+  font: 500 1rem/1.42 var(--serif);
+  overscroll-behavior: contain;
+}
+.orbital-dialog[open] { display: flex; flex-direction: column; }
+.orbital-dialog::backdrop { background: #041116b8; }
+.orbital-dialog::after {
+  content: ""; flex: none; height: 1.05rem; position: relative;
+  background: linear-gradient(#a8774a,#6a4425 55%,#4a2e18); box-shadow: 0 -3px 8px #0005, inset 0 1px #e0b37a77;
+}
+.orbital-dialog header {
+  flex: none;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: .7rem 1rem 1.1rem;
+  background: var(--key-dark) repeat-x 0 bottom / 20px 12px, linear-gradient(var(--stone-hi),var(--stone) 72%,#b0a080);
+  border-bottom: 1px solid #665031;
+}
+.orbital-origin { margin: 0; color: #665032; letter-spacing: .14em; text-transform: uppercase; font: 700 .64rem/1.5 var(--mono); }
+.orbital-dialog h2 { margin: .1rem 0 0; color: #342812; font: 600 clamp(1.35rem,4.4vw,2rem)/1.1 var(--serif); }
+.orbital-dialog p { margin: 0; }
+.orbital-dialog button, #salvage-orbital, #dive-xray {
+  min-height: 40px;
+  padding: .4rem .95rem;
+  border: 1px solid var(--bronze);
+  border-radius: 18px;
+  color: var(--parch);
+  background: linear-gradient(#2a5d68,#163a43);
+  box-shadow: 0 2px #142128;
+  font: 650 .87rem/1.1 var(--serif);
+  cursor: pointer;
+}
+.orbital-dialog button:hover:not(:disabled), #salvage-orbital:hover, #dive-xray:hover:not(:disabled) { background: linear-gradient(#376878,#214550); border-color: var(--bronze-hi); }
+.orbital-dialog button:disabled, #dive-xray:disabled { cursor: default; opacity: .55; }
+.orbital-dialog button:focus-visible, #salvage-orbital:focus-visible, #dive-xray:focus-visible { outline: 2px solid #f4ce8b; outline-offset: 2px; }
+#orbital-close { width: 44px; min-width: 44px; padding: 0; border-radius: 50%; font: 600 1.25rem/1 var(--serif); }
+#orbital-canvas {
+  display: block; flex: none; width: calc(100% - 2rem); height: auto; margin: .9rem 1rem 0;
+  image-rendering: pixelated; background: #102f36;
+  border: 3px solid #8a6630; border-radius: 8px;
+  box-shadow: inset 0 0 0 2px #0b2329, 0 3px 0 #6b4f26, 0 6px 10px #3a2a1033;
+}
+.orbital-dialog[data-mode="chart"] #orbital-canvas { cursor: crosshair; }
+.orbital-caption { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: grid; gap: .7rem; padding: .8rem 1rem 1rem; scrollbar-width: thin; scrollbar-color: #9d753e #e4d2a9; }
+.orbital-caption > p { color: #544734; font: .95rem/1.4 var(--serif); }
+#orbital-progress { width: 100%; height: 7px; accent-color: #8a6630; }
+#orbital-advance { justify-self: end; }
+#orbital-report { display: none; }
+.orbital-dialog[data-mode="chart"] #orbital-report { display: grid; gap: .7rem; }
+.orbital-dialog[data-mode="chart"] :is(#orbital-advance, #orbital-progress) { display: none; }
+#orbital-returns { display: flex; flex-wrap: wrap; gap: .35rem .45rem; }
+.orbital-dialog #orbital-returns button {
+  min-height: 34px; padding: .25rem .75rem; text-align: left; box-shadow: none;
+  border: 1.5px solid #a98d58; border-radius: 10px; background: linear-gradient(#f6ebcb,#e5d3a6); color: #4a3a22; font: 600 .82rem/1.15 var(--serif);
+}
+.orbital-dialog #orbital-returns button:hover { background: linear-gradient(#fbf2d6,#ecdcb2); border-color: #8a6630; }
+.orbital-dialog #orbital-returns button[data-deep="true"] { color: #7a4a14; }
+.orbital-dialog #orbital-returns button[data-deep="true"]::before { content: "◆ "; color: #c98a2c; }
+.orbital-dialog #orbital-returns button[aria-pressed="true"] { background: #bc914c3a; border-color: #5e431d; color: #2e2210; box-shadow: inset 0 0 0 1px #5e431d55; }
+.orbital-tools { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; }
+#orbital-reading { flex: 1 1 160px; color: #61482b; font: 600 .74rem/1.35 var(--mono); }
+.orbital-dialog #orbital-rescan { background: linear-gradient(#f6ebcb,#e1ce9e); color: #4a3a22; border-color: #8a6630; box-shadow: 0 2px #a8895a; }
+.orbital-dialog #orbital-rescan:hover:not(:disabled) { background: linear-gradient(#fbf2d6,#ead9ab); }
+#dive-xray[aria-pressed="true"] { color: #103934; background: #a4f6dd; }
+#dive-xray-value { font-variant-numeric: tabular-nums; }
+@media (max-width: 550px) {
+  .orbital-dialog header { padding: .6rem .8rem .95rem; }
+  .orbital-caption { padding: .7rem .8rem .9rem; }
+  #orbital-canvas { width: calc(100% - 1.6rem); margin: .7rem .8rem 0; }
+  .orbital-dialog button, #dive-xray { min-height: 44px; }
+}
+.orbital-upgrade .upgrade-info p { margin: 4px 0 0; }
+#orbital-action::before {
+  background:
+    linear-gradient(#543925 0 0) center 45% / 3px 3px no-repeat,
+    linear-gradient(#6d4b30 0 0) center 50% / 6px 14px no-repeat,
+    linear-gradient(140deg, transparent 49%, #6d4b30 50%) left 9px top 14px / 4px 6px no-repeat,
+    linear-gradient(220deg, transparent 49%, #6d4b30 50%) right 9px top 14px / 4px 6px no-repeat,
+    radial-gradient(circle at 36% 30%,#ffeab8,#cf9c4e 70%,#9b6c2e);
+}
+#orbital-action::after {
+  content: "F";
+  padding: 2px 6px;
+  border: 1px solid #d8b06a80;
+  border-radius: 5px;
+  background: #00000040;
+  color: var(--bronze-hi);
+  font: 700 10px/1.3 var(--mono);
+}
+
+#orbital-cinematic {
+  position: absolute;
+  z-index: 28;
+  inset: auto 0 0;
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 clamp(12px, 3vw, 36px) 14px;
+  pointer-events: none;
+}
+#orbital-cinematic[hidden] { display: none; }
+.orbital-plate {
+  min-width: min(21rem, 100%); max-width: min(30rem, 100%);
+  padding: .55rem .9rem .6rem;
+  color: var(--parch);
+  background: var(--plaque);
+  border: 1px solid var(--bronze);
+  border-radius: 8px;
+  box-shadow: var(--plaque-rim);
+}
+.orbital-plate small { display: block; color: var(--bronze); font: 700 .6rem/1.4 var(--mono); letter-spacing: .16em; text-transform: uppercase; }
+#orbital-cinematic strong { display: block; margin-top: .1rem; color: var(--bronze-hi); font: 650 clamp(1.1rem, 3vw, 1.7rem)/1.1 var(--serif); text-shadow: 0 1px 3px #000a; }
+#orbital-cinematic p { margin: .2rem 0 0; color: var(--parch); font: italic 500 .95rem/1.3 var(--serif); }
+#orbital-cinematic p#orbital-telemetry { margin-top: .3rem; padding-top: .3rem; border-top: 1px solid #d8b06a40; color: #9de9c5; font: 600 .68rem/1.3 var(--mono); font-style: normal; letter-spacing: .06em; min-height: 1.2em; }
+#orbital-skip, #resnik-sign {
+  pointer-events: auto;
+  cursor: pointer;
+  color: var(--parch);
+  border: 1.5px solid var(--bronze);
+  background: linear-gradient(#2a5d68,#163a43);
+  box-shadow: 0 2px 0 #142128;
+}
+#orbital-skip { flex: none; min-height: 42px; padding: .4rem 1rem; border-radius: 22px; font: 650 .87rem/1.1 var(--serif); }
+#orbital-skip:hover { background: linear-gradient(#376878,#214550); border-color: var(--bronze-hi); }
+#orbital-skip kbd { margin-left: .35rem; padding: 2px 6px; border: 1px solid #d8b06a80; border-radius: 5px; background: #00000040; color: var(--bronze-hi); font: 700 .62rem/1.3 var(--mono); }
+#resnik-sign {
+  position: absolute;
+  z-index: 4;
+  transform: translate(-50%,-100%);
+  min-width: 140px;
+  min-height: 42px;
+  padding: .3rem .8rem .35rem;
+  border-radius: 8px;
+  background: var(--plaque);
+  box-shadow: var(--plaque-rim), 0 0 14px #ffce6840;
+}
+#resnik-sign strong, #resnik-sign small { display: block; }
+#resnik-sign strong { color: var(--bronze-hi); font: 650 .85rem/1.1 var(--serif); }
+#resnik-sign small { margin-top: 3px; color: var(--bronze); font: 700 .58rem/1.1 var(--mono); letter-spacing: .12em; text-transform: uppercase; }
+#resnik-sign::after {
+  content: "";
+  position: absolute;
+  left: calc(50% - 5px);
+  bottom: -6px;
+  width: 9px;
+  height: 9px;
+  transform: rotate(45deg);
+  background: #0e2930;
+  border: 0 solid var(--bronze);
+  border-width: 0 1px 1px 0;
+}
+#resnik-sign[data-phase="ready"] { border-color: #b8e6b9; box-shadow: var(--plaque-rim), 0 0 16px #99f2b866; }
+#resnik-sign[data-phase="ready"] small { color: #b8f0c4; }
+#resnik-sign[data-phase="ready"]::after { border-color: #b8e6b9; }
+#resnik-route::before { width: 12px; height: 12px; margin: 0 8px; background: #ffd887; box-shadow: 0 0 9px #ffce737d; }
+.orbital-playing :is(.hud-top,.hud-actions,.hud-debug,.map-panel,#resnik-sign,#player-label,#departure-sign,#garage-entrance,.salvage-surface,.salvage-toast) { visibility: hidden; }
+@media (max-width: 620px) { #orbital-skip kbd { display: none; } .orbital-plate { min-width: 0; } #orbital-cinematic { padding-bottom: 8px; } }

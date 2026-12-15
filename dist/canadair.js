@@ -44,10 +44,13 @@ const Canadair=(()=>{
   // The tallest thing in every two-tile square, worked out a few hundred
   // objects at a time while the aircraft stands.
   const CELL=2, cellKey=(x,y)=>Math.floor(y/CELL)*4001+Math.floor(x/CELL);
-  function scanHeights(area) {
+  // `heightOf` reads an object's height straight from the packed mesh. Measuring
+  // an object through the demolition stats works out its materials and cracks
+  // too, which cost a frame 20-50 ms at 220 objects a frame on today's map.
+  function scanHeights(area,heightOf) {
     const state=Demolition.stateOf(area), list=state.objects;
-    for(let n=0;n<220 && hscan.i<list.length;n++,hscan.i++) {
-      const o=list[hscan.i], H=Demolition.statsOf(state,Demolition.infoOf(state,hscan.i)).H;
+    for(let n=0;n<(heightOf?600:60) && hscan.i<list.length;n++,hscan.i++) {
+      const o=list[hscan.i], H=heightOf ? heightOf(hscan.i) : Demolition.statsOf(state,Demolition.infoOf(state,hscan.i)).H;
       if(!(H>1.2)) continue;
       for(let y=Math.floor(o.y/CELL);y<=Math.floor((o.y+o.d)/CELL);y++)
         for(let x=Math.floor(o.x/CELL);x<=Math.floor((o.x+o.w)/CELL);x++) {
@@ -337,11 +340,11 @@ const Canadair=(()=>{
     }
   }
 
-  function step(dt,area,{calm=false,avoid=()=>[],hold=false}={}) {
+  function step(dt,area,{calm=false,avoid=()=>[],hold=false,heightOf=null}={}) {
     if(area!==Split) return;
     clock+=dt;
     if(!scan?.done) scanSome(area);
-    if(!hscan.done) scanHeights(area);
+    if(!hscan.done) scanHeights(area,heightOf);
     stepWater(dt,area,calm);
     if(unit.state==="parked") {
       cooldown-=dt;

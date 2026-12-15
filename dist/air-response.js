@@ -11,7 +11,7 @@ const AirResponse=(()=>{
   let elapsed=0;
 
   function reset() {
-    aircraft.splice(0,aircraft.length,{...home,home,aircraft:true,response:true,state:"parked",route:[],padLost:false});
+    aircraft.splice(0,aircraft.length,{...home,home,aircraft:true,response:true,state:"parked",route:[],padLost:false,hp:100});
     stories.length=0;
     fragments.length=0;
     covered.clear();
@@ -134,9 +134,22 @@ const AirResponse=(()=>{
     Object.assign(unit,{state:"grounded",access:exit});
     return exit;
   }
+  const onGround=unit=>unit.state==="parked" || unit.state==="grounded" || unit.state==="piloted" && unit.settled;
+  function blast(x,y,z,radius) {
+    const unit=current();
+    if(!onGround(unit)) return null;
+    const distance=Math.max(0,Math.hypot(x-unit.x,y-unit.y,z-unit.z)-.85);
+    if(distance>=radius) return null;
+    unit.hp-=Math.round(100*(1-Math.pow(distance/radius,1.5)));
+    if(unit.hp>0) return null;
+    const impact={x:unit.x,y:unit.y,z:unit.z,occupied:unit.state==="piloted"};
+    destroy();
+    return impact;
+  }
   // The helicopter is lost where it stands, for instance with a sinking ship.
   function destroy() {
     const unit=current(), {x,y}=unit, z=Math.max(unit.z,.2);
+    if(unit.state==="disabled") return;
     for(let i=0;i<7;i++) {
       const a=unit.angle+Math.PI+(i-3)*.32, speed=1.7+i*.52;
       fragments.push({x,y,z,angle:a,aircraft:true,response:true,fragment:i+1,age:0,
@@ -300,6 +313,6 @@ const AirResponse=(()=>{
   }
 
   reset();
-  return {aircraft,fragments,current,nearby,board,leave,destroy,pilot,reset,story,losePad,step,model,
+  return {aircraft,fragments,current,nearby,board,leave,destroy,blast,onGround,pilot,reset,story,losePad,step,model,
     get piloted(){return current().state==="piloted" || current().state==="falling" && current().occupied;}};
 })();

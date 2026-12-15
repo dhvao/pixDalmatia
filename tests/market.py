@@ -38,7 +38,7 @@ def run(browser, phone):
     page.locator(".market-item", has_text="Bronze as").click()
     page.locator(".market-item", has_text="Bronze as").click()
     page.locator("#market-sell").click()
-    assert page.evaluate("salvageTest.salvage.euros") == 36
+    assert page.evaluate("salvageTest.salvage.euros") == 10000 + 36
     assert page.locator(".bill").count() >= 3
     shot(page, f"{tag}-ana-paid")
     page.locator("#market-dialogue [data-close]").click()
@@ -54,7 +54,7 @@ def run(browser, phone):
     page.locator(".market-item", has_text="Dolphin fibula").click()
     page.locator(".market-item", has_text="Emerald sea cameo").click()
     page.locator("#market-sell").click()
-    assert page.evaluate("salvageTest.salvage.euros") == 36 + 150 + 812
+    assert page.evaluate("salvageTest.salvage.euros") == 10000 + 36 + 150 + 812
     shot(page, f"{tag}-mirko-paid")
     page.locator("#market-dialogue [data-close]").click()
     # Back out through the door, then fit an upgrade at the yard catalogue.
@@ -64,11 +64,22 @@ def run(browser, phone):
     page.evaluate("works.hero(Works.booth.x,Works.booth.y)")
     page.locator("#yard-action").click()
     page.locator("#tab-upgrades").click()
+    assert "cast off both mooring lines" in page.locator("#upgrade-lede").inner_text()
+    assert page.locator("#orbital-purchase").is_disabled()
+    assert page.locator(".upgrade", has_text="Deep sonar array").locator("button").is_disabled()
+    page.locator("#ship-catalogue [data-close]").click()
+    page.locator("#debug-explorer").click()
+    page.wait_for_function("works.great.launched && works.great.afloat")
+    page.locator("#boat-action").click()
+    page.wait_for_function("!works.great.afloat")
+    page.evaluate("works.hero(Works.booth.x,Works.booth.y)")
+    page.locator("#yard-action").click()
+    assert page.locator("#orbital-purchase").is_enabled()
     shot(page, f"{tag}-upgrades")
     page.locator(".upgrade", has_text="Deep sonar array").locator("button").click()
     assert page.evaluate("salvageTest.salvage.upgrades.sonar") == 1
     assert page.evaluate("Salvage.reach(salvageTest.salvage)") == 30
-    assert page.evaluate("salvageTest.salvage.euros") == 36 + 150 + 812 - 60
+    assert page.evaluate("salvageTest.salvage.euros") == 10000 + 36 + 150 + 812 - 60
     assert not errors, errors
     page.close()
 

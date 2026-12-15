@@ -82,7 +82,6 @@
     lantern:"Hand lantern",picigin:"Picigin ball",gelato:"Sladoled",none:"Empty hands"});
   const backs=plain({none:"Nothing",sword:"Back blade",shield:"Round shield",pack:"Rucksack",
     mandolin:"Mandolin",surf:"Surfboard",wings:"Gull wings"});
-  const companions=plain({none:"Alone",cat:"Riva cat",gull:"Gull",tovar:"Tovar (donkey)",wisp:"Wisp"});
   const auras=plain({none:"None",fireflies:"Fireflies",spray:"Sea spray",petals:"Oleander petals",embers:"Embers",stars:"Little stars"});
 
   // Field name → what the editor calls it and what it offers. The order of the
@@ -104,31 +103,30 @@
     capeColor:{label:"Cape colour",options:cloaks,swatch:entry=>entry.coat.color},
     held:{label:"In hand",options:helds},
     back:{label:"On your back",options:backs},
-    companion:{label:"Companion",options:companions},
     aura:{label:"Aura",options:auras}
   };
   const defaults={hat:"plume",outfit:"mail",cloak:"harbour",metal:"silver",boots:"iron",light:"tide",
     build:"regular",skin:"olive",hair:"short",hairColor:"umber",beard:"none",eyes:"none",
-    cape:"none",capeColor:"madder",held:"staff",back:"sword",companion:"none",aura:"none"};
+    cape:"none",capeColor:"madder",held:"staff",back:"sword",aura:"none"};
 
   // Ready-made outfits. Each is laid over the defaults.
   const preset=(label,set)=>({label,look:{...defaults,...set}});
   const presets={
     wayfarer:preset("Wayfarer",{}),
     sailor:preset("Harbour sailor",{outfit:"sailor",hat:"captain",cloak:"navy",boots:"black",hair:"short",beard:"full",
-      hairColor:"silver",held:"oar",back:"none",companion:"gull"}),
+      hairColor:"silver",held:"oar",back:"none"}),
     legion:preset("Legionary",{outfit:"legion",hat:"galea",cloak:"madder",metal:"gold",boots:"leather",cape:"long",
       held:"sword",back:"shield"}),
     klapa:preset("Klapa singer",{outfit:"klapa",hat:"none",cloak:"madder",boots:"black",hair:"short",hairColor:"raven",
-      beard:"moustache",held:"none",back:"mandolin",companion:"cat"}),
+      beard:"moustache",held:"none",back:"mandolin"}),
     picigin:preset("Picigin summer",{outfit:"summer",hat:"straw",cloak:"coral",boots:"sand",skin:"sun",hair:"curls",
       hairColor:"straw",eyes:"shades",held:"picigin",back:"none",aura:"spray"}),
     fisher:preset("Old fisherman",{outfit:"oilskin",hat:"beanie",cloak:"ochre",boots:"black",beard:"sage",
-      hairColor:"snow",held:"rod",back:"pack",companion:"cat"}),
+      hairColor:"snow",held:"rod",back:"pack"}),
     wizard:preset("Palace wizard",{outfit:"robe",hat:"wizard",cloak:"violet",metal:"gold",light:"iris",beard:"sage",
-      hair:"long",hairColor:"silver",back:"none",companion:"wisp",aura:"stars"}),
+      hair:"long",hairColor:"silver",back:"none",aura:"stars"}),
     hiker:preset("Marjan hiker",{outfit:"folk",hat:"kapa",cloak:"laurel",boots:"leather",hair:"braids",
-      hairColor:"chestnut",held:"lantern",back:"pack",companion:"tovar",aura:"fireflies",light:"honey"})
+      hairColor:"chestnut",held:"lantern",back:"pack",aura:"fireflies",light:"honey"})
   };
 
   const pick=(field,value)=>{
@@ -164,7 +162,7 @@
       box(mesh,...pos(x*sw*swell,y*sw*swell),(z+up)*sh+bob,w*sw*swell,d*sw*swell,h*sh,mat,1,angle+turn);
     const form=(x,y,z,rings,mat,stretch=1)=>lathe(mesh,...pos(x*sw*swell,y*sw*swell),(z+up)*sh+bob,
       rings.map(([height,radius])=>[height*sh,radius*sw*swell]),8,mat,angle,stretch);
-    // Companions and drifting things keep their own size.
+    // Drifting things keep their own size.
     const free=(x,y,z,w,d,h,mat,turn=0)=>box(mesh,...pos(x,y),z,w,d,h,mat,1,angle+turn);
     const {cloth,coat}=cloaks[look.cloak];
     const light=lights[look.light].material;
@@ -581,72 +579,8 @@
       }
     }
     if (pose.bare) return mesh;
-    companion(look.companion);
     aura(look.aura);
     return mesh;
-
-    // ---- who walks beside you ------------------------------------------------
-    function companion(kind) {
-      if (kind==="none") return;
-      const hop=moving ? Math.abs(Math.sin(time*11))*.09 : 0;
-      const wag=Math.sin(time*(moving ? 14 : 5))*.07;
-      const run=moving ? Math.sin(time*11)*.07 : 0;
-      const cx=-.82, cy=-.22;
-      const big=kind==="tovar" ? 1.08 : 1.2;
-      const at=(x,y,z,w,d,h,mat)=>free(cx+x*big,cy+y*big,
-        kind==="gull" || kind==="wisp" ? z+hop+(h*big-h)/2 : z*big+hop,w*big,d*big,h*big,mat);
-      const legs=(spread,long,tall,mat)=>{
-        for (const [x,y,s] of [[-1,1,1],[1,1,-1],[-1,-1,-1],[1,-1,1]]) at(x*spread,y*long+s*run,0,.09,.09,tall,mat);
-      };
-      if (kind==="cat") {
-        const fur=dye(226,142,62), pale=dye(248,226,196);
-        legs(.08,.14,.17,fur);
-        at(0,0,.15,.24,.42,.20,fur);
-        at(0,.22,.30,.27,.24,.22,fur);
-        at(0,.34,.31,.14,.06,.10,pale);
-        for (const side of [-1,1]) {
-          at(side*.09,.22,.51,.08,.07,.11,fur);
-          at(side*.07,.35,.43,.05,.04,.05,black);
-        }
-        for (const y of [-.12,.04]) at(0,y,.345,.25,.06,.03,dye(160,86,40));
-        at(0,-.23,.28,.07,.08,.22,fur);
-        at(wag,-.27,.48,.07,.08,.20,fur);
-        at(wag*2,-.27,.66,.07,.08,.09,pale);
-      } else if (kind==="gull") {
-        const float=1.55+Math.sin(time*3)*.11, beat=Math.sin(time*(moving ? 11 : 6))*.13;
-        at(0,0,float,.22,.42,.20,white);
-        at(0,.23,float+.14,.19,.19,.18,white);
-        at(0,.38,float+.18,.07,.16,.07,yellow);
-        for (const side of [-1,1]) {
-          at(side*.21,-.02,float+.11+beat*.5,.22,.26,.06,dye(188,196,206));
-          at(side*.40,-.05,float+.12+beat,.18,.20,.05,dye(150,160,172));
-          at(side*.52,-.07,float+.13+beat*1.3,.09,.14,.05,black);
-          at(side*.085,.28,float+.25,.04,.04,.04,black);
-        }
-        at(0,-.28,float+.04,.16,.18,.08,white);
-      } else if (kind==="tovar") {
-        const fur=dye(146,134,124), pale=dye(220,210,196), mane=dye(70,62,58);
-        legs(.12,.22,.34,fur);
-        at(0,0,.32,.34,.62,.30,fur);
-        at(0,.31,.50,.20,.20,.34,fur);
-        at(0,.40,.76,.26,.34,.25,fur);
-        at(0,.60,.76,.20,.16,.17,pale);
-        for (const side of [-1,1]) {
-          at(side*.11,.33,1.00,.08,.08,.30,fur);
-          at(side*.11,.35,1.04,.04,.07,.20,pale);
-          at(side*.135,.50,.90,.04,.06,.06,black);
-          at(side*.19,-.02,.36,.11,.28,.22,straw);
-        }
-        at(0,.28,.82,.08,.20,.14,mane);
-        at(wag*.6,-.34,.30,.07,.08,.28,mane);
-        at(0,-.02,.61,.38,.30,.06,cloth);
-      } else if (kind==="wisp") {
-        const x=Math.cos(time*1.6)*.18, y=Math.sin(time*1.6)*.18, z=1.62+Math.sin(time*2.7)*.14;
-        at(x,y,z,.22,.22,.22,light);
-        at(x,y,z+.22,.10,.10,.09,white);
-        for (let i=1;i<=3;i++) at(Math.cos(time*1.6-i*.55)*.18,Math.sin(time*1.6-i*.55)*.18,z-i*.11,.14-i*.028,.14-i*.028,.11,light);
-      }
-    }
 
     function aura(kind) {
       if (kind==="none") return;

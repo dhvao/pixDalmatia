@@ -65,11 +65,40 @@ const CityPlan=(()=>{
     // Shortest open-lawn route from a tile to any tile of the target row. Bends cost extra, so the
     // paths run straight through the gaps between buildings.
     function route(from,to) {
-      const key=(x,y,h)=>x+","+y+","+h, best=new Map(), queue=[{x:from[0],y:from[1],h:4,cost:0,prev:null}];
+      // A binary heap ordered by cost, then by arrival, which is the order the
+      // old sort-and-shift loop produced (the sort was stable).
+      const heap=[];
+      const before=(a,b)=>a.cost<b.cost || a.cost===b.cost && a.seq<b.seq;
+      let seq=0;
+      const push=node=>{
+        node.seq=seq++;
+        let i=heap.push(node)-1;
+        while(i>0) {
+          const parent=(i-1)>>1;
+          if(!before(heap[i],heap[parent])) break;
+          [heap[i],heap[parent]]=[heap[parent],heap[i]]; i=parent;
+        }
+      };
+      const pop=()=>{
+        const top=heap[0], last=heap.pop();
+        if(heap.length) {
+          heap[0]=last;
+          for(let i=0;;) {
+            const l=2*i+1, r=l+1;
+            let m=i;
+            if(l<heap.length && before(heap[l],heap[m])) m=l;
+            if(r<heap.length && before(heap[r],heap[m])) m=r;
+            if(m===i) break;
+            [heap[i],heap[m]]=[heap[m],heap[i]]; i=m;
+          }
+        }
+        return top;
+      };
+      const key=(x,y,h)=>x+","+y+","+h, best=new Map();
+      push({x:from[0],y:from[1],h:4,cost:0,prev:null});
       best.set(key(from[0],from[1],4),0);
-      while(queue.length) {
-        queue.sort((a,b)=>a.cost-b.cost);
-        const cur=queue.shift();
+      while(heap.length) {
+        const cur=pop();
         if(cur.y===to[1]) {
           const path=[];
           for(let n=cur;n;n=n.prev) path.push([n.x,n.y]);
@@ -80,7 +109,7 @@ const CityPlan=(()=>{
           if(!"gp".includes(tile(x,y))) continue;
           const cost=cur.cost+1+(cur.h!==4 && cur.h!==h?4:0), id=key(x,y,h);
           if(best.has(id) && best.get(id)<=cost) continue;
-          best.set(id,cost); queue.push({x,y,h,cost,prev:cur});
+          best.set(id,cost); push({x,y,h,cost,prev:cur});
         }
       }
       return [];

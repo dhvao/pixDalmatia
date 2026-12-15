@@ -6,7 +6,7 @@
 // pula-stage.js.
 const Pula=(()=>{
   const {noise}=World;
-  const {box,surface,lathe,within,sheet,skirt,ribbon,walk,soft,inside,lineDistance,mat}=PulaKit;
+  const {box,surface,lathe,within,sheet,skirt,ribbon,walk,soft,inside,lineDistance,lineNear,mat}=PulaKit;
   const P=PulaPlan;
   const {width,height,arena,machine,theatre,great,hill,coast,islets,elevation}=P;
   const west=0, north=0;
@@ -32,14 +32,14 @@ const Pula=(()=>{
       const q=P.quay;
       if(px>q.x && px<q.x+q.w && py>q.y && py<q.y+q.d) c="k";
     }
-    if(P.moles.some(m=>lineDistance(m.points,px,py)<=m.width/2)) c="k";
+    if(P.moles.some(m=>lineNear(m.points,px,py,m.width/2))) c="k";
     if(Math.hypot(px-machine.x,py-machine.y)<=machine.r) c="q";
     if(P.piers.some(([l,t,w,d])=>px>l && px<l+w && py>t && py<t+d) && (c==="~" || c==="o")) c="w";
     if(c==="~") return c;
     // The hill: stairs up its terraces, stone faces everywhere else.
     if(P.onStairs(px,py)) c="p";
     else if(P.retaining(px,py)) c="m";
-    if(lineDistance(P.wallLine,px,py,true)<1.15 && !P.inGate(px,py,-.2)) c="m";
+    if(lineNear(P.wallLine,px,py,1.15,true,true) && !P.inGate(px,py,-.2)) c="m";
     // The Small Theatre.
     if(theatre.has(px,py)) {
       const dx=px-theatre.x, dy=py-theatre.y, d=Math.hypot(dx,dy);
@@ -57,7 +57,7 @@ const Pula=(()=>{
     if(out<-.2) c="a";
     else if(out<arena.outer+.2) c=arena.gate.has(px,py) ? "j" : "m";
     // Nobody walks on into the cloud.
-    if("pqyrdkw".includes(c) && P.veil(px,py)>2.5) c="o";
+    if("pqyrdkw".includes(c) && P.veilAbove(px,py,2.5)) c="o";
     return c;
   };
   for(let y=0;y<height;y++) for(let x=0;x<width;x++) grid[y][x]=code(x,y);
@@ -93,7 +93,7 @@ const Pula=(()=>{
     }
   }
   // Deep in the cloud there is nothing to see, and the map shows it so.
-  for(let y=0;y<height;y++) for(let x=0;x<width;x++) if(P.veil(x+.5,y+.5)>5) set(x,y," ");
+  for(let y=0;y<height;y++) for(let x=0;x<width;x++) if(P.veilAbove(x+.5,y+.5,5)) set(x,y," ");
   const rows=grid.map(row=>row.join(""));
   const tile=(x,y)=>rows[y]?.[x] ?? " ";
   // As built, to put it all back.
@@ -474,7 +474,7 @@ const Pula=(()=>{
     for(let y=0;y<height;y++) for(let x=0;x<width;x++) {
       if(!"mhc".includes(grid[y][x]) || taken.has(y*width+x)) continue;
       const px=x+.5, py=y+.5;
-      if(P.retaining(px,py) && lineDistance(P.wallLine,px,py,true)>=1.15) continue;
+      if(P.retaining(px,py) && !lineNear(P.wallLine,px,py,1.15,true,true)) continue;
       let best=null, d=2.4;
       for(const o of owners) {
         if(Math.abs(o.x+o.w/2-px)>22 || Math.abs(o.y+o.d/2-py)>22) continue;

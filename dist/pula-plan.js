@@ -20,7 +20,7 @@
 // · d garden · k quay · w pier planks · j gate passage · ~ sea · m wall, cliff
 // or stands · h house · c solid thing · o land nobody can stand on
 const PulaPlan=(()=>{
-  const {inside,lineDistance,ragged,upward,walk,soft}=PulaKit;
+  const {inside,lineDistance,lineNear,ragged,upward,walk,soft}=PulaKit;
   const {noise}=World;
   const width=208, height=206;
   const TAU=Math.PI*2, clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,v));
@@ -47,6 +47,8 @@ const PulaPlan=(()=>{
   // Ground that can be walked and built on.
   const onLand=(x,y)=>inside(coast,x,y) || inside(uljanik.points,x,y);
   const shoreDistance=(x,y)=>Math.min(lineDistance(coast,x,y,true),lineDistance(uljanik.points,x,y,true));
+  // `shoreDistance(x,y)<limit` (or `<=`), without measuring the whole shore.
+  const shoreWithin=(x,y,limit,strict=true)=>lineNear(coast,x,y,limit,true,strict) || lineNear(uljanik.points,x,y,limit,true,strict);
 
   // ---- the cloud line ------------------------------------------------------------
   // What lies inside is in clear air; outside it the cloud closes over land and sea.
@@ -58,6 +60,15 @@ const PulaPlan=(()=>{
   function veil(x,y) {
     const d=lineDistance(clearing,x,y,true);
     return Math.max(0,(inside(clearing,x,y)?-d:d)+(soft(x/8,y/8,72)-.5)*6+(soft(x/3.5,y/3.5,73)-.5)*2);
+  }
+  // `veil(x,y)>level`, deciding from the noise and the side of the line first and
+  // measuring the distance only when it can matter.
+  function veilAbove(x,y,level) {
+    const wobble=(soft(x/8,y/8,72)-.5)*6+(soft(x/3.5,y/3.5,73)-.5)*2, room=wobble-level;
+    // Inside the line the veil thins with distance: it is above `level` only
+    // within `room` of the line. Outside, only beyond `-room` of it.
+    if(inside(clearing,x,y)) return room>0 && lineNear(clearing,x,y,room,true,true);
+    return room>0 || !lineNear(clearing,x,y,-room,true,false);
   }
 
   // ---- the water's edge ------------------------------------------------------------
@@ -250,7 +261,7 @@ const PulaPlan=(()=>{
   road([[143.6,103.8],[136,101],[133,100]],3.4);
   road([[132,146.5],[127,140],[124,137]],3.6);
   road([[93,158],[95,143]],3.2);
-  const roadAt=(x,y,pad=0)=>roads.find(({points,width})=>lineDistance(points,x,y)<=width/2+pad);
+  const roadAt=(x,y,pad=0)=>roads.find(({points,width})=>lineNear(points,x,y,width/2+pad));
 
   // Paved squares: [x, y, w, d, kind].
   const squares=[
@@ -467,7 +478,7 @@ const PulaPlan=(()=>{
   const buildable=(x,y)=>!taken.has(y*1000+x) && onLand(x+.5,y+.5) && !retaining(x+.5,y+.5) &&
     !onStairs(x+.5,y+.5) && !roadAt(x+.5,y+.5,0) && !theatre.has(x+.5,y+.5,1) && !inGate(x+.5,y+.5,1) &&
     Math.hypot(x+.5-great.x,y+.5-great.y)>great.outer+1.8 &&
-    lineDistance(wallLine,x+.5,y+.5,true)>1.5 && arena.out(x+.5,y+.5)>arena.outer+1;
+    !lineNear(wallLine,x+.5,y+.5,1.5,true) && arena.out(x+.5,y+.5)>arena.outer+1;
   function tryHouse(cx,cy,w,d,angle,low,seed) {
     const o={x:cx-w/2,y:cy-d/2,w,d,angle};
     if(!footprint(o,.12).every(([x,y])=>buildable(x,y))) return false;
@@ -509,10 +520,10 @@ const PulaPlan=(()=>{
   for(let gy=2;gy<height-2;gy+=2.7) for(let gx=2;gx<width-2;gx+=2.7) {
     const n=noise(Math.round(gx*7),Math.round(gy*7),301), m=noise(Math.round(gx*7),Math.round(gy*7),302);
     const x=Math.floor(gx+(n-.5)*2.2), y=Math.floor(gy+(m-.5)*2.2);
-    if(!open(x,y,0) || shoreDistance(x+.5,y+.5)<1.3 || inside(uljanik.points,x+.5,y+.5)) continue;
+    if(!open(x,y,0) || shoreWithin(x+.5,y+.5,1.3) || inside(uljanik.points,x+.5,y+.5)) continue;
     // Nothing deep in the cloud, where it would never be seen.
     const hidden=veil(x+.5,y+.5);
-    if(hidden>10 || shoreDistance(x+.5,y+.5)<2.6 && beachAt(x+.5,y+.5,2.6)) continue;
+    if(hidden>10 || shoreWithin(x+.5,y+.5,2.6) && beachAt(x+.5,y+.5,2.6)) continue;
     const town=inTown(x+.5,y+.5), pick=noise(x,y,303), variant=Math.floor(noise(x,y,304)*1000);
     let type=null;
     if(town) {
@@ -550,7 +561,7 @@ const PulaPlan=(()=>{
     for(let k=0;k<rows;k++) {
       let x=x0;
       while(x<x0+w) {
-        if(open(x,y0+k*2,0) && shoreDistance(x+.5,y0+k*2+.5)>1.5) { place("vine",x,y0+k*2,1,1,x+k); taken.add((y0+k*2)*1000+x); }
+        if(open(x,y0+k*2,0) && !shoreWithin(x+.5,y0+k*2+.5,1.5,false)) { place("vine",x,y0+k*2,1,1,x+k); taken.add((y0+k*2)*1000+x); }
         x++;
       }
     }
@@ -561,7 +572,7 @@ const PulaPlan=(()=>{
     walk(points,7.5).forEach(({x,y,angle},i)=>{
       for(const side of i%2?[1]:[-1]) {
         const px=Math.floor(x-Math.sin(angle)*side*(width/2+1.1)), py=Math.floor(y+Math.cos(angle)*side*(width/2+1.1));
-        if(inTown(px+.5,py+.5) || !open(px,py,0) || shoreDistance(px+.5,py+.5)<1.3) continue;
+        if(inTown(px+.5,py+.5) || !open(px,py,0) || shoreWithin(px+.5,py+.5,1.3)) continue;
         place("cypress",px,py,1,1,i*13); taken.add(py*1000+px);
       }
     });
@@ -569,7 +580,7 @@ const PulaPlan=(()=>{
   // Pines and cypresses on the islets.
   for(const islet of islets) for(let i=0;i<islet.r*islet.r*.55;i++) {
     const x=Math.floor(islet.x+(noise(i,islet.x,311)-.5)*islet.r*1.7), y=Math.floor(islet.y+(noise(i,islet.y,312)-.5)*islet.r*1.6);
-    if(!inside(islet.points,x+.5,y+.5) || lineDistance(islet.points,x+.5,y+.5,true)<1.2 || taken.has(y*1000+x) ||
+    if(!inside(islet.points,x+.5,y+.5) || lineNear(islet.points,x+.5,y+.5,1.2,true,true) || taken.has(y*1000+x) ||
       roadAt(x+.5,y+.5,.6)) continue;
     taken.add(y*1000+x);
     scatter(noise(i,3,313)<.55?"pine":noise(i,3,313)<.75?"cypress":"shrub",x,y,i*7,false);
@@ -581,6 +592,6 @@ const PulaPlan=(()=>{
     put("boulder",x+nx*out-.5,y+ny*out-.5,1,1,Math.floor(noise(i,9,321)*1000),{z:0});
   }));
 
-  return {width,height,coast,islets,clearing,veil,shores,beachAt,onLand,shoreDistance,arena,hill,theatre,great,elevation,retaining,onStairs,
+  return {width,height,coast,islets,clearing,veil,veilAbove,shores,beachAt,onLand,shoreDistance,shoreWithin,arena,hill,theatre,great,elevation,retaining,onStairs,
     wallLine,inTown,gates,inGate,roads,roadAt,squares,squareAt,quay,moles,piers,machine,solid,decor,flames,footprint};
 })();

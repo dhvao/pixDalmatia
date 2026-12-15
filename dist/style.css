@@ -26,11 +26,7 @@ button:focus-visible,select:focus-visible,#dungeon:focus-visible {outline:2px so
   border:1px solid #685e48;box-shadow:2px 3px 0 #363b305c,inset 0 0 0 3px #e3d2aa}
 .map-panel button {color:inherit}
 .map-header {display:flex;align-items:center;gap:5px;margin-bottom:5px}
-#map-locate {flex:none;width:30px;height:30px;display:grid;place-items:center;border:1px solid #a89063;border-radius:5px;background:#f8eac9}
 #map-title {min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#map-locate:hover,#map-locate[data-away] {background:#dce5cd;color:#22574e}
-#map-locate span {width:13px;height:13px;border:1px solid currentColor;border-radius:50%;position:relative}
-#map-locate span::after {content:"";position:absolute;inset:3px;border-radius:50%;background:currentColor}
 #map-toggle {display:flex;align-items:center;justify-content:space-between;width:100%;background:none;border:0;padding:3px 5px;min-height:30px;text-align:left;font:italic 17px/1.1 var(--serif)}
 #minimap {display:block;width:100%;height:auto;background:#294b54;cursor:grab;touch-action:none;border-radius:4px}
 #camera-lock {width:100%;border:0;background:none;padding:5px 1px 2px;font:11px var(--mono)}

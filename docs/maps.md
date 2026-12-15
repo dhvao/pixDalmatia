@@ -1,6 +1,6 @@
 # Split street plan
 
-New games and restarts begin at the Pjaca (18,24). The 905 × 735 Split grid includes 151,885 connected mainland tiles and 6,078 island tiles. Zagreb has a separate 47 × 52 grid. +X runs east and +Y runs south on both maps. The corner chart keeps its center and zoom when enlarged. Zoom out to see regional landmarks or zoom in for local destinations. The location button centers the chart on the player.
+New games and restarts begin at the Pjaca (18,24). The 1475 × 630 Split grid has 354,615 connected walkable tiles and reaches Trogir and Čiovo by road. Zagreb has a separate 47 × 52 grid. +X runs east and +Y runs south on both maps. The corner chart keeps its center and zoom when enlarged. Zoom out to see regional landmarks or zoom in for local destinations.
 
 The design takes the palace’s four gates and crossing streets, the Peristil and the octagonal cathedral from the historic centre. The play map shortens the routes between the Pjaca, Pazar and Riva. Building footprints, housing blocks, piers and boats are composed for the game’s scale. [Visit Split’s palace guide](https://visitsplit.com/en/448/diocletian-palace) · [Cathedral of Saint Domnius](https://visitsplit.com/en/527/cathedral-of-saint-domnius)
 
@@ -37,10 +37,7 @@ The design takes the palace’s four gates and crossing streets, the Peristil an
 | Zapadna obala | (−28,63) | Yachts lie along the palm-lined quay, facing Banovina, Pomorska privreda and the waterfront blocks. Hotel Ambasador, white with tall narrow windows and a rooftop pool, stands on the water at the eastern end. [Waterfront architecture](https://www.mdpi.com/2571-9408/8/2/79) · [Banovina](https://en.wikipedia.org/wiki/Banovina_Palace_(Split)) |
 | Zvončac and Meje | (−68,85), (−81,82) | The roundabout links the marina approach and the coast road. Villas and gardens lead west toward the Meštrović Gallery and Marjan. [West waterfront street map](https://visitsplit.com/clients/1/downloads/5jcejyvbzwj1bi4.pdf#page=71) · [Roundabout street names](https://dalmatinskiportal.hr/veceras-pocinje-sanacija-rotora-kod-banovine) |
 | Split cruise berth | (21,74) | Take the small boat alongside to board the liner. |
-| Hvar cruise berth and harbour | (−35,98), (−35,105) | The broad quay opens onto a stone square, with a fortress and lavender inland. |
 | Mandrač landing | (17,62) | Board the striped-sail boat at the end of the pier. |
-| St Nicholas Island | (38,83) | Walk inland from the north jetty to the chapel and olives. |
-| Gull Islet | (108,105) | A small stone chapel stands alone above the landing. |
 | Wreck of the Sirena | (79,127) | The shaded circle on the chart marks the storm. The octopus attacks the small sailboat inside the storm. The liner can cross safely. |
 | Veli Varoš and Matejuška | (−17,33), (−8,48) | Stone houses crowd the lanes round Sv. Križ; below, the Matejuška basin opens east, boats packed along the north quay and the round-headed stone mole, with a shady park and Trumbićeva obala behind. |
 | Marjan | (−44,43), (−60,52) | From Prva Vidilica, climb through the pine wood to the chapel of St Nicholas. |
@@ -106,12 +103,15 @@ The design takes the palace’s four gates and crossing streets, the Peristil an
 | Rupotina and Klis Varoš | (160,−263), (205,−276) | The old road crosses olive terraces and passes red-roofed houses below the fortress. |
 | Tvrđava Klis | (188,−293) | The switchback ends at the stair to the lower ward. St Vitus and the keep rise on the crest, with clouds across the pass behind them. |
 | KBC Firule and Ekonomski fakultet | (192,43), (213,−52) | The hospital faces the coast road above Firule, east of Hotel Park; the faculty stands north of the university library. Between the hospital, Koteks and the campus, Lokve and Blatine are packed with tall pale residential slabs, each one different. |
-| Kaštela | (101,−189) to (−15,−199) | From Solin, head west through Sućurac, Gomilica, Kambelovac, Lukšić, Stari, Novi and Štafilić. |
-| Divulje base | (−166,−218) | The old seaplane ramp opens onto a furnished quay with a marked parking area and the station barracks. |
-| Split Airport and coach station | (−269,−254), (−261,−245) | The apron is behind the terminal. The footbridge crosses the public road to the coach bays and car park. |
-| Runway viewpoint | (−298,−252) | Look north along 05/23 from the public side of the airfield. |
-| Resnik viewing garden | (−301,−239) | A shaded terrace and olive paths sit beside the airport access road, above the bay. |
-| Put prema Trogiru | (−403,−280) | The D409 approach continues through scattered houses, olive orchards and vineyards before it enters the cloud bank. |
+| Kaštela | (−47,−201) to (−512,−221) | From Solin, head west through Sućurac, Gomilica, Kambelovac, Lukšić, Stari, Novi and Štafilić. |
+| Marina Kaštela | (−124,−203) | A sheltered basin with finger piers, berths and a service quay east of the old Kaštilac. |
+| Plaža Divulje, Stari Resnik and Gabine | (−638,−213), (−582,−226), (−541,−229) | Beach walks and small waterfront forecourts between the seaplane base and Štafilić. |
+| Divulje base | (−670,−199) | The old seaplane ramp opens onto a furnished quay with a marked parking area and the station barracks. |
+| Split Airport and coach station | (−607,−276), (−599,−267) | The apron is behind the terminal. The footbridge crosses the public road to the coach bays and car park. |
+| Runway viewpoint | (−636,−274) | Look north along 05/23 from the public side of the airfield. |
+| Resnik Launch Complex | (−536,−280) | The launch site is east of the airport hotel. Buy Resnik-1 at Škver to complete the pad and unlock the launch console. |
+| Resnik viewing garden | (−639,−261) | A shaded terrace and olive paths sit beside the airport access road, above the bay. |
+| Put prema Trogiru | (−695,−215) | The D409 approach continues through scattered houses, olive orchards and vineyards on the approach to Trogir. |
 
 The relative position of Manuš follows the central Split street plan. The façades on Marina Držića use the street-level reference. [Split Tourist Board street map, p. 89](https://visitsplit.com/clients/1/downloads/5oi4d0y1ux6in7f.pdf?lang=hr#page=89)
 
@@ -137,11 +137,10 @@ The Spinut housing uses the staggered slabs, deeply recessed balconies, sliding 
 
 The playable bus follows a short fictional loop. Its yellow body and dark window band follow Split’s city fleet. [Promet Split fleet photograph](https://www.promet-split.hr/Portals/0/adam/Documents/LWlnUTorbk63n6QsdHGWdQ/Files/Prijedlog%20plana%20poslovanja%20za%202020g%20.pdf)
 
-St Nicholas Island, Gull Islet and Red Shoal are fictional sailing destinations. Hvar is a compressed interpretation of the island.
+Red Shoal is a fictional sailing destination.
 
 The Hotel Marjan landmark depicts the construction stage shown in the January 2026 report. [Dalmacija Danas photo report](https://www.dalmacijadanas.hr/nema-sale-prasi-se-i-vikendom-toranj-hotela-marjan-sve-visi-hoce-li-uspjeti-otvoriti-vrata-ove-godine/)
 
-![The Mandrač boat, St Nicholas chapel, Gull Islet and the octopus at the wreck](island-voyage.jpg)
 
 Zoom the chart in to see the historic centre in more detail. The destination list pairs Croatian and English names. The game compresses the streets and waterfront around Lučac. [Split Tourist Board city map](https://visitsplit.com/clients/1/multimedia/635p8l7w45etvkf.pdf) · [Marmontova](https://visitsplit.com/index.php/en/513/marmonts-street) · [Prokurative](https://visitsplit.com/index.php/en/514/prokurative) · [Papalić Palace](https://mgs.hr/en/visit-us/museum-locations/grand-papalic-palace/)
 
@@ -164,9 +163,13 @@ In Roman Split, the Cardo runs from the Golden Gate between the guard and servic
 
 Use the [district guide](../templates/split-authoring.md) and [fillable template](../templates/split-block-brief.md) for a complete extension recipe.
 
+## Kaštela and Resnik
+
+From Sućurac to Štafilić, the seven historic cores sit on the riva below the coastal road. Residential pockets and beach paths occupy the gaps, with vineyards and olive plots farther up the slope. At Gomilica, the western breakwater shelters Marina Kaštela. The airport sits behind the coast west of Štafilić, with its northeast–southwest runway above Resnik and the Divulje seaplane base. [Regional satellite overview](https://keep.eu/api/project-attachment/54519/get_file/#page=19) · [Marina plan](https://marina-kastela.hr/en/marina-map/)
+
 ## Split Airport to Zagreb
 
-Zagreb is locked for now: `Kastela.flights.open` is `false`, the airport is drawn as a building site and the departure point only says new destinations are coming soon. With it set to `true`, the flight works as follows. Walk to **Split Airport · SPU Departures** at (−269,−254). The **Zagreb departures** sign points to the gold-bordered pad on the terminal forecourt. Choose **Board flight to Zagreb** near the pad. The departure uses the apron and runway. The transition ends at (35,22) in Kaptol, a few tiles south of the walkable cathedral approach at (35,17). These are Zagreb coordinates. The selection list changes to **Zagreb map** destinations on arrival.
+Zagreb is locked for now: `Kastela.flights.open` is `false`, the airport is drawn as a building site and the departure point only says new destinations are coming soon. With it set to `true`, the flight works as follows. Walk to **Split Airport · SPU Departures** at (−607,−276). The **Zagreb departures** sign points to the gold-bordered pad on the terminal forecourt. Choose **Board flight to Zagreb** near the pad. The departure uses the apron and runway. The transition ends at (35,22) in Kaptol, a few tiles south of the walkable cathedral approach at (35,17). These are Zagreb coordinates. The selection list changes to **Zagreb map** destinations on arrival.
 
 The miniature Kaptol square shows the cathedral’s twin Neo-Gothic spires, its main portal, and a fountain beside the approach. The model uses the complete twin-spire silhouette. [Zagreb Tourist Board cathedral reference](https://www.visitzagreb.hr/zagreb/zagreb-cathedral/?portfolioCats=99)
 
@@ -176,19 +179,18 @@ Two blue trams loop around the blocks south of the square. Choose **Praška · T
 
 From the cathedral, walk south to **Kaptol · Return to Split** and choose **Return to Split**. The cloud transition brings you back to the same public terminal approach in Split. [Extend the starter map](../templates/split-authoring.md#extending-zagreb)
 
-## Hvar island
+## Trogir and Čiovo
 
-Hvar lies about 130 tiles south of Split, beyond a wide channel. It is about 210 tiles long: Hvar Town at the west end (Pjaca, cathedral and campanile, loggia and clock tower, Arsenal, Fortica on its hill, the Franciscan monastery and Benedictine convent, hotels Palace, Adriana and Riva Marina), then Stari Grad at the head of its bay (Tvrdalj, the windmill), the Greek plain of walled fields, Vrboska with its canal and fortified church, Jelsa with its square and park, and Sućuraj with its lighthouse. Sveti Nikola is the tallest hill. Villages are scattered houses on doorstep lanes (`village` in `dist/hvar.js`). Off the south coast lie the Pakleni islands (Palmižana has a landing) and, far out, Vis. Press **W** (Rift Step) and click the map to jump to any island.
+Trogir is a full town on its island, laid out from the satellite trace: the Kopnena vrata land gate, the cathedral of Sv. Lovro with its bell tower, the Kamerlengo fortress, the Sv. Marko tower, the Gradska loža and town hall, the Dominican monastery, the Cipiko palace, the Riva with its superyachts, tour boats, gajetas and small boats, and the shipyard hall and gantry on the Čiovo shore. Three bridges join the island: the lift bridge to Čiovo, the footbridge and the new **Most hrvatskih branitelja** road bridge. The mainland suburb has irregular streets, cul-de-sacs, a bus station, school, health centre, supermarket, cemetery, vineyards, olive groves, greenhouses and hay meadows. Petrol stations stand beside the main roads at Okrug, Slatine, Seget, Divulje, Solin, Štafilić, Kaštel Novi and the Trogir suburb.
 
-## Split to Hvar
+The road continues onto Čiovo: Slatine, Okrug Gornji and Donji, Arbanija, Mavarština, Žedno, Mastrinka and Prizidnica each have houses, a harbour or pier, a chapel or monastery, konobas, nets, laundry lines and cats. Pine woods, bare limestone and pocket beaches use the Marjan terrain art. Every building, boat and field type can be demolished; the bridges stay standing. Houses and a parish church, a cemetery and farmsteads now fill the Klis foothills above Solin.
 
-Board at Mandrač (17,62) and select **Split cruise berth**. The small-boat approach is (21,70), alongside the liner at (21,74). Choose **Board cruise ship**. The sailboat keeps its position and heading for the return trip.
+## Sailing off Split
 
-Select **Hvar harbour** and follow the course to the water mark at (−35,98). Choose **Dock cruise ship** to bring the liner parallel to the quay and step ashore near (−35,105). From the harbour square, the inland lanes lead to Fortica and the lavender plots. Board again from the same quay. On the mainland, the Outer Mole also has room for the liner. Gull Islet’s narrow jetty suits the small boat.
+Board at Mandrač and choose **Split cruise berth**. Transfer to the cruise ship at the offshore berth, then follow the chart to the **Outer Mole** to dock, land and reboard. The original sailboat waits alongside the offshore berth.
 
 On Zapadna obala, the **Hotel Marjan** pin leads to the public waterfront at (−11,48). Zoom out to see the crane’s entire jib swing above the concrete floors.
 
-![Three gameplay views showing the Hotel Marjan construction site, the offshore cruise berth and Hvar town](west-coast-and-hvar.jpg)
 
 ## The far shore
 

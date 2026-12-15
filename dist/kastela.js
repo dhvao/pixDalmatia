@@ -10,14 +10,20 @@
 // buildings is in kastela-art.js.
 const Kastela=(()=>{
   const {noise}=World;
-  // Split Airport was drawn once near x -60. It now stands west of the Divulje base,
-  // so everything authored for it moves by this much.
-  const shift={x:-215,y:-44};
-  // [x, first land row]. Villages sit on the points whose x is in `villages`.
-  const coast=[[-640,-238],[-590,-230],[-540,-224],[-500,-218],[-470,-214],[-440,-212],[-424,-206],[-408,-209],
-    [-391,-204],[-380,-206],[-361,-196],[-347,-199],[-330,-187],[-311,-171],[-286,-173],[-266,-175],[-246,-176],[-215,-168],
-    [-175,-156],[-140,-144],[-100,-136],[-66,-139],[-32,-141],[2,-139],[36,-136],[70,-132],[104,-127],
-    [113,-123],[123,-120],[134,-108],[149,-111],[159,-113]];
+  // The runway lies inland from Divulje and Resnik, west of the seven towns.
+  // Flight and ground-service routes share the airport's local coordinates.
+  const shift={x:-553,y:-66}, coastWest=-704;
+  const divulje={x:-504,y:19};
+  const coast=[
+    [coastWest,-123],[-692,-128],[-682,-135],[-654,-137],[-643,-140],
+    [-637,-149],[-626,-154],[-613,-156],[-592,-162],[-577,-159],
+    [-557,-164],[-547,-165],[-536,-163],[-528,-158],[-504,-158],[-488,-165],
+    [-477,-169],[-439,-175],[-422,-179],[-411,-179],[-399,-178],[-378,-177],
+    [-359,-175],[-337,-172],[-320,-168],[-293,-165],[-270,-156],[-249,-153],
+    [-234,-154],[-209,-152],[-185,-146],[-166,-149],[-143,-146],[-122,-143],
+    [-105,-137],[-84,-136],[-67,-139],[-27,-138],[-12,-135],[2,-139],[36,-136],
+    [70,-132],[104,-127],[113,-123],[123,-120],[134,-108],[149,-111],[159,-113]
+  ];
   function coastY(x) {
     let i=1;
     while(i<coast.length-1 && coast[i][0]<x) i++;
@@ -26,15 +32,17 @@ const Kastela=(()=>{
     return Math.round(h+(k-h)*t+bump);
   }
   const villages=[
-    {id:"stafilic",name:"Kaštel Štafilić",x:-100,title:"Kaštel Štafilić · Nehaj tower and the Mastrinka olive"},
-    {id:"novi",name:"Kaštel Novi",x:-66,title:"Kaštel Novi · Ćipiko castle"},
-    {id:"stari",name:"Kaštel Stari",x:-32,title:"Kaštel Stari · Koriolan castle"},
-    {id:"luksic",name:"Kaštel Lukšić",x:2,title:"Kaštel Lukšić · Vitturi and Rosani castles"},
-    {id:"kambelovac",name:"Kaštel Kambelovac",x:36,title:"Kaštel Kambelovac · Cambi tower"},
-    {id:"gomilica",name:"Kaštel Gomilica",x:70,title:"Kaštel Gomilica · Kaštilac on its sea cliff"},
-    {id:"sucurac",name:"Kaštel Sućurac",x:94,title:"Kaštel Sućurac · Glavica tower"}
+    {id:"stafilic",name:"Kaštel Štafilić",x:-514,title:"Kaštel Štafilić · Nehaj tower and the Mastrinka olive"},
+    {id:"novi",name:"Kaštel Novi",x:-456,title:"Kaštel Novi · Ćipiko castle"},
+    {id:"stari",name:"Kaštel Stari",x:-394,title:"Kaštel Stari · Koriolan castle"},
+    {id:"luksic",name:"Kaštel Lukšić",x:-305,title:"Kaštel Lukšić · Vitturi and Rosani castles"},
+    {id:"kambelovac",name:"Kaštel Kambelovac",x:-223,title:"Kaštel Kambelovac · Cambi tower"},
+    {id:"gomilica",name:"Kaštel Gomilica",x:-155,title:"Kaštel Gomilica · Kaštilac on its sea cliff"},
+    {id:"sucurac",name:"Kaštel Sućurac",x:-49,title:"Kaštel Sućurac · Glavica tower"}
   ].map(v=>({...v,shore:coastY(v.x)}));
-  const D8=x=>coastY(x)-27, BACK=x=>coastY(x)-52;
+  const D8=x=>coastY(x)-27;
+  const BACK=x=>Math.round((coastY(x-24)+coastY(x)*2+coastY(x+24))/4)-55;
+  const marinaX=-124, marinaY=coastY(marinaX);
 
   // Zagreb is locked for now: the airport stands as a building site and nobody
   // flies out. Everything behind it is kept; `open:true` brings it all back.
@@ -45,17 +53,29 @@ const Kastela=(()=>{
   const brodosplit={name:"Brodosplit",title:"Brodosplit · Škver shipyard",mapLabel:"Shipbuilding",activity:"service",
     approach:[34,-98],bounds:[19,-119,63,-93],mapOverview:true};
   const S=(x,y)=>[x+shift.x,y+shift.y];
-  const trogirRoad=[S(-87,-143),[-321,-193],[-342,-203],[-361,-210],[-386,-215],
-    [-409,-221],[-426,-223],[-444,-227]];
+  const orbitalPad={x:shift.x+17.5,y:Stretch.y(shift.y-160.5),entry:{x:shift.x+17.5,y:Stretch.y(shift.y-153.5)}};
+  const divuljePoint=(x,y)=>[x+divulje.x,y+divulje.y];
+  const trogirApproach=[coastWest,-141], farmApproach=[-695,-155];
+  const westernBeaches=[[-647,-629,"Plaža Divulje"],[-594,-569,"Stari Resnik"],[-552,-530,"Gabine"]];
+  const beachSites=westernBeaches.map(([a,b,name])=>{
+    const x=Math.floor((a+b)/2), y=coastY(x)-5;
+    return {name,approach:[x,y],bounds:[x-5,y-3,x+5,y+5]};
+  });
+  const trogirRoad=[S(-87,-143),[-658,-202],[-675,-188],[-688,-168],farmApproach,trogirApproach];
   const sites=[
     {name:"Split Airport",title:"Split Airport · SPU Departures",mapLabel:flights.open?"Flight to Zagreb":"Under construction",activity:"travel",
       approach:S(Math.floor(-53.5),Math.floor(-149.5)),bounds:[...S(-69,-154),...S(-39,-146)]},
+    {name:"Resnik Launch Complex",mapLabel:"Launch complex",activity:"service",mapOverview:true,
+      approach:S(17,-154),bounds:[...S(11,-166),...S(24,-152)]},
     {name:"Airport coach station",title:"Airport coach station · Resnik",approach:S(-46,-141),bounds:[...S(-56,-143),...S(-39,-136)]},
     {name:"Runway viewpoint",title:"Runway viewpoint · 05/23",approach:S(-83,-148),bounds:[...S(-89,-151),...S(-77,-144)]},
     {name:"Resnik viewing garden",approach:S(-86,-135),bounds:[...S(-94,-141),...S(-77,-131)]},
-    {name:"Divulje base",title:"Divulje · Old seaplane station",approach:[-166,-158],bounds:[-184,-176,-146,-146]},
-    {name:"Put prema Trogiru",title:"Put prema Trogiru · Western Resnik farms",approach:[-403,-220],bounds:[-427,-243,-376,-208]},
-    {name:"Mastrinka olive",title:"Mastrinka · The 1,500-year-old olive",approach:[-92,-140],bounds:[-96,-143,-88,-136]},
+    {name:"Divulje base",title:"Divulje · Old seaplane station",approach:divuljePoint(-166,-158),bounds:[...divuljePoint(-184,-176),...divuljePoint(-146,-146)]},
+    {name:"Put prema Trogiru",title:"Put prema Trogiru · Western Resnik farms",approach:farmApproach.slice(),bounds:[-704,-187,-688,-144]},
+    {name:"Mastrinka olive",title:"Mastrinka · The 1,500-year-old olive",approach:[-506,-162],bounds:[-510,-167,-501,-159]},
+    ...beachSites,
+    {name:"Marina Kaštela",approach:[marinaX,marinaY+1],
+      bounds:[marinaX-9,marinaY-11,marinaX+19,marinaY+18],mapOverview:true},
     ...villages.map(({name,title,x,shore})=>({name,title,approach:[x+2,shore-3],bounds:[x-17,shore-24,x+17,shore+2]})),
     {name:"Salona",title:"Salona · Amphitheatre ruins",approach:[126,-152],bounds:[120,-159,134,-149]},
     {name:"Solin",title:"Solin · Head of Kaštela Bay",approach:[135,-122],bounds:[127,-129,146,-114]},
@@ -70,8 +90,16 @@ const Kastela=(()=>{
     for(let x=from;(from<to?x<=to:x>=to);x+=from<to?step:-step) out.push([x,f(x)]);
     return out;
   };
-  const trunk=roadPoints(D8,90,-150);
-  const back=roadPoints(BACK,-150,90);
+  const trunk=roadPoints(D8,90,-510);
+  const back=roadPoints(BACK,-510,90);
+  // Each coastal pocket has a street down to the shore and a second way
+  // back up to the main road. Historic waterfronts retain their stone lanes.
+  const coastalStreets=villages.slice(1).flatMap((v,i)=>{
+    const a=villages[i].x+23, b=v.x-23;
+    const frontage=roadPoints(x=>coastY(x)-15,a,b,6);
+    const end=frontage.at(-1)[0];
+    return [frontage,[[a,D8(a)],[a,coastY(a)-15]],[[end,D8(end)],[end,coastY(end)-15]]];
+  });
   // Both ends tie back into the D8. The old alignment belongs to the worksite.
   const sirinaDetour=[[129,-138],[137,-139],[145,-138],[151,-134],[154,-129],
     [154,-125,1.5],[152,-122,1.45],[150,-116,1.55],[150,-114,.65]];
@@ -88,15 +116,16 @@ const Kastela=(()=>{
     // A second minibus a long way round the same bay.
     {line:[...trunk,...back],vehicle:"minibus",length:3.25,width:1.10,speed:4.3,start:520,stop:119}
   ];
-  const villageLandmarks=[];
   const streets=[
     [[112,-138],[122.5,-137.5]], [[150,-114],[146,-107],[140,-102]],
     [[90,D8(90)],[98,D8(98)],[111,-155],[112,-138],[104,-132]],
     [[128,-146],[126,-149]],
     // From the coast road to the airport forecourt, and the access road behind it.
-    [[-150,D8(-150)],[-185,-176],[-215,-186],[...S(-30,-144)],[...S(-63,-144)],[...S(-87,-143)]],
+    [[-510,D8(-510)],[-531,-188],[-551,-196],[-569,-202],[...S(-30,-144)],[...S(-63,-144)],[...S(-87,-143)]],
     trogirRoad,
-    [[-342,-203],[-348,-220],[-354,-231],[-363,-236]],
+    [[-675,-188],[-675,-167],[-668,-156]],
+    [[-547,-194],[-548,-183],[-540,-174]],
+    ...coastalStreets,
     // Short streets from the coast road down to each waterfront.
     ...villages.map(v=>[[v.x+9,BACK(v.x)],[v.x+9,v.shore-30]])
   ];
@@ -107,9 +136,8 @@ const Kastela=(()=>{
     const top=-300;
     for(let x=coast[0][0];x<=coast[coast.length-1][0];x++) {
       const edge=coastY(x);
-      const closed=x<-455+Math.round(3*Math.sin((edge+230)*.16));
-      fill(x,top,1,edge-top-2,closed?"i":"g");
-      fill(x,edge-2,1,3,closed?"i":"e");
+      fill(x,top,1,edge-top-2,"g");
+      fill(x,edge-2,1,3,"e");
     }
     // The road crosses the low ground at the head of the bay into Kopilica.
     fill(139,-117,20,14,"p");
@@ -146,8 +174,10 @@ const Kastela=(()=>{
     const api={fill,place,tile,lane,open,set,tint,trail};
 
     for(const [index,v] of villages.entries()) town(api,v,index);
-    west(api);
+    west(localPlan(api,divulje));
     airport(api);
+    coastalNeighbourhoods(api);
+    gomilicaMarina(api);
     westernFarms(api);
     inland(api);
 
@@ -236,23 +266,36 @@ const Kastela=(()=>{
     if(index%3===0) set("konzum",x-16,S-31,9,5,"h");
   }
 
+  function localPlan({fill,place,tile,open,set,tint,trail},{x:dx,y:dy}) {
+    return {
+      fill:(x,y,w,d,code)=>fill(x+dx,y+dy,w,d,code),
+      place:(type,x,y,w,d,code,v)=>place(type,x+dx,y+dy,w,d,code,v),
+      tile:(x,y)=>tile(x+dx,y+dy),
+      open:(x,y,w,d,ground)=>open(x+dx,y+dy,w,d,ground),
+      set:(type,x,y,w,d,code,v)=>set(type,x+dx,y+dy,w,d,code,v),
+      tint:(x,y,w,d,code)=>tint(x+dx,y+dy,w,d,code),
+      trail:points=>trail(points.map(([x,y])=>[x+dx,y+dy]))
+    };
+  }
+
   // ---- Divulje, and the cape ---------------------------------------------------
   function west({fill,place,tile,open,set,tint,trail}) {
+    const shore=x=>coastY(x+divulje.x)-divulje.y;
     // Divulje: a compact seaplane station, with a working waterfront.
     for(let x=-184;x<-146;x++) {
-      const quay=Math.min(-148,coastY(x)+2);
+      const quay=Math.min(-148,shore(x)+2);
       for(let y=-175;y<=quay;y++) {
         if("gpe".includes(tile(x,y))) fill(x,y,1,1,y>=quay-1?"k":"p");
         else if(tile(x,y)==="~" && y>=quay-1) fill(x,y,1,1,"k");
       }
     }
-    const rampX=-166, rampY=coastY(rampX)-3;
+    const rampX=-166, rampY=shore(rampX)-3;
     place("divuljeRamp",rampX,rampY,4,7,"j");
     place("divuljeRails",rampX,rampY,4,7,null);
     tint(-181,-172,32,3,"v");
     // A continuous quayside path meets the slipway and wraps the forecourt.
     for(let x=-184;x<-146;x++) {
-      const quay=Math.min(-148,coastY(x)+2);
+      const quay=Math.min(-148,shore(x)+2);
       tint(x,quay-4,1,3,"q");
       if((x<-168 || x>-161) && tile(x,quay-1)==="k")
         place("divuljeQuayEdge",x,quay-1,1,1,null,x%5===0?1:0);
@@ -286,55 +329,107 @@ const Kastela=(()=>{
     if(open(-180,-161,6,2,"pq")) place("parkingLot",-180,-161,6,2,null);
   }
 
-  function westernFarms({fill,tile,open,set,trail}) {
-    // Narrow fields and a few houses on the Trogir approach. Larger parcels
-    // sit behind the coastal road, broken by windbreaks and limestone walls.
-    const farms=[
-      [-319,-206,9,8,"orchard",0],[-332,-216,9,9,"garden",1],
-      [-342,-198,8,5,"orchard",2],[-349,-229,9,8,"vines",0],
-      [-370,-227,11,8,"orchard",1],[-366,-242,12,8,"vines",2],
-      [-383,-239,12,11,"garden",3],[-399,-240,13,11,"orchard",4],
-      [-417,-240,13,10,"vines",0],[-434,-244,12,10,"orchard",1],
-      [-449,-247,10,10,"vines",2],[-436,-217,9,5,"garden",0],
-      [-413,-216,10,5,"vines",3],[-390,-211,11,6,"garden",4],
-      [-370,-201,11,5,"orchard",5],[-451,-271,18,16,"orchard",3],
-      [-423,-266,16,14,"vines",4],[-402,-273,15,13,"orchard",2],
-      [-376,-268,15,13,"vines",5],[-354,-274,18,15,"orchard",0],
-      [-334,-265,15,12,"garden",1],[-313,-278,15,10,"orchard",3],
-      [-441,-292,19,15,"vines",7],[-415,-291,15,13,"garden",3],
-      [-390,-290,15,14,"orchard",2],[-364,-297,16,14,"vines",5]
+  // The new gaps are distinct stretches of beach, housing and cultivation.
+  // The houses face their access lanes with kitchen gardens set behind them.
+  function coastalNeighbourhoods({fill,open,set,tile,tint,trail}) {
+    const beaches=[
+      ...westernBeaches,
+      [-486,-475],[-435,-419],[-373,-353],[-285,-259],[-203,-185],[-141,-135],[-92,-74]
     ];
-    for(const [x,y,w,d,crop,v] of farms) {
-      if(!open(x,y,w,d,"g")) continue;
-      const type={garden:"kastelaGarden",orchard:"kastelaOrchard",vines:"kastelaVines"}[crop];
-      if(crop!=="orchard") fill(x,y,w,d,"b");
-      set(type,x,y,w,d,null,v);
-      if(open(x,y-1,w,1,"g")) set("dryStoneWall",x,y-1,w,1,"w",v);
-      if(open(x-1,y,1,d-1,"g")) set("dryStoneWall",x-1,y,1,d-1,"w",v);
-      for(let i=2;i<w;i+=4) if(open(x+i,y+d+1,1,1,"g"))
-        set(i%3===0?"cypress":"olive",x+i,y+d+1,1,1,"t",v+i);
+    for(const [a,b,name] of beaches) {
+      for(let x=a;x<=b;x++) {
+        const coast=coastY(x), depth=2+Math.round(2*Math.sin(Math.PI*(x-a)/(b-a)));
+        for(let j=0;j<=depth;j++) if("ge".includes(tile(x,coast-j))) fill(x,coast-j,1,1,j===0?"e":"a");
+        if(tile(x,coast-depth-1)==="g") fill(x,coast-depth-1,1,1,"s");
+        if(x%7===0) set("bench",x,coast-depth-3,2,1,"m",1);
+      }
+      if(!name) continue;
+      const x=Math.floor((a+b)/2), y=coastY(x)-5;
+      tint(x-3,y-2,7,3,"q");
+      set("stonePlanter",x-3,y-1,1,1,"m");
+      set("lanternPost",x+3,y-1,1,1,"m");
+      set("beachBar",x-2,y-5,4,3,"h",(x+700)%5);
     }
-    const houses=[
-      [-325,-215,0],[-345,-221,2],[-361,-217,1],[-379,-226,3],
-      [-393,-228,0],[-408,-228,1],[-425,-230,2],[-439,-233,3],
-      [-365,-249,4],[-386,-254,5],[-408,-251,0],[-432,-252,4],
-      [-322,-250,2],[-344,-256,3]
-    ];
-    for(const [x,y,v] of houses) {
+
+    const pockets=[[-555,-530],...villages.slice(1).map((v,i)=>[villages[i].x+21,v.x-21])];
+    for(const [a,b] of pockets) {
+      for(let x=a;x+6<b;) {
+        const coast=coastY(x), n=noise(x,coast,764), w=5+Math.floor(n*3);
+        const street=coast-15;
+        if(n<.13) {
+          set("kastelaOrchard",x,street-9,7,5,null,x+800);
+        } else if(open(x,street+4,w,4,"g")) {
+          set("kastelaHouse",x,street+4,w,4,"h",x+800);
+          tint(x,street+3,w,1,"q");
+          trail([[x+2,street+8],[x+2,coast-5]]);
+        }
+        const y=D8(x)-11;
+        if(open(x,y,w,5,"g") && set(n>.72?"kastelaVilla":"kastelaHouse",x,y,w,5,"h",x+800)) {
+          tint(x,y+5,w,2,"q");
+          if(n>.38) set("parkedCar",x+1,y+5,2,1,"m",Math.floor(n*4));
+          if(open(x,y-5,w,4,"g")) set("kastelaGarden",x,y-5,w,4,null,x+811);
+          trail([[x+w,y+5],[x+w,D8(x)-4]]);
+        }
+        if(n>.4) set("olive",x+w,coast-8,1,1,"t",x+800);
+        x+=w+2;
+      }
+    }
+    // A public forecourt and the old olive link Gabine to historic Štafilić.
+    tint(-509,-166,8,4,"q");
+    set("olive",-507,-165,2,2,"t",3);
+    set("bench",-509,-163,2,1,"m");
+  }
+
+  function gomilicaMarina({fill,tile,place,set,tint}) {
+    const x=marinaX, y=marinaY;
+    for(let col=x-9;col<=x+17;col++) {
+      const shore=coastY(col);
+      for(let row=shore-3;row<=shore+2;row++) {
+        if("gespq~".includes(tile(col,row))) fill(col,row,1,1,row>=shore?"k":"q");
+      }
+    }
+    // The western mole shelters the finger piers. Boats enter from the east.
+    fill(x-9,y+1,3,17,"k");
+    fill(x-9,y+15,23,3,"k");
+    for(const offset of [-3,4,11]) {
+      const col=x+offset, shore=coastY(col);
+      fill(col,shore+2,2,y+12-shore,"j");
+      for(const step of [4,8]) {
+        const row=shore+step;
+        if(tile(col+2,row)==="~") place("boat",col+2,row,3,1,null,(offset+step)&3);
+      }
+      place("bollard",col,shore+2,1,1,null);
+    }
+    set("kastelaHangar",x+7,y-9,8,5,"h",1);
+    tint(x-5,y-7,9,4,"q");
+    set("bench",x-4,y-3,2,1,"m");
+    set("lanternPost",x+4,y-2,1,1,"m");
+    place("portBeacon",x+13,y+15,1,1,null,1);
+  }
+
+  function westernFarms({fill,open,set,tint,trail}) {
+    // The plain west of the runway narrows toward Divulje. Keep the houses
+    // scattered, with walled parcels and service tracks behind the road.
+    for(const [x,y,v] of [[-701,-181,3],[-685,-202,4],[-699,-218,5],
+      [-674,-224,7],[-690,-246,8],[-669,-253,9],[-687,-275,10]]) {
       if(!open(x,y,6,5,"g") || !set("kastelaHouse",x,y,6,5,"h",v)) continue;
-      trail([[x+3,y+5],[x+3,y+7],[x+6,y+9]]);
-      if(open(x+7,y+1,4,3,"g")) set("kastelaBarn",x+7,y+1,4,3,"h",v);
-      if(open(x+7,y+5,4,3,"g")) set("kastelaGarden",x+7,y+5,4,3,null,v);
-      if(open(x+1,y+5,2,1,"b")) set("parkedCar",x+1,y+5,2,1,"m",v%4);
+      tint(x,y+5,6,2,"q");
+      trail([[x+3,y+7],[x+3,y+9],[x+7,y+10]]);
+      if(open(x+7,y,5,4,"g")) set("kastelaBarn",x+7,y,5,4,"h",v);
+      if(open(x,y-5,6,4,"g")) set("kastelaGarden",x,y-5,6,4,null,v);
     }
-    for(const points of [
-      [[-349,-217],[-343,-222],[-333,-223]], [[-369,-224],[-375,-230],[-380,-244],[-389,-250]],
-      [[-403,-223],[-403,-242],[-408,-254],[-409,-276]], [[-427,-222],[-428,-239],[-434,-249],[-433,-282]],
-      [[-356,-229],[-352,-248],[-351,-272],[-357,-291]], [[-311,-216],[-317,-230],[-318,-247],[-315,-262]]
-    ]) trail(points);
-    for(let y=-296;y<-208;y+=7) for(let x=-451;x<-306;x+=8) {
-      const u=x+Math.floor(noise(x,y,39)*4), v=y+Math.floor(noise(y,x,40)*4);
-      if(open(u,v,2,2,"g") && noise(u,v,48)>.76) set("olive",u,v,2,2,"t",(u+v)&7);
+    for(let x=coastWest+3;x<-649;x+=12) {
+      const road=x<-690?-152:x<-676?-170:-187;
+      trail([[x+5,road],[x+5,road-22],[x+7,road-63]]);
+      for(let depth=13;depth<=92;depth+=15) {
+        const y=road-depth, v=Math.floor(noise(x,y,89)*97), w=8+v%3, d=7+v%4;
+        if(!open(x,y,w,d,"g")) continue;
+        const crop=v%3===0?"kastelaOrchard":v%3===1?"kastelaVines":"kastelaGarden";
+        if(v%3!==0) fill(x,y,w,d,"b");
+        set(crop,x,y,w,d,null,v);
+        if(open(x,y-1,w,1,"g")) set("dryStoneWall",x,y-1,w,1,"w",v);
+
+      }
     }
   }
 
@@ -351,9 +446,9 @@ const Kastela=(()=>{
         const dx=px-runway.x, dy=py-runway.y, along=dx*rc+dy*rs, across=dy*rc-dx*rs;
         if(Math.abs(along)<runway.length/2+10 && across>-24 && across<16) return true;
       }
-      return x+w>-290 && x<-195 && y+d>-262 && y<-172;     // apron, terminal, car parks
+      return x+w>shift.x-83 && x<shift.x+26 && y+d>shift.y-202 && y<shift.y-127;
     };
-    const clampX=x=>Math.max(-640,Math.min(159,x));
+    const clampX=x=>Math.max(coastWest,Math.min(159,x));
     const tree=(x,y,k)=>set(k%5===0?"cypress":k%5===1?"pine":"olive",x,y,k%5===0?1:2,k%5===0?1:2,"t",k%7);
     const wall=(x,y,w,d)=>{ set("dryStoneWall",x,y,w,1,"w"); set("dryStoneWall",x,y+1,1,d-1,"w"); set("dryStoneWall",x+w-1,y+1,1,d-1,"w"); };
     const carColors=4;
@@ -363,7 +458,7 @@ const Kastela=(()=>{
     const segment=36;
     for(const [li,D] of depths.entries()) {
       let prevY=null;
-      for(let x0=-218+Math.floor(noise(li,1,2)*6);x0<106;x0+=segment) {
+      for(let x0=-542+Math.floor(noise(li,1,2)*6);x0<106;x0+=segment) {
         const S=coastY(clampX(x0)), yl=S-D, x1=Math.min(x0+segment,108);
         // The street: two tiles of paving with a jog to the previous section, and a stepped path down.
         for(let t=x0;t<x1;t+=4) if(!inAirport(t,yl-2,4,4)) tint(t,yl,Math.min(4,x1-t),2,"s");
@@ -373,7 +468,8 @@ const Kastela=(()=>{
         const link=x0+16+Math.floor(noise(x0,li,3)*5);                  // a footpath down to the street below
         const below=li?S-depths[li-1]:S-28;
         for(let y=yl+2;y<below;y++) if(!inAirport(link,y,1,1)) tint(link,y,1,1,"s");
-        const farm=D>=104 && noise(x0,li,4)<.5;
+        const nearest=Math.min(...villages.map(v=>Math.abs(v.x-(x0+segment/2))));
+        const farm=D>=90 && noise(x0,li,4)<.48 || D>=62 && nearest>28 && noise(x0,li,14)<.58;
         if(farm) { homestead(x0+2,yl-14,hash(x0,li,5)); continue; }
         // Houses along the street, never across the footpath.
         for(let x=x0+1;x<x1-4;) {
@@ -416,7 +512,7 @@ const Kastela=(()=>{
     }
 
     // ---- the patchwork above the houses, and the western plain --------------------------------
-    for(let row=-297;row<-60;row+=17) for(let col=-303;col<108;col+=23) {
+    for(let row=-297;row<-60;row+=17) for(let col=-535;col<108;col+=23) {
       const n=noise(col,row,31), m=noise(col,row,32), px=col+Math.floor(noise(col,row,33)*4), py=row+Math.floor(noise(col,row,34)*3);
       const S=coastY(clampX(px)), depth=S-py;
       if(inAirport(px,py,23,17)) continue;
@@ -486,12 +582,10 @@ const Kastela=(()=>{
 
 
   // ---- the airport ---------------------------------------------------------------------------
-  function airport({fill:fill0,place:place0,tile:tile0,tint:tint0,set:set0,trail:trail0,open}) {
-    const [SX,SY]=[shift.x,shift.y];
-    const fill=(x,y,w,d,c)=>fill0(x+SX,y+SY,w,d,c), place=(t,x,y,w,d,c,v)=>place0(t,x+SX,y+SY,w,d,c,v);
-    const tile=(x,y)=>tile0(x+SX,y+SY), tint=(x,y,w,d,c)=>tint0(x+SX,y+SY,w,d,c);
-    const set=(t,x,y,w,d,c,v)=>set0(t,x+SX,y+SY,w,d,c,v), trail=pts=>trail0(pts.map(([x,y])=>[x+SX,y+SY]));
-    const {x:rx,y:ry}=runway, x=rx-SX, y=ry-SY, {length,width,angle}=runway, c=Math.cos(angle),s=Math.sin(angle), L2=Math.round(length/2)+6;
+  function airport(api) {
+    const {fill,place,tile,tint,set,trail}=localPlan(api,shift);
+    const {x:rx,y:ry}=runway, x=rx-shift.x, y=ry-shift.y, {length,width,angle}=runway;
+    const c=Math.cos(angle),s=Math.sin(angle), L2=Math.round(length/2)+6;
     // The grass inside the airfield is closed, but only a band round the runway; mown in stripes.
     for(let j=-225;j<=-135;j++) for(let i=-112;i<=0;i++) {
       const dx=i+.5-x,dy=j+.5-y, along=dx*c+dy*s, across=dy*c-dx*s;
@@ -553,7 +647,7 @@ const Kastela=(()=>{
     place("apronGuides",-72,-172,36,12,null);
     place("airportTerminal",-67,-160,25,9,"h");
     tint(-69,-151,31,6,"q");
-    place("boardingMark",departures.x-SX-1.5,departures.y-SY-1.5,3,3,null);
+    place("boardingMark",departures.x-shift.x-1.5,departures.y-shift.y-1.5,3,3,null);
     place("airportFootbridge",-45,-151,3,10,null);
     fill(-45,-151,1,1,"c"); fill(-43,-151,1,1,"c");
     fill(-45,-142,3,1,"c");
@@ -613,6 +707,11 @@ const Kastela=(()=>{
     set("airportFire",-21,-163,10,5,"h");
     set("radarDome",-9,-166,2,2,"c");
     set("airportHotel",-8,-158,14,7,"h",2);
+    // The launch lot is east of the hotel, clear of the runway and airport road.
+    fill(12,-166,11,11,"p");
+    fill(14,-164,7,7,"c");
+    tint(16,-155,3,4,"q");
+    place("orbitalWorksite",12,-166,11,11,null);
     set("carParkDeck",-8,-149,14,8,"h",1);
     tint(-32,-150,23,5,"v");
     place("parkingBays",-33,-150,14,4,null);
@@ -688,11 +787,11 @@ const Kastela=(()=>{
 
   function district(x,y) {
     if(y>-128 || x>=160) return;
-    if(x<-317) return "Resnik fields";
-    if(x<-190) return "Resnik";
-    if(x<-146) return "Divulje";
-    if(y< -168-Math.max(0,(x+150)*0)-0 && y<coastY(Math.max(-640,x))-60) return "Kozjak foothills";
+    if(x<-688) return "Resnik fields";
+    if(x<-650) return "Divulje";
+    if(x<-536) return "Resnik";
+    if(y<-168 && y<coastY(x)-60) return "Kozjak foothills";
     return x>=116?"Solin":villages.reduce((a,b)=>Math.abs(x-a.x)<Math.abs(x-b.x)?a:b).name;
   }
-  return {flights,departures,runway,departureJet,brodosplit,sites,streets,traffic,terrain,build,vranjic,district,shift,coastY,villages,sirinaDetour};
+  return {flights,departures,runway,departureJet,orbitalPad,brodosplit,sites,streets,traffic,terrain,build,vranjic,district,shift,coastY,coastWest,trogirRoad,villages,sirinaDetour};
 })();

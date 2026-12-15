@@ -2,29 +2,12 @@
 
 const Sailing=(()=>{
   const ports=[
-    {name:"Mandrač landing",land:{x:17.5,y:52.5},water:{x:17.5,y:55.5}},
-    {name:"St Nicholas Island",land:{x:38.5,y:83.5},water:{x:38.5,y:80.5}},
-    {name:"Gull Islet",land:{x:108.5,y:105.5},water:{x:108.5,y:102.5}},
-    {name:"Hvar harbour",land:{x:-34.5,y:105.5+Hvar.DY},water:{x:-34.5,y:102.5+Hvar.DY}},
-    ...Hvar.ports
+    {name:"Mandrač landing",land:{x:17.5,y:52.5},water:{x:17.5,y:55.5}}
   ];
-  const islands=[
-    {x:38,y:92,rx:10,ry:7,port:ports[1]},
-    {x:108,y:113,rx:7,ry:6,port:ports[2]},
-    // Sveti Klement, the largest of the Pakleni islands, with its Palmižana landing.
-    {...Hvar.klement,port:ports.find(p=>p.name==="Palmižana")}
-  ];
-  function portForLand(point) {
-    // All of Hvar is one shore: the harbour stands for the whole island.
-    if(Hvar.contains(point)) return ports[3];
-    const island=islands.find(i=>Math.abs(point.x-i.x)<=i.rx+3 &&
-      point.y>=Math.min(i.port.land.y-.5,i.y-i.ry-2) && point.y<=i.y+i.ry+3);
-    return island?.port || ports[0];
-  }
+  const portForLand=()=>ports[0];
   // Centres allow the liner to turn through any heading. The tender meets its seaward side.
   const berths=[
-    {name:"Split cruise berth",port:ports[0],water:{x:21.5,y:74.5},tender:{x:21.5,y:70.5}},
-    {name:"Hvar cruise berth",port:ports[3],water:{x:-34.5,y:98.5+Hvar.DY},tender:{x:-34.5,y:94.5+Hvar.DY}}
+    {name:"Split cruise berth",port:ports[0],water:{x:21.5,y:74.5},tender:{x:21.5,y:70.5}}
   ];
   const shoals=[
     {x:4.5,y:-126.5,r:1.15}, {x:-8.5,y:-131.5,r:1.45},
@@ -261,21 +244,6 @@ const Sailing=(()=>{
       onSea(column,-44,2,10,"j");
       place("bollard",column,-44,1,1,"m");
     }
-    for (const {x:cx,y:cy,rx,ry} of islands) {
-      for(let y=cy-ry-1;y<=cy+ry+1;y++) for(let x=cx-rx-1;x<=cx+rx+1;x++) {
-        const a=Math.atan2((y-cy)/ry,(x-cx)/rx);
-        const coast=1+.085*Math.sin(3*a+.6)+.065*Math.cos(5*a);
-        const r=Math.hypot((x-cx)/rx,(y-cy)/ry);
-        if(r<coast) fill(x,y,1,1,r>coast-.17?"k":"g");
-      }
-    }
-    fill(38,83,2,6,"j"); fill(38,89,2,5,"s"); fill(39,93,5,2,"q");
-    place("islandChapel",40,89,4,4,"c");
-    place("olive",32,91,2,2,"t"); place("olive",35,95,2,2,"t");
-    place("house",34,88,3,2,"h",5); place("bench",41,94,2,1,"m");
-    fill(108,105,2,5,"j"); fill(108,110,2,5,"p");
-    place("islandChapel",105,112,3,3,"c",1);
-    Hvar.stamp({fill,place,tile});
     place("wreck",77,126,5,3,null);
   }
   // Short berth approaches open onto a shared set of offshore routes.
@@ -290,11 +258,10 @@ const Sailing=(()=>{
         [[-31.7,87.7],[-27,87.7],[-20.5,92.5]]
       ]},
       {mouth:[208,94], slips:[212.5,217,224.8,231.3].map(x=>
-        [[x,72.5],[x,77.5],[212.5,77.5],[212.5,80.4],[208,83.5]])},
-      {mouth:[-34,172], slips:[-44.5,-40.5,-36.5,-28.5,-24.5].map(x=>[[x,183],[x,178.5]])}
+        [[x,72.5],[x,77.5],[212.5,77.5],[212.5,80.4],[208,83.5]])}
     ];
-    const offshore=[[-15,129],[21,146],[86,145],[128,126],[176,108],[-34,157]].map(p=>({...point(p),atSea:true}));
-    const harborEntries=[0,4,5];
+    const offshore=[[-15,129],[21,146],[86,145],[128,126],[176,108]].map(p=>({...point(p),atSea:true}));
+    const harborEntries=[0,4];
     const berths=coastalPorts.flatMap((harbor,port)=>harbor.slips.map(slip=>{
       const inward=[...slip,harbor.mouth]
         .filter(([x,y],i,points)=>i===0 || x!==points[i-1][0] || y!==points[i-1][1]).map(point);
@@ -548,20 +515,39 @@ const Sailing=(()=>{
       return Math.hypot(Math.max(0,Math.abs(dx*c+dy*s)-3),Math.max(0,Math.abs(dy*c-dx*s)-8.6));
     }
     function open(x,y) {
-      const point={x:x+.5,y:y+.5};
-      return clearance(x,y,boat===cruise?6:boat===great?5:1) && (boat===cruise || cruise.sink || hullGap(point)>(boat===great?5:1.65)) &&
-        (boat===great || !great.launched || great.sink || greatGap(point)>1.65) &&
-        (boat!==great || distance(point,tender)>8) &&
-        fleet.every(v=>v===boat || v.sink || distance(point,v)>(boat===great?8:2));
+      const large=boat===great, margin=large?8:2;
+      if(!clearance(x,y,boat===cruise?6:large?5:1)) return false;
+      const cx=x+.5, cy=y+.5;
+      const close=(v,r)=>Math.abs(cx-v.x)<=r && Math.abs(cy-v.y)<=r;
+      const roundClear=v=>{
+        const dx=cx-v.x, dy=cy-v.y;
+        return Math.abs(dx)>margin || Math.abs(dy)>margin || dx*dx+dy*dy>margin*margin;
+      };
+      if(boat!==cruise && !cruise.sink && close(cruise,11) && hullGap({x:cx,y:cy})<=(large?5:1.65)) return false;
+      if(!large && great.launched && !great.sink && close(great,12) && greatGap({x:cx,y:cy})<=1.65) return false;
+      if(large && !roundClear(tender)) return false;
+      return fleet.every(v=>v===boat || v.sink || roundClear(v));
     }
-    const pass=(a,b)=>{
-      const n=Math.max(1,Math.ceil(distance(a,b)*5)); let px=Math.floor(a.x),py=Math.floor(a.y);
-      for(let i=1;i<=n;i++) {
-        const x=Math.floor(a.x+(b.x-a.x)*i/n),y=Math.floor(a.y+(b.y-a.y)*i/n);
-        if(!open(x,y) || (px!==x && py!==y && (!open(x,py)||!open(px,y)))) return false;
-        px=x;py=y;
+    const pass=(a,b,free=open)=>{
+      let x=Math.floor(a.x), y=Math.floor(a.y);
+      const endX=Math.floor(b.x), endY=Math.floor(b.y);
+      const dx=b.x-a.x, dy=b.y-a.y, sx=Math.sign(dx), sy=Math.sign(dy);
+      const stepX=sx?Math.abs(1/dx):Infinity, stepY=sy?Math.abs(1/dy):Infinity;
+      let nextX=sx?(x+(sx>0?1:0)-a.x)/dx:Infinity;
+      let nextY=sy?(y+(sy>0?1:0)-a.y)/dy:Infinity;
+      while(x!==endX || y!==endY) {
+        const tx=x===endX?Infinity:nextX, ty=y===endY?Infinity:nextY;
+        if(Math.abs(tx-ty)<1e-10) {
+          if(!free(x+sx,y) || !free(x,y+sy)) return false;
+          x+=sx; y+=sy; nextX+=stepX; nextY+=stepY;
+        } else if(tx<ty) {
+          x+=sx; nextX+=stepX;
+        } else {
+          y+=sy; nextY+=stepY;
+        }
+        if(!free(x,y)) return false;
       }
-      return true;
+      return free(endX,endY);
     };
     const condition=()=>({hull:100,sink:0,speed:0,impact:0,impactSide:1,splash:null,direct:false,aground:null,wake:[],shoalAhead:false,scuttled:false,rung:false});
     // Aground, she answers only an order that leads away from the shoal.
@@ -601,21 +587,64 @@ const Sailing=(()=>{
       return true;
     }
     reset();
+    function offshoreCourse(from,goal,free) {
+      const spacing=8;
+      const point=(x,y)=>({x:x*spacing+.5,y:y*spacing+.5});
+      const openNode=(x,y)=>free(x*spacing,y*spacing);
+      function access(mark) {
+        const x=Math.round((mark.x-.5)/spacing), y=Math.round((mark.y-.5)/spacing), links=[];
+        for(let dy=-1;dy<=1;dy++) for(let dx=-1;dx<=1;dx++) {
+          const node=point(x+dx,y+dy);
+          if(openNode(x+dx,y+dy) && pass(mark,node,free)) links.push({x:x+dx,y:y+dy,gap:distance(mark,node)});
+        }
+        return links.sort((a,b)=>a.gap-b.gap)[0];
+      }
+      const departure=access(from), arrival=access(goal);
+      if(!departure || !arrival) return null;
+      // Search the open sea on a wider grid, but validate every channel
+      // crossing with the same full-resolution hull clearance as a short leg.
+      const route=World.routeOn({width:Math.ceil(width/spacing)+2,walkable:openNode,sea:true,weight:1.26,
+        canStep:(x,y,nx,ny)=>pass(point(x,y),point(nx,ny),free)},departure,arrival.x,arrival.y);
+      return route && [point(departure.x,departure.y),...route.map(p=>point(Math.floor(p.x),Math.floor(p.y))),goal];
+    }
     function setCourse(goal) {
       if(boat.aground) return !boat.sink && workFree(goal);
       if(!boat.afloat || boat.attack || boat.sink || !open(Math.floor(goal.x),Math.floor(goal.y))) return false;
       if(pass(boat,goal)) boat.course=[goal];
       else {
-        const route=World.routeOn({width:area.width,walkable:open},boat,Math.floor(goal.x),Math.floor(goal.y));
-        if(!route) return false;
-        let prev=boat; const course=[];
-        // Only retain turns whose removal would cut across shallows.
-        const points=[{x:Math.floor(boat.x)+.5,y:Math.floor(boat.y)+.5},...route,goal];
+        const checked=new Map();
+        const free=(x,y)=>{
+          // Reject out-of-bounds separately so their indices cannot alias a valid tile.
+          if(x<west || y<north || x>=west+width || y>=north+height) return false;
+          const id=index(x,y);
+          let value=checked.get(id);
+          if(value===undefined) { value=open(x,y); checked.set(id,value); }
+          return value;
+        };
+        let points=distance(boat,goal)>48?offshoreCourse(boat,goal,free):null;
+        if(!points) {
+          const route=World.routeOn({width,walkable:free,sea:true},boat,Math.floor(goal.x),Math.floor(goal.y));
+          if(!route) return false;
+          points=[{x:Math.floor(boat.x)+.5,y:Math.floor(boat.y)+.5},...route,goal];
+        }
+        let prev=boat;
+        const course=[];
         for(let i=0;i<points.length;) {
-          let j=i;
-          while(j+1<points.length && pass(prev,points[j+1])) j++;
-          if(!pass(prev,points[j])) return false;
-          prev=points[j];course.push(prev);i=j+1;
+          if(!pass(prev,points[i],free)) return false;
+          // Probe increasingly distant waypoints, then narrow the first
+          // blocked interval. Every leg that survives still has full clearance.
+          let clear=i, blocked=points.length;
+          for(let step=1;clear<points.length-1;step*=2) {
+            const candidate=Math.min(i+step,points.length-1);
+            if(!pass(prev,points[candidate],free)) { blocked=candidate; break; }
+            clear=candidate;
+          }
+          while(blocked-clear>1) {
+            const candidate=(clear+blocked)>>1;
+            if(pass(prev,points[candidate],free)) clear=candidate;
+            else blocked=candidate;
+          }
+          prev=points[clear]; course.push(prev); i=clear+1;
         }
         boat.course=course;
       }

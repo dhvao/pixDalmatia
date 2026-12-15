@@ -1,6 +1,6 @@
 # pixDalmatia
 
-Explore Split in an isometric world drawn with coloured characters. New games and restarts begin on the Pjaca. The Split region spans **905 × 735 tiles**, with **151,885 walkable mainland tiles** and **6,078 on the islands**. A separate **47 × 52** map covers Kaptol, Dolac and Ban Jelačić Square in Zagreb.
+Explore Split in an isometric world drawn with coloured characters. New games and restarts begin on the Pjaca. The Split region spans **1475 × 630 tiles**, with **354,615 connected walkable tiles**. A separate **47 × 52** map covers Kaptol, Dolac and Ban Jelačić Square in Zagreb.
 
 Follow the Riva west to the fishing boats at Matejuška. Turn inland through Veli Varoš and take Senjska to the pine-shaded terrace at Prva Vidilica. Paths through Marjan’s pines split for Bene on the north shore and for Kaštelet, Vila Dalmacija and the pebbles of Kašjuni to the south. North of the old town, tree-lined roads lead between the Kineski zid apartment blocks and the Karamanova towers to Poljud’s south entrance. You can walk onto the pitch. In Brodarica, the green, banded, rose and blue-grey apartment blocks stand joined round a court east of Joker, and across the next road rise Westgate and the taller **Dalmatia Tower** with AC Hotel Split. A yellow Promet Split bus stops in Spinut, a delivery truck serves the eastern districts, and a flatbed, minibus and airport coach work the roads north of Split. Cross with care, as moving traffic can end your run.
 
@@ -26,21 +26,25 @@ Follow the northern roads beyond Poljud and Brodosplit to Solin. The Jadro winds
 
 Choose **Brodosplit · Škver shipyard** to visit the waterfront north of Poljud: the great hall, the travelling crane on its two rails and the building berth in the water beside the quay.
 
-Choose **Split Airport · SPU Departures** in **Split map** and select **Walk here**, or choose **Drive nearby** while using the 4×4. The airport has a glass terminal, a coach station and parking across the footbridge, maintenance hangars and a diagonal 05/23 runway. Select **Runway viewpoint · 05/23** for a view from the fence.
+Choose **Split Airport · SPU Departures** in **Split map** and select **Walk here**, or choose **Drive to road nearby** while using the 4×4. The airport has a glass terminal, a coach station and parking across the footbridge, maintenance hangars and a diagonal 05/23 runway. Select **Runway viewpoint · 05/23** for a view from the fence.
 
-From **Resnik viewing garden**, follow the coast road west to **Put prema Trogiru**, through olive groves, vineyards and scattered farmhouses. Clouds mark the end of the playable road. At **Divulje**, the old seaplane ramp descends from the quay into the bay.
+Follow the Kaštela coast road from Sućurac through the seven castle towns. Between Gomilica’s marina and the fields west of Divulje, newer streets lead past gardens, small beaches and the relocated Split Airport. From **Resnik viewing garden**, follow the road to **Put prema Trogiru** through vineyards and scattered farmhouses. Continue west to Trogir and cross onto Čiovo for the pine woods, Slatine and both Okrug settlements. Cloud banks cover the western edge. At **Divulje**, the old seaplane ramp descends from the quay into the bay.
 
 The terminal is under construction. When flights reopen, follow the **Zagreb departures** sign to the gold-bordered boarding pad and choose **Board flight to Zagreb** or press **F**. The jet taxis and takes off, then clouds give way to Kaptol and the cathedral. Open **Zagreb map** to walk to Dolac or Ban Jelačić Square. The **Zagreb** toolbar shortcut opens directly on the square. At **Kaptol · Return to Split**, choose **Return to Split** or press **F** to arrive back outside the terminal. [Zagreb layout](docs/maps.md#split-airport-to-zagreb) · [Guide to extending Zagreb](templates/split-authoring.md#extending-zagreb)
 
 At **Škver**, open the **Explorer catalogue** at the crane post under the orange lamp. Rotate the preview, choose a hull and deck outfit, and order the ship. The hall delivers seven assemblies, including the hydraulic deck crane and submersible. Move the yard crane with **WASD**, the arrows, or the touch stick. **Align hook** and **Align load** help position the crane. Hold the hook steady to lift or lower the section. Cast off both lines at the bollards, then click or tap the gangway to board after launch. The explorer camera zooms out to 20%.
 
-Open **Quests** and follow **What the Sea Kept** to Hvar harbour. Find Mate having an espresso on the quay. He gives you his old salvage radar and says you can bring him one Roman treasure if you’d like to repay him. Fit the set from the helm and sail through its returns. At a mark, launch the submersible and descend. Use **W/S** to move forward or reverse, **A/D** to turn, or drag the touch stick in the direction you want to travel. **F** recovers an item in reach or cuts a snagged net. **R** brings you back up to the crane. Watch the oxygen gauge and use your lights to look for glints among the wrecks and ruins.
+Open **Quests** and follow **What the Sea Kept** to the Outer Mole. Find Mate having an espresso on the quay. He gives you his old salvage radar and says you can bring him one Roman treasure if you’d like to repay him. Fit the set from the helm and sail through its returns. At a mark, launch the submersible and descend. Use **W/S** to move forward or reverse, **A/D** to turn, or drag the touch stick in the direction you want to travel. **F** recovers an item in reach or cuts a snagged net. **R** brings you back up to the crane. Watch the oxygen gauge and use your lights to look for glints among the wrecks and ruins.
+
+Once your explorer is launched, sell salvage to fund **Resnik-1** for **€950** in the Škver catalogue’s **Upgrades** tab. The camera moves to Split Airport to show crews building the pad and stacking the rocket. Select **Find launch console** from the HUD or Quests to walk to the glowing marker at **Resnik Launch Complex**, east of the airport hotel. Choose **Launch Resnik-1** to watch the countdown and liftoff from the pad, then ride a 3D chase camera through booster and stage separation, fairing jettison and orbit insertion to the satellite unfolding its arrays over the Adriatic. Open **Orbital chart** aboard the explorer to select a return and plot a course. At the seabed, press **X** or tap **X-ray pulse** to track nearby finds while you pilot the sub.
+
+Look for glassware, an engraved silver cup, a pearl earring and other salvage across eighteen charted dive sites. Mate’s radar discovers coastal sites as you sail past. Resnik-1 reveals additional offshore sites, including the Astronomer’s Galley and Drowned Chapel Steps. Glowing diamonds mark quest objectives, speech diamonds mark people you can interact with, and blue door diamonds mark accessible interiors.
 
 At **Cementara Sv. Kajo**, collect the kiln gear, drive belt and motor coupling. Fit them at the control bench to start the works and earn an iron ingot for your bag. Use the repair panel or press **F** beside a part or the bench.
 
 The Split map lists parked 4×4s, hatchbacks, estates, pickups and coupés. Walk to one and press **F** or use the Drive button. Police cars, ambulances and fire engines patrol with the civilian traffic. Traffic stops for red and amber lights and continues on green. Collisions and TNT damage vehicles. Wrecks stay where they happen until **Restart**.
 
-Pick **Kampus Garage** in the Split map and choose **Drive nearby** to enter the service bay across from the university library. The garage entrance sign can also guide you into the bay as you approach. Open the workshop with **G** or tap **Kampus Garage** at the bay. Repair damaged bodywork or preview paint, wheels, racing stripes and a roof rack. **Apply and drive** installs your choices on that car.
+Pick **Kampus Garage** in the Split map and choose **Drive to road nearby** to enter the service bay across from the university library. The garage entrance sign can also guide you into the bay as you approach. Open the workshop with **G** or tap **Kampus Garage** at the bay. Repair damaged bodywork or preview paint, wheels, racing stripes and a roof rack. **Apply and drive** installs your choices on that car.
 
 Every boss wears its name above its head. When one wakes, the game pauses on a card with its pixel portrait and a catchphrase; skip it with **Space** and the fight begins. Bosses do not give up: once awake, Kerum gets out of his chair and follows you until one of you falls. Grgur and the sphinx are asleep for now. Kerum drops a pack of cigarettes when he loses. Take one to **Jure**, the man in the black tracksuit by the church on Gospin otok in Solin, who has been asking everyone for one, and press **F** to hand it over. **Bag** (or **I**) shows what you are carrying.
 
@@ -79,7 +83,7 @@ For testing, open the game with `?debug` on the end of the address (`dist/index.
 
 Open **Split map**, choose **Mandrač landing**, then **Walk here**. At the pier, choose **Board ship**. Click or tap open water to set a course, use the arrow keys to steer in short legs, or pick a destination on the chart. Along any reachable beach, quay or island shore, choose **Go ashore**. Your ship waits where you left it. **F** also boards and disembarks.
 
-Choose **Split cruise berth** on the chart and sail alongside the liner. Press **F** or **Board cruise ship** to take the helm. Your small boat stays where you boarded. **Hvar harbour** leads to a long quay beside a stone square, a fortress and lavender fields. Choose **Dock cruise ship** to step ashore, then board again at the same spot. The liner can also dock at other shores with enough clear frontage, including Split’s Outer Mole. Return to **Split cruise berth** and choose **Return to small boat** to take its tiller again. The octopus leaves the cruise ship alone.
+Choose **Split cruise berth** on the chart and sail alongside the liner. Press **F** or **Board cruise ship** to take the helm. Your small boat stays where you boarded. Sail to the **Outer Mole** and choose **Dock cruise ship** to step ashore, then board again at the same spot. Return to **Split cruise berth** and choose **Return to small boat** to take its tiller again. The octopus leaves the cruise ship alone.
 
 West of Matejuška, select **Hotel Marjan · Zapadna obala** to visit the construction site. A yellow tower crane swings slowly above the exposed concrete floors. Kerum sits near the hoarding and throws pršut when you approach.
 
@@ -91,9 +95,7 @@ On the other side of town, a continuous seafront walk leads from **Bačvice** th
 
 East Split is built district by district. Visoka and Smrdečac have point towers with coloured corner balconies, Split 3 and Mertojak have long slabs with roller awnings and stepped terraces, Bol and Lokve keep their older blocks under tiled roofs, and towards Žnjan and Trstenik family houses sit in walled yards with roof terraces, solar water heaters and unfinished top floors. Between them are basketball courts, five-a-side cages, car parks, playgrounds, cypresses, oleanders, cats and gulls.
 
-At Hvar harbour, look for the Arsenal and theatre beside the stone square. St Nicholas Island has a red-roofed chapel and an olive grove. Gull Islet has a solitary stone chapel. Beyond them, rain and dark water mark the wreck of the *Sirena*. You can turn back from the outer storm. The giant red octopus can sink the small sailboat near the broken mast.
-
-![Hotel Marjan’s crane, the cruise ship off Split, and the Hvar waterfront in the game](docs/west-coast-and-hvar.jpg)
+South of Split, rain and dark water mark the wreck of the *Sirena*. You can turn back from the outer storm. The giant red octopus can sink the small sailboat near the broken mast.
 
 Tvrđava Gripe gives way a wall section at a time on any side. Three breaches in one half bring that whole half down into a mound you can climb, and the other half follows the same way. Poljud can be blown up: set charges against the stands and the bowl falls like a ring of dominoes, from the blast round to the far side. Trouble brings help. A patrol car looks into a crash; wrecks and burning houses bring fire engines that put the flames out with their water cannons; a fallen tower or the stadium brings a column of engines, police and ambulances. Fires start where the damage is and can spread through rubble and dry grass until the water reaches them. The police station stands beside Bačvice, with fire stations in Split, Kaštela and Solin. In Poljud Bay, **Marina Spinut** has four boats to take out.
 
@@ -120,7 +122,7 @@ Open [the local game](http://127.0.0.1:8000).
 | Walk or attack | Click, right-click or tap the ground. Select a sleeping statue to walk closer. Select an awake boss to attack. |
 | Palace Key | **F** or **Turn the Palace Key** beside the Peristil keyhole. |
 | Star machine | **F** or **Turn the crank** beside the machine in Pula’s harbour. |
-| Name and dress your character | Choose the portrait on the bottom bar. Start from a ready-made look or set head, face, outfit, gear and companion, drag the preview to turn it, then **Save character**. Your name and appearance survive restart and reload in the same browser and address when local storage is available. |
+| Name and dress your character | Choose the portrait on the bottom bar. Start from a ready-made look or set head, face, outfit, gear and aura, drag the preview to turn it, then **Save character**. Your name and appearance survive restart and reload in the same browser and address when local storage is available. |
 | Board or dock | Press **F** or use the action shown alongside a vessel or a suitable quay. |
 | Give an item | Press **F** or **Give …** next to someone who asked for it. |
 | Bag | **I** or the **Bag** button lists what you carry. |
@@ -141,4 +143,4 @@ Start a local model with the [one-file courtyard exercise](templates/split-block
 
 To continue Zagreb, give a smaller model `dist/zagreb.js` and the [one-file Kaptol exercise](templates/split-block-brief.md#first-kaptol-exercise). [Zagreb terrain guide](templates/split-authoring.md#extending-zagreb)
 
-For the route from the offshore transfer to Hvar’s quay, see the [waterfront chart notes](docs/maps.md#split-to-hvar).
+For the offshore transfer and docking at the Outer Mole, see the [waterfront chart notes](docs/maps.md#sailing-off-split).

@@ -54,7 +54,41 @@ const PulaKit=(()=>{
   },0)/2;
   const upward=points=>area(points)<0 ? points.slice().reverse() : points;
 
+  // Long outlines are asked about tile after tile, so each is sorted once into
+  // horizontal bands: the edges that cross a band are the only ones that can
+  // flip the answer for a point inside it. The edges are tested in the same way
+  // and the flips cancel in pairs, so the answer is the same as testing all of them.
+  const bandSets=new WeakMap();
+  function bandsOf(points) {
+    let set=bandSets.get(points);
+    if(set) return set;
+    let low=Infinity, high=-Infinity;
+    for(const p of points) { low=Math.min(low,p[1]); high=Math.max(high,p[1]); }
+    const count=Math.max(1,Math.min(128,Math.floor(points.length/3))), size=(high-low)/count || 1;
+    const lists=Array.from({length:count},()=>[]);
+    for(let i=0,j=points.length-1;i<points.length;j=i++) {
+      const lo=Math.min(points[i][1],points[j][1]), hi=Math.max(points[i][1],points[j][1]);
+      for(let b=Math.max(0,Math.floor((lo-low)/size)-1);b<=Math.min(count-1,Math.floor((hi-low)/size)+1);b++) lists[b].push(i);
+    }
+    set={low,size,count,lists:lists.map(l=>Int32Array.from(l))};
+    bandSets.set(points,set);
+    return set;
+  }
   function inside(points,x,y) {
+    let hit=false;
+    if(points.length>=24) {
+      const {low,size,count,lists}=bandsOf(points), b=Math.floor((y-low)/size);
+      // Above or below every edge: none crosses, so the point is outside.
+      if(b<0 || b>=count) return false;
+      for(const i of lists[b]) {
+        const [ax,ay]=points[i], [bx,by]=points[i ? i-1 : points.length-1];
+        if((ay>y)!==(by>y) && x<(bx-ax)*(y-ay)/(by-ay)+ax) hit=!hit;
+      }
+      return hit;
+    }
+    return insideAll(points,x,y);
+  }
+  function insideAll(points,x,y) {
     let hit=false;
     for(let i=0,j=points.length-1;i<points.length;j=i++) {
       const [ax,ay]=points[i], [bx,by]=points[j];
@@ -68,10 +102,73 @@ const PulaKit=(()=>{
     return Math.hypot(x-ax-dx*t,y-ay-dy*t);
   }
   function lineDistance(points,x,y,closed=false) {
+    // Long lines are searched cell by cell outwards from the point, and the
+    // search stops when nothing further out can be nearer: the same minimum.
+    if(points.length>=24) {
+      const g=gridOf(points,closed);
+      if(x>=g.x0 && x<=g.x1 && y>=g.y0 && y<=g.y1) {
+        const px=Math.floor((x-g.x0)/g.size), py=Math.floor((y-g.y0)/g.size), rings=Math.max(g.across,g.down);
+        let best=Infinity;
+        for(let r=0;r<=rings && best>(r-1)*g.size;r++) {
+          for(let cy=Math.max(0,py-r);cy<=Math.min(g.down-1,py+r);cy++) {
+            const edge=cy===py-r || cy===py+r, step=edge ? 1 : 2*r || 1;
+            for(let cx=px-r;cx<=px+r;cx+=step) {
+              if(cx<0 || cx>=g.across) continue;
+              const list=g.cells.get(cy*g.across+cx);
+              if(list) for(const i of list) best=Math.min(best,segmentDistance(x,y,points[i],points[(i+1)%points.length]));
+            }
+          }
+        }
+        return best;
+      }
+    }
     let best=Infinity;
     for(let i=0;i<points.length-(closed?0:1);i++)
       best=Math.min(best,segmentDistance(x,y,points[i],points[(i+1)%points.length]));
     return best;
+  }
+  // Is any part of the line within `limit` of the point? The same answer as
+  // `lineDistance(...)<=limit` (or `<` when `strict`), but it stops at the first
+  // segment close enough, and skips a line whose bounding box is out of reach.
+  // Most questions the plan asks are of this kind, about points far from a line.
+  // The segments are kept in a grid of square cells, so a question about a point
+  // looks only at the cells within `limit` of it.
+  const grids=new WeakMap();
+  function gridOf(points,closed) {
+    let pair=grids.get(points);
+    if(!pair) grids.set(points,pair={});
+    const key=closed?"closed":"open";
+    if(pair[key]) return pair[key];
+    let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity;
+    for(const [x,y] of points) { x0=Math.min(x0,x); y0=Math.min(y0,y); x1=Math.max(x1,x); y1=Math.max(y1,y); }
+    const size=Math.max(3,Math.max(x1-x0,y1-y0)/40), across=Math.ceil((x1-x0)/size)+1, down=Math.ceil((y1-y0)/size)+1;
+    const cells=new Map();
+    for(let i=0;i<points.length-(closed?0:1);i++) {
+      const a=points[i], b=points[(i+1)%points.length];
+      for(let cy=Math.floor((Math.min(a[1],b[1])-y0)/size);cy<=Math.floor((Math.max(a[1],b[1])-y0)/size);cy++)
+        for(let cx=Math.floor((Math.min(a[0],b[0])-x0)/size);cx<=Math.floor((Math.max(a[0],b[0])-x0)/size);cx++) {
+          const id=cy*across+cx;
+          if(!cells.has(id)) cells.set(id,[]);
+          cells.get(id).push(i);
+        }
+    }
+    return pair[key]={x0,y0,x1,y1,size,across,down,cells};
+  }
+  function lineNear(points,x,y,limit,closed=false,strict=false) {
+    if(limit<0 || (strict && limit<=0)) return false;
+    const g=gridOf(points,closed), reach=limit+1e-6;
+    if(x<g.x0-reach || x>g.x1+reach || y<g.y0-reach || y>g.y1+reach) return false;
+    const cx0=Math.max(0,Math.floor((x-reach-g.x0)/g.size)), cx1=Math.min(g.across-1,Math.floor((x+reach-g.x0)/g.size));
+    const cy0=Math.max(0,Math.floor((y-reach-g.y0)/g.size)), cy1=Math.min(g.down-1,Math.floor((y+reach-g.y0)/g.size));
+    for(let cy=cy0;cy<=cy1;cy++) for(let cx=cx0;cx<=cx1;cx++) {
+      const list=g.cells.get(cy*g.across+cx);
+      if(!list) continue;
+      for(const i of list) {
+        const d=segmentDistance(x,y,points[i],points[(i+1)%points.length]);
+        if(strict ? d<limit : d<=limit) return true;
+      }
+    }
+    return false;
   }
   // A rough outline made ragged: each edge is split and its middle pushed aside.
   // Edges for which `keep` is true (quays) stay straight.
@@ -163,6 +260,6 @@ const PulaKit=(()=>{
   const mat=(color,texture="fine")=>({color,texture,coastal:true});
   const glow=color=>({color,texture:"fine",lit:true});
 
-  return {within,surface,box,lathe,area,upward,inside,segmentDistance,lineDistance,ragged,triangulate,
+  return {within,surface,box,lathe,area,upward,inside,segmentDistance,lineDistance,lineNear,ragged,triangulate,
     sheet,skirt,ribbon,walk,soft,mat,glow};
 })();

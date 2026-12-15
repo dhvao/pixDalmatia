@@ -6,7 +6,6 @@
   const minimap = document.querySelector("#minimap");
   const mapPanel = document.querySelector(".map-panel");
   const mapToggle = document.querySelector("#map-toggle");
-  const mapLocate=document.querySelector("#map-locate");
   const mapZoomIn=document.querySelector("#map-zoom-in"), mapZoomOut=document.querySelector("#map-zoom-out");
   let expandedMap=false;
   const chartScales=[.25,.35,.5,.7,1,1.4,2,2.8,4,5.6,8,11.2,16];
@@ -34,6 +33,7 @@
   const bakedAreas=new Map();
   const terrainPages = new Map();
   const pageColumns=40, pageRows=32;
+  const overviewPageSize=512;
   let terrainOverview;
   const cameraButton = document.querySelector("#camera-lock");
   const mapHelp = document.querySelector("#map-help");
@@ -48,7 +48,19 @@
   const player = { ...area.start, angle: -.25, appearance:Wardrobe.read() };
   const voyage=Sailing.create(Split);
   const works=Works.create();
-  let salvage=Salvage.initial();
+  // Testing only: index.html?debug (or #debug) adds debug buttons and starts with €10,000.
+  const debugTools=/[?#&]debug\b/.test(location.search+location.hash);
+  const freshSalvage=()=>Object.assign(Salvage.initial(),debugTools && {euros:10000});
+  let salvage=freshSalvage();
+  const launchPad={...Kastela.orbitalPad,orbitalPad:true};
+  const orbitalAction=document.getElementById("orbital-action");
+  const resnikSign=document.getElementById("resnik-sign"), resnikRoute=document.getElementById("resnik-route");
+  const orbitalHud=document.getElementById("orbital-cinematic");
+  const orbitalTelemetry=document.getElementById("orbital-telemetry"), orbitalTitle=document.getElementById("orbital-cinematic-title"), orbitalDetail=document.getElementById("orbital-cinematic-detail");
+  const orbitalSkip=document.getElementById("orbital-skip");
+  const launchVehicle={orbitalRocket:true};
+  let orbitalSequence=null;
+  const brokenHydrants=new Map();
   const mate={...Salvage.fisherman,salvageNpc:true,citizen:true,fall:.46};
   // Baba Ana sells vegetables just inside the Silver Gate at Pazar. Mirko stands in the auction house (auction.js).
   const ana={x:76.5,y:22.5,name:"Baba Ana · Pazar",salvageNpc:true,vendor:"ana",citizen:true,fall:.46};
@@ -205,6 +217,7 @@
   const hero = { columns: 52, rows: 52, cellX: 2.35, cellY: 3.25 };
   const catGrid={...hero,columns:24,rows:22};
   const actorBuffers=new Map();
+  const orbitalGrid={columns:190,rows:268,cellX:3.15,cellY:3.35};
   const monumentGrid={...hero,columns:104,rows:152,cellX:1.8,cellY:2.45};
   let restingFigures=new WeakMap();
   const keptFigures=new WeakMap();
@@ -226,10 +239,12 @@
     return { x: u*axisX+v*axisY, y: -u*axisY+v*axisX };
   }
 
-  function buffer(grid) {
-    const size = grid.columns * grid.rows;
-    return { depth: new Float32Array(size).fill(-Infinity), glyphs: new Uint8Array(size), colors: new Uint32Array(size) };
+  function buffer(grid,lazyDepth=false) {
+    const size = grid.columns * grid.rows, depth=new Float32Array(size);
+    if(!lazyDepth) depth.fill(-Infinity);
+    return {depth,glyphs:new Uint8Array(size),colors:new Uint32Array(size)};
   }
+  const bakedDepth=index=>still.glyphs[index]?still.depth[index]:-Infinity;
 
   function color(r, g, b) {
     return Math.min(255, Math.max(0, r)) << 16 |
@@ -394,7 +409,7 @@
         if (wa < -.00001 || wb < -.00001 || wc < -.00001) continue;
         const depth = az * wa + bz * wb + cz * wc;
         const index = rowStart + col;
-        if (depth <= depths[index]) continue;
+        if (glyphs[index] && depth <= depths[index]) continue;
         const px = va0 * wa + vb0 * wb + vc0 * wc;
         const py = va1 * wa + vb1 * wb + vc1 * wc, pz = va2 * wa + vb2 * wb + vc2 * wc;
         let packed = shade(px, py, pz, face);
@@ -411,6 +426,93 @@
     if (py === qy) { span.left = Math.min(span.left, px, qx); span.right = Math.max(span.right, px, qx); return; }
     const x = px + (rowY - py) * (qx - px) / (qy - py);
     span.left = Math.min(span.left, x); span.right = Math.max(span.right, x);
+  }
+
+  // ---- Region raster with deferred shading ---------------------------------
+  // The baked scene is built rectangle by rectangle (a bake chunk, or the cells
+  // a blast changed). `triangle` shades every cell that passes the depth test
+  // when it is drawn, and a city is drawn back to front over ground that is
+  // later covered, so about half of that shading is thrown away. This pass
+  // keeps only the winning face and its point for each cell, and shades each
+  // cell once at the end. The depth test is the same comparison against the
+  // same single-precision values, and `shade` depends only on that point and
+  // face, so the result is identical to `raster`. The rectangle must be empty.
+  const region={cells:0,depth:null,face:null,x:null,y:null,z:null};
+  function regionRoom(cells) {
+    if (cells<=region.cells) return;
+    region.cells=Math.ceil(cells*1.25);
+    region.depth=new Float32Array(region.cells); region.face=new Int32Array(region.cells);
+    region.x=new Float64Array(region.cells); region.y=new Float64Array(region.cells); region.z=new Float64Array(region.cells);
+  }
+  function windowTriangle(k, a, b, c, va, vb, vc, grid, clip) {
+    const dxB = b[0] - a[0], dyB = b[1] - a[1];
+    const dxC = c[0] - a[0], dyC = c[1] - a[1];
+    const determinant = dxB * dyC - dyB * dxC;
+    if (Math.abs(determinant) < .0001) return;
+    const { cellX, cellY } = grid;
+    const minX = Math.max(clip.c0, Math.ceil(Math.min(a[0], b[0], c[0]) / cellX - .5));
+    const maxX = Math.min(clip.c1, Math.floor(Math.max(a[0], b[0], c[0]) / cellX - .5));
+    const minY = Math.max(clip.r0, Math.ceil(Math.min(a[1], b[1], c[1]) / cellY - .5));
+    const maxY = Math.min(clip.r1, Math.floor(Math.max(a[1], b[1], c[1]) / cellY - .5));
+    if (minY > maxY || minX > maxX) return;
+    const ax = a[0], ay = a[1], az = a[2], bx = b[0], by = b[1], bz = b[2], cx = c[0], cy = c[1], cz = c[2];
+    const va0 = va[0], va1 = va[1], va2 = va[2], vb0 = vb[0], vb1 = vb[1], vb2 = vb[2], vc0 = vc[0], vc1 = vc[1], vc2 = vc[2];
+    const depths = region.depth, faces = region.face, xs = region.x, ys = region.y, zs = region.z;
+    const width = clip.c1 - clip.c0 + 1;
+    for (let row = minY; row <= maxY; row++) {
+      const y = (row + .5) * cellY - ay;
+      const rowY = y + ay;
+      span.left = Infinity; span.right = -Infinity;
+      edgeSpan(rowY, ax, ay, bx, by);
+      edgeSpan(rowY, bx, by, cx, cy);
+      edgeSpan(rowY, cx, cy, ax, ay);
+      const left = span.left, right = span.right;
+      const from = left === Infinity ? minX : Math.max(minX, Math.floor(left / cellX - .5) - 1);
+      const to = right === -Infinity ? maxX : Math.min(maxX, Math.ceil(right / cellX - .5) + 1);
+      const rowStart = (row - clip.r0) * width - clip.c0;
+      for (let col = from; col <= to; col++) {
+        const x = (col + .5) * cellX - ax;
+        const wb = (x * dyC - y * dxC) / determinant;
+        const wc = (y * dxB - x * dyB) / determinant;
+        const wa = 1 - wb - wc;
+        if (wa < -.00001 || wb < -.00001 || wc < -.00001) continue;
+        const depth = az * wa + bz * wb + cz * wc;
+        const index = rowStart + col;
+        if (faces[index] >= 0 && depth <= depths[index]) continue;
+        depths[index] = depth;
+        faces[index] = k;
+        xs[index] = va0 * wa + vb0 * wb + vc0 * wc;
+        ys[index] = va1 * wa + vb1 * wb + vc1 * wc;
+        zs[index] = va2 * wa + vb2 * wb + vc2 * wc;
+      }
+    }
+  }
+  function rasterRegion(target, mesh, grid, projection, clip) {
+    const width = clip.c1 - clip.c0 + 1, height = clip.r1 - clip.r0 + 1;
+    if (width <= 0 || height <= 0) return;
+    regionRoom(width * height);
+    region.face.fill(-1, 0, width * height);
+    for (let k = 0; k < mesh.length; k++) {
+      const [va, vb, vc, vd] = mesh[k].vertices;
+      const a = projection(...va), b = projection(...vb), c = projection(...vc), d = projection(...vd);
+      windowTriangle(k, a, b, c, va, vb, vc, grid, clip);
+      windowTriangle(k, a, c, d, va, vc, vd, grid, clip);
+    }
+    const { depth: depths, face: faces, x: xs, y: ys, z: zs } = region;
+    const { columns } = grid, td = target.depth, tg = target.glyphs, tc = target.colors;
+    for (let row = 0; row < height; row++) {
+      const base = row * width, out = (clip.r0 + row) * columns + clip.c0;
+      for (let col = 0; col < width; col++) {
+        const k = faces[base + col];
+        if (k < 0) continue;
+        const px = xs[base + col], py = ys[base + col], pz = zs[base + col];
+        let packed = shade(px, py, pz, mesh[k]);
+        if (shadeModifier) packed = shadeModifier(packed, px, py, pz, mesh[k]);
+        td[out + col] = depths[base + col];
+        tg[out + col] = packed & 255;
+        tc[out + col] = packed >>> 8;
+      }
+    }
   }
 
   function raster(target, mesh, grid = world, projection = project, clip = null) {
@@ -472,16 +574,15 @@
     left -= unit; top -= unit;
     world.columns = Math.ceil((right+unit-left)/world.cellX);
     world.rows = Math.ceil((bottom+unit-top)/world.cellY);
-    still=buffer(world);
+    still=buffer(world,true);
     const shadows=area.sunShadows?.(geometry);
     const packStart=performance.now();
     scene=packScene(geometry);
     scene.shadows=shadows;
     demolitionStats.pack=performance.now()-packStart;
-    terrainOverview=document.createElement("canvas");
-    terrainOverview.width=world.columns; terrainOverview.height=world.rows;
+    terrainOverview=new Map();
     // The scene is rasterised chunk by chunk (see bakeChunk) instead of all at once.
-    bake=planBake(geometry,shadows,scene.box);
+    bake=planBake(scene,shadows);
     bakedAreas.set(area,{left,top,still,terrainOverview,scene,bake,dimensions:{columns:world.columns,rows:world.rows}});
     const packed=scene;
     Demolition.attach(area,index=>objectFaces(packed,index));
@@ -498,11 +599,15 @@
   // finishBake first.
   const bakePages=4;
   let bake=null;
-  function planBake(geometry,shadows,box) {
+  // The face lists are made from the packed scene's cell boxes. The face objects
+  // the area built are not kept: a chunk is rasterised from the packed arrays
+  // (see bakeChunk), so the city's mesh is garbage as soon as it is packed.
+  function planBake(packed,shadows) {
+    const box=packed.box;
     const w=pageColumns*bakePages, h=pageRows*bakePages;
     const across=Math.ceil(world.columns/w), down=Math.ceil(world.rows/h), chunks=across*down;
     // Face lists per chunk, in face order, packed as offsets into one array.
-    const counts=new Int32Array(chunks+1), n=geometry.length;
+    const counts=new Int32Array(chunks+1), n=packed.n;
     const range=i=>{
       const j=i*4, c0=Math.max(0,box[j]), r0=Math.max(0,box[j+1]);
       const c1=Math.min(world.columns-1,box[j+2]), r1=Math.min(world.rows-1,box[j+3]);
@@ -518,26 +623,38 @@
       const r=range(i);
       if (r) for (let y=r[1];y<=r[3];y++) for (let x=r[0];x<=r[2];x++) faces[fill[y*across+x]++]=i;
     }
-    return {geometry,shadows,w,h,across,down,offsets:counts,faces,done:new Uint8Array(chunks),left:chunks};
+    const done=new Uint8Array(chunks);
+    let left=0;
+    for(let i=0;i<chunks;i++) {
+      if(counts[i]===counts[i+1]) done[i]=1;
+      else left++;
+    }
+    return {scene:packed,shadows,w,h,across,down,offsets:counts,faces,done,left,order:null,cursor:0,at:null};
+  }
+  // A face as `shade` and the raster read it, taken from the packed arrays.
+  function bakeFace(packed,i) {
+    const v=packed.verts, o=i*12, flags=packed.flags[i];
+    return {vertices:[[v[o],v[o+1],v[o+2]],[v[o+3],v[o+4],v[o+5]],[v[o+6],v[o+7],v[o+8]],[v[o+9],v[o+10],v[o+11]]],
+      material:packed.materials[packed.mat[i]],light:packed.light[i],upward:(flags&1)===1,edge:flags&2?"\\":"/"};
   }
   function bakeChunk(k) {
     if (!bake || bake.done[k]) return;
-    const {geometry,w,h,across,offsets,faces}=bake;
+    const {scene:packed,w,h,across,offsets,faces}=bake;
     const c0=k%across*w, r0=Math.floor(k/across)*h;
     const clip={c0,r0,c1:Math.min(world.columns-1,c0+w-1),r1:Math.min(world.rows-1,r0+h-1)};
-    const list=[];
-    for (let f=offsets[k];f<offsets[k+1];f++) list.push(geometry[faces[f]]);
+    const list=new Array(offsets[k+1]-offsets[k]);
+    for (let f=offsets[k],n=0;f<offsets[k+1];f++,n++) list[n]=bakeFace(packed,faces[f]);
     const saved=sampleSunShadow;
     sampleSunShadow=bake.shadows;
-    raster(still,list,world,project,clip);
+    rasterRegion(still,list,world,project,clip);
     sampleSunShadow=saved;
     bake.done[k]=1;
+    bake.left--;
     patchOverview(clip);
     // Pages cached before this chunk was baked are blank: drop them.
     for (let py=Math.floor(r0/pageRows);py*pageRows<=clip.r1;py++) for (let px=Math.floor(c0/pageColumns);px*pageColumns<=clip.c1;px++)
       terrainPages.delete(py*Math.ceil(world.columns/pageColumns)+px);
     lastDraw=-Infinity;
-    if (--bake.left===0) bake.geometry=null;
   }
   // Bake every chunk that overlaps a rectangle of cells.
   function ensureBaked(c0,r0,c1,r1) {
@@ -549,27 +666,68 @@
   function finishBake() {
     if (bake?.left) ensureBaked(0,0,world.columns-1,world.rows-1);
   }
-  // Idle-time baking, nearest chunk to the centre of the view first.
-  // Slices run when the browser is idle and after each painted frame (see
-  // tick), so a busy device that never reports idle time still finishes.
-  function bakeInBackground(deadline) {
-    bakeSlice(deadline ? Math.max(1,Math.min(12,deadline.timeRemaining())) : 8);
-    scheduleBake();
+  // The packed faces whose cell boxes reach a rectangle, in face order. A chunk's
+  // list holds every face that touches it, so the lists of the chunks the
+  // rectangle covers hold every face that can reach the rectangle.
+  function facesReaching(c0,r0,c1,r1) {
+    const {w,h,across,down,offsets,faces}=bake;
+    const x0=Math.max(0,Math.floor(c0/w)), x1=Math.min(across-1,Math.floor(c1/w));
+    const y0=Math.max(0,Math.floor(r0/h)), y1=Math.min(down-1,Math.floor(r1/h));
+    let total=0;
+    for (let y=y0;y<=y1;y++) for (let x=x0;x<=x1;x++) total+=offsets[y*across+x+1]-offsets[y*across+x];
+    const all=new Int32Array(total);
+    let at=0;
+    for (let y=y0;y<=y1;y++) for (let x=x0;x<=x1;x++) {
+      const k=y*across+x;
+      all.set(faces.subarray(offsets[k],offsets[k+1]),at); at+=offsets[k+1]-offsets[k];
+    }
+    all.sort();
+    let kept=0;
+    for (let i=0;i<all.length;i++) if (i===0 || all[i]!==all[i-1]) all[kept++]=all[i];
+    return all.subarray(0,kept);
   }
+  // Which chunk to bake next: the nearest to the middle of the view. The order
+  // is worked out once and followed until the view has moved half a chunk.
+  function nextChunk() {
+    const {w,h,across,done}=bake;
+    const cx=viewport ? (viewport.width/2-viewport.dx)/viewport.scale/world.cellX : 0;
+    const cy=viewport ? (viewport.height/2-viewport.dy)/viewport.scale/world.cellY : 0;
+    if (!bake.order || bake.cursor>=bake.order.length || Math.hypot(cx-bake.at[0],cy-bake.at[1])>w*.5) {
+      const pending=[], distance=new Float64Array(done.length);
+      for (let k=0;k<done.length;k++) {
+        if (done[k]) continue;
+        distance[k]=Math.hypot((k%across+.5)*w-cx,(Math.floor(k/across)+.5)*h-cy);
+        pending.push(k);
+      }
+      pending.sort((a,b)=>distance[a]-distance[b]);
+      bake.order=pending; bake.cursor=0; bake.at=[cx,cy];
+    }
+    while (bake.cursor<bake.order.length) {
+      const k=bake.order[bake.cursor++];
+      if (!done[k]) return k;
+    }
+    return -1;
+  }
+  // Baking is never allowed to cost a frame its time. Whatever a frame leaves
+  // over, and the browser's idle time, go to the nearest chunks first.
   function bakeSlice(budget) {
     const end=performance.now()+budget;
     while (bake?.left && performance.now()<end) {
-      const {w,h,across,done}=bake;
-      const cx=viewport ? (viewport.width/2-viewport.dx)/viewport.scale/world.cellX : 0;
-      const cy=viewport ? (viewport.height/2-viewport.dy)/viewport.scale/world.cellY : 0;
-      let best=-1, bestDistance=Infinity;
-      for (let k=0;k<done.length;k++) {
-        if (done[k]) continue;
-        const d=Math.hypot((k%across+.5)*w-cx,(Math.floor(k/across)+.5)*h-cy);
-        if (d<bestDistance) { bestDistance=d; best=k; }
-      }
-      bakeChunk(best);
+      const k=nextChunk();
+      if (k<0) break;
+      bakeChunk(k);
     }
+  }
+  const frameBudget=1000/60;
+  function bakeSpare(frameStarted) {
+    // Leave three milliseconds in hand, and never take more than eight.
+    const spare=frameBudget-3-(performance.now()-frameStarted);
+    if (spare>=1.5) bakeSlice(Math.min(8,spare));
+  }
+  function bakeInBackground(deadline) {
+    // A timed-out idle callback means the page never went quiet: take almost nothing.
+    bakeSlice(!deadline ? 4 : deadline.didTimeout ? 1 : Math.max(1,Math.min(12,deadline.timeRemaining()-1)));
+    scheduleBake();
   }
   let bakeScheduled=false;
   function scheduleBake() {
@@ -577,7 +735,7 @@
     bakeScheduled=true;
     // The world is hidden underwater; surfacing resumes the bake from the frame loop.
     const run=deadline=>{ bakeScheduled=false; if(!Salvage.underwater(salvage.phase)) bakeInBackground(deadline); };
-    if (window.requestIdleCallback) requestIdleCallback(run,{timeout:200});
+    if (window.requestIdleCallback) requestIdleCallback(run,{timeout:400});
     else setTimeout(run,16);
   }
 
@@ -600,12 +758,12 @@
   // Crop the baked terrain rather than the viewport, so a collapse outside
   // the player's camera still gets a photograph of the actual damage.
   function newsPhoto({x,y,z=0,span=17,caption,mesh=null}) {
-    finishBake();
     const [u,v]=project(x,y,z);
     const cols=Math.min(world.columns,Math.ceil(span*unit/world.cellX));
     const rows=Math.min(world.rows,Math.ceil(cols*world.cellX*300/(576*world.cellY)));
     const c0=Math.max(0,Math.min(world.columns-cols,Math.round(u/world.cellX-cols/2)));
     const r0=Math.max(0,Math.min(world.rows-rows,Math.round(v/world.cellY-rows/2)));
+    ensureBaked(c0,r0,c0+cols-1,r0+rows-1);
     const photo=document.createElement("canvas");
     photo.width=576; photo.height=300;
     const g=photo.getContext("2d",{willReadFrequently:true});
@@ -613,7 +771,7 @@
     g.fillRect(0,0,photo.width,photo.height);
     g.imageSmoothingEnabled=false;
     if(cols<=260) g.drawImage(terrainPage(c0,r0,cols,rows),0,0,photo.width,photo.height);
-    else g.drawImage(terrainOverview,c0,r0,cols,rows,0,0,photo.width,photo.height);
+    else drawOverview(g,c0,r0,cols,rows,0,0,photo.width,photo.height);
     if(mesh) {
       const grid={...world,columns:cols,rows}, pixels=buffer(grid);
       raster(pixels,mesh,grid,(x,y,z)=>{
@@ -757,7 +915,7 @@
         g.imageSmoothingEnabled=false;
         g.setTransform(sx,0,0,sy,-gx,-gy);
         // A single projection keeps its pixels aligned when the cache fills a new strip.
-        g.drawImage(terrainOverview,c0,r0,c1-c0,r1-r0,c0,r0,c1-c0,r1-r0);
+        drawOverview(g,c0,r0,c1-c0,r1-r0,c0,r0,c1-c0,r1-r0);
       }
       return;
     }
@@ -770,7 +928,7 @@
       const bx=Math.round((col+cols)*world.cellX*k), by=Math.round((row+rows)*world.cellY*k);
       const page=terrainPages.get(py*pagesAcross+px);
       if (page) { g.imageSmoothingEnabled=true; g.drawImage(page,ax-gx,ay-gy,bx-ax,by-ay); }
-      else { g.imageSmoothingEnabled=false; g.drawImage(terrainOverview,col,row,cols,rows,ax-gx,ay-gy,bx-ax,by-ay); }
+      else { g.imageSmoothingEnabled=false; drawOverview(g,col,row,cols,rows,ax-gx,ay-gy,bx-ax,by-ay); }
     }
     if(area!==Pula && area!==RomanSplit) return;
     g.imageSmoothingEnabled=true;
@@ -857,6 +1015,16 @@
       material:packed.materials[packed.mat[i]],light:packed.light[i],upward:(flags&1)===1,edge:flags&2?"\\":"/",
       owner:packed.owner[i],index:i};
   }
+  // How far an object's mesh rises above its base, read from the packed
+  // vertices (the same figure `Demolition.statsOf` calls H, without the rest).
+  function objectHeight(index) {
+    const o=area.objects?.[index], range=o?.faces;
+    if (!scene || !range || range[1]<=range[0]) return 1;
+    const v=scene.verts;
+    let top=0;
+    for (let k=range[0]*12+2,end=range[1]*12;k<end;k+=3) if (v[k]>top) top=v[k];
+    return Math.max(0,top-(o.z || 0));
+  }
   function objectFaces(packed,index) {
     const range=area.objects?.[index]?.faces, out=[];
     if (!range) return out;
@@ -922,7 +1090,8 @@
   // cells whose shading may differ (`receivers`).
   function updateShadows(changed) {
     if (!scene.shadows?.redo) return null;
-    finishBake();
+    // Chunks not yet baked are untouched by this change: they come out right
+    // whenever they are baked, and the repaint that follows bakes the ones it needs.
     let s0=Infinity,t0=Infinity,s1=-Infinity,t1=-Infinity;
     for (const f of changed) {
       if (!f.sun) continue;
@@ -976,18 +1145,20 @@
   // Re-rasterise one rectangle of the baked scene with every change applied.
   function repaintScene(rect,record=true) {
     if (!scene || !(rect.c1>=rect.c0)) return;
-    finishBake();
     const started=performance.now();
     const c0=Math.max(0,rect.c0-1), r0=Math.max(0,rect.r0-1);
     const c1=Math.min(world.columns-1,rect.c1+1), r1=Math.min(world.rows-1,rect.r1+1);
     if (c1<c0 || r1<r0) return;
+    // Only the chunks this rectangle touches are baked first; the rest of the
+    // city can wait.
+    ensureBaked(c0,r0,c1,r1);
     for (let r=r0;r<=r1;r++) {
       const a=r*world.columns+c0, b=r*world.columns+c1+1;
-      still.depth.fill(-Infinity,a,b); still.glyphs.fill(0,a,b); still.colors.fill(0,a,b);
+      still.glyphs.fill(0,a,b); still.colors.fill(0,a,b);
     }
-    const list=[], {n,box,hidden,pieces}=scene;
+    const list=[], {box,hidden,pieces}=scene;
     const inside=b=>b[0]<=c1 && b[2]>=c0 && b[1]<=r1 && b[3]>=r0;
-    for (let i=0;i<n;i++) {
+    for (const i of facesReaching(c0,r0,c1,r1)) {
       const j=i*4;
       if (box[j]>c1 || box[j+2]<c0 || box[j+1]>r1 || box[j+3]<r0) continue;
       if (!hidden[i]) list.push(packedFace(scene,i));
@@ -999,7 +1170,7 @@
     sampleSunShadow=scene.shadows;
     shadeModifier=Demolition.shader(area);
     if (area===Split) shadeModifier=BlackHole.shader(hole,shadeModifier);
-    raster(still,list,world,project,clip);
+    rasterRegion(still,list,world,project,clip);
     sampleSunShadow=null; shadeModifier=null;
     const rastered=performance.now();
     patchOverview(clip);
@@ -1046,20 +1217,46 @@
     for (const rect of list) repaintScene(rect);
     if(staleScenery && area.pieces) { scenery.refresh(area,staleScenery); staleScenery=null; }
   }
+  // Keep overview pixels only where the terrain has been baked. A single
+  // canvas covering the projected region would also allocate the empty sea.
+  function overviewPages(c0,r0,c1,r1,visit) {
+    const size=overviewPageSize, across=Math.ceil(world.columns/size);
+    for(let y=Math.floor(r0/size);y<=Math.floor(r1/size);y++)
+      for(let x=Math.floor(c0/size);x<=Math.floor(c1/size);x++) {
+        const col=x*size, row=y*size;
+        visit(y*across+x,col,row,Math.max(col,c0),Math.max(row,r0),
+          Math.min(size+col,c1+1)-Math.max(col,c0),Math.min(size+row,r1+1)-Math.max(row,r0));
+      }
+  }
+  function drawOverview(g,col,row,cols,rows,x,y,w,h) {
+    const sx=w/cols, sy=h/rows;
+    overviewPages(col,row,col+cols-1,row+rows-1,(key,px,py,c,r,width,height)=>{
+      const page=terrainOverview.get(key);
+      if(page) g.drawImage(page,c-px,r-py,width,height,x+(c-col)*sx,y+(r-row)*sy,width*sx,height*sy);
+    });
+  }
   function patchOverview({c0,r0,c1,r1}) {
     groundChanged({c0,r0,c1,r1});
-    const g=terrainOverview.getContext("2d",{willReadFrequently:true}), w=c1-c0+1, h=r1-r0+1;
-    const image=g.createImageData(w,h), tone=area.paperTone;
-    for (let r=0;r<h;r++) for (let c=0;c<w;c++) {
-      const i=(r0+r)*world.columns+c0+c;
-      if (!still.glyphs[i]) continue;
-      const ink=still.colors[i], j=(r*w+c)*4;
-      image.data[j]=(ink>>16)*tone[0]+tone[3];
-      image.data[j+1]=(ink>>8&255)*tone[1]+tone[4];
-      image.data[j+2]=(ink&255)*tone[2]+tone[5];
-      image.data[j+3]=255;
-    }
-    g.putImageData(image,c0,r0);
+    const tone=area.paperTone;
+    overviewPages(c0,r0,c1,r1,(key,px,py,col,row,w,h)=>{
+      let page=terrainOverview.get(key);
+      if(!page) {
+        page=document.createElement("canvas");
+        page.width=page.height=overviewPageSize;
+        terrainOverview.set(key,page);
+      }
+      const g=page.getContext("2d",{willReadFrequently:true}), image=g.createImageData(w,h), data=image.data;
+      for(let r=0;r<h;r++) for(let c=0;c<w;c++) {
+        const i=(row+r)*world.columns+col+c;
+        if(!still.glyphs[i]) continue;
+        const ink=still.colors[i], j=(r*w+c)*4;
+        data[j]=(ink>>16)*tone[0]+tone[3];
+        data[j+1]=(ink>>8&255)*tone[1]+tone[4];
+        data[j+2]=(ink&255)*tone[2]+tone[5];
+        data[j+3]=255;
+      }
+      g.putImageData(image,col-px,row-py);
+    });
   }
   // Rubble tiles: walkable, drivable and drawn on the map.
   function setRubble(tiles) {
@@ -1079,6 +1276,7 @@
   function beginCollapse(order) {
     const collapse=Demolition.plan(area,order.index,{from:order.from,bays:order.bays});
     collapse.source=order.source;
+    if(area===Split && collapse.type==="fireHydrant") brokenHydrants.set(order.index,0);
     const range=area.objects[order.index].faces;
     const changed=[];
     for (let i=range[0];i<range[1];i++) {
@@ -1188,7 +1386,6 @@
   // redrawn now; others when they are next loaded.
   function restoreScene() {
     if (!scene?.restorePending) return;
-    finishBake();
     scene.restorePending=false;
     scene.hidden.fill(0); scene.pieces.clear(); scene.extras.length=0;
     const windows=scene.windows.splice(0), dirty=scene.dirty.splice(0);
@@ -1343,6 +1540,11 @@
       view=Math.min(view,(viewport.width*.5-10)/reach,viewport.height*.36/(reach*slope));
     }
     if(area===Split && (works.operating || works.phase==="launching")) view=Math.min(view,phoneZoom.matches?.4:.65);
+    const padFocus=orbitalFraming();
+    if(padFocus) {
+      const fit=Math.min(viewport.width*.86/(viewport.base*12),viewport.height*.72/(viewport.base*13));
+      view=Math.round((view+(Math.min(view,fit)-view)*padFocus)*40)/40;
+    }
     const framed=realmFraming(view);
     if(framed) view=framed.zoom;
     const flyover=AirPatrol.active(area);
@@ -1444,6 +1646,8 @@
     if (area===Split && !liner.covers(charge.flight.from.x,charge.flight.from.y) && liner.strikes(x,y,z)) return true;
     const from=charge.flight.from, gone=Math.hypot(x-from.x,y-from.y);
     if (gone<.8) return false;
+    const heli=AirResponse.current();
+    if(area===Split && AirResponse.onGround(heli) && z>=heli.z && z<heli.z+1.7 && Math.hypot(x-heli.x,y-heli.y)<1.35) return true;
     if (z<1.8 && area===Split && roadObstacles().some(v=>!(v===charge.own && gone<2.6) && Traffic.bodyDistanceSquared(v,{x,y})<.03)) return true;
     if (z<2.4 && battle.enemies.some(e=>e.hp>0 && !e.friendly && !e.npc && !e.dormant && Math.hypot(e.x-x,e.y-y)<(e.hitRadius ?? .46))) return true;
     const tx=Math.floor(x), ty=Math.floor(y);
@@ -1478,8 +1682,9 @@
     const near=blasts.find(b=>b.area===area && !b.wet && b.age<.35 && Math.hypot(b.x-x,b.y-y,b.z-z)<3);
     if (near) { near.size=Math.min(1.6,near.size*1.25); near.age=Math.min(near.age,.1); }
     else blasts.push({x,y,z,age:0,area,size,seed:Math.floor(Math.random()*65536)});
-    finishBake();
-    const [gu,gv]=project(x,y,0), ground=still.colors[Math.floor(gv/world.cellY)*world.columns+Math.floor(gu/world.cellX)] ?? 0x787064;
+    const [gu,gv]=project(x,y,0), groundCol=Math.floor(gu/world.cellX), groundRow=Math.floor(gv/world.cellY);
+    ensureBaked(groundCol,groundRow,groundCol,groundRow);
+    const ground=still.colors[groundRow*world.columns+groundCol] ?? 0x787064;
     Demolition.explode(area,x,y,[ground>>16&255,ground>>8&255,ground&255],z);
     shakeAt(x,y,14);
   }
@@ -1553,6 +1758,16 @@
       const de=Math.hypot(e.x-x,e.y-y);
       if (de<R+(e.hitRadius ?? .46)) fight.hurtEnemy(e,Math.round(85*(1-Math.min(1,de/R)*.6)),1.4);
     }
+    if(area===Split) {
+      const height=charge.burstZ ?? floorAt(area,x,y);
+      const impact=AirResponse.blast(x,y,height,R);
+      if(impact?.occupied) crashHelicopter(impact);
+      else if(impact) {
+        blastEffect(impact.x,impact.y,.8,impact.z);
+        Demolition.explode(area,impact.x,impact.y,[120,112,100],impact.z);
+        mapStamp=-Infinity;
+      }
+    }
     if (area===Split) {
       for (const vehicle of roadObstacles()) {
         const distance=Math.sqrt(Traffic.bodyDistanceSquared(vehicle,charge));
@@ -1580,7 +1795,7 @@
       if (aboard) abandonShip();
     }
     if(area===Pula) breakMoving(x,y);
-    else if(area===Split) SplitLife.startle(x,y);
+    else if(area===Split) { SplitLife.startle(x,y); TrogirLife.startle(x,y); }
     const result=Demolition.blast(area,x,y,strike?R:0,{wet:wet || onLiner});
     if (onLiner && !strike && liner.hit(x,y,charge.burstZ)) { shakeAt(x,y,liner.state.sinking?16:8); if (liner.state.sinking) {
       const heli=AirResponse.current();
@@ -1798,7 +2013,7 @@
   // The ground point a baked cell shows, from its depth.
   function overHole(col,row) {
     if (col<0 || row<0 || col>=world.columns || row>=world.rows) return false;
-    const u=((col+.5)*world.cellX+left)/unit, v=((row+.5)*world.cellY+top)/unit, depth=still.depth[row*world.columns+col];
+    const u=((col+.5)*world.cellX+left)/unit, v=((row+.5)*world.cellY+top)/unit, depth=bakedDepth(row*world.columns+col);
     const forward=v*slope+depth*rise, z=depth*slope-v*rise;
     return z<.3 && Bunker.inHole(u*axisX+forward*axisY,forward*axisX-u*axisY);
   }
@@ -1814,7 +2029,7 @@
   let tankHint=0, tankKills=0, tankWarn=0;
   // Five vehicles or buildings destroyed from the tank bring the jets: three
   // strike runs, and a hit kills. Every five more sends them again.
-  const HUNT=5, slender=new Set("kerbLamp streetLamp lanternPost waypost squareLamp marmontLamp hrtBlueTree harbourLight".split(" "));
+  const HUNT=5, slender=new Set("kerbLamp streetLamp lanternPost waypost squareLamp marmontLamp hrtBlueTree harbourLight fireHydrant".split(" "));
   function tankKill(n=1) {
     tankKills+=n;
     if (Math.floor(tankKills/HUNT)>Math.floor((tankKills-n)/HUNT)) {
@@ -2122,7 +2337,7 @@
           callOut({...crash,level:2,fire:true,kind:"fuel"});
         }
       }
-      Canadair.step(dt,area,{calm:motionPreference.matches,avoid:seaTraffic,hold:Boolean(flight)});
+      Canadair.step(dt,area,{calm:motionPreference.matches,avoid:seaTraffic,hold:Boolean(flight),heightOf:objectHeight});
     }
     const onFoot=!car.occupied && !ship.afloat && !flight && !AirResponse.piloted;
     const burn=Emergency.step(dt,area,onFoot?player:null,motionPreference.matches,
@@ -2141,6 +2356,20 @@
       Demolition.puff(area,signal.x,signal.y,.4,10,[170,170,160]);
       shakeAt(signal.x,signal.y,2.5);
       if (!car.tank) car.speed*=.75;
+    }
+  }
+  function stepHydrants(dt) {
+    for(const hydrant of Split.hydrants) {
+      const {index,x,y}=hydrant;
+      if(!brokenHydrants.has(index) && car.occupied && Math.abs(car.speed)>.8 && Traffic.bodyDistanceSquared(car,hydrant)<.34**2) {
+        const state=Demolition.stateOf(Split), info=Demolition.infoOf(state,index);
+        info.status="falling";
+        queueRepaint(beginCollapse({index,from:car}));
+      }
+      if(!brokenHydrants.has(index) || !onScreenAt(x,y,5)) continue;
+      const carry=brokenHydrants.get(index)+dt*(motionPreference.matches?4:27), count=Math.floor(carry);
+      brokenHydrants.set(index,carry-count);
+      if(count) Demolition.hydrantSpray(Split,x,y,count);
     }
   }
   function stepVehicleEffects(dt) {
@@ -2265,7 +2494,7 @@
       rasterMoved(buf,ruin,ruinPositions,grid,local);
       for (let r=0;r<rows;r++) for (let k=0;k<cols;k++) {
         const i=r*cols+k;
-        if (buf.glyphs[i] && buf.depth[i]<=still.depth[(r0+r)*world.columns+c0+k]) buf.glyphs[i]=0;
+        if (buf.glyphs[i] && buf.depth[i]<=bakedDepth((r0+r)*world.columns+c0+k)) buf.glyphs[i]=0;
       }
       const image=c.layer?.image ?? document.createElement("canvas");
       c.layer={...buf,c0,r0,cols,rows,image,time,view,clippedImage:c.layer?.clippedImage};
@@ -2276,7 +2505,6 @@
   }
 
   function paintCollapseLayer(layer,image,blockers) {
-    finishBake();
     const {c0,r0,cols,rows,depth,glyphs,colors}=layer;
     if (image.width!==cols*stampW || image.height!==rows*stampH) {
       image.width=cols*stampW;
@@ -2717,7 +2945,7 @@
     edge={x:0,y:0};
     ignoreEdge=locked;
     if (locked) { camera.x=player.x; camera.y=player.y; }
-    cameraButton.textContent=locked ? "Following you" : "Find me";
+    cameraButton.textContent=locked ? "Unlock camera" : "Follow player";
     cameraButton.setAttribute("aria-pressed",String(locked));
     cameraButton.title=locked ? "Unlock camera for scouting" : "Lock camera to your character (Space)";
     updateMapHelp();
@@ -2765,6 +2993,11 @@
         craneView.x=camera.x; craneView.y=camera.y;
       }
     }
+    const padFocus=orbitalFraming();
+    if(padFocus) {
+      camera.x+=(launchPad.x-camera.x)*padFocus*.55;
+      camera.y+=(launchPad.y-camera.y)*padFocus*.55;
+    }
     const framed=realmFraming(zoom);
     if(framed && camera.locked) { camera.x=framed.x; camera.y=framed.y; }
     // In the Arena the view is held, wherever the pointer drags.
@@ -2777,12 +3010,14 @@
     }
     if(heliCrashView) { camera.x=heliCrashView.x; camera.y=heliCrashView.y; }
     // The view climbs a flight of stairs gently.
+    const orbitalShot=orbitalSequence?.shot;
+    if(orbitalShot) { camera.x=orbitalShot.x; camera.y=orbitalShot.y; }
     const standing=floorAt(area,camera.x,camera.y);
     viewRise=Math.abs(standing-viewRise)>2 || area!==riseArea ? standing : viewRise+(standing-viewRise)*.14;
     riseArea=area;
     const crashHeight=heliCrashView?heliCrashView.height*.46*Math.max(.14,1-(time-heliCrashView.at)*.17):0;
-    const altitude=flying?jet.z*.8:AirResponse.piloted?AirResponse.current().z*.9:crashHeight ||
-      (camera.locked ? viewRise : 0);
+    const altitude=orbitalShot?orbitalShot.z:flying?jet.z*.8:AirResponse.piloted?AirResponse.current().z*.9:crashHeight ||
+      (camera.locked ? viewRise+padFocus*3.65 : 0);
     const [u,v] = project(camera.x,camera.y,altitude);
     viewport.dx = viewport.width*.5 - u*viewport.scale;
     viewport.dy = viewport.height*(viewport.width<750?.61:.59) - v*viewport.scale;
@@ -2796,6 +3031,7 @@
     playerLabel.style.top = `${py-6}px`;
     updateDepartureSign();
     updateGarageEntrance();
+    updateResnikSign();
   }
 
   // Messages sit in one column at the top; signs pinned to the world give way.
@@ -2855,8 +3091,9 @@
   const paintGaps=[];
   function watchFrameRate(stamp,previous) {
     const gap=stamp-previous;
-    // Ignore pauses, area switches, loading and the background bake.
-    if (!viewport || viewport.dpr<=1 || bake?.left || gap>100) { paintGaps.length=0; return; }
+    // Ignore pauses, area switches and loading. The background bake only takes
+    // what a frame has to spare, so it does not excuse slow frames.
+    if (!viewport || viewport.dpr<=1 || gap>100) { paintGaps.length=0; return; }
     paintGaps.push(gap);
     if (paintGaps.length<120) return;
     const average=paintGaps.reduce((a,b)=>a+b,0)/paintGaps.length;
@@ -2884,7 +3121,7 @@
 
   function sceneDepth(col,row) {
     if (col<0 || row<0 || col>=world.columns || row>=world.rows) return -Infinity;
-    let depth=still.depth[row*world.columns+col];
+    let depth=bakedDepth(row*world.columns+col);
     if (area===Split) depth=Math.max(depth,liner.depthAt(col,row));
     if (area.pieces) depth=Math.max(depth,scenery.depthAt(area,col,row));
     for (const L of layers) {
@@ -2921,8 +3158,8 @@
     const isPlayer = actor === player;
     const isProjectile = Boolean(actor.type);
     const crane=actor===area.crane;
-    const scenery=crane || actor.local || actor.bunker || actor.aircraft || actor.tram || actor.signal || actor.shoal || actor.cementPart || actor.cementMachine;
-    const grid=actor.summoned ? catGrid : actor.bunker ? bunkerGrid : actor.tank ? tankGrid : actor.tram ? tramGrid : actor.canadair ? canadairGrid : actor.response ? responseGrid : actor.aircraft ? planeGrid : crane || actor.cruise || actor.cementMachine ? cruiseGrid : actor.vehicle ? trafficGrid :
+    const scenery=crane || actor.orbitalRocket || actor.orbitalPad || actor.local || actor.bunker || actor.aircraft || actor.tram || actor.signal || actor.shoal || actor.cementPart || actor.cementMachine;
+    const grid=actor.orbitalPad || actor.orbitalRocket ? orbitalGrid : actor.summoned ? catGrid : actor.bunker ? bunkerGrid : actor.tank ? tankGrid : actor.tram ? tramGrid : actor.canadair ? canadairGrid : actor.response ? responseGrid : actor.aircraft ? planeGrid : crane || actor.cruise || actor.cementMachine ? cruiseGrid : actor.vehicle ? trafficGrid :
       actor.maritime ? (actor.attack?octopusGrid:shipGrid) : actor.large ? monumentGrid : hero;
     if(!actorBuffers.has(grid)) actorBuffers.set(grid,buffer(grid));
     const pixels=actorBuffers.get(grid);
@@ -2931,13 +3168,13 @@
     const lift=actor.summoned ? actor.lift : !afoot ? 0 : isPlayer || actor.hp!==undefined || actor.type==="pickup" || actor.citizen ?
       groundAt(area,actor.x,actor.y)+(isPlayer?beamLift():0) : floorAt(area,actor.x,actor.y);
     const [footX,footY] = project(actor.x,actor.y,scenery ? actor.z ?? 0 : lift);
-    const anchorX = grid.columns*grid.cellX/2, anchorY = grid.rows*grid.cellY*(scenery || actor.maritime || actor.vehicle ? .56 : .82);
+    const anchorX = grid.columns*grid.cellX/2, anchorY = grid.rows*grid.cellY*((actor.orbitalPad || actor.orbitalRocket) ? .84 : scenery || actor.maritime || actor.vehicle ? .56 : .82);
     const statue=actor.statue ?? (actor.kind==="grgur" || actor.kind==="sphinx" ? actor.kind : null);
     const waking=Boolean(statue) && !actor.dormant, k=viewport.dpr*viewport.scale;
     const parked=actor.vehicle && actor.drivable && !actor.tank && !actor.unit && !actor.occupied &&
       !actor.wrecked && !actor.lights && actor.condition===100;
-    const fixed=!layers.length && (actor.signal || parked);
-    const poseKey=actor.signal?[actor.color,actor.broken,actor.tilt,demolitionStats.repaints].join():
+    const fixed=!layers.length && (actor.signal || parked || actor.orbitalPad && (!orbitalSequence || orbitalSequence.kind==="launch" && launchVehicle.arm===1));
+    const poseKey=actor.orbitalPad?[salvage.orbital.phase,demolitionStats.repaints].join():actor.signal?[actor.color,actor.broken,actor.tilt,demolitionStats.repaints].join():
       parked?[actor.x,actor.y,actor.angle,actor.finish?.paint ?? actor.paint,actor.finish?.wheels,demolitionStats.repaints].join():null;
     const kept=(waking || fixed) && keptFigures.get(actor);
     const figureRate=statue==="grgur" && actor.pace>.05?18:12;
@@ -2955,7 +3192,9 @@
     }
     const pose = {cast:Math.sin(Math.PI*battle.castTime/.38),beam:battle.beam?.lift,thrust:battle.beam?.thrust};
     let plane;
-    if(actor.bunker) plane=Bunker.model(bunker,now,tank);
+    if(actor.orbitalPad) plane=Orbital.model(actor.x,actor.y,salvage.orbital.phase,orbitalSequence?.build,orbitalSequence?.kind==="launch"?launchVehicle.arm:undefined);
+    else if(actor.orbitalRocket) plane=Orbital.rocket(actor.x,actor.y,actor.z,actor.tilt,actor);
+    else if(actor.bunker) plane=Bunker.model(bunker,now,tank);
     else if(actor.ufo) plane=BlackHole.shipModel(actor,now);
     else if(actor.patrol) plane=AirPatrol.model(actor,motionPreference.matches);
     else if(actor.canadair) plane=Canadair.model(actor,now,motionPreference.matches);
@@ -2987,7 +3226,8 @@
       if (!pixels.glyphs[i]) continue;
       const col=Math.floor((ox+(i%grid.columns+.5)*grid.cellX)/world.cellX);
       const row=Math.floor((oy+(Math.floor(i/grid.columns)+.5)*grid.cellY)/world.cellY);
-      const sceneryDepth=sceneDepth(col,row);
+      const u=ox+(i%grid.columns+.5)*grid.cellX, v=oy+(Math.floor(i/grid.columns)+.5)*grid.cellY;
+      const sceneryDepth=Math.max(sceneDepth(col,row),yardView.craneDepth(u,v));
       if (sceneryDepth<=pixels.depth[i]+.14) continue;
       // The open shaft: the ground baked over it is not really there.
       if (actor.bunker && Bunker.isOpen(bunker) && overHole(col,row)) continue;
@@ -3137,10 +3377,9 @@
       ox+left*grid.cellX,oy+top*grid.cellY,w*grid.cellX,h*grid.cellY);
   }
 
-  // The hero as a small picture. `crop` frames the head, the figure, the whole
-  // stage (with room for a companion) for the editor.
+  // The wardrobe can frame the head, full figure or studio stage.
   // [width, height, where the feet go, sideways shift]
-  const portraitFrames={figure:[104,148,.92],body:[86,128,.93],friend:[102,136,.91,17],stage:[132,160,.9]};
+  const portraitFrames={figure:[104,148,.92],body:[86,128,.93],stage:[132,160,.9]};
   let portraitPixels=null;
   function portrait(canvas,appearance,angle,{time=0,moving=false,crop="figure"}={}) {
     const target=canvas.getContext("2d",{willReadFrequently:true});
@@ -3740,6 +3979,7 @@
   }
 
   function paint(bare=false) {
+    if(orbitalSequence?.shot?.space===1) { paintOrbitalOverlay(); return; }
     paintedActors.length = 0;
     overlay.clear();
     visibleCells={c0:Math.floor(-viewport.dx/viewport.scale/world.cellX)-2,r0:Math.floor(-viewport.dy/viewport.scale/world.cellY)-2,
@@ -3820,7 +4060,7 @@
       realmGloom();
     }
     if (area===Split) paintRedSea();
-    if(area===Split && ship===voyage.great && ship.afloat && salvage.radar && !ship.sink && water) {
+    if(area===Split && ship===voyage.great && ship.afloat && Salvage.radarActive(salvage) && !ship.sink && water) {
       ctx.save(); ctx.clip(water);
       SalvageView.radar(ctx,project,salvage,ship,time,motionPreference.matches);
       ctx.restore();
@@ -3834,6 +4074,9 @@
     drawOverlay();
     const yardShown=area===Split && yardInView();
     const look=area===Split ? yardLook(animationTime) : null;
+    yardView.clearCraneDepth();
+    if(yardShown) look.cranePose=works.wreck?Math.min(3.2,works.wreck.age).toFixed(2):
+      [works.crane.x,works.crane.y,works.crane.z].map(v=>Math.round(v*16)).join(",");
     if (yardShown) { yardView.hull(ctx,works,look); yardView.ground(ctx,works,look); yardView.crane(ctx,works,look); }
     if (area===Split && voyage.great.launched && onScreenAt(voyage.great.x,voyage.great.y,16))
       yardView.atSea(ctx,voyage.great,look,boat=>Sailing.boatModel(boat,animationTime,motionPreference.matches));
@@ -3855,6 +4098,8 @@
     if(area===Split) {
       for(const vehicle of roadObstacles()) if(onScreen(vehicle) && !vehicle.stowed) actors.push(vehicle);
       for(const signal of traffic.signals) if(onScreen(signal)) actors.push(signal);
+      if(onScreenAt(launchPad.x,launchPad.y,14)) actors.push(launchPad);
+      if(orbitalSequence?.kind==="launch") actors.push(launchVehicle);
       if(onScreen(mate)) actors.push(mate);
       if(area===Split && onScreen(ana)) actors.push(ana);
       for(const object of [area.crane,voyage.cruise,voyage.boat,Kastela.flights.open?jet:null]) if(object && onScreen(object)) actors.push(object);
@@ -3872,7 +4117,7 @@
     }
     for(const tram of area.tramPoses?.(motionPreference.matches?0:time-areaEnteredAt) ?? [])
       if(onScreen(tram)) actors.push(tram);
-    if ((!flight || flight.swapped) && !ship.afloat && !car.occupied && !AirResponse.piloted && !heliCrashView && !hole.absorbed && onScreen(player)) actors.push(player);
+    if ((!flight || flight.swapped) && !ship.afloat && !car.occupied && !AirResponse.piloted && !heliCrashView && !hole.absorbed && !orbitalSequence && onScreen(player)) actors.push(player);
     if (area===RomanSplit && !risen) for (const statue of realmCast) {
       const reached=rift?.phase!=="race" || Math.hypot(statue.x-duel.state.x,statue.y-duel.state.y)<Rift.radius(rift);
       if (reached && onScreen(statue)) actors.push(statue);
@@ -3880,7 +4125,7 @@
     if (monsterHere() && onScreenAt(duel.state.x,duel.state.y,14)) actors.push(colossusActor);
     if (area===Split) {
       if(reveal && !motionPreference.matches) actors.push(...Boss.art.runners(reveal.pack,reveal.t));
-      else for (const thing of SplitLife.actors(time,motionPreference.matches)) if (onScreen(thing)) actors.push(thing);
+      else for (const thing of [...SplitLife.actors(time,motionPreference.matches),...TrogirLife.actors(time,motionPreference.matches)]) if (onScreen(thing)) actors.push(thing);
     }
     if (area===Pula) {
       for (const walker of PulaLife.walk(motionPreference.matches?0:time)) if (onScreen(walker)) actors.push(walker);
@@ -3909,10 +4154,11 @@
       }
       ctx.restore();
     }
-    actors.sort((a,b)=>(a.x-b.x)*axisY+(a.y-b.y)*axisX);
+    actors.sort((a,b)=>((a.sx??a.x)-(b.sx??b.x))*axisY+((a.sy??a.y)-(b.sy??b.y))*axisX);
     // The bunker lies in the ground: everything on it is drawn over it.
     if (area===Split && onScreenAt(bunkerSite.x,bunkerSite.y,4)) drawActor(bunkerSite,animationTime,cementElapsed);
     for (const actor of actors) {
+      if(actor===launchVehicle) rocketTrail(launchVehicle,orbitalSequence.t);
       if (actor===colossusActor) drawColossus(animationTime);
       else if (actor===machineActor) drawMachine();
       else if(actor.summoned) {
@@ -3923,6 +4169,7 @@
       }
       else drawActor(actor,animationTime,cementElapsed);
     }
+    if(orbitalSequence?.kind==="build" && !orbitalSequence.calm) assemblySparks(orbitalSequence.t);
     if (monsterHere() || area===RomanSplit) {
       const hero=actors.indexOf(player), giant=actors.indexOf(colossusActor);
       if (hero>=0 && giant>hero) heroBehindColossus();
@@ -3951,7 +4198,7 @@
     // The bank of cloud that closes off the edge of Pula's world.
     if(area===Pula) PulaClouds.wisps(ctx,project(0,0,0),
       {x:-dx/scale,y:-dy/scale,w:width/scale,h:height/scale},time,motionPreference.matches);
-    if(!reveal) combatLabels();
+    if(!reveal && !orbitalSequence) { combatLabels(); drawInteractionLights(); }
     if (marker?.blocked && time-marker.time<.45) {
       const [x,y]=project(marker.x,marker.y,.08);
       textStyle(ctx,15);
@@ -3971,20 +4218,63 @@
     if(journey.crossing) paintCrossing();
     if(journey.travel && !bare) paintTravel();
     else if(!journey.travel) way=null;
+    if(orbitalSequence) paintOrbitalOverlay();
+  }
+
+  const interactionLights=[];
+  function drawInteractionLights() {
+    interactionLights.length=0;
+    if(finished || expandedMap || flight || rift) return;
+    const {dpr,width,height}=viewport, calm=motionPreference.matches;
+    const bob=calm?0:Math.sin(time*3)*2;
+    ctx.save();
+    ctx.setTransform(dpr,0,0,dpr,0,0);
+    function light(point,alt,kind,act) {
+      if(Salvage.gap(player,point)>39) return;
+      const [x,y]=screenPoint(point.x,point.y,alt);
+      if(x<10 || x>width-10 || y<12 || y>height-17) return;
+      interactionLights.push({x,y:y+bob,point,act});
+      const color=kind==="talk"?"#95f2dc":kind==="door"?"#b5d8ff":"#ffdc94";
+      const r=8+bob*.3;
+      ctx.beginPath(); ctx.arc(x,y+bob,13+bob*.45,0,Math.PI*2);
+      ctx.globalAlpha=.17; ctx.fillStyle=color; ctx.fill(); ctx.globalAlpha=1;
+      ctx.translate(x,y+bob);
+      ctx.fillStyle="#142b33"; ctx.strokeStyle=color; ctx.lineWidth=1.6;
+      ctx.beginPath();
+      ctx.moveTo(0,-r); ctx.lineTo(r,0); ctx.lineTo(0,r); ctx.lineTo(-r,0); ctx.closePath();
+      ctx.fill(); ctx.stroke();
+      ctx.fillStyle=color;
+      if(kind==="door") {
+        ctx.strokeRect(-2.3,-3.5,4.6,7); ctx.fillRect(.3,-.4,1.4,1.4);
+      } else if(kind==="talk") {
+        ctx.fillRect(-3,-1,2,2); ctx.fillRect(1,-1,2,2);
+      } else {
+        ctx.fillRect(-.8,-3.8,1.6,4.5); ctx.fillRect(-.8,2,1.6,1.6);
+      }
+      ctx.translate(-x,-y-bob);
+    }
+    if(area===Split) {
+      for(const d of doors) if(doorStanding(d)) light(d.door,2,"door",useDoor);
+      light(ana,2.8,"talk",talkToDealer); light(mate,2.8,"talk",talkToMate);
+      if(!works.wreck && !works.sink) light(Works.booth,2.45,"quest",useWorks);
+      light(Rift.keyhole,2.65,"quest",useKeyhole);
+      if(cement.startedAt===null) {
+        const loose=cement.looseParts();
+        for(const part of loose.length?loose:[Cementara.bench]) light(part,1.25,"quest");
+      }
+    } else {
+      for(const d of doors) if(d.inside===area) light(d.exit,1.3,"door",useDoor);
+      if(area===Auction) light(Auction.mirko,2.8,"talk",talkToDealer);
+    }
+    for(const npc of battle.enemies) {
+      if(npc.hp>0 && npc.npc && npc.wants) light(npc,npc.height??2.75,"talk",giveItem);
+    }
+    ctx.restore();
   }
 
   function doorEffects(t) {
-    const calm=motionPreference.matches;
-    if(area===Split && onScreen(House.door)) sign(House.door.x,House.door.y-.3,1.75+(calm?0:Math.sin(t*3)*.12),"v",0xffd27a);
-    // Only a small brass mark by the door: the villa does not advertise itself.
-    if(area===Split && onScreen(Auction.door)) sign(Auction.door.x+.55,Auction.door.y-.15,.5,"·",0xd9b45a);
-    if(area===Split && onScreen(ana)) arc(ana.x,ana.y,.85+(calm?0:Math.sin(t*2.2)*.06),.1,0xffd27a,"o",30,t);
-    if(area===Split && onScreen(ana) && !nearDealer()) sign(ana.x,ana.y,2.5+(calm?0:Math.sin(t*3)*.14),"v",0xffd27a);
-    if(area===Auction) sign(Auction.exit.x,Auction.exit.y,.3,"·",0xd9b45a);
-    if(area===Split && onScreen(Rift.keyhole)) sign(Rift.keyhole.x,Rift.keyhole.y,2.2+(calm?0:Math.sin(t*2.4)*.1),"*",0xffb84e);
-    if(area!==House) return;
-    sign(House.exit.x,House.exit.y,.45+(calm?0:Math.sin(t*3)*.08),"v",0xffd27a);
-    if(!calm) for(let i=0;i<9;i++) {
+    if(area!==House || motionPreference.matches) return;
+    for(let i=0;i<9;i++) {
       const k=(t*.9+i*.37)%1;
       sign(House.hearth.x+Math.sin(i*2.4+t*2)*.3*(1-k),House.hearth.y+.2,.25+k*.95,k<.5?"*":".",k<.35?0xfff0a0:k<.7?0xffa83c:0xd8542c);
     }
@@ -4147,7 +4437,7 @@
 
   const overviewPlaces=new Set([
     "Dioklecijanova palača","Telegrin","Stadion Poljud","Bačvice","Žnjan","Split Airport","Salona",
-    "Brodarica","Brodosplit","Tvrđava Klis","HRT Radio Split","Hvar harbour","Mandrač landing"
+    "Brodarica","Brodosplit","Tvrđava Klis","HRT Radio Split","Trogir","Slatine","Mandrač landing"
   ]);
   const mapFireLegend=document.querySelector("#map-fire-legend");
 
@@ -4158,7 +4448,6 @@
     const overview=size<2;
     mapZoomIn.disabled=size>=chartScales.at(-1);
     mapZoomOut.disabled=size<=mapFitScale();
-    mapLocate.toggleAttribute("data-away",mapCenter!==null);
     const playerInView=onMap(player.x,player.y,layout);
     if (!mapCache) {
       mapCache=document.createElement("canvas");
@@ -4396,6 +4685,11 @@
     const x = Math.floor(player.x), y = Math.floor(player.y);
     const hp=Math.ceil(battle.hp);
     const inSplit=area===Split;
+    const orbitalLabel=nearOrbitalPad()?({unfunded:"Inspect launch site",ready:"Launch Resnik-1",orbit:"Open orbital chart"})[salvage.orbital.phase]:null;
+    const hideOrbital=!orbitalLabel;
+    resnikRoute.hidden=!inSplit || finished || expandedMap || salvage.orbital.phase!=="ready" || Boolean(orbitalLabel) || salvage.phase!=="deck";
+    if(orbitalAction.hidden!==hideOrbital) orbitalAction.hidden=hideOrbital;
+    if(orbitalLabel && orbitalAction.textContent!==orbitalLabel) orbitalAction.textContent=orbitalLabel;
     const nearby=inSplit && (ship.afloat?voyage.nearbyPort():ship.port);
     const transfer=inSplit && voyage.canTransfer();
     const flyingHrt=AirResponse.piloted;
@@ -4612,9 +4906,9 @@
       } else if (saved.scene) saved.scene.restorePending=true;
     }
     Demolition.reset();
-    Pula.restoreTiles(); SplitLife.settle(); scenery.forget(Pula); staleScenery=null;
+    Pula.restoreTiles(); SplitLife.settle(); TrogirLife.settle(); scenery.forget(Pula); staleScenery=null;
     Emergency.reset();
-    AirResponse.reset();
+    AirResponse.reset(); brokenHydrants.clear();
     Canadair.reset();
     heliCrashView=null;
     blasts.length=0; shake.amp=0; layers.length=0;
@@ -4625,7 +4919,7 @@
     Bunker.reset(bunker); shells.length=0; tankKills=0; tankWarn=0;
     traffic.reset();
     leaveCrane(); works.reset(); yardView.reset();
-    salvageUI.reset(); marketUI.close(); salvage=Salvage.initial(); explorerZoom=null;
+    clearOrbitalSequence(); salvageUI.reset(); orbitalUI.reset(); marketUI.close(); salvage=freshSalvage(); explorerZoom=null;
     voyage.reset();ship=voyage.active;boarding=false;sailAfterBoard=null;walkAfterLanding=null;
     liner.reset();
     cancelRift();
@@ -4746,8 +5040,6 @@
   // changes the area under the hero's feet: both maps share tile coordinates, so
   // neither the hero nor the camera moves. The world holds still meanwhile.
   const riftAction=document.querySelector("#rift-action"), riftExit=document.querySelector("#rift-exit");
-  // Testing only: index.html?debug (or #debug) offers a way out of the realm.
-  const debugTools=/[?#&]debug\b/.test(location.search+location.hash);
   // rift: the transition under way. riftReturn: where to put the hero back.
   let rift=null, riftReturn=null, riftSnapshot=null, riftBeyond=null, riftNote=null;
   const sayRift=(text,seconds=4)=>{ riftNote={text,until:time+seconds}; lastHud=""; };
@@ -5306,7 +5598,7 @@
     bossBarGhost=document.querySelector("#boss-bar-ghost"), bossBarMark=document.querySelector("#boss-bar-mark");
   const scenery=Scenery.create({project,raster,buffer,world,stampW:6,stampH:8,copyStamp:(...a)=>copyStamp(...a),ensureBaked,
     stamp:(glyph,ink)=>glyphStamp(glyph,ink,"terrain"),
-    staticDepth:(col,row)=>still.depth[row*world.columns+col],
+    staticDepth:(col,row)=>bakedDepth(row*world.columns+col),
     // Things that move are lit without the baked shadows.
     lit(draw) { const saved=sampleSunShadow; sampleSunShadow=null; draw(); sampleSunShadow=saved; }});
   let inCinema=false, realmSpot=null;
@@ -5327,9 +5619,8 @@
   }
   // Build the far side of the crossing a little at a time, while it is unseen.
   function preparePula() {
-    bakeSlice(12);
-    const warm=scenery.warm(Pula,10);
-    return !bake?.left && warm;
+    // The city behind need not be baked: it picks up where it left off on return.
+    return scenery.warm(Pula,10);
   }
   function enterRealm() {
     enterArea(RomanSplit,realmSpot ?? Boss.art.mark);
@@ -5823,9 +6114,14 @@
   function tick(stamp) {
     const frameStarted=performance.now();
     // Keep the key cinematic on time even when a busy frame exceeds 50 ms.
-    const dt = lastTime ? Math.min(reveal ? .2 : .05, (stamp - lastTime) / 1000) : 0;
+    const dt = lastTime ? Math.min(reveal ? .2 : orbitalSequence ? .12 : .05, (stamp - lastTime) / 1000) : 0;
     lastTime = stamp;
-    if (wardrobe.open || garage.open || introEnemy || newsDesk.open || salvageUI.modal || marketUI.modal) { requestAnimationFrame(tick); return; }
+    if (wardrobe.open || garage.open || introEnemy || newsDesk.open || salvageUI.modal || marketUI.modal || orbitalUI.modal) { requestAnimationFrame(tick); return; }
+    if(orbitalSequence) {
+      stepOrbitalSequence(stamp,dt);
+      requestAnimationFrame(tick);
+      return;
+    }
     time += dt;
     if (marker && time - marker.time > (marker.blocked ? .45 : 2.4)) marker = null;
     const diving=salvage.phase!=="deck";
@@ -5889,7 +6185,7 @@
       } else if (battle.hp>0) pursue(dt);
       if(car.occupied && car.bump) { handleCrash(car.bump); car.bump=null; }
       if (area===Split) stepTank(dt);
-      if (area===Split) breakSignals(dt);
+      if (area===Split) { breakSignals(dt); stepHydrants(dt); }
       if(battle.beam && aimMouse) fight.aimBeam(beamSpot(aimMouse.x,aimMouse.y));
       if(!AirResponse.piloted && !heliCrashView) fight.step(dt);
       if(battle.beam?.thrust>.5) shakeAt(player.x,player.y,battle.beam.ticks<3?7:3.2);
@@ -5952,9 +6248,10 @@
       if (lastPaintAt!==null) watchFrameRate(stamp,lastPaintAt);
       lastPaintAt=stamp;
       paint();
-      if (bake?.left) bakeSlice(Math.max(3,14-(performance.now()-frameStarted)));
+      if (bake?.left) bakeSpare(frameStarted);
       if (area.pieces) scenery.warm(area,Math.max(2,12-(performance.now()-frameStarted)));
-      if (mapStamp===-Infinity || (!flight && stamp-mapStamp>=90)) { drawMinimap(); mapStamp=stamp; }
+      const mapInterval=ship.afloat && !ship.direct && ship.course.length?200:90;
+      if (mapStamp===-Infinity || (!flight && stamp-mapStamp>=mapInterval)) { drawMinimap(); mapStamp=stamp; }
       lastDraw=redraw ? stamp : lastDraw+intervals*frameInterval;
     }
     requestAnimationFrame(tick);
@@ -6181,7 +6478,7 @@
       boarding=false; sailAfterBoard=null; walkAfterLanding=null; path=[]; marker=null; battle.target=null;
       cancelGesture(); armThrow(false); armTeleport(false); setCameraLocked(true);
     }
-    Object.assign(salvage,{deal:true,boarded:true,radar:true});
+    Object.assign(salvage,{deal:true,boarded:true,radar:true,radarOff:false});
     salvage.found.add(Salvage.practice);
     battle.items.salvageRadar=0;
     Salvage.tell(salvage,"Explorer ready · salvage radar online");
@@ -6255,6 +6552,7 @@
   function tradeWithMate() {
     if(!onFoot() || Salvage.gap(mate,player)>2.7 || salvage.paid) return;
     if(!salvage.deal) {
+      if(!voyage.great.launched || voyage.great.sink) return false;
       salvage.deal=true; battle.items.salvageRadar=1;
       Salvage.tell(salvage,"Mate’s radar received. Fit it aboard your explorer.");
       return;
@@ -6264,6 +6562,7 @@
     battle.items[item]--;
     salvage.paid=true;
     Salvage.tell(salvage,"Mate accepted the "+Items.name(item).toLowerCase()+".");
+    return true;
   }
   function routeExplorer(point) {
     const ok=voyage.sailToLand(point);
@@ -6278,15 +6577,20 @@
     setCameraLocked(true);
     canvas.focus({preventScroll:true});
     const site=typeof route==="object"?route:route==="key"?Salvage.sites.find(s=>s.loot.includes("palaceKey")):
-      route==="search"?Salvage.nearest(salvage,great,false) ?? Salvage.sites[0]:null;
+      route==="search"?Salvage.nearest(salvage,great,false) ?? Salvage.sites.reduce((a,b)=>Salvage.gap(a,great)<Salvage.gap(b,great)?a:b):null;
     if(site) {
       walkAfterLanding=null;
-      if(ship===great && ship.afloat && voyage.setCourse(site)) {
+      if(ship===great && ship.afloat) {
+        if(!voyage.setCourse(site)) {
+          Salvage.tell(salvage,"Clear the shoal before plotting a course.");
+          return false;
+        }
         mapStamp=-Infinity;
-      } else if(!ship.afloat && great.port && localPort(player)===localPort(great.port.land)) {
-        requestBoard(site,great);
-      } else Salvage.tell(salvage,"Board your explorer to sail to that return.");
-      return;
+        return true;
+      }
+      if(!ship.afloat && great.port && localPort(player)===localPort(great.port.land)) return requestBoard(site,great);
+      Salvage.tell(salvage,"Board your explorer to sail to that return.");
+      return false;
     }
     if(route==="board") {
       if(!ship.afloat && great.port && localPort(player)===localPort(great.port.land)) requestBoard(null,great);
@@ -6294,10 +6598,11 @@
       return;
     }
     const nextLine=Works.lines.find((_,i)=>!works.lines[i]);
-    const point=route==="hvar"?mate:route==="ana"?ana:route==="mirko"?{x:Auction.door.x,y:Auction.door.y+.2}:route==="palace"?{x:43.5,y:33.5}:
+    const point=route==="orbital"?launchPad.entry:route==="mate"?mate:route==="ana"?ana:route==="mirko"?{x:Auction.door.x,y:Auction.door.y+.2}:route==="palace"?{x:43.5,y:33.5}:
       route==="lines"?nextLine ?? Works.gangway:Works.booth;
     if(ship.afloat) {
-      if(ship===great && route!=="hvar") {
+      if(route==="orbital") return routeExplorer(point);
+      if(ship===great && route!=="mate") {
         if(voyage.setCourse(Sailing.greatPort.water)) walkAfterLanding=point;
         else Salvage.tell(salvage,"Clear the shoal before setting a course for Škver.");
       } else routeExplorer(point);
@@ -6334,15 +6639,239 @@
       label:"Fit salvage radar",run:()=>{
         salvage.radar=true; battle.items.salvageRadar=0; Salvage.tell(salvage,"Salvage radar online.");
       }};
-    if(!salvage.radar) return null;
+    if(!salvage.radar && !salvage.orbital.scanned) return null;
     const site=Salvage.nearest(salvage,ship), distance=site?Salvage.gap(ship,site):Infinity;
     if(distance<=2.7 && !ship.aground)
       return {title:site.name,mode:"ping",text:`Strong return · ${site.depth} m · ${Salvage.remaining(salvage,site)} signals below`,
         label:"Launch submersible",run:()=>launchSub(site)};
     if(site && distance<=Salvage.reach(salvage))
-      return {title:site.name,mode:"ping",text:`Sonar return · ${Math.ceil(distance)} tiles to the mark`,label:"Sail to return",run:()=>routeSalvage(site)};
-    return {title:"Salvage radar",text:`Sweeping the seabed · ${Salvage.reach(salvage)}-tile range`,
+      return {title:site.name,mode:salvage.radarOff?"":"ping",text:`Logged return · ${Math.ceil(distance)} tiles to the mark`,label:"Sail to return",run:()=>routeSalvage(site)};
+    if(salvage.orbital.scanned && !Salvage.radarActive(salvage))
+      return {title:"Resnik-1 orbital link",text:"Browse charted seabed returns or plot a course to the nearest mark.",
+        ...(site?{label:"Sail to logged return",run:()=>routeSalvage(site)}:{})};
+    return {title:"Salvage radar",text:salvage.radarOff?"Radar off. Logged returns remain on your map.":`Sweeping the seabed · ${Salvage.reach(salvage)}-tile range`,
       ...(site?{label:"Sail to logged return",run:()=>routeSalvage(site)}:{})};
+  }
+  function orbitalFraming() {
+    if(!camera.locked || !onFoot() || rift || reveal || tntArmed) return 0;
+    const distance=Salvage.gap(player,launchPad.entry);
+    return Works.ease(Works.clamp((7-distance)/4));
+  }
+  function nearOrbitalPad() {
+    return onFoot() && !works.operating && !battle.beam && !rift && !reveal && !hole.dead &&
+      salvage.phase==="deck" && Salvage.gap(player,launchPad.entry)<2.75;
+  }
+  function openOrbitalChart() {
+    if(salvage.orbital.scanned && salvageSurface()) {
+      cancelGesture();
+      orbitalUI.chart();
+    }
+  }
+  const orbitalUI=OrbitalUI.mount({
+    state:()=>salvage, area:Split, route:routeSalvage,
+    canRoute:()=>atExplorerHelm() && salvage.phase==="deck",
+    changed:()=>{ lastDraw=mapStamp=-Infinity; }
+  });
+  function useOrbitalPad() {
+    if(!nearOrbitalPad()) return false;
+    const phase=salvage.orbital.phase;
+    if(phase==="unfunded") {
+      Salvage.tell(salvage,"Fund Resnik-1 in the Upgrades tab at Škver to complete the pad.");
+      return true;
+    }
+    if(phase!=="ready" && phase!=="orbit") return false;
+    cancelGesture(); path=[]; marker=null; battle.target=null; armThrow(false); armTeleport(false);
+    if(Orbital.startLaunch(salvage)) beginOrbitalSequence("launch");
+    else orbitalUI.chart();
+    return true;
+  }
+  orbitalAction.addEventListener("click",useOrbitalPad);
+  resnikSign.addEventListener("click",()=>{ if(!useOrbitalPad()) routeSalvage("orbital"); });
+  resnikRoute.addEventListener("click",()=>routeSalvage("orbital"));
+  orbitalSkip.addEventListener("click",finishOrbitalSequence);
+
+  function updateResnikSign() {
+    const p=launchPad.entry;
+    const show=area===Split && !orbitalSequence && !rift && !reveal && !flight && !finished && !expandedMap &&
+      !ship.afloat && !AirResponse.piloted && Salvage.gap(player,p)<48;
+    const [x,y]=show?screenPoint(p.x,p.y,1.75):[0,0];
+    resnikSign.hidden=!show || x<85 || x>viewport.width-85 || y<66 || y>viewport.height-100;
+    if(resnikSign.hidden) return;
+    resnikSign.style.left=Math.round(x)+"px"; resnikSign.style.top=Math.round(y)+"px";
+    const ready=salvage.orbital.phase;
+    put(resnikSign.querySelector("small"),ready==="ready"?"Launch console":ready==="orbit"?"Orbital link":"Construction site");
+    if(resnikSign.dataset.phase!==ready) resnikSign.dataset.phase=ready;
+  }
+
+  function beginOrbitalSequence(kind) {
+    const from={x:camera.x,y:camera.y,z:viewRise,zoom:viewZoomNow()};
+    orbitalSequence={kind,from,locked:camera.locked,calm:motionPreference.matches,age:0,t:0,last:-Infinity};
+    cancelGesture(); clearDriveInput(); setInventoryOpen(false);
+    path=[]; aim=null; hovered=null; marker=null; resnikRoute.hidden=true; resnikSign.hidden=true;
+    canvas.inert=true; controls.inert=true; stage.classList.add("orbital-playing");
+    orbitalHud.hidden=false; orbitalSkip.focus({preventScroll:true});
+    put(orbitalTitle,kind==="build"?"Resnik Launch Complex":"Resnik-1 · Launch");
+    put(orbitalDetail,kind==="build"?"Approaching Split Airport":"Ground control is ready");
+  }
+  function clearOrbitalSequence() {
+    if(!orbitalSequence) return;
+    orbitalSequence=null;
+    stage.classList.remove("orbital-playing"); orbitalHud.hidden=true;
+    canvas.inert=false; controls.inert=false;
+  }
+  function finishOrbitalSequence() {
+    if(!orbitalSequence) return;
+    const sequence=orbitalSequence;
+    clearOrbitalSequence();
+    camera.locked=sequence.locked;
+    Object.assign(camera,{x:sequence.from.x,y:sequence.from.y});
+    salvage.orbital.phase=sequence.kind==="build"?"ready":"orbit";
+    lastDraw=mapStamp=-Infinity;
+    updateHud();
+    if(sequence.kind==="build") {
+      Salvage.tell(salvage,"Resnik-1 is ready. Follow the launch marker to Split Airport.");
+      resnikRoute.focus({preventScroll:true});
+    } else {
+      orbitalUI.survey();
+    }
+  }
+  function stepOrbitalSequence(stamp,dt) {
+    const seq=orbitalSequence, build=seq.kind==="build";
+    if(seq.hold===undefined) seq.age+=dt; else seq.age=seq.hold;
+    const end=build?Orbital.buildTime:Orbital.launchTime;
+    const length=seq.calm?(build?5.5:7.4):end;
+    if(seq.age>=length) { finishOrbitalSequence(); return; }
+    if(!viewport || stamp-seq.last<31) return;
+    seq.last=stamp;
+    const t=seq.t=seq.calm?(build?(seq.age<1.2?1.7:seq.age<2.8?5.98:seq.age<4.1?11.15:13.45):
+      (seq.age<1.4?1.2:seq.age<2.7?5.2:seq.age<4?8.4:seq.age<5.4?11.3:17.4)):seq.age;
+    const {ramp}=Orbital;
+    const fit=Math.min(viewport.width*.89/(viewport.base*13),viewport.height*.79/(viewport.base*15));
+    if(build) {
+      seq.build=Orbital.poses("build",t,launchPad);
+      const settle=ramp(t,1,3.65), close=ramp(t,6.3,7.25)*(1-ramp(t,12.7,13.8));
+      const pull=ramp(t,12.7,14.33), reveal=ramp(t,.45,1.45);
+      seq.shot={x:launchPad.x+1.75*(1-settle)+close*.56-.8*pull,
+        y:launchPad.y+2.65*(1-settle)+.25*close+1.1*pull,
+        z:3.4+2.6*settle+(1.3+ramp(t,9.65,10.45))*close-.55*pull,
+        zoom:fit*(.71+.3*settle+.31*close-.16*pull),fade:Math.max(1-reveal,ramp(t,14.07,14.94))};
+      if(!seq.calm && t<.45) Object.assign(seq.shot,seq.from,{fade:ramp(t,0,.45)});
+      put(orbitalDetail,t<2.6?"Hauling the foundation plates":t<6.55?"Crane setting the service tower":
+        t<8.58?"Hoisting the first stage":t<10.25?"Mating the twin boosters":t<12.52?"Lowering Resnik-1 into place":"Pad and flight hardware ready");
+      put(orbitalTelemetry,`Assembly ${Math.round(Math.min(1,t/13.2)*100)}%`);
+    } else {
+      Object.assign(launchVehicle,Orbital.poses("launch",t,launchPad));
+      const v=launchVehicle, pull=ramp(t,2.7,3.6);
+      // Standing on the pad the vehicle sorts just after it; climbing, it is drawn over everything.
+      const low=v.z<9;
+      v.sx=launchPad.x+(low?.35:60); v.sy=launchPad.y+(low?.35:60);
+      seq.shot={x:v.x-.25*pull,y:v.y+1.4*(1-pull),z:v.z+4.8+pull*1.15,
+        zoom:fit*(1.04-.2*pull),space:ramp(t,Orbital3D.T0,Orbital3D.T0+.75),fade:0};
+      if(t>.2 && !Orbital3D.ready) Orbital3D.setup(Split,launchPad);
+      const tel=Orbital3D.telemetry(t);
+      put(orbitalTelemetry,t<2.7?`T−00:0${Math.max(0,Math.ceil(2.7-t))}`:
+        `T+${String(Math.floor(tel.clock/60)).padStart(2,"0")}:${String(Math.floor(tel.clock%60)).padStart(2,"0")} · ALT ${tel.alt<10?tel.alt.toFixed(1):Math.round(tel.alt)} km · ${tel.speed.toFixed(1)} km/s`);
+      const ev=Orbital3D.events;
+      put(orbitalDetail,t<1.65?"Gantry retracting":t<2.7?"Engines igniting":t<4.4?"Liftoff over the Adriatic":
+        t<ev.boosters?"Max-Q · Climbing through the cloud deck":t<ev.stage?"Booster separation":t<ev.fairing?"Stage separation · Upper stage ignition":
+        t<ev.cutoff?"Fairing jettison · Upper stage burn":t<ev.deploy?"Main engine cutoff · Orbit reached":
+        t<14.4?"Resnik-1 released · Solar arrays unfolding":t<16.2?"Dish deployed · Locking onto the Adriatic":"First orbital pass over the Adriatic");
+    }
+    // Freeze simulation during the shot. The meshes and terrain are the same
+    // scene the player walks through, only the timeline and camera are driven.
+    viewport.scale=viewport.base*Math.round(seq.shot.zoom*40)/40/unit;
+    follow(); paint();
+    if(!seq.shot.space && bake?.left) bakeSlice(3);
+  }
+  function assemblySparks(t) {
+    const build=orbitalSequence.build, load=build.load;
+    const seam=build.parts.find(part=>t>=part.end && t<part.end+.47);
+    if(!load && !seam && t>2.75) return;
+    ctx.save();
+    for(let i=0;i<24;i++) {
+      const k=(t*3.1+noise(i,87))%1, spread=noise(i,39)-.5;
+      const sparks=Boolean(seam);
+      const [x,y,z]=seam?.to ?? [load?.dx ?? 1.75,load?.dy ?? 1.8,.4];
+      const joint=sparks && seam.part==="payload"?7.8:z;
+      ctx.globalAlpha=(1-k)*(sparks?.92:.25);
+      ctx.fillStyle=sparks?(i%3===0?"#fff1a2":"#ff8f45"):"#e9cc9a";
+      const [u,v]=project(launchPad.x+x+(noise(i,61)-.5)*k*2.7,launchPad.y+y+spread*k*1.9,
+        joint+k*(sparks?1.8:2.4)-k*k*(sparks?2.4:1.1));
+      const size=(sparks?1:1+2*k);
+      ctx.fillRect(u,v,world.cellX*size,world.cellY*.55*size);
+    }
+    ctx.restore();
+  }
+  // A filled disc built from pixel rows, so smoke and flame keep the game's grain.
+  function pixelDisc(x,y,radius,cell) {
+    const r=Math.max(cell,radius);
+    for(let dy=-r;dy<=r;dy+=cell) {
+      const half=Math.sqrt(Math.max(0,r*r-dy*dy));
+      if(half<cell*.5) continue;
+      ctx.fillRect(Math.round((x-half)/cell)*cell,Math.round((y+dy)/cell)*cell,Math.max(cell,Math.round(half*2/cell)*cell),cell);
+    }
+  }
+  function rocketTrail(v,t) {
+    if(!v.thrust) return;
+    const cell=Math.max(world.cellX,1/viewport.scale)*1.6;
+    const ground=Works.clamp((t-1.9)*1.7)*(1-Orbital.ramp(t,3.6,4.3));
+    ctx.save();
+    // Scorched glow on the pad.
+    if(ground>.03) {
+      const [x,y]=project(launchPad.x,launchPad.y,1.12);
+      const pool=ctx.createRadialGradient(x,y,1,x,y,unit*2.6);
+      pool.addColorStop(0,"#ffba5cb0"); pool.addColorStop(.6,"#ff9a3c46"); pool.addColorStop(1,"#ffae6400");
+      ctx.globalAlpha=ground; ctx.fillStyle=pool;
+      ctx.beginPath(); ctx.ellipse(x,y,unit*2.6,unit*1.5,0,0,Math.PI*2); ctx.fill();
+    }
+    // Billows of exhaust roll out of the flame trench and climb: hot and orange at the root, then grey and white.
+    if(ground>.03) {
+      ctx.globalAlpha=1;
+      for(let i=0;i<64;i++) {
+        const k=(t*.55+noise(i,47))%1, a=noise(i,91)*Math.PI*2, reach=(1.2+k*(7+noise(i,8)*7))*(i%3?1:.7);
+        const px=launchPad.x+Math.cos(a)*reach, py=launchPad.y+Math.sin(a)*reach*.8;
+        const [x,y]=project(px,py,.5+k*(1.6+noise(i,12)*2.4));
+        const alpha=(1-k)*Math.min(1,k*5)*ground;
+        if(alpha<.04) continue;
+        const heat=Math.max(0,1-k*3.2);
+        ctx.globalAlpha=alpha*.86;
+        ctx.fillStyle=heat>.55?"#f2a65c":heat>.2?"#d9ab7c":k<.55?"#b8b4a9":"#e3e3da";
+        pixelDisc(x,y,(.34+k*1.45)*unit,cell);
+        ctx.globalAlpha=alpha*.45; ctx.fillStyle="#8e9892";
+        pixelDisc(x+unit*.18,y+unit*.12,(.26+k*1.1)*unit,cell);
+      }
+    }
+    // The flame itself: rows of hot pixels, white at the nozzle and red at the tip.
+    const [bx,by]=project(v.x,v.y,v.z+1.05);
+    const len=4.8*v.thrust*(.92+.08*Math.sin(t*61)+.04*Math.sin(t*97)), rows=14, width=unit*.5*(.7+v.thrust*.3);
+    const [tx,ty]=project(v.x-v.tilt*4,v.y,v.z+1.05-len);
+    for(let i=0;i<rows;i++) {
+      const f=i/rows, cx=bx+(tx-bx)*f, cy=by+(ty-by)*f, nextY=by+(ty-by)*(i+1)/rows;
+      const half=width*Math.pow(1-f,.85)*(1+.12*Math.sin(t*70+i*1.7));
+      ctx.globalAlpha=.9*(1-f*.35);
+      ctx.fillStyle=f<.14?"#fff8de":f<.38?"#ffd27a":f<.68?"#f2872f":"#b8431f";
+      ctx.fillRect(Math.round((cx-half)/cell)*cell,Math.round(cy/cell)*cell,Math.max(cell,Math.round(half*2/cell)*cell),Math.max(cell,nextY-cy+cell*.5));
+      if(f<.5) { ctx.globalAlpha=.9; ctx.fillStyle="#fff6d8"; const inner=half*.38; ctx.fillRect(Math.round((cx-inner)/cell)*cell,Math.round(cy/cell)*cell,Math.max(cell,Math.round(inner*2/cell)*cell),Math.max(cell,nextY-cy+cell*.5)); }
+    }
+    ctx.restore();
+  }
+  function paintOrbitalOverlay() {
+    const {width,height,dpr}=viewport, {shot,t}=orbitalSequence;
+    ctx.save(); ctx.setTransform(dpr,0,0,dpr,0,0);
+    if(shot.space) {
+      ctx.globalAlpha=shot.space;
+      Orbital3D.paint(ctx,width,height,t,Split,launchPad,orbitalSequence.calm);
+      ctx.globalAlpha=1;
+    }
+    if(orbitalSequence.kind==="launch") {
+      // A flash of exhaust hides the cut from the pad to the chase camera.
+      const flash=Math.max(0,1-Math.abs(t-3.7)/.65);
+      if(flash>.01) { ctx.globalAlpha=flash*.78; ctx.fillStyle="#ffe6b8"; ctx.fillRect(0,0,width,height); ctx.globalAlpha=1; }
+    }
+    if(shot.fade) {
+      ctx.globalAlpha=shot.fade; ctx.fillStyle="#0d1d25"; ctx.fillRect(0,0,width,height);
+    }
+    ctx.restore();
   }
   const salvageUI=SalvageUI.mount({
     ascii:{raster,buffer,paintFigure},
@@ -6350,7 +6879,19 @@
     realm:()=>Boolean(salvage.realmEntered), route:routeSalvage, surface:salvageSurface, trade:tradeWithMate,
     order:(design,outfit)=>{ if(onFoot() && works.order(design,outfit)) takeCrane(); },
     collect:()=>Salvage.action(salvage,battle.items), ascend:()=>Salvage.surface(salvage),
-    buyUpgrade:id=>Salvage.buy(salvage,id),
+    buyUpgrade:id=>onFoot() && Salvage.gap(player,Works.booth)<2.2 && Salvage.buy(salvage,id,voyage.great),
+    buyOrbital:()=>{
+      if(!onFoot() || Salvage.gap(player,Works.booth)>3 || !Orbital.purchase(salvage,voyage.great)) return;
+      cancelGesture(); path=[]; marker=null; battle.target=null; armThrow(false); armTeleport(false);
+      salvage.noticeTime=0;
+      beginOrbitalSequence("build");
+    },
+    orbitalChart:openOrbitalChart,
+    ping:()=>{
+      if(!inventoryPanel.hidden || !Orbital.ping(salvage)) return;
+      const count=salvage.dive.echoes.length;
+      Salvage.tell(salvage,count?`X-ray locked onto ${count} ${count===1?"find":"finds"}.`:"No X-ray returns in range. Move closer to the wreck.");
+    },
     inventory:()=>setInventoryOpen(inventoryPanel.hidden)
   });
   const marketUI=MarketUI.mount({state:()=>salvage,bag:()=>battle.items,
@@ -6550,6 +7091,16 @@
       fight.aimBeam(beamSpot(event.clientX-bounds.left,event.clientY-bounds.top));
       return;
     }
+    if(!ship.afloat && !AirResponse.piloted) {
+      const bounds=canvas.getBoundingClientRect();
+      const x=event.clientX-bounds.left,y=event.clientY-bounds.top;
+      const guide=interactionLights.findLast(p=>Math.hypot(x-p.x,y-p.y)<13);
+      if(guide) {
+        if(guide.act && Salvage.gap(player,guide.point)<3 && guide.act()) return;
+        const destination=area.standingPoint(guide.point) ?? guide.point;
+        if(moveTo(destination)) return;
+      }
+    }
     const enemy=enemyAt(event);
     if(enemy===mate && onFoot()) { if(!talkToMate()) moveTo(mate); return; }
     if(enemy?.vendor && !ship.afloat && !car.occupied) { if(!talkToDealer()) moveTo(enemy); return; }
@@ -6730,8 +7281,7 @@
   }
 
   function updateMapHelp() {
-    const action=!camera.locked?"scout":car.occupied?"drive":ship.afloat?"sail":"travel";
-    const hint="Drag to pan · Tap to "+action;
+    const hint=AirResponse.piloted?"Drag to pan · Fly manually":"Drag to pan · Tap to travel";
     if(mapHelp.textContent!==hint) mapHelp.textContent=hint;
   }
 
@@ -6748,11 +7298,6 @@
     drawMinimap();
   }
 
-  mapLocate.addEventListener("click",()=>{
-    mapCenter=null;
-    if(expandedMap) drawMinimap();
-    else setMapExpanded(true);
-  });
   mapZoomIn.addEventListener("click",()=>changeMapZoom(1));
   mapZoomOut.addEventListener("click",()=>changeMapZoom(-1));
 
@@ -6771,11 +7316,8 @@
     if(!open) endMapGesture();
     edge={x:0,y:0};
     updateMapAction();
-    const locateLabel=open?"Center on player":"Open map centered on player";
-    mapLocate.setAttribute("aria-label",locateLabel);
-    mapLocate.title=locateLabel;
     mapToggle.setAttribute("aria-expanded",String(open));
-    mapToggle.setAttribute("aria-label",(open?"Collapse ":"Expand ")+area.mapName.toLowerCase());
+    mapToggle.setAttribute("aria-label",(open?"Close ":"Expand ")+area.mapName.toLowerCase());
   }
 
   for (const [id,{button}] of Object.entries(skillButtons)) {
@@ -6803,24 +7345,35 @@
   function updateMapAction(){
     const site=sites[destinations.selectedIndex];
     const submit=document.querySelector("#city-directions button");
-    submit.disabled=Boolean(AirResponse.piloted || site?.scoutOnly || site?.vehicle?.wrecked || (car.occupied && (site?.sea || site?.port || site?.vessel || site?.vehicle)));
-    if(AirResponse.piloted) { submit.textContent="Fly manually"; return; }
-    if(site?.scoutOnly) {submit.textContent="Map marker";return;}
-    if(car.occupied) {submit.textContent="Drive nearby";return;}
+    submit.disabled=!site;
+    if(!site || AirResponse.piloted || site.scoutOnly || site.vehicle?.wrecked ||
+        car.occupied && (site.sea || site.berth || site.vessel)) {
+      submit.textContent="Show on map";
+      return;
+    }
+    if(car.occupied) {submit.textContent="Drive to road nearby";return;}
     const bySea=area===Split && (ship.afloat || site?.salvageSite || site?.sea || site?.berth || (site && localPort(siteTarget(site))!==localPort(player)));
-    submit.textContent=bySea?"Sail here":"Walk here";
+    submit.textContent=bySea?(ship.afloat?"Sail here":"Board and sail"):site.vehicle?"Walk to vehicle":"Walk here";
   }
   destinations.addEventListener("change",()=>{
     updateMapAction();
-    const point=sitePoint(sites[destinations.selectedIndex]);
+    const site=sites[destinations.selectedIndex];
+    if(!site) return;
+    const point=sitePoint(site);
     if(!onMap(point.x,point.y,mapLayout())) mapCenter={x:point.x,y:point.y};
     drawMinimap();
   });
   document.querySelector("#city-directions").addEventListener("submit",event=>{
     event.preventDefault();
-    if (finished || AirResponse.piloted || salvage.phase!=="deck") return;
-    const site=sites[destinations.selectedIndex], point=siteTarget(site);
-    if(site.scoutOnly || site.vehicle?.wrecked || (car.occupied && (site.sea || site.port || site.vessel || site.vehicle))) return;
+    if(finished || salvage.phase!=="deck") return;
+    const site=sites[destinations.selectedIndex];
+    if(!site) return;
+    if(AirResponse.piloted || site.scoutOnly || site.vehicle?.wrecked || car.occupied && (site.sea || site.berth || site.vessel)) {
+      mapCenter={...sitePoint(site)};
+      drawMinimap();
+      return;
+    }
+    const point=siteTarget(site);
     setCameraLocked(true); setMapExpanded(false);
     if(area!==Split) {
       moveTo(point);
@@ -6829,7 +7382,7 @@
     }
     if(site.marketDealer) { routeSalvage("ana"); return; }
     if(site.salvageSite || site.salvageMate) {
-      routeSalvage(site.salvageMate?"hvar":site.salvageSite);
+      routeSalvage(site.salvageMate?"mate":site.salvageSite);
       return;
     }
     if(ship===voyage.great && ship.afloat && site.port) { routeExplorer(site.port.land); return; }
@@ -6849,7 +7402,8 @@
       else requestBoard(goal);
     }else if(!ship.afloat && localPort(player)!==localPort(point)) {
       if(requestBoard())walkAfterLanding=point;
-    }else moveTo(point);
+    }else if(ship.afloat) routeExplorer(point);
+    else moveTo(point);
     canvas.focus({preventScroll:true});
   });
   cameraButton.addEventListener("click",()=>{
@@ -6870,15 +7424,37 @@
     const worldX=(pixel.x-left)/size, worldY=(pixel.y-top)/size;
     if(!onMap(worldX,worldY,layout) || !onMap(worldX,worldY,area)) return;
     if (teleportArmed && !scout) { riftTo({x:worldX,y:worldY}); return; }
-    const point=car.occupied && camera.locked && !scout?{x:worldX,y:worldY}:
-      {x:Math.floor(worldX)+.5,y:Math.floor(worldY)+.5};
-    if (!camera.locked || scout) {
+    const point={x:worldX,y:worldY};
+    if(scout) {
       setCameraLocked(false);
       camera.x=point.x; camera.y=point.y;
-    } else if (ship===voyage.boat && ship.afloat && Sailing.distance(point,voyage.cruise)<3) {
-      steer(voyage.cruise.berth.tender);
-    } else if (!moveTo(point)) return;
-    setMapExpanded(false);
+      setMapExpanded(false);
+    } else {
+      if(flight || AirResponse.piloted || works.operating || salvage.phase!=="deck") return;
+      setMapExpanded(false);
+      setCameraLocked(true);
+      let ok=false;
+      if(car.occupied) {
+        ok=drive.driveTo(point,true,parkedObstacles());
+        if(ok) marker={...car.route.at(-1) || point,time};
+      } else if(area!==Split) ok=moveTo(point);
+      else {
+        const water=area.tile(Math.floor(point.x),Math.floor(point.y))==="~";
+        if(ship.afloat) {
+          const goal=ship===voyage.boat && Sailing.distance(point,voyage.cruise)<3?voyage.cruise.berth?.tender:point;
+          if(water) {
+            walkAfterLanding=null;
+            ok=ship.aground?steer(goal):Boolean(goal && voyage.setCourse(goal));
+          } else ok=routeExplorer(point);
+        } else if(water) ok=requestBoard(point);
+        else if(localPort(player)!==localPort(point)) {
+          ok=requestBoard();
+          if(ok) walkAfterLanding=point;
+        } else ok=moveTo(point);
+      }
+      if(!ok) marker={...point,time,blocked:true};
+      mapStamp=lastDraw=-Infinity;
+    }
     canvas.focus({preventScroll:true});
   }
 
@@ -7074,6 +7650,13 @@
     if (document.hidden) clearDriveInput();
   });
   document.addEventListener("keydown", event => {
+    if(orbitalSequence) {
+      if(event.key==="Escape" || event.key===" " && event.target!==orbitalSkip) {
+        event.preventDefault();
+        if(!event.repeat) finishOrbitalSequence();
+      }
+      return;
+    }
     // While a boss card is up, only skipping it does anything.
     if (introEnemy) {
       if ([" ","Enter","Escape"].includes(event.key)) { event.preventDefault(); closeBossIntro(); }
@@ -7099,7 +7682,7 @@
       const control=pilotKeys[event.code];
       if(control) { event.preventDefault(); pilotInputs.set(event.code,control); return; }
     }
-    if (!finished && event.code==="Space" && !event.target.closest(".map-panel button,#edit-character,#departure-sign,#flight-action,#door-action,#challenge-action,#garage-action,#garage-entrance") &&
+    if (!finished && event.code==="Space" && !event.target.closest(".map-panel button,#edit-character,#departure-sign,#flight-action,#door-action,#challenge-action,#garage-action,#garage-entrance,#orbital-action,#salvage-orbital") &&
       !event.altKey && !event.ctrlKey && !event.metaKey) {
       event.preventDefault();
       cancelGesture();
@@ -7143,6 +7726,7 @@
       event.preventDefault();
       if (battle.beam) return;
       if (useHelicopter()) return;
+      if (useOrbitalPad()) return;
       if (useDoor()) return;
       if (talkToDealer()) return;
       if (useKeyhole()) return;
@@ -7257,6 +7841,12 @@
       updateHud(); salvageUI.update(time);
     },
     give(id,count=1) { battle.items[id]=(battle.items[id] || 0)+count; renderInventory(); },
+    chart() { salvage.orbital.phase="orbit"; Orbital.survey(salvage); orbitalUI.chart(); },
+    // Park the orbital cutscene on one frame (seconds into the timeline) for visual checks.
+    orbital(kind,at,play) {
+      if(!orbitalSequence) { salvage.orbital.phase=kind==="build"?"building":"launching"; Object.assign(player,{x:launchPad.entry.x,y:launchPad.entry.y}); beginOrbitalSequence(kind); }
+      orbitalSequence.hold=play?undefined:at; orbitalSequence.age=at; orbitalSequence.last=-Infinity;
+    },
     get salvage() { return salvage; },
     get ana() { return ana; },
     steerSub(x,y,seconds) {
@@ -7314,7 +7904,7 @@
     cell(x,y,z=0) {
       finishBake();
       const [u,v]=project(x,y,z), i=Math.floor(v/world.cellY)*world.columns+Math.floor(u/world.cellX);
-      return {glyph:String.fromCharCode(still.glyphs[i]),color:still.colors[i],depth:still.depth[i]};
+      return {glyph:String.fromCharCode(still.glyphs[i]),color:still.colors[i],depth:bakedDepth(i)};
     }
   };
   // Test hooks for the boat run-overs: put the boat to sea and steer it.

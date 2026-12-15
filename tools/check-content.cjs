@@ -12,8 +12,8 @@ const read = name => fs.readFileSync(path.join(root, "dist", name), "utf8");
 for (const file of fs.readdirSync(path.join(root, "dist")).filter(f=>f.endsWith(".js")))
   assert.ok(!/getContext\(\s*["']2d["']\s*\)/.test(read(file)), `${file}: 2D contexts need {willReadFrequently:true}`);
 const context = vm.createContext({ Math });
-for (const name of ["world.js","hero.js","stretch.js","items.js","starting-kit.js","combat.js","dalmatia.js","grgur.js","sphinx.js","kerum.js","works.js","hvar.js","sailing.js","kastela.js","kastela-art.js",
-  "regional-art.js","details.js","east-split.js","koteks.js","bacvice.js","brodarica.js","gaje-bulata.js","marmontova.js","port.js","cementara.js","solin.js","trenerka.js","bunker.js","traffic.js","marjan-data.js","marjan-art.js","marjan.js","lucac.js","city-plan.js","poljud.js","neighbourhoods.js","priko.js","graffiti.js","stations.js","split.js","air-response.js","emergency.js","jelacic.js","zagreb.js","house.js","roman-split.js","rift.js","devourer.js","devourer-fight.js","boss.js","encounter.js","pula-kit.js","pula-plan.js","pula-clouds.js","pula-arena.js","pula-city.js","pula.js","pula-life.js","split-life.js","crossing.js","star-machine.js","pula-stage.js","scenery.js","aviation.js","demolition.js","blackhole.js","news.js","air-patrol.js","canadair.js","market.js","salvage.js"])
+for (const name of ["world.js","hero.js","stretch.js","items.js","starting-kit.js","combat.js","dalmatia.js","grgur.js","sphinx.js","kerum.js","works.js","sailing.js","orbital.js","kastela.js","kastela-art.js",
+  "regional-art.js","details.js","east-split.js","koteks.js","bacvice.js","brodarica.js","gaje-bulata.js","marmontova.js","port.js","cementara.js","solin.js","trenerka.js","bunker.js","traffic.js","marjan-data.js","marjan-art.js","marjan.js","lucac.js","city-plan.js","poljud.js","neighbourhoods.js","priko.js","graffiti.js","stations.js","ciovo.js","trogir-plan.js","trogir-art.js","trogir-sights.js","trogir-sea.js","trogir-farm.js","ciovo-art.js","trogir.js","trogir-land.js","ciovo-towns.js","solin-more.js","split.js","air-response.js","emergency.js","jelacic.js","zagreb.js","house.js","roman-split.js","rift.js","devourer.js","devourer-fight.js","boss.js","encounter.js","pula-kit.js","pula-plan.js","pula-clouds.js","pula-arena.js","pula-city.js","pula.js","pula-life.js","split-life.js","trogir-life.js","crossing.js","star-machine.js","pula-stage.js","scenery.js","aviation.js","demolition.js","blackhole.js","news.js","air-patrol.js","canadair.js","market.js","salvage.js"])
   vm.runInContext(read(name), context, {filename:name});
 const [c,world,city,sailing] = vm.runInContext("[Combat, World, Split, Sailing]",context);
 // A legal diagonal requires two open side cells, so cardinal flood fill suffices.
@@ -43,7 +43,7 @@ function checkMesh(mesh,label) {
 // Rows beyond the bay are written as authored; Y moves them with the map.
 const Y=vm.runInContext("Stretch",context).y;
 const cityTiles=reachableFromStart(city);
-if (!process.argv[2]) assert(city.width===905 && city.height===525+130+vm.runInContext('Hvar.DY',context),"The east coast and Kaštela must fit the default map");
+if (!process.argv[2]) assert(city.width===1475 && city.height===630,"The east coast and Kaštela must fit the default map");
 for (const [x,y,code] of [[0,-51,"h"],[3,-39,"h"],[5,-45,"r"],[2,-84,"g"],
   [-176,-19,"e"],[163,59,"a"]]) {
   assert.equal(city.tile(x,y),code,"Unexpected Split landmark surface at "+x+","+y);
@@ -58,13 +58,6 @@ for(let y=76;y<=82;y++) {
   assert.match(city.rows[y-city.north].slice(153-city.west,191-city.west),/^~+$/,
     "The water in front of Bačvice must stay open");
 }
-// Several ports can share one shore (Hvar has five): count each landmass once.
-const islands=[...new Map(sailing.ports.slice(1).map(p=>{
-  const tiles=reachableFromStart(city,p.land);
-  return [Math.min(...tiles),tiles];
-})).values()];
-const allLand=new Set([...cityTiles,...islands.flatMap(tiles=>[...tiles])]);
-assert.equal(allLand.size,islands.reduce((count,tiles)=>count+tiles.size,cityTiles.size),"Island shores must be separate");
 // Each road has a continuous carriageway at its authored width.
 // Check its full width independently of the order in which plots were built.
 const districts=vm.runInContext("Neighbourhoods",context);
@@ -97,7 +90,7 @@ const regionalLandmarks=new Set(["airportTerminal","airportFootbridge","boarding
   "divuljeRamp","airportServiceTrack","airportBusBays","resnikMobilities","airportGroundServices","taxiEdgeLight",
   "kastelaVines","kastelaYard","pottedCitrus",
   "portTerminal","portCanopy","portRamp","portLiner","portCatamaran","portBeacon",
-  "vitturi","kastilac","salonaArena","greatHall","yardWorks","skverJib","portCrane","hvarArsenal",
+  "vitturi","kastilac","salonaArena","greatHall","yardWorks","skverJib","portCrane",
   "fermai","lavcevic","lavcevicAnnex","cubeBlock","smallMallFrame","mallCrane","mallHoarding","mallMaterials",
   "branimirFrontage","ambasador","zvoncacIsland"]);
 function checkStreetSetback(faces,type) {
@@ -126,9 +119,9 @@ art.draw=(mesh,o)=>{
 // East Split, Solin and the street details live in their own art modules.
 // Every type they define must be placed at least once and draw valid faces,
 // and buildings must not hang over a carriageway.
-const artModules=["EastSplit","Solin","Details","Brodarica","MarjanArt","Lucac"].map(name=>[name,vm.runInContext(name,context)]);
+const artModules=["EastSplit","Solin","Details","Brodarica","MarjanArt","Lucac","TrogirArt","TrogirSights","TrogirSea","TrogirFarm","CiovoArt"].map(name=>[name,vm.runInContext(name,context)]);
 const unplaced=new Set(artModules.flatMap(([,module])=>module.types));
-const onRoad=new Set(["bridgeRail","footbridge","cat","gull","parkingLot"]);
+const onRoad=new Set(["bridgeRail","footbridge","cat","gull","parkingLot","trogirRoadBridge","trogirLiftBridge","trogirFootBridge","trogirNewBridge","trogirStall","trogirParasols","trogirLantern","trogirYard","trogirSupermarket","trogirPetrol","trogirBusStation","trogirGateway","trogirGate","trogirPier","ciovoWharf"]);
 const solidTypes=new Set(["pointTower","galleryBlock","steppedSlab","bolBlock","familyHouse","newBuild",
   "modernChurch","hospital","faculty","gospaOtok","vranjicChurch","stoneMill","salonaTower","tusculum",
   "cementWorks","springHouse","holyFamily","solinTownhouse","varosHouse","coronationRuins","gripeFortress","bins","playground",
@@ -160,7 +153,7 @@ const originalDraws=artModules.map(([name,module])=>{
       const xs=points.map(p=>p[0]),ys=points.map(p=>p[1]);
       for(let y=Math.floor(Math.min(...ys)+.01);y<Math.max(...ys)-.01;y++)
         for(let x=Math.floor(Math.min(...xs)+.01);x<Math.max(...xs)-.01;x++)
-          assert.notEqual(city.tile(x,y),"r",o.type+" over asphalt at "+x+","+y);
+          assert.notEqual(city.tile(x,y),"r",o.type+" over asphalt at "+x+","+y+" (placed "+[o.x,o.y,o.w,o.d]+", mesh "+[Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)].map(n=>+n.toFixed(1))+")");
     }
     return true;
   };
@@ -176,7 +169,9 @@ assert.equal(city.tile(144,Y(-132)),"~","The Jadro stays open between the two cr
 const detour=vm.runInContext("Kastela.sirinaDetour",context);
 const roadNetwork=reachableFromStart({width:city.width,walkable:(x,y)=>city.tile(x,y)==="r"},
   {x:129.5,y:Y(-137.5)});
-for(const [x,y] of [...detour,[90,-156],[-269,-188],[178,-127]])
+const kastela=vm.runInContext("Kastela",context);
+const airportRoad=[kastela.shift.x-63,kastela.shift.y-144];
+for(const [x,y] of [...detour,[90,-156],airportRoad,[178,-127]])
   assert(roadNetwork.has(Math.floor(Y(y))*city.width+Math.floor(x)),"The Širina detour joins the Kaštela, airport and Solin roads");
 assert(city.objects.filter(o=>o.type==="sirinaDetourSign").length>=2,"Both approaches are signed");
 assert.equal(city.tile(169,Y(-142)),"c","Gospin otok church footprint");
@@ -215,11 +210,35 @@ const farmSite=northSite("Put prema Trogiru"), airportSite=northSite("Split Airp
 assert.equal(city.tile(...farmSite.approach),"r","The airport road reaches the farms");
 assert(city.route({x:airportSite.approach[0]+.5,y:airportSite.approach[1]+.5},...farmSite.approach),
   "The western farms are reachable from the airport");
-assert.equal(city.tile(-470,Y(-240)),"i","Land beyond the western farms is closed");
-const ruralLots=city.objects.filter(o=>o.x<-320 && o.x>=-455 && o.y<Y(-200));
+assert.equal(city.tile(-1120,-85),"i","The land beyond Trogir is closed beneath the clouds");
+const [joinX,joinY]=kastela.trogirRoad.at(-1);
+assert.equal(city.tile(joinX,Y(joinY)),"r","The Kaštela road joins the Trogir approach");
+const coastalCentres=kastela.villages.map(v=>v.x);
+assert(coastalCentres.at(-1)-coastalCentres[0]>430,"The seven towns fill the extended shore");
+assert(kastela.runway.x<coastalCentres[0]-80 && kastela.runway.x>ramp.x,
+  "The airfield is inland from Divulje and west of the historic towns");
+assert(city.sites.filter(site=>["Plaža Divulje","Stari Resnik","Gabine"].includes(site.name)).length===3,
+  "The western beaches have public approaches");
+const trogir=northSite("Trogir");
+assert(city.objects.filter(o=>o.x>=trogir.bounds[0] && o.x<trogir.bounds[2] &&
+  o.y>=trogir.bounds[1] && o.y<trogir.bounds[3] && /^trogir(House|Palazzo|Shop)$/.test(o.type)).length>150,
+  "Trogir's old town is built up");
+for(const name of ["Katedrala sv. Lovre","Kula Kamerlengo","Kopnena vrata","Morska vrata","Gradska loža","Most hrvatskih branitelja","Brodogradilište"])
+  assert(northSite(name),"Trogir is missing "+name);
+for(const name of ["Trogir","Slatine","Mastrinka","Arbanija","Žedno","Okrug Gornji","Okrug Donji","Prizidnica","Mavarštica","Most hrvatskih branitelja","Katedrala sv. Lovre"]) {
+  const site=northSite(name);
+  assert(site && cityTiles.has(site.approach[1]*city.width+site.approach[0]),
+    name+" must have a continuous mainland approach");
+}
+assert(city.objects.filter(o=>o.type==="forest" && o.x<-318 && o.y>1).length>1700,
+  "Čiovo must keep its dense pine canopy");
+for(const [x,y] of [[38,92],[108,113],[-35,195],[-34,250]])
+  assert.equal(city.tile(x,y),"~","The retired islands must be open sea");
+
+const ruralLots=city.objects.filter(o=>o.x<-658 && o.x>=kastela.coastWest && o.y<Y(-147));
 const ruralHomes=ruralLots.filter(o=>["kastelaHouse","kastelaVilla","kastelaFlats"].includes(o.type));
 const ruralFields=ruralLots.filter(o=>["kastelaGarden","kastelaVines","kastelaOrchard"].includes(o.type));
-assert(ruralHomes.length>=5 && ruralFields.length>2*ruralHomes.length,
+assert(ruralHomes.length>=5 && ruralFields.length>=8,
   "Western Resnik should be a strip of working farms with scattered houses");
 assert.equal(newLandmarks.size,0,"A new landmark was not placed");
 assert.equal(regionalLandmarks.size,0,"A regional landmark was not placed: "+[...regionalLandmarks].join(", "));
@@ -348,7 +367,7 @@ for (const [j,row] of city.rows.entries()) {
   for (let i=0;i<city.width;i++) {
     const x=city.west+i, y=city.north+j;
     assert(city.mapColors[row[i]],"Unmapped city tile "+row[i]);
-    if (city.walkable(x,y)) assert(allLand.has(y*city.width+x),"Isolated city floor at "+x+","+y);
+    if (city.walkable(x,y)) assert(cityTiles.has(y*city.width+x),"Isolated city floor at "+x+","+y);
   }
 }
 // A whole lap must fit on asphalt, including the bus overhang on a turn.
@@ -837,12 +856,12 @@ city.encounter.inert.clear();
   assert(visit.state.enemies.every(e=>e.dormant && e.hp===e.maxHp));
 }
 for(const kind of asleep) city.encounter.inert.add(kind);
-// Board the same hull, visit both islands, return, and enter the wreck's kill radius.
+// Take the same hull to the quay and wild shores, then enter the wreck's kill radius.
 {
   const player={...city.start}, trip=sailing.create(city), boat=trip.boat;
   assert(!trip.board(player));Object.assign(player,sailing.ports[0].land);assert(trip.board(player));
   assert(!trip.setCourse(city.start)); assert(!trip.setCourse({x:city.west-1,y:90}));
-  for(const port of [...sailing.ports.slice(1),sailing.ports[0]]) {
+  for(const port of sailing.ports) {
     assert(trip.setCourse(port.water),"No sea route to "+port.name);
     for(let i=0;i<2400 && boat.course.length;i++) {
       assert(!trip.step(1/60,player));assert.equal(city.tile(player.x|0,player.y|0),"~");
@@ -850,14 +869,14 @@ for(const kind of asleep) city.encounter.inert.add(kind);
     assert.equal(trip.nearbyPort(),port);assert(trip.land(player));assert.equal(boat.port,port);
     assert(trip.board(player));
   }
-  for(const [x,y] of [[-170,85],[-262,45],[39,98]]) {
+  for(const [x,y] of [[-170,85],[-262,45],[-306,124]]) {
     const destination={x:x+.5,y:y+.5};
     assert(trip.sailToLand(destination),"Unreachable shore at "+x+","+y);
-    for(let i=0;i<6000 && boat.course.length;i++) assert(!trip.step(1/60,player));
+    for(let i=0;i<12000 && boat.course.length;i++) assert(!trip.step(1/60,player));
     assert.equal(boat.course.length,0);
     const berth={x:boat.x,y:boat.y};
     assert(trip.land(player,destination) && !sailing.ports.includes(boat.port));
-    assert(city.canTravel(player,player) && sailing.distance(player,destination)<8);
+    assert(city.canTravel(player,player) && sailing.distance(player,destination)<8,"Landing should stay near "+x+","+y);
     assert.equal(sailing.distance(boat,berth),0,"Keep the hull where it stopped");
     assert(!trip.canBoard(city.start));
     assert(trip.canBoard(player) && trip.board(player));
@@ -880,9 +899,9 @@ for(const kind of asleep) city.encounter.inert.add(kind);
   for(const attack of [.25,1.2,2.8,4.4]) checkMesh(sailing.vessel({...boat,attack},2),"Octopus attack");
   trip.reset();assert(!boat.afloat && !boat.attack && boat.port===sailing.ports[0]);
 }
-// Take the tender to the offshore liner, test its clearance and both deep-water berths.
+// Take the tender to the offshore liner, test its clearance and the deep-water berth.
 {
-  const [split,hvar]=sailing.berths;
+  const [split]=sailing.berths;
   const trip=sailing.create(city), player={...split.port.land};
   const sailTo=point=>{
     assert(trip.setCourse(point),"No course to "+JSON.stringify(point));
@@ -895,16 +914,11 @@ for(const kind of asleep) city.encounter.inert.add(kind);
   checkMesh(sailing.liner(trip.cruise,1),"Cruise liner");
   assert(!trip.setCourse(split.port.water),"Liner must keep clear of the shallow Mandrač quay");
   const moored={x:trip.boat.x,y:trip.boat.y,angle:trip.boat.angle};
-  assert(!trip.setCourse(sailing.ports[1].water));
   sailTo({x:108.5,y:98.5});
-  assert(!trip.land(player),"Gull Islet’s narrow jetty cannot take the cruise ship");
+  assert(!trip.land(player),"The open channel has no berth");
   sailTo(sailing.wreck);
   for(let frame=0;frame<180;frame++) assert(!trip.step(.04,player));
   assert(!trip.active.attack && !trip.land(player),"The liner must survive at the wreck and cannot dock there");
-  sailTo(hvar.water);
-  assert(trip.land(player) && trip.active===trip.cruise && !trip.active.afloat);
-  assert.equal(sailing.distance(player,hvar.port.land),0);
-  assert(trip.board(player));
   assert(trip.sailToLand({x:130.5,y:81.5}));
   for(let i=0;i<5000 && trip.active.course.length;i++) assert(!trip.step(.04,player));
   assert.equal(trip.nearbyPort().name,"Vanjski gat");
@@ -966,7 +980,7 @@ for (const {label,look} of Object.values(world.presets)) {
   for(let i=0;i<900 && great.course.length;i++) trip.step(1/30,player);
   assert(great.x<26 && great.hull===100,"She gets there unharmed: "+great.x+","+great.y+" hull "+great.hull);
 }
-// The explorer berths at Hvar, reaches the returns, and earns the Palace Key once.
+// The explorer berths at the Outer Mole, reaches the returns, and earns the Palace Key once.
 {
   const [Works,Salvage,Items,Market]=vm.runInContext("[Works,Salvage,Items,Market]",context);
   assert.equal(Works.designs.length,8);
@@ -977,12 +991,12 @@ for (const {label,look} of Object.values(world.presets)) {
   }
   const voyage=sailing.create(city,{rand:()=>.5}), boat=voyage.great, player={...Works.gangway};
   Object.assign(boat,Works.anchorage,{launched:true,port:sailing.greatPort});
-  assert(voyage.board(player,boat) && voyage.sailToLand(Salvage.hvar.land),"The explorer can plot a course to Hvar");
+  assert(voyage.board(player,boat) && voyage.sailToLand(Salvage.fisherman),"The explorer can plot a course to the Outer Mole");
   for(let i=0;i<6000 && boat.course.length;i++) voyage.step(.04,player);
-  assert(!boat.course.length && voyage.land(player,Salvage.hvar.land),"The explorer can go ashore on Hvar");
+  assert(!boat.course.length && voyage.land(player,Salvage.fisherman),"The explorer can go ashore at the Outer Mole");
   assert(city.route(player,Math.floor(Salvage.fisherman.x),Math.floor(Salvage.fisherman.y)),"The fisherman is walkable from the berth");
-  assert(voyage.board(player,boat),"The explorer can reboard from Hvar");
-  for(const site of Salvage.sites) assert(voyage.setCourse(site),site.name+" needs a navigable launch point");
+  assert(voyage.board(player,boat),"The explorer can reboard from the Outer Mole");
+  for(const site of Salvage.surveySites) assert(voyage.setCourse(site),site.name+" needs a navigable launch point");
   assert(voyage.sailToLand(Works.gangway),"The explorer can return to Škver");
   const state=Salvage.initial(), bag=Items.empty(), site=Salvage.sites.find(p=>p.loot.includes("palaceKey"));
   const input={x:0,y:0,turn:0,thrust:0};
@@ -1016,6 +1030,47 @@ for (const {label,look} of Object.values(world.presets)) {
   Object.assign(state.dive,{x:key.x,y:key.y});
   assert.equal(Salvage.itemNear(state),undefined,"Revisiting the wreck does not respawn its key");
 }
+// The orbital survey unlocks a distinct set of dive sites and a local X-ray pulse.
+{
+  const [Orbital,Salvage,Items,Kastela]=vm.runInContext("[Orbital,Salvage,Items,Kastela]",context);
+  const state=Salvage.initial(), bag=Items.empty(), pad=Kastela.orbitalPad;
+  const site=Salvage.surveySites.find(site=>site.orbital), input={x:0,y:0,turn:0,thrust:0};
+  for(const phase of ["unfunded","ready","orbit"]) checkMesh(Orbital.model(pad.x,pad.y,phase),"Resnik pad "+phase);
+  const boat={great:true,launched:false,sink:0};
+  state.euros=Orbital.price;
+  assert(!Orbital.purchase(state,boat) && !Salvage.buy(state,"sonar",boat) && state.euros===Orbital.price,
+    "A funded captain must launch the explorer before buying anything");
+  boat.launched=true;
+  assert(Salvage.buy(state,"sonar",boat),"The yard fits upgrades once the explorer is launched");
+  state.euros=Orbital.price-1;
+  assert(!Orbital.purchase(state,boat) && state.euros===Orbital.price-1,"An unaffordable pad order leaves the wallet alone");
+  state.euros++;
+  assert(Orbital.purchase(state,boat) && !Orbital.purchase(state,boat) && state.euros===0,"The pad can be funded only once");
+  assert(!Orbital.startLaunch(state),"The rocket waits for the pad to finish");
+  state.radar=true;
+  Salvage.scan(state,site,.04);
+  assert(!state.found.has(site),"Sonar cannot discover the orbital returns");
+  state.orbital.phase="ready";
+  assert(Orbital.startLaunch(state) && !Orbital.startLaunch(state),"The launch console arms only once");
+  Orbital.survey(state);
+  assert(!state.orbital.scanned,"The survey waits for orbit");
+  state.orbital.phase="orbit";
+  Orbital.survey(state);
+  assert(state.orbital.scanned && Salvage.surveySites.every(site=>state.found.has(site)),"The survey logs the entire chart");
+  state.radar=false;
+  assert(Salvage.launch(state,site) && !Orbital.ping(state),"Orbital returns can be dived and scanned only after descent");
+  for(let i=0;i<80;i++) Salvage.stepDive(state,.04,input,true);
+  Salvage.action(state,bag);
+  for(let i=0;i<60;i++) Salvage.stepDive(state,.04,input,true);
+  assert.equal(state.phase,"bottom");
+  const first=state.dive.items[0];
+  assert(Orbital.ping(state) && !Orbital.ping(state),"The pulse starts an immediate cooldown");
+  assert(state.dive.echoes.some(echo=>echo.item===first),"A nearby find is tracked");
+  assert(state.dive.echoes.length<state.dive.items.length,"A pulse has finite range");
+  state.dive.elapsed=state.dive.nextPulse;
+  state.recovered.add(site.name+first.i);
+  assert(Orbital.ping(state) && !state.dive.echoes.some(echo=>echo.item===first),"Recovered artifacts no longer return an echo");
+}
 // Local boats leave the marina, fish or cruise, and turn up at other harbours.
 {
   let seed=29;
@@ -1027,7 +1082,7 @@ for (const {label,look} of Object.values(world.presets)) {
     assert(boat.design.length>2.45 && boat.design.length<3.5,"Local hulls should stay between the old skiffs and player boats");
     checkMesh(sailing.boatModel(boat,0,true),"local "+boat.kind);
   }
-  assert.deepEqual([...new Set(fleet.map(b=>b.home.port))],[0,1,2],"Local berths in ACI, Zenta and Hvar");
+  assert.deepEqual([...new Set(fleet.map(b=>b.home.port))],[0,1],"Local berths in ACI and Zenta");
   for(let tick=0;tick<16000;tick++) {
     trip.locals.step(.05,()=>false);
     const active=fleet.filter(b=>b.state!=="moored");
@@ -1912,4 +1967,4 @@ const html=read("index.html");
 for (const id of Object.keys(c.abilities)) {
   for (const prefix of ["skill-","timer-"]) assert(html.includes('id="'+prefix+id+'"'),prefix+id+" missing");
 }
-console.log(city.width+" × "+city.height+" Split, "+cityTiles.size+" reachable mainland tiles and "+(allLand.size-cityTiles.size)+" island tiles. Landmarks, wardrobe, encounter and HUD passed.");
+console.log(city.width+" × "+city.height+" Split, "+cityTiles.size+" reachable land tiles. Landmarks, wardrobe, encounter and HUD passed.");

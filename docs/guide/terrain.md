@@ -1,6 +1,6 @@
 # Terrain and the tile grid
 
-The finished Split area is a grid of 905 columns × 735 rows. `Split.west=-640` and `Split.north=-360` give x −640…264 and y −360…374 (the rows south of y 164 are open sea for Hvar, the Pakleni islands and Vis). The authored map starts at y −300 before `Stretch` widens Kaštela Bay by 60 rows. Each tile character controls the ground rendering, movement and chart colour.
+The finished Split area is a grid of 1475 columns × 630 rows. `Split.west=-1210` and `Split.north=-360` give x −1210…264 and y −360…269 (the southwest holds Čiovo and the southern Split Channel). The authored map starts at y −300 before `Stretch` widens Kaštela Bay by 60 rows. Each tile character controls the ground rendering, movement and chart colour.
 
 Objects (houses, trees, benches) are drawn separately from the tiles, but their footprint is also written into the grid so that collision and the map agree with the art.
 
@@ -63,11 +63,11 @@ Each printed line starts with its y. The first character is the tile at `west`.
 ## Shape of the land
 
 - **The Split peninsula** is the land between two shore profiles in `neighbourhoods.js`: `upper` (north shore) and `lower` (south shore). Each is a list of `[x,y]` points from west to east; `shore(x,points)` interpolates between them. The loop at the top of `Neighbourhoods.build` fills every sea tile between them with `g`, `p` or `e` depending on the place.
-- **Kaštela and the airport** come from `Kastela.terrain`: a coast line (`coast`, read with `coastY(x)`) from x −640 to Solin, land from the north edge down to it. `Kastela.build` lays the towns (`town`), Divulje (`west`), the houses and fields behind them (`inland`) and the airport (`airport`, authored in its old frame and moved by `Kastela.shift`). Vranjic is built after the stretch by `Kastela.vranjic`. The airport road continues west through Resnik farms, then disappears into a cloud bank before Trogir.
+- **Kaštela and the airport** come from `Kastela.terrain`: a coast line (`coast`, read with `coastY(x)`) from the western road join at x −704 to Solin, land from the north edge down to it. `Kastela.build` lays the towns (`town`), Divulje (`west`), the houses and fields behind them (`inland`), the beaches and neighbourhoods between them (`coastalNeighbourhoods`), and Marina Kaštela (`gomilicaMarina`) and the airport (`airport`, authored in its old frame and moved by `Kastela.shift`). Vranjic is built after the stretch by `Kastela.vranjic`. The airport road continues west through Resnik to Trogir.
 - **North-east of Split** (Solin, Mravince, Klis, the Mosor foothills) comes from `Solin.terrain`: the inland strip runs from the northern grid edge down to y −80 for x 160…264. `Solin.build` stamps the extended Jadro, new districts, and solid ridges at Klis and in the Mosor foothills.
-- **Islands and Hvar** are ellipses with a wavy coast in `Sailing.stamp`, added after the mainland.
+- **Trogir and Čiovo** use traced coastlines in `Ciovo.build` after the Kaštela Bay stretch. The roads and bridges connect Čiovo to the mainland.
 - **Beyond the east edge** `Dalmatia.hinterland` draws hills (mesh only, no tiles) along every row whose last column is land.
-- **Beyond the other edges** the sea continues, and `MapClouds` draws a cloud layer where the camera looks past the grid. `Split.cloudBanks` also feathers clouds over the closed approaches west of Resnik and behind Klis.
+- **Beyond the other edges** the sea continues, and `MapClouds` draws a cloud layer where the camera looks past the grid. `Split.cloudBanks` also feathers clouds over the closed approaches west of Trogir and behind Klis.
 
 The shoreline is rounded automatically. Where a land tile of `e`, `g`, `a` or `b` meets water, `Dalmatia.ground` moves the shared corners towards the contour and adds a shallow rim. Paving (`k`, `q`, `p`) meets water as a straight quay edge.
 
@@ -115,7 +115,7 @@ The checker flood-fills from the Pjaca (18,24) and from each island landing. Eve
 
 - **East:** increase `width` in `split.js`. Columns beyond the old edge start as sea. Fill the new ground in a build function, continue at least one street across the old edge, and keep `EastSplit.eastSeam` (x 256–263, y 18–37) free so the Dyers’ Court example still joins the grid. See `templates/split-dyers-court.patch`.
 - **West or north:** change `west`/`north` **and** `width`/`height` together so existing coordinates stay where they are.
-- After growing, update the map counts in the docs and the `city.width===361` assertion in `tools/check-content.cjs` if the default map changed.
+- After growing, update the map counts in the docs and the default-width assertion in `tools/check-content.cjs` if the default map changed.
 
 ## Mistakes that the checker reports
 

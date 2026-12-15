@@ -76,15 +76,52 @@ const KastelaArt=(()=>{
         K.both([K.at(u,n,z+r),pt(a,r),pt(b,r),K.at(u,n,z+r)],m);
       }
     };
-    K.battlements=(u,n,z,l,s,m,step=.62)=>{
-      for(let i=0;i<l/step;i+=2) { K.block(u-l/2+i*step+step/2,n-s/2+.1,z,step*.9,.2,.3,m); K.block(u-l/2+i*step+step/2,n+s/2-.1,z,step*.9,.2,.3,m); }
-      for(let i=1;i<s/step-1;i+=2) { K.block(u-l/2+.1,n-s/2+i*step+step/2,z,.2,step*.9,.3,m); K.block(u+l/2-.1,n-s/2+i*step+step/2,z,.2,step*.9,.3,m); }
+    // Center the merlons on each span. Narrow wall runs use just one row,
+    // while tower platforms have a single, non-overlapping ring of merlons.
+    K.merlons=(u,n,z,length,m,turn=false)=>{
+      const count=Math.max(1,Math.round(length/1.05)), step=length/count;
+      const width=Math.min(.52,step*.55), depth=.29;
+      for(let i=0;i<count;i++) {
+        const offset=(i+.5)*step-length/2;
+        if(turn) K.block(u,n+offset,z,depth,width,.38,m);
+        else K.block(u+offset,n,z,width,depth,.38,m);
+      }
+    };
+    K.battlements=(u,n,z,l,s,m)=>{
+      const inset=.19;
+      for(const side of [-1,1]) {
+        K.merlons(u,n+side*(s/2-inset),z,l-.12,m);
+        K.merlons(u+side*(l/2-inset),n,z,s-.75,m,true);
+      }
     };
     fn(K);
     return true;
   }
 
   const types={
+    orbitalWorksite(K) {
+      for(const dx of [-4.9,4.9]) {
+        for(let dy=-4.7;dy<=3.5;dy+=2) {
+          K.block(dx,dy,0,.12,.12,.87,iron);
+          K.block(dx,dy,.76,.23,.23,.07,gold);
+        }
+        for(const z of [.26,.65]) K.block(dx,-.6,z,.06,8.2,.065,zinc);
+      }
+      K.block(-3.5,4.2,0,2.12,1.35,.82,iron);
+      K.block(-3.5,4.2,.82,2.3,1.49,.15,khaki);
+      for(let i=0;i<5;i++) K.block(-4.29+i*.4,4.9,.36,.23,.08,.25,i%2?white:gold);
+      K.block(3.45,4.14,0,1.86,1.33,.98,navy);
+      K.block(3.45,4.83,.51,1.43,.078,.33,glass);
+      K.block(3.45,4.14,.98,1.99,1.43,.12,white);
+      K.block(3.92,3.93,1.10,.08,.08,.5,zinc);
+      K.block(3.92,3.93,1.6,.16,.16,.12,red);
+      for(const dx of [-4.2,4.2]) {
+        K.block(dx,-4.65,0,.54,.54,.31,concrete);
+        K.block(dx,-4.65,.31,.11,.11,2.45,zinc);
+        K.block(dx,-4.47,2.76,.59,.42,.20,iron);
+        K.block(dx,-4.23,2.8,.49,.07,.12,white);
+      }
+    },
     // ---- a stone house of the old town: every one is a little different ----------------------
     kastelaHouse(K) {
       const {w,d,v}=K, wall=pick(plaster,v,1), roof=pick(roofs,v,2), sh=pick(shutters,v,3);
@@ -235,16 +272,20 @@ const KastelaArt=(()=>{
     // 3 Kambelovac (village walls), 4 Sućurac (manor behind a wall), 5 a round-towered fort.
     kastelaCastle(K) {
       const {w,d,v}=K, wallH=2.9, round=v===1||v===2||v===5, wm=v===5?dark:stone;
-      // curtain walls on all four sides, with a gate in the south one
-      K.block(0,-d/2+.45,.05,w,.9,wallH,wm);                           // north (back) wall
-      K.block(-w/2+.45,0,.05,.9,d,wallH,wm); K.block(w/2-.45,0,.05,.9,d,wallH,wm);
-      for(const sx of [-1,1]) K.block(sx*(w/4+.9),d/2-.45,.05,w/2-1.8,.9,wallH,wm);
-      K.block(0,d/2-.45,2.1,1.8+.4,.9,wallH-2.05,wm);
-      K.arch(0,d/2+.03,.05,.65,wood);
-      K.block(0,d/2+.5,.04,1.6,1.0,.1,pale);                            // gate ramp
-      // parapets
-      for(const [u,n,l,s] of [[0,-d/2+.45,w,.9],[-w/2+.45,0,.9,d],[w/2-.45,0,.9,d]]) K.battlements(u,n,.05+wallH,l,s,wm);
-      for(const sx of [-1,1]) K.battlements(sx*(w/4+.9),d/2-.45,.05+wallH,w/2-1.8,.9,wm);
+      // Each wall joins the corner towers. The south wall has a single gate.
+      const gate=1.75, flank=w/2-gate/2, wallZ=.05+wallH;
+      K.block(0,-d/2+.5,.05,w-1.5,.84,wallH,wm);
+      K.merlons(0,-d/2+.38,wallZ,w-2.2,pale);
+      for(const side of [-1,1]) {
+        K.block(side*(w/2-.5),0,.05,.84,d-1.5,wallH,wm);
+        K.merlons(side*(w/2-.38),0,wallZ,d-2.2,pale,true);
+        const u=side*(w+gate)/4;
+        K.block(u-side*.25,d/2-.5,.05,flank-.5,.84,wallH,wm);
+        K.merlons(u-side*.38,d/2-.38,wallZ,flank-.76,pale);
+      }
+      K.block(0,d/2-.5,.05,gate,.84,wallH,wm);
+      K.arch(0,d/2-.05,.05,.65,wood);
+      K.block(0,d/2+.43,.04,1.65,1.0,.1,pale);
       // slit windows and a few openings
       for(let i=0;i<4;i++) K.block(-w/2+2.2+i*(w-4.4)/3,d/2+.02,1.4,.14,.06,.5,voidInk);
       for(let i=0;i<3;i++) K.block(w/2+.02,-d/2+2.2+i*(d-4)/2.2,1.5,.06,.14,.5,voidInk);
@@ -252,14 +293,14 @@ const KastelaArt=(()=>{
       const tower=(u,n,r,hh,roofed)=>{
         if(round) {
           K.oval(u,n,.05,[[0,r],[hh,r],[hh+.1,r+.22],[hh+.4,r+.22]],wm,14);
-          for(let a=0;a<14;a+=2) K.block(u+Math.cos(a*Math.PI/7)*(r+.12),n+Math.sin(a*Math.PI/7)*(r+.12),hh+.4,.4,.4,.35,wm);
-          if(roofed) K.oval(u,n,hh+.4,[[0,r+.15],[.15,r+.1],[1.5,.05]],roofs[v%4],14);
+          for(let a=0;a<14;a+=2) K.block(u+Math.cos(a*Math.PI/7)*(r+.03),n+Math.sin(a*Math.PI/7)*(r+.03),hh+.45,.36,.36,.38,pale);
+          if(roofed) K.oval(u,n,hh+.4,[[0,r-.16],[.15,r-.16],[1.5,.05]],roofs[v%4],14);
           K.block(u,n+r+.02,1.5,.12,.06,.5,voidInk);
         } else {
           K.block(u,n,.05,2*r,2*r,hh+.2,wm);
           K.block(u,n,hh+.2,2*r+.3,2*r+.3,.2,dark);
-          K.battlements(u,n,hh+.4,2*r+.3,2*r+.3,wm);
-          if(roofed) K.hip(u,n,hh+.4,2*r+.2,2*r+.2,1.1,roofs[v%4]);
+          K.battlements(u,n,hh+.4,2*r+.3,2*r+.3,pale);
+          if(roofed) K.hip(u,n,hh+.47,2*r-.38,2*r-.38,1.1,roofs[v%4]);
           K.block(u,n+r+.02,1.5,.14,.06,.55,voidInk);
         }
       };
@@ -287,8 +328,7 @@ const KastelaArt=(()=>{
       for(const z of [2.4,4]) if(z<hh-.4) K.block(w/2-.12,0,z,.07,.16,.6,voidInk);
       K.block(0,d/2-.15,.9,.9,.08,1.3,wood);
       if(v===0) {
-        K.block(0,0,hh,w+.4,d+.4,.28,dark);
-        for(const [u,n] of [[-1,-1],[1,-1],[1,1],[-1,1]]) K.block(u*(w/2+.05),n*(d/2+.05),hh+.28,.5,.5,.3,stone);
+        K.block(0,0,hh+.05,w+.4,d+.4,.23,dark);
         K.battlements(0,0,hh+.28,w+.4,d+.4,stone);
         K.block(0,0,hh,w-.4,d-.4,.9,stone);
         K.hip(0,0,hh+.9,w-.1,d-.1,1.4,roofs[0]);
@@ -362,10 +402,39 @@ const KastelaArt=(()=>{
       K.block(w/2-.3,d/2-.3,3.7,.8,.05,.2,white);
     },
 
-    // barracks at Divulje: long, plain, grey-green, with a flat roof and a flag
+    // The two quay buildings use the stonework, shutters and tiled roofs of the coast.
     kastelaBarracks(K) {
       const {w,d,v}=K;
-      K.block(0,0,.05,w-.1,d-.1,2.7,v%2?khaki:pick(plaster,v,1));
+      if(v===1 || v===3) {
+        const office=v===1, h=office?2.32:2.1, face=office?pale:mat([217,191,154],"stucco"), roof=office?roofs[1]:roofs[3];
+        K.block(0,0,.02,w-.12,d-.14,h,face);
+        K.block(0,0,.04,w-.035,d-.04,.38,dark);
+        K.block(0,0,h-.06,w+.09,d+.08,.13,stone);
+        K.gable(0,0,h+.04,w+.24,d+.22,office?1.03:.91,roof,false,face);
+        const yardDoor=office?-w*.31:w*.24;
+        const shutter=office?shutters[0]:shutters[2];
+        const spacing=office?1.53:1.4, windows=Math.floor((w-1)/spacing);
+        for(let i=0;i<windows;i++) {
+          const u=(i-(windows-1)/2)*spacing;
+          if(Math.abs(u-yardDoor)<1.25) continue;
+          K.winS(u,.91,.72,.52,shutter,d/2-.065);
+        }
+        K.winE(-d*.18,.91,.72,.52,shutter,w/2-.055);
+        K.winE(d*.18,.91,.72,.52,shutter,w/2-.055);
+        K.arch(yardDoor,d/2-.045,0,office?.52:.73,wood);
+        K.block(yardDoor,d/2+.08,.18,office?.88:1.15,.08,.91,office?shutter:wood);
+        K.block(yardDoor,d/2+.13,.72,office?.08:1.08,.04,.06,iron);
+        K.block(w*.31,-.4,h+.64,.46,.42,.61,stone);
+        K.block(w*.31,-.4,h+1.22,.61,.55,.11,roof);
+        if(office) {
+          K.block(yardDoor,d/2+.09,1.67,.92,.065,.28,mat([57,91,93]));
+          for(let i=0;i<4;i++) K.block(yardDoor-.28+i*.18,d/2+.13,1.77,.085,.035,.04,white);
+        } else {
+          for(const side of [-1,1]) K.block(yardDoor+side*.86,d/2+.08,1.33,.13,.13,.23,gold);
+        }
+        return;
+      }
+      K.block(0,0,.05,w-.1,d-.1,2.7,pick(plaster,v,1));
       K.block(0,0,2.75,w+.2,d+.2,.14,concrete);
       K.block(0,0,2.89,w-.2,d-.2,.05,mat([120,126,112],"earth"));
       K.block(0,d/2+.006,.24,w-.18,.09,.18,stone);

@@ -147,6 +147,16 @@ const Details=(()=>{
     cypress:(m,o)=>cypress(m,o.x+.5,o.y+.5,o.variant),
     agave:(m,o)=>agave(m,o.x+.5,o.y+.5,o.variant),
     bins:(m,o)=>bins(m,o.x,o.y,o.w,o.variant),
+    fireHydrant:(m,o)=>{
+      const [dx,dy]=[[1,0],[-1,0],[0,1],[0,-1]][o.variant];
+      const x=o.x+.5+dx*.20, y=o.y+.5+dy*.20;
+      const red=mat([191,41,31]), cap=mat([237,130,46]);
+      lathe(m,x,y,.02,[[0,.18],[.10,.18],[.12,.12],[.53,.12],[.56,.16],[.62,.16],[.70,.07]],8,red);
+      box(m,x,y,.29,.46,.15,.16,red);
+      box(m,x+.21,y,.31,.07,.13,.12,cap);
+      box(m,x-.21,y,.31,.07,.13,.12,cap);
+      box(m,x,y,.7,.12,.12,.06,cap);
+    },
     scooter:(m,o)=>scooter(m,o.x+.5,o.y+.5,o.variant),
     basketCourt, footCage, playground, parkingLot, stoneWall
   };

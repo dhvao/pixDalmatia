@@ -3,15 +3,15 @@
 // Street plan in local tiles. The same footprints drive drawing, collision and the map.
 const Split = (() => {
   // `height` and `north` grow when the bay is widened at the end of the build.
-  // The grid runs west past the tip of Marjan and the channel beyond it.
-  const width=905, west=-640;
+  // The grid runs west past Čiovo and the Trogir Channel.
+  const width=1475, west=-1210;
   let height=465, north=-300;
   const start={x:18.5,y:24.5};
   const grid=Array.from({length:height},()=>Array(width).fill("~"));
   const groundCodes="pskqjgaborveuif~";
   const surfaces=grid.map(row=>row.slice());
-  // Open sea added south of the old edge for Hvar, the Pakleni islands and Vis.
-  const seaSouth=130+Hvar.DY;
+  // Open sea beyond the Split roadstead and the south shore of Čiovo.
+  const seaSouth=105;
   for(let i=0;i<seaSouth;i++) { grid.push(Array(width).fill("~")); surfaces.push(Array(width).fill("~")); }
   height+=seaSouth;
   // `landing` is where each throwing boss steps down to when it wakes: off its
@@ -294,20 +294,19 @@ const Split = (() => {
   for(const site of [...Kastela.sites,...Solin.sites]) protectTreeLot(site.approach[0],site.approach[1],1,1);
   for(const {x,y,w,d} of objects) if(y<-112) protectTreeLot(x,y,w,d);
   const plantable=(x,y)=>!treeExclusions.has(y*width+x);
-  Details.groves({tile:groveTile,place},[-474,-293,118,-128],6,403,(x,y)=>{
+  Details.groves({tile:groveTile,place},[Kastela.coastWest,-293,118,-128],4,403,(x,y)=>{
     if(!plantable(x,y) || y>=Kastela.coastY(x)-2) return false;
     // Keep the airfield's mown strip and approaches clear of tall planting.
     const dx=x-Kastela.runway.x, dy=y-Kastela.runway.y;
     const c=Math.cos(Kastela.runway.angle), s=Math.sin(Kastela.runway.angle);
     return Math.abs(dx*c+dy*s)>58 || Math.abs(dy*c-dx*s)>25;
   });
-  Details.groves({tile:groveTile,place},[110,-276,265,-108],4,589,plantable);
+  Details.groves({tile:groveTile,place},[110,-276,265,-108],3,589,plantable);
   // Dense blocks can enclose a lawn. Make any unreachable floor unwalkable grass.
   Details.seal({fill,tile:(x,y)=>grid[y-north]?.[x-west]},{west,north,width,height},
     {x:Math.floor(start.x),y:Math.floor(start.y)});
   sites.push(...CityPlan.sites,...EastSplit.sites,...Neighbourhoods.sites,...Marjan.sites);
   sites.push(...RegionalArt.portSites,...Lucac.sites);
-  sites.push(...Hvar.sites);
   sites.push(...Solin.sites,...Kastela.sites,...Bunker.sites);
   Sailing.stamp(fill,place,(x,y)=>grid[y-north]?.[x-west]);
   RegionalArt.touchups({place,tile:(x,y)=>grid[y-north]?.[x-west]});
@@ -348,8 +347,101 @@ const Split = (() => {
   // West of the far shore's old edge the land ends in a rounded coast, so that
   // Kaštela and the islands do not stop in a straight line at the channel.
   Stretch.westCoast({grids:[grid,surfaces],west,north,edge:-96});
+  Ciovo.build({fill,place,north,tile:groveTile});
+  sites.push(...Ciovo.sites.filter(s=>!CiovoTowns.TOWNS.some(t=>t.name===s.name)));
+  Trogir.build({fill,place,north,objects,tile:groveTile});
+  const fitSite=s=>{ if(s.bounds && s.approach) { const [a,b,c,d]=s.bounds, [x,y]=s.approach; s.bounds=[Math.min(a,x),Math.min(b,y),Math.max(c,x+1),Math.max(d,y+1)]; } return s; };
+  sites.push(...Trogir.sights.map(fitSite),...Trogir.sites.map(fitSite));
+  TrogirLand.build({fill,place,north,objects,tile:groveTile});
+  sites.push(...TrogirLand.sites.map(fitSite));
+  CiovoTowns.build({fill,place,north,objects,tile:groveTile});
+  sites.push(...CiovoTowns.sites.map(fitSite));
+  SolinMore.build({fill,place,tile:groveTile,objects});
+  sites.push(...SolinMore.sites.map(fitSite));
+  TrogirLand.stations({fill,place,tile:groveTile,objects,sites});
+  sites.push(...TrogirLand.stationSites.map(fitSite));
+  Trogir.sweep(objects,groveTile,fill);
+  Trogir.seal({fill,tile:groveTile});
+  {
+    // pockets the late building left shut in: the hinterland, the Čiovo villages, Klis
+    const [sx0,sy0,sx1,sy1]=SolinMore.REGION, solinRoad=sites.find(s=>s.name==="Rupotina").approach;
+    Details.seal({fill,tile:groveTile},{west:sx0,north:sy0,width:sx1-sx0,height:sy1-sy0},{x:solinRoad[0],y:solinRoad[1]});
+    Details.seal({fill,tile:groveTile},{west:-1010,north:-300,width:310,height:168},{x:-855,y:-250});
+    for(const T of CiovoTowns.TOWNS) {
+      const site=sites.find(s=>s.name===T.name), [px,py]=site.approach;
+      const l=Math.floor(T.x-T.rx-10), n=Math.floor(T.y-T.ry-12);
+      Details.seal({fill,tile:groveTile},{west:l,north:n,width:Math.ceil(T.rx*2+20),height:Math.ceil(T.ry*2+24)},{x:px,y:py});
+    }
+  }
+  {
+    // Sights tucked between houses: point each approach at the nearest ground the hero can reach.
+    const home=sites.find(s=>s.name==="Rupotina").approach, W=width, id=(x,y)=>(y-north)*W+(x-west);
+    const ok=(x,y)=>"pskqjgaborvexz".includes(groveTile(x,y)||"~");
+    const seen=new Uint8Array(W*height), stack=[home];
+    seen[id(...home)]=1;
+    while(stack.length) {
+      const [x,y]=stack.pop();
+      for(const [a,b] of [[1,0],[-1,0],[0,1],[0,-1]]) { const nx=x+a, ny=y+b; if(nx<west || ny<north || nx>=west+W || ny>=north+height || seen[id(nx,ny)] || !ok(nx,ny)) continue; seen[id(nx,ny)]=1; stack.push([nx,ny]); }
+    }
+    const mine=new Set([...Trogir.sights,...Trogir.sites,...TrogirLand.sites,...CiovoTowns.sites,...SolinMore.sites,...TrogirLand.stationSites]);
+    for(const s of mine) {
+      if(!s.approach || s.sea) continue;
+      const [ax,ay]=s.approach;
+      if(seen[id(ax,ay)]) continue;
+      let best=null;
+      for(let r=1;r<=14 && !best;r++) for(let j=-r;j<=r;j++) for(let i=-r;i<=r;i++) if(Math.max(Math.abs(i),Math.abs(j))===r && seen[id(ax+i,ay+j)] && (!best || i*i+j*j<best.e)) best={e:i*i+j*j,p:[ax+i,ay+j]};
+      if(best) { s.approach=best.p; if(s.bounds) { const [a,b,c,d]=s.bounds; s.bounds=[Math.min(a,best.p[0]),Math.min(b,best.p[1]),Math.max(c,best.p[0]+1),Math.max(d,best.p[1]+1)]; } }
+    }
+  }
+  // Late road joins can leave planting on the asphalt or on a one-tile
+  // remnant inside a corner. Clear those lots after the final road stamps.
+  const roadAt=(x,y)=>grid[y-north]?.[x-west]==="r" || surfaces[y-north]?.[x-west]==="r";
+  const streetTrees=new Set(["streetTree","pine","cypress","olive","planeTree","poplar","tamarisk","willow","jadroWillow","palm"]);
+  const cardinal=[[1,0],[-1,0],[0,1],[0,-1]];
+  for(let i=objects.length-1;i>=0;i--) {
+    const {type,x,y,w,d}=objects[i];
+    if(!streetTrees.has(type)) continue;
+    const cx=Math.floor(x+w/2), cy=Math.floor(y+d/2);
+    const inJunction=cardinal.filter(([dx,dy])=>roadAt(cx+dx,cy+dy)).length>=2;
+    let onRoad=false;
+    for(let j=y;j<y+d;j++) for(let k=x;k<x+w;k++) onRoad ||= roadAt(k,j);
+    if(!onRoad && !inJunction) continue;
+    objects.splice(i,1);
+    for(let j=y;j<y+d;j++) for(let k=x;k<x+w;k++) {
+      if(grid[j-north][k-west]!=="t") continue;
+      const surface=surfaces[j-north][k-west];
+      const betweenLanes=roadAt(k-1,j) && roadAt(k+1,j) || roadAt(k,j-1) && roadAt(k,j+1);
+      fill(k,j,1,1,surface==="r" || betweenLanes?"r":"i");
+    }
+  }
+
+  // Hydrants sit at the road edge on the paved verge, within reach of a bumper.
+  const occupiedVerge=new Set();
+  for(const o of objects) {
+    if(o.type==="roadDash" || o.type==="crossing") continue;
+    for(let y=Math.ceil(o.y);y<o.y+o.d;y++) for(let x=Math.ceil(o.x);x<o.x+o.w;x++) {
+      if(grid[y-north]?.[x-west]==="v") occupiedVerge.add(y*width+x);
+    }
+  }
+  const hydrants=[];
+  for(let y=-118;y<=57;y+=13) for(let x=-43;x<=238;x+=18) {
+    let site=null;
+    for(let dy=0;dy<7 && !site;dy++) for(let dx=0;dx<9 && !site;dx++) {
+      const px=x+dx, py=y+dy;
+      if(grid[py-north][px-west]!=="v") continue;
+      const side=cardinal.find(([a,b])=>grid[py+b-north][px+a-west]==="r");
+      if(!side || occupiedVerge.has(py*width+px)) continue;
+      site={x:px,y:py,side};
+    }
+    if(!site) continue;
+    const {x:px,y:py,side:[dx,dy]}=site;
+    const variant=cardinal.findIndex(([a,b])=>a===dx && b===dy);
+    hydrants.push({index:objects.length,x:px+.5+dx*.20,y:py+.5+dy*.20});
+    place("fireHydrant",px,py,1,1,null,variant);
+  }
+
   const mooredHulls=new Set();
-  for(const o of objects) if(["boat","ferry","seaRock","portLiner","portCatamaran","mooredBoat","yacht","researchShip"].includes(o.type)) {
+  for(const o of objects) if(["boat","ferry","seaRock","portLiner","portCatamaran","mooredBoat","yacht","researchShip",...TrogirSea.hulls].includes(o.type)) {
     for(let y=o.y;y<o.y+o.d;y++) for(let x=o.x;x<o.x+o.w;x++) mooredHulls.add(y*width+x);
   }
   Sailing.swimBoundaries(objects,(x,y)=>grid[y-north]?.[x-west]==="~" && !mooredHulls.has(y*width+x));
@@ -375,16 +467,9 @@ const Split = (() => {
     for(const berth of Sailing.berths) if(Sailing.distance({x,y},berth.water)<2) return {name:berth.name};
     if(x>=100 && x<200 && y>=126 && y<152) return {name:"MS Jadranska Zvijezda"};
     for(const p of Sailing.ports) if(Math.hypot(x-p.land.x,y-p.land.y)<1.5) return {name:p.name};
-    if(y>=83) {
-      const port=Sailing.portForLand({x,y});
-      if(!isWater && port!==Sailing.ports[0]) {
-        const site=sites.find(s=>s.bounds && x>=s.bounds[0] && x<s.bounds[2] && y>=s.bounds[1] && y<s.bounds[3]);
-        return {name:site?.name || port.name};
-      }
-      if(isWater) {
-        const d=Math.hypot(x-Sailing.wreck.x,y-Sailing.wreck.y);
-        return {name:d<6?Sailing.wreck.name:d<17?"Red Shoal":"Adriatic Sea"};
-      }
+    if(isWater && y>=83) {
+      const d=Math.hypot(x-Sailing.wreck.x,y-Sailing.wreck.y);
+      return {name:d<6?Sailing.wreck.name:d<17?"Red Shoal":"Adriatic Sea"};
     }
     for (const site of sites) {
       if (!site.bounds) continue;
@@ -393,7 +478,7 @@ const Split = (() => {
     }
     if (isWater && (x<0 || x>=156 || y<0)) return {name:"Adriatic Sea"};
     const authored=Stretch.back(y);
-    const district=Solin.district(x,authored) || Kastela.district(x,authored) || Neighbourhoods.district(x,authored);
+    const district=(!isWater && Ciovo.district(x,y)) || Solin.district(x,authored) || Kastela.district(x,authored) || Neighbourhoods.district(x,authored);
     if (district) return {name:district};
     let name;
     if (x>=120 && y>=70) name="Outer Mole";
@@ -426,7 +511,7 @@ const Split = (() => {
       const from=mesh.length;
       if(!RegionalArt.draw(mesh,item) && !Lucac.draw(mesh,item) && !EastSplit.draw(mesh,item) && !Koteks.draw(mesh,item) && !Bacvice.draw(mesh,item) &&
         !Brodarica.draw(mesh,item) && !GajeBulata.draw(mesh,item) && !Marmontova.draw(mesh,item) && !PortSplit.draw(mesh,item) &&
-        !KastelaArt.draw(mesh,item) && !Hvar.draw(mesh,item) && !MarjanArt.draw(mesh,item) && !Solin.draw(mesh,item) && !Priko.draw(mesh,item) && !Stations.draw(mesh,item) && !Details.draw(mesh,item) && !Bunker.draw(mesh,item)) Dalmatia.draw(mesh,item);
+        !KastelaArt.draw(mesh,item) && !TrogirArt.draw(mesh,item) && !TrogirSights.draw(mesh,item) && !TrogirSea.draw(mesh,item) && !TrogirFarm.draw(mesh,item) && !CiovoArt.draw(mesh,item) && !MarjanArt.draw(mesh,item) && !Solin.draw(mesh,item) && !Priko.draw(mesh,item) && !Stations.draw(mesh,item) && !Details.draw(mesh,item) && !Bunker.draw(mesh,item)) Dalmatia.draw(mesh,item);
       item.faces=[from,mesh.length];
     }
     Graffiti.paint(mesh,objects);
@@ -434,14 +519,17 @@ const Split = (() => {
     return mesh;
   }
   const crane=Dalmatia.craneAt(objects.find(o=>o.type==="hotelMarjan"));
-  return {crane,width,height,west,north,rows,objects,setTiles,restoreTiles,mooredHulls,tile,walkable,canTravel,standingPoint,route,roomAt,start,sites,mapColors,build,get drawSea(){return Dalmatia.drawSea;},
+  return {crane,width,height,west,north,rows,objects,hydrants,setTiles,restoreTiles,mooredHulls,tile,walkable,canTravel,standingPoint,route,roomAt,start,sites,mapColors,build,get drawSea(){return Dalmatia.drawSea;},
     cloudCornerRadius:38,
-    cloudFeather:{west:7,north:9,east:9,south:6},
+    cloudFeather:{west:25,north:9,east:9,south:6},
+    cloudBody:.78,
     cloudBanks:[
-      {bounds:[-720,-435,-426,-258],direction:"west",feather:30,sideFeather:33},
+      {bounds:[-1270,-419,-972,40],direction:"west",feather:20,sideFeather:59},
+      {bounds:[-1270,18,-1084,300],direction:"west",feather:22,sideFeather:48},
+      {bounds:[-1100,-430,-725,-306],direction:"north",feather:22,sideFeather:83},
       {bounds:[117,-415,310,-331],direction:"north",feather:24,sideFeather:39,opacity:.81}
     ],
-    unlitRoad:(x,y)=>x<-319 && y<-245,
+    unlitRoad:(x,y)=>x<-688 && y<-182,
     monument,sphinx,kerum,encounter,enemyModel:(actor,now)=>enemyTypes[actor.kind].model(actor,now),
     projectileModel:shot=>shot.type==="pickup"?Items.groundModel(shot):
       (shot.type==="prsut"?Kerum:Grgur).projectile(shot),

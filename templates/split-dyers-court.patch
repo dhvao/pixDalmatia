@@ -3,9 +3,9 @@
 @@ -4,7 +4,7 @@
  const Split = (() => {
    // `height` and `north` grow when the bay is widened at the end of the build.
-   // The grid runs west past the tip of Marjan and the channel beyond it.
--  const width=905, west=-640;
-+  const width=917, west=-640;
+   // The grid runs west past Čiovo and the Trogir Channel.
+-  const width=1475, west=-1210;
++  const width=1487, west=-1210;
    let height=465, north=-300;
    const start={x:18.5,y:24.5};
    const grid=Array.from({length:height},()=>Array(width).fill("~"));

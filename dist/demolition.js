@@ -39,12 +39,12 @@ const Demolition=(()=>{
     pancake:"school schoolWing schoolGym vrzovHouse kapetanija dominicanChurch dominicanCloister dalmacijavino portTerminal splitBakery radunicaHouse radunicaTall turistPalace pazarKiosk karstWall stoneHouse villa obalaRow insula workshopHouse villa bathHouse horreum boatShed rampart houseWall rostra tomb aqueductArch basilica ludus forge kiln oven glassFurnace arenaWall arenaSeats theatreSeats theatreStage "+
       "domus peristilPalazzi vestibulHouse romanRange fireStation dalmaHouse solinHome solinFlats portAuthority marmontFront parkVilla balconyBlock whiteBlock bulataDormers bulataBrown bulataPrima bulataCorner greatHall hajdukBlock greySlab brodaricaGreen brodaricaStriped brodaricaRose brodaricaSlate brodaricaEnd house wallHouse familyHouse solinTownhouse varosHouse resnikMobilities airportGroundServices bolBlock cornerFlats stairTowerFlats terraceFlats brickCourt newBuild faculty "+
       "campusFaculties campusResidence splitPrima konzum schoolBlock cubeBlock bacviceRedHouse bacviceResidence bacviceOffices bacviceVilla washingtonBlock osManus hrtSplit drzicevaShops stoneMill drzicevaTower tusculum springHouse airportHangar wharfStore "+
-      "campusGarage palace frontage nama savingsBank popovicHouse radoHouse hotelDubrovnik",
+      "guliverEnergija campusGarage palace frontage nama savingsBank popovicHouse radoHouse hotelDubrovnik",
     topple:"travelLift marjanCross wallTower watchTower lighthouse statue emperorStatue equestrian lampPost treadCrane "+
       "marmontLamp pointTower spinutTower campanile clock arnirTower harbourLight summitMast column cementWorks hrtBlueTree "+
-      "yardGantry skverJib portCrane portBeacon sirinaCrane airportTower stoneGate ilicaTower maryColumn kerbLamp streetLamp lanternPost waypost cityClock squareLamp",
+      "yardGantry skverJib portCrane portBeacon sirinaCrane airportTower stoneGate ilicaTower maryColumn kerbLamp streetLamp lanternPost waypost cityClock squareLamp fireHydrant",
     sectional:"officeSlab cityHall mhas vilaDalmacija medils institute archMuseum mestrovicPalace crikvine palaceWall romanGallery romanColonnade romanProtiron romanGate drystone galleryBlock tallSlab splitSlab kineskiZid splitCruiser splitLoggias steppedSlab campusFesb campusLibrary jokerMall "+
-      "skverHall hospital arcadeWing wall salonaWall stoneWall dryStoneWall parapet courtWall rampart aqueduct "+
+      "salonaMall skverHall hospital arcadeWing wall salonaWall stoneWall dryStoneWall parapet courtWall rampart aqueduct "+
       "airportFootbridge airportFence bacviceWall airportTerminal salonaArena northArena smallStadium",
     tower:"jadranTower dalmatiaTower westgateTower",
     shell:"varosChurch smallChurch cliffChapel capitol tholos macellum nymphaeum springHouse portaGemina portaHerculea gateArch archSergii arenaGate "+
@@ -55,7 +55,7 @@ const Demolition=(()=>{
     light:"pazarStall pazarTents clayCourt villaPool beachTerrace jadranBar jadranLoungers jadranCafe jadranPalm beachBar cabins lapidarium jadranPool zooCages teraca weatherStation harbourOffice marinaClub weaponRack potShelf breadTable workTable fishStall forumStall clothLines smithy pottery bakery glassworks winePress dyeWorks fullery masonYard quarry "+
       "konobaTerrace busStation campusGlasshouse produceHall platformHall solarPavilion beachCanopy lido pergola cafe stall cellarSouvenirs fishCounter "+
       "flowerStand parasol bacviceUmbrellas busShelter washline loom ropeRack press sportCourt slipway footCage playground coachShelter "+
-      "coachStation divuljeRails boardingMark sirinaGate sirinaWorks marketKiosk cafeTable tramShelter dolacStand tennisClub centreCourt resnikLookout kastelaVines kastelaYard portCanopy",
+      "coachStation divuljeRails boardingMark sirinaDeck sirinaGate sirinaWorks marketKiosk cafeTable tramShelter dolacStand tennisClub centreCourt resnikLookout kastelaVines kastelaYard portCanopy",
     tree:"pazarPlane forest oak vine shrub willow jadroWillow poplar planeTree tamarisk olive palm pine streetTree cypress oleander agave",
     prop:"donkeyStatue lazaretRuin shoreRocks jadranLadder bronzeStatue stecci cradleBoat sconce amphorae cargo altar palus anvil quench potterWheel millstone dyeVat treadTub treadVat stoneBlock columnDrum tuft flowers rock boulder forumFountain bathPool brazier solinMemorial tricliniumRemains ivyCar stoneWell bacviceBench bench bikeRack bollard stonePlanter parkedCar portParkedCar portParkedCoach fountain campusSundial netBasket gardenFigure marulic antiquity "+
       "taxiEdgeLight runwayLight sirinaDetourSign sirinaExcavator sirinaTruck palmTub bins scooter basketCourt bridgeRail skverSteel parkedJet baggageTrain kaptolFountain pottedCitrus",
@@ -70,9 +70,15 @@ const Demolition=(()=>{
   // charge count when a long wing or a high chimney inflates the mesh bounds.
   const wholeBuildingHp={
     school:430, kapetanija:440, dominicanChurch:340, dominicanCloister:400,
-    turistPalace:320, dalmacijavino:480, portAuthority:380, portTerminal:370
+    turistPalace:320, dalmacijavino:480, portAuthority:380, portTerminal:370,
+    solinHome:300, solinFlats:390, solinTownhouse:320, guliverEnergija:290, greatHall:440,
+    kastelaHouse:300, kastelaVilla:360, kastelaFlats:420, kastelaConvent:400, kastelaBarracks:380,
+    kastelaCastle:430, kastelaChurch:420, kastelaHangar:440, airportHangar:440, airportHotel:420
   };
-  if (typeof KastelaArt!=="undefined") for (const [kind,list] of Object.entries(KastelaArt.kinds)) kinds[kind]+=" "+list;
+  const regionalBays=new Set(["salonaMall","airportTerminal","airportFootbridge","skverHall"]);
+  for (const art of [typeof KastelaArt!=="undefined" && KastelaArt, typeof TrogirArt!=="undefined" && TrogirArt,
+      typeof TrogirSights!=="undefined" && TrogirSights, typeof TrogirSea!=="undefined" && TrogirSea, typeof TrogirFarm!=="undefined" && TrogirFarm, typeof CiovoArt!=="undefined" && CiovoArt]) if (art)
+    for (const [kind,list] of Object.entries(art.kinds)) kinds[kind]+=" "+list;
   const kindOfType=new Map();
   for (const [kind,list] of Object.entries(kinds)) for (const type of list.split(" ")) kindOfType.set(type,kind);
   // Ground paint and animals never hold a tile against rubble.
@@ -229,7 +235,7 @@ const Demolition=(()=>{
         const bays=[];
         for (let k=0;k<count;k++) {
           const bayArea=(edges[k+1]-edges[k])*(axis?o.w:o.d);
-          bays.push({k,from:edges[k],to:edges[k+1],damage:0,fallen:false,hp:a*.55+b*bayArea+c*H});
+          bays.push({k,from:edges[k],to:edges[k+1],damage:0,fallen:false,hp:Math.min(a*.55+b*bayArea+c*H,regionalBays.has(o.type)?275:Infinity)});
         }
         info.bays={axis,edges,list:bays};
         info.kind="sectional";
@@ -3016,6 +3022,13 @@ const Demolition=(()=>{
   // rains back onto the sea, and mist rolling out over the surface. The
   // column itself is drawn by game.js.
   const waves=()=>typeof Sailing!=="undefined" ? Sailing.waves : null;
+  function hydrantSpray(area,x,y,count) {
+    for(let i=0;i<count;i++) {
+      const angle=Math.random()*Math.PI*2, speed=.3+Math.random()*1.4;
+      spawn({kind:"spray",area,x,y,z:.22,vx:Math.cos(angle)*speed,vy:Math.sin(angle)*speed,
+        vz:4+Math.random()*3,age:0,life:1.35,drag:.46,grav:10,seed:i});
+    }
+  }
   function splash(area,x,y,size=1) {
     if (calm) {
       for (let i=0;i<18;i++) {
@@ -3583,7 +3596,7 @@ const Demolition=(()=>{
   }
 
   const known=type=>kindOfType.has(type);
-  return {chip,clear,soft,crushable,kinds,kindOf,known,fuseTime,floatFuse,wetAt,radius,bagSize,attach,stateOf,infoOf,statsOf,plan,pose,posed,sinkPoint,splash,sunkAt,rumble,ruinRise,riseOf,blast,crash,rubbleTiles,blocksVehicles,parkedVehicle,strikeTop,ruinShape,groundHeight,
+  return {chip,clear,soft,crushable,kinds,kindOf,known,fuseTime,floatFuse,wetAt,radius,bagSize,attach,stateOf,infoOf,statsOf,plan,pose,posed,sinkPoint,splash,hydrantSpray,sunkAt,rumble,ruinRise,riseOf,blast,crash,rubbleTiles,blocksVehicles,parkedVehicle,strikeTop,ruinShape,groundHeight,
     airContact,surfaceAt,bayState,hitByHelicopter,crush,inZone,scorchBox,shader,place,toss,charges,particles,clouds,collapses,begin,step,finish,flush,reset,damaged,explode,puff,vehicleSmoke,glyphs,
     model,depots,get calm(){return calm;},set calm(v){calm=v;}};
 })();

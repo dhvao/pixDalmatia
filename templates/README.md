@@ -9,4 +9,4 @@
 
 Give a smaller model the [district assignment template](split-block-brief.md) and the [authoring guide](split-authoring.md). The guide includes preview commands, collision conventions and a playtest route. Run `sh tools/check-templates.sh` to apply and verify both worked patches in separate copies. The first courtyard has its own expected rows and walking route in the brief.
 
-The shipped game also contains two waterfront references. Use Hvar harbour when laying out a long quay, and Hotel Marjan when adding motion to a static building. [Waterfront examples](split-authoring.md#waterfront-examples)
+The shipped game also contains two waterfront references. Use the Outer Mole when laying out a long quay, and Hotel Marjan when adding motion to a static building. [Waterfront examples](split-authoring.md#waterfront-examples)

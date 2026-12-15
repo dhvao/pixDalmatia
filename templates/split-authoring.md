@@ -28,7 +28,7 @@ New games begin on the Pjaca. Expand the city map and inspect the street nearest
 | How is an interactive figure different from a building? | For a fixed statue, compare the plinth in `split.js` with the bishop in `grgur.js`. For a moving statue, follow `Split.sphinx` and its clear landing tile into `sphinx.js`. The encounter owns health, windup and attack. The model supplies the visible pose. |
 | What proves the whole city still connects? | In `tools/check-content.cjs`, find `cityTiles`. It checks every walkable tile, named approaches, palace openings, mesh values and the statue encounter. |
 
-For island terrain, start with `Sailing.stamp` in `dist/sailing.js`. Keep a continuous footpath from the landing to the chapel. Put the mooring in open water with a full tile of water on each side. The checker reports island and mainland counts separately.
+For connected island terrain, start with `Ciovo.build` in `dist/ciovo.js`. Keep a continuous route from a bridge or landing to the public sites. Put any mooring in open water with a full tile of water on each side.
 
 ## 2. Draw the walking surface first
 
@@ -108,7 +108,7 @@ node tools/check-content.cjs "$example_dir"
 xdg-open "$example_dir/dist/index.html"
 ```
 
-The example adds **12 columns** and **138 reachable tiles**, giving a total of **152,023** on the sample mainland. From the expanded city map, order travel to (271,26). Walk around both vats, try a click into a tub and return along the road to (263,24). Check the same approach on a narrow screen.
+The example adds **12 columns** and **138 reachable tiles** to the supplied map. From the expanded city map, order travel to (271,26). Walk around both vats, try a click into a tub and return along the road to (263,24). Check the same approach on a narrow screen.
 
 | Symptom | First check |
 | --- | --- |
@@ -121,7 +121,7 @@ The example adds **12 columns** and **138 reachable tiles**, giving a total of *
 
 ## Waterfront examples
 
-For a liner destination, use Hvar harbour as the reference in `Sailing.stamp`. Leave a continuous walkable route from the quay into town, a long face along the water and enough open water for the liner to turn. Test both the approach and departure. Decorative moored hulls occupy water cells and can close an otherwise usable approach.
+For a liner destination, use the Outer Mole as the reference. Leave a continuous walkable route from the quay into town, a long face along the water and enough open water for the liner to turn. Test both the approach and departure. Decorative moored hulls occupy water cells and can close an otherwise usable approach.
 
 For a moving waterfront prop, follow the Hotel Marjan crane. Keep the base in the baked city mesh, give the moving assembly a pivot in world coordinates and draw it with the existing scenery depth check. Inspect it at low zoom with motion both enabled and reduced.
 

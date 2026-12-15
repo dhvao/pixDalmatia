@@ -96,7 +96,7 @@ def desktop(browser, errors):
     action.wait_for()
     assert action.inner_text() == "Examine the keyhole"
     page.keyboard.press("f")
-    page.wait_for_function("()=>document.body.innerText.includes('The Palace Key lies off Hvar')")
+    page.wait_for_function("()=>document.body.innerText.includes('The Palace Key lies in the Split Channel')")
     shot(page, "desktop-no-key")
     time.sleep(1)
     assert area(page) == "Split" and page.evaluate("rift.state") is None

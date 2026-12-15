@@ -10,6 +10,8 @@ const SalvageUI=(()=>{
     const blueprint=element("ship-preview"), designs=element("ship-designs"), order=element("ship-order"), outfit=element("ship-outfit");
     const surface=element("salvage-surface"), surfaceName=element("salvage-title"), surfaceStatus=element("salvage-status");
     const primary=element("salvage-action"), secondary=element("salvage-secondary"), toast=element("salvage-toast"), scope=element("salvage-scope");
+    const radarToggle=element("salvage-radar-toggle"), orbitalChart=element("salvage-orbital");
+    const xray=element("dive-xray"), xrayValue=element("dive-xray-value");
     const dive=element("dive-view"), ocean=element("dive-canvas"), stick=element("dive-stick");
     const air=element("dive-oxygen"), airValue=element("dive-air-value"), depth=element("dive-depth");
     const diveName=element("dive-name"), hint=element("dive-hint");
@@ -22,7 +24,7 @@ const SalvageUI=(()=>{
     const keys=new Set();
     const motion=matchMedia("(prefers-reduced-motion: reduce)");
     let selection=0, customOutfit=false, angle=-.26, pointer=null, stickX=0, stickY=0, journalKey="", actor=null, focusedDive=false;
-    let reply=null, lastDiveFrame=-Infinity, lastDivePhase=null;
+    let reply=null, lastDiveFrame=-Infinity, lastDivePhase=null, lastScopeFrame=-Infinity;
 
     for(const dialog of [journal,catalogue,dialogue]) {
       dialog.querySelector("[data-close]").addEventListener("click",()=>dialog.close());
@@ -44,8 +46,8 @@ const SalvageUI=(()=>{
     function updateJournal() {
       const s=api.state(), w=api.works(), boat=api.boat(), bag=api.bag();
       const built=w.launched, board=boat.afloat || s.boarded, key=bag.palaceKey>0;
-      const returns=Salvage.sites.filter(site=>s.found.has(site)).length;
-      const recovered=Salvage.sites.reduce((n,site)=>n+site.loot.length-Salvage.remaining(s,site),0);
+      const returns=Salvage.surveySites.filter(site=>s.found.has(site)).length;
+      const recovered=Salvage.surveySites.reduce((n,site)=>n+site.loot.length-Salvage.remaining(s,site),0);
       const steps=[
         ["Build an explorer at Škver",w.phase==="quiet"?
           "Go to the crane post at Brodosplit. Open the catalogue, choose a design and place your order. Every design includes a hydraulic crane and a two-seat submersible.":
@@ -53,16 +55,20 @@ const SalvageUI=(()=>{
           w.phase==="complete"?"Walk to both bollards on the quayside and cast off the lines.":
           `Fitted ${w.placed} of ${Works.sections.length} assemblies. Pick up each load at the marked pad and lower it onto the outlined seat. When the hull is finished, cast off both lines.`,
           built,w.phase==="quiet" || !["complete","launching"].includes(w.phase)?"yard":"lines"],
-        ["Board your explorer","Use the gangway at Škver after the launch. The explorer can berth at Hvar and return to Split.",board,"board"],
-        ["Visit Mate on Hvar","Look for the fisherman having an espresso on the quay. He has an old radar you can fit to the explorer.",s.deal,"hvar"],
+        ["Board your explorer","Use the gangway at Škver after the launch. The explorer can berth at the Outer Mole.",board,"board"],
+        ["Visit Mate at the Outer Mole","Look for the fisherman having an espresso on the quay. He has an old radar you can fit to the explorer.",s.deal,"mate"],
         ["Fit the radar","Return to your explorer and select Fit salvage radar at the helm. The green sweep shows how far it can read the seabed.",s.radar,"board"],
-        ["Search the waters off Hvar",returns?
+        ["Search the coast for salvage",returns?
           "The radar has logged a return. Set a course to the mark, launch the submersible and descend. Approach a find and use Recover. Surface while you still have air.":
-          "Sail north from Hvar harbour toward Amphora Shoal. The radar records each return as you pass within range. Follow one to put the submersible in the water.",recovered,"search"],
+          "Check Kaštela Bay just west of Škver or sail toward the Split Channel. The radar records each return as you pass within range. Follow one to put the submersible in the water.",recovered,"search"],
         ["Sell a find to Baba Ana","Carry your Roman finds to the market at Pazar, east of the Silver Gate. Baba Ana pays fair euros for everyday finds. The finest pieces are not for her table.",s.sold>0,"ana",true],
         ["Fit an explorer upgrade","The catalogue at the crane post in Škver sells sonar, air tanks, thrusters and more. Pay with the euros you have earned.",Object.values(s.upgrades).some(v=>v>0),"yard",true],
+        ["Launch Resnik-1",s.orbital.phase==="unfunded"?
+          "Once your explorer is launched, fund a seabed satellite in the Škver catalogue. Visit the launch platform beside Split Airport when it is ready.":
+          s.orbital.scanned?"The orbital chart is available aboard your explorer. Use an X-ray pulse at the seabed.":
+          "Visit the Resnik Launch Complex beside Split Airport to launch the satellite.",s.orbital.scanned,"yard",true],
         ["Visit Mirko at Vila Plevna","In the city centre, on Livanjska, Mirko runs an auction house for the very fine pieces. Rare and mythic finds fetch their best price there.",s.mirko,"mirko",true],
-        ["Recover the Palace Key","Search Emperor’s Anchorage. Look for a legendary return inside the drowned sanctuary, east of the Hvar shoals. Use the lamp and avoid the old nets.",key,"key"],
+        ["Recover the Palace Key","Search Emperor’s Anchorage. Look for a legendary return inside the drowned sanctuary, in the Split Channel. Use the lamp and avoid the old nets.",key,"key"],
         ["Turn the key at the Peristil","Return to Split and take the recovered key to the stone keyhole. Get ready for what waits in the old palace.",api.realm(),"palace"]
       ];
       const next=steps.findIndex(step=>!step[2] && !step[4]);
@@ -81,10 +87,11 @@ const SalvageUI=(()=>{
       const route=steps[next]?.[3];
       questRoute.hidden=!route;
       questRoute.dataset.route=route ?? "";
-      put(questRoute,({yard:"Walk to crane post",lines:"Find the next mooring line",board:"Find my explorer",hvar:"Set course for Mate",search:"Head to the shoals",key:"Head to Emperor’s Anchorage",palace:"Return to the Peristil",ana:"Walk to Baba Ana",mirko:"Walk to Vila Plevna"})[route] ?? "");
+      put(questRoute,({yard:"Walk to crane post",lines:"Find the next mooring line",board:"Find my explorer",mate:"Route to Mate",search:"Head to a salvage site",key:"Head to Emperor’s Anchorage",palace:"Return to the Peristil",ana:"Walk to Baba Ana",mirko:"Walk to Vila Plevna"})[route] ?? "");
       put(element("quest-mark"),`${steps.filter(step=>step[2]).length} / ${steps.length} objectives`);
       put(element("quest-radar-log"),`${returns} returns · ${s.dives} dives · ${recovered} finds`);
       element("quest-radar-log").hidden=!s.radar;
+      element("quest-resnik-route").hidden=s.orbital.phase!=="ready";
       const favour=element("quest-favour");
       favour.hidden=!s.deal;
       put(element("quest-favour-note"),s.paid?"Mate accepted your find.":
@@ -96,7 +103,8 @@ const SalvageUI=(()=>{
       api.route(route);
     }
     questRoute.addEventListener("click",()=>routeTo(questRoute.dataset.route));
-    element("quest-favour-route").addEventListener("click",()=>routeTo("hvar"));
+    element("quest-resnik-route").addEventListener("click",()=>routeTo("orbital"));
+    element("quest-favour-route").addEventListener("click",()=>routeTo("mate"));
 
     function drawPreview() {
       SalvageView.preview(blueprint,selection,angle,Number(outfit.value));
@@ -114,8 +122,11 @@ const SalvageUI=(()=>{
     tabHull.addEventListener("click",()=>showTab("hull"));
     tabUpgrades.addEventListener("click",()=>showTab("upgrades"));
     function renderUpgrades() {
-      const s=api.state();
+      const s=api.state(), unlocked=Salvage.upgradesUnlocked(api.boat());
       put(catalogueWallet,num(s.euros));
+      put(element("upgrade-lede"),unlocked?
+        "Sell finds to Baba Ana at Pazar or Mirko at Vila Plevna. Explorer fittings are installed here at the yard.":
+        "Build your explorer and cast off both mooring lines at Škver to unlock purchases.");
       upgradeList.replaceChildren(...Market.upgrades.map(u=>{
         const level=Market.level(s,u.id), tiers=u.prices.length, maxed=level>=tiers, price=Market.cost(s,u.id);
         const li=create("li"), icon=create("canvas"), info=create("div"), buy=create("div"), pips=create("div"), button=create("button");
@@ -136,15 +147,40 @@ const SalvageUI=(()=>{
         if(maxed) { button.textContent="Fully fitted"; button.disabled=true; }
         else {
           button.textContent="Fit for "; const cost=create("b","€"+price); button.append(cost);
-          button.disabled=s.euros<price;
+          button.disabled=!unlocked || s.euros<price;
         }
-        const short=!maxed && s.euros<price;
+        const short=unlocked && !maxed && s.euros<price;
         buy.append(pips,button);
         if(short) { const need=create("small","Need €"+(price-s.euros)+" more"); need.className="upgrade-need"; buy.append(need); }
         button.addEventListener("click",()=>{ if(api.buyUpgrade(u.id)) renderUpgrades(); });
         li.append(icon,info,buy);
         return li;
       }));
+      const li=create("li"), icon=create("canvas"), info=create("div"), controls=create("div"), button=create("button");
+      li.className="upgrade orbital-upgrade";
+      icon.className="upgrade-icon"; icon.setAttribute("aria-hidden","true");
+      OrbitalView.icon(icon);
+      info.className="upgrade-info"; controls.className="upgrade-buy";
+      const phase=s.orbital.phase, available=phase==="unfunded";
+      info.append(create("h4","Resnik-1 seabed satellite"),create("p",available?
+        "Fund a launch pad at Split Airport. Once in orbit, Resnik-1 charts distant wrecks and unlocks the sub’s X-ray pulse.":
+        phase==="orbit"?"Open the seabed chart aboard your explorer. Use an X-ray pulse while diving.":
+        "Visit the Resnik Launch Complex beside Split Airport to launch the satellite."));
+      put(button,available?`Buy for €${num(Orbital.price)}`:phase==="orbit"?"In orbit":"Walk to launch complex");
+      button.type="button"; button.id="orbital-purchase";
+      button.disabled=available && (!unlocked || s.euros<Orbital.price) || phase==="orbit";
+      button.addEventListener("click",()=>{
+        if(available && !Salvage.upgradesUnlocked(api.boat())) return;
+        catalogue.close();
+        if(available) api.buyOrbital();
+        else api.route("orbital");
+      });
+      controls.append(button);
+      if(available && unlocked && s.euros<Orbital.price) {
+        const need=create("small","Need €"+num(Orbital.price-s.euros)+" more");
+        need.className="upgrade-need"; controls.append(need);
+      }
+      li.append(icon,info,controls); upgradeList.prepend(li);
     }
     for(const [i,design] of Works.designs.entries()) {
       const button=create("button"), disc=create("i"), label=create("span",design.name);
@@ -179,40 +215,62 @@ const SalvageUI=(()=>{
     function conversation(mode) {
       reply=mode;
       const s=api.state(), treasure=Salvage.recoverable(api.bag());
-      const [words,label]=mode==="handoff"?
+      const [words,label]=mode==="noBoat"?
+        ["Come back when you have an explorer, eh? I’ve got something that’ll help you on the water.","See you, Mate"]:
+        mode==="handoff"?
         ["Evo. Here’s the radar. It used to find my nets in a squall. Fit it to your mast and see what else it turns up.","Take Mate’s radar"]:
         mode==="repayment"?
-          ["One thing before you go. If you find a Roman treasure you can spare, bring it back as repayment. If you’d rather keep it, that’s fine. You know where I take my coffee.","See you, Mate"]:
-        s.paid?["I put your find on my windowsill. My grandson thinks I pulled it up myself.","Leave"]:
-        treasure?[`You found a ${Items.name(treasure).toLowerCase()}? I’d take that for the radar, if you can part with it.`,`Give ${Items.name(treasure)}`]:
-        ["Any luck out there? I’ll be on this quay if you find something you can spare.","Leave"];
+        ["One thing before you go. If you find a Roman treasure you can spare, bring it back as repayment. If you’d rather keep it, that’s fine. You know where I take my coffee.","See you, Mate"]:
+        mode==="keep"?
+        ["You should enjoy that treasure. I’m old, and one good find is plenty for me.","See you, Mate"]:
+        mode==="thanks"?
+        ["I’ll put your find on my windowsill. My grandson will think I pulled it up myself.","See you, Mate"]:
+        treasure?[s.paid?"You brought another treasure?":`You found a ${Items.name(treasure).toLowerCase()}? I’d take that for the radar, if you can part with it.`,`Give ${Items.name(treasure)}`]:
+        [s.paid?"You should enjoy the rest of that treasure. One good find is plenty for me.":"Any luck out there? I’ll be on this quay if you find something you can spare.","Leave"];
       put(speech,words); put(accept,label);
       SalvageView.matePortrait(portrait,mode==="handoff",mode==="repayment" || s.paid);
     }
     function talk() {
-      conversation(api.state().deal?"visit":"handoff");
+      conversation(api.state().deal?"visit":api.boat().launched && !api.boat().sink?"handoff":"noBoat");
       dialogue.showModal();
     }
     accept.addEventListener("click",()=>{
       if(reply==="handoff") {
         api.trade();
         if(api.state().deal) conversation("repayment");
-      } else if(reply==="visit" && !api.state().paid && Salvage.recoverable(api.bag())) {
-        api.trade(); conversation("thanks");
+      } else if(reply==="visit" && Salvage.recoverable(api.bag())) {
+        if(api.state().paid) conversation("keep");
+        else if(api.trade()) conversation("thanks");
       } else dialogue.close();
     });
     primary.addEventListener("click",()=>actor?.run());
     secondary.addEventListener("click",()=>actor?.secondary?.run());
     collect.addEventListener("click",()=>api.collect());
     ascend.addEventListener("click",()=>api.ascend());
+    orbitalChart.addEventListener("click",()=>api.orbitalChart());
+    xray.addEventListener("click",()=>api.ping());
     diveBag.addEventListener("click",()=>api.inventory());
+    radarToggle.addEventListener("click",()=>{
+      const s=api.state();
+      if(!s.radar || s.phase!=="deck" || !api.boat().afloat) return;
+      s.radarOff=!s.radarOff;
+      Salvage.tell(s,s.radarOff?"Salvage radar off.":"Salvage radar online.");
+    });
     function updateSurface(time) {
       const s=api.state(), next=api.surface();
       actor=next;
       if(surface.hidden===Boolean(next)) surface.hidden=!next;
-      const hideScope=!next || !s.radar || !api.boat().afloat || s.phase!=="deck";
-      if(scope.hidden!==hideScope) scope.hidden=hideScope;
-      if(!hideScope) SalvageView.scope(scope,s,api.boat(),time,motion.matches);
+      radarToggle.hidden=!next || !s.radar || s.phase!=="deck";
+      orbitalChart.hidden=!next || !s.orbital.scanned || s.phase!=="deck";
+      if(!radarToggle.hidden) put(radarToggle,s.radarOff?"Turn radar on":"Turn radar off");
+      const hideScope=radarToggle.hidden || !Salvage.radarActive(s);
+      if(scope.hidden!==hideScope) {
+        scope.hidden=hideScope; lastScopeFrame=-Infinity;
+      }
+      if(!hideScope && time-lastScopeFrame>=.066) {
+        SalvageView.scope(scope,s,api.boat(),time,motion.matches);
+        lastScopeFrame=time;
+      }
       if(primary.hidden===Boolean(next?.run)) primary.hidden=!next?.run;
       if(secondary.hidden===Boolean(next?.secondary)) secondary.hidden=!next?.secondary;
       if(next) {
@@ -252,6 +310,7 @@ const SalvageUI=(()=>{
       if(s.phase==="deck" || event.target.closest?.("dialog")) return;
       if(piloting.has(event.code)) keys.add(event.code);
       else if(!event.repeat && event.code==="KeyF") api.collect();
+      else if(!event.repeat && event.code==="KeyX" && element("inventory").hidden) api.ping();
       else if(!event.repeat && event.code==="Escape" && !element("inventory").hidden) api.inventory();
       else if(!event.repeat && (event.code==="KeyR" || event.code==="Escape")) api.ascend();
       else if(!event.repeat && event.code==="KeyI" && s.phase==="bottom") api.inventory();
@@ -281,6 +340,16 @@ const SalvageUI=(()=>{
       if(dive.dataset.phase!==s.phase) dive.dataset.phase=s.phase;
       if(bottom && !focusedDive) { focusedDive=true; dive.focus({preventScroll:true}); }
       const d=s.dive, find=Salvage.itemNear(s);
+      xray.hidden=!s.orbital.scanned || !bottom;
+      if(!xray.hidden) {
+        const cooldown=Math.max(0,Math.ceil(d.nextPulse-d.elapsed));
+        const active=d.elapsed-d.pulseAt<Orbital.pulseDuration;
+        xray.disabled=cooldown>0;
+        const pressed=String(active);
+        if(xray.getAttribute("aria-pressed")!==pressed) xray.setAttribute("aria-pressed",pressed);
+        put(xrayValue,active?" · "+d.echoes.filter(({item})=>!s.recovered.has(d.site.name+item.i)).length:
+          cooldown?` · ${cooldown}s`:"");
+      }
       put(diveName,d.site.name);
       const duration=Salvage.duration[s.phase]*(motion.matches?.52:1);
       const depthFactor=s.phase==="descending"?Works.clamp(s.age/duration):s.phase==="rising"?1-Works.clamp(s.age/duration):1;
@@ -311,7 +380,7 @@ const SalvageUI=(()=>{
     function reset() {
       for(const dialog of [journal,catalogue,dialogue]) if(dialog.open) dialog.close();
       keys.clear(); releaseStick(); focusedDive=false; actor=null; dive.hidden=true; toast.hidden=true;
-      lastDiveFrame=-Infinity; lastDivePhase=null;
+      lastDiveFrame=lastScopeFrame=-Infinity; lastDivePhase=null;
     }
     return {input,update,reset,talk,openCatalogue,openJournal,
       get modal(){return journal.open || catalogue.open || dialogue.open;}};

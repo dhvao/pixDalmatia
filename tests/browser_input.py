@@ -107,15 +107,10 @@ def chart_checks(page, start, move_x, move_y):
     assert page.evaluate("chartView.scale")==expanded["scale"]
     toggle.click()
     assert page.evaluate("chartView.scale")==start["scale"]
-    page.wait_for_function("()=>document.querySelector('#map-locate').hasAttribute('data-away')")
     assert abs(page.evaluate("chartView.x")-start["x"]+move_x*start["scale"]-35)<1
-    page.get_by_role("button", name="Open map centered on player").click()
-    page.wait_for_function("""([dx,dy])=>{
-        const map=document.querySelector('#minimap'), {x,y,scale}=chartView;
-        return Math.abs((map.width/2-x)/scale-(Split.start.x-Split.west+dx))<.07 &&
-               Math.abs((map.height/2-y)/scale-(Split.start.y-Split.north+dy))<.07;
-    }""",arg=[move_x,move_y])
-    toggle.click()
+    assert page.locator(".map-header button").count()==1
+    page.get_by_role("button",name="Expand split map").click()
+    page.get_by_role("button",name="Close split map").click()
 
 
 def camera_checks(page):

@@ -7,7 +7,7 @@ const Wardrobe=(() => {
 
   // Options shown as small pictures of your own character, and how close up.
   const pictured={hat:"head",hair:"head",beard:"head",eyes:"head",outfit:"body",cape:"body",
-    build:"figure",held:"body",back:"body",companion:"friend",aura:"figure"};
+    build:"figure",held:"body",back:"body",aura:"figure"};
   // Faces are shown head on, things on your back from behind.
   const facing={hat:-.62,hair:-.62,beard:-.66,eyes:-.66,cape:2.5,back:2.5};
   // What a picture leaves off so the choice itself can be seen.
@@ -91,7 +91,7 @@ const Wardrobe=(() => {
       }
       for (const {field,value,picture} of pictures) {
         if (picture.closest("[role=tabpanel]").hidden) continue;
-        portrait(picture,{...draft,companion:"none",aura:"none",...clear[field],[field]:value},facing[field] ?? -.48,
+        portrait(picture,{...draft,aura:"none",...clear[field],[field]:value},facing[field] ?? -.48,
           {crop:pictured[field]});
       }
     }

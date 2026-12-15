@@ -5,7 +5,10 @@
 // is the only buyer for the fine pieces. Upgrades are bought from the explorer catalogue.
 const Market=(()=>{
   const {noise}=World, TAU=Math.PI*2;
-  const prices={salvageWasher:3,romanCoin:18,romanLamp:28,romanBrooch:120,romanGold:200,romanCameo:580,romanMask:800};
+  const prices={salvageWasher:3,romanCoin:18,romanLamp:28,romanBrooch:120,romanGold:200,romanCameo:580,romanMask:800,
+    amphoraSeal:42,seaGlassFlask:135,pilotCompass:165,coralComb:110,chapelBell:185,enamelReliquary:670,
+    leadSounder:35,pearlEarring:530,shipLantern:150,glazedTile:46,silverCup:210,bronzeAstrolabe:750,
+    ivoryGamePiece:155,rubySignet:640};
   const dealers={
     ana:{id:"ana",name:"Baba Ana",place:"Pazar",rate:{Common:1,Rare:.6,Mythic:0,Legendary:0},
       hello:"Come, come, sit by the cabbages. Put down what the sea gave you and I will tell you honestly what it is worth. Old coins, lamps, bits of iron. Anything fine, you take to Mirko.",

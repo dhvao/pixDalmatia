@@ -110,12 +110,13 @@ const MarjanArt=(()=>{
   // A stand of Aleppo pines: three crowns over two bare trunks, spilling a
   // little past their two tiles so neighbouring stands close into one wood.
   function forest(mesh,o) {
-    const {cx,cy}=edges(o), v=o.variant;
+    const {cx,cy}=edges(o), v=o.variant, spread=1+(o.w-2)*.32;
     const at=(i,k)=>(noise(v,i,k)-.5)*1.7;
     const n=v%5===0?2:3;
     for(let i=0;i<n;i++) {
-      const x=cx+[-.55,.6,.02][i]+at(i,1)*.45, y=cy+[-.3,.05,.62][i]+at(i,2)*.45;
-      const h=1.35+noise(v,i,3)*1.05, r=.92+noise(v,i,4)*.38;
+      const x=cx+([-.55,.6,.02][i]+at(i,1)*.45)*spread;
+      const y=cy+([-.3,.05,.62][i]+at(i,2)*.45)*spread;
+      const h=1.35+noise(v,i,3)*1.05, r=(.92+noise(v,i,4)*.38)*spread;
       if(i<2) box(mesh,x,y,.05,.15,.15,h+.2,trunk);
       crown(mesh,x,y,h,r,pineTone[(v+i)%5],v+i);
     }

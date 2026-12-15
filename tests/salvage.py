@@ -127,18 +127,18 @@ def test_practice_salvage(page):
     assert state(page)["phase"] == "deck"
     assert page.locator("#salvage-action").is_hidden()
     assert page.evaluate("!Salvage.recoverable(salvageTest.state.bag)")
-    assert quest(page) == "Search the waters off Hvar"
+    assert quest(page) == "Search the coast for salvage"
     page.locator("#quest-log [data-close]").click()
 
 
 def commission_radar(page, touch):
     page.wait_for_function("salvageTest.state.sailing===0")
-    assert quest(page) == "Visit Mate on Hvar"
+    assert quest(page) == "Visit Mate at the Outer Mole"
     action(page, "#quest-route", touch)
     assert state(page)["sailing"] > 0
     advance(page, 105)
     page.wait_for_function("!works.great.afloat", timeout=20000)
-    page.wait_for_function("salvageTest.state.player.y>180", timeout=20000)
+    page.wait_for_function("Salvage.gap(salvageTest.state.player,Salvage.fisherman)<3", timeout=20000)
     action(page, "#fisherman-action", touch)
     assert "Here’s the radar" in page.locator("#fisherman-speech").inner_text()
     assert "repayment" not in page.locator("#fisherman-speech").inner_text()
@@ -154,10 +154,15 @@ def commission_radar(page, touch):
     page.wait_for_function("works.great.afloat", timeout=20000)
     action(page, "#salvage-action", touch)
     assert state(page)["radar"] and state(page)["bag"]["salvageRadar"] == 0
+    action(page, "#salvage-radar-toggle", touch)
+    assert page.evaluate("!Salvage.radarActive(salvageTest.salvage)")
+    assert page.locator("#salvage-scope").is_hidden()
+    action(page, "#salvage-radar-toggle", touch)
+    assert page.evaluate("Salvage.radarActive(salvageTest.salvage)")
 
 
 def start_dive(page, touch):
-    assert quest(page) == "Search the waters off Hvar"
+    assert quest(page) == "Search the coast for salvage"
     action(page, "#quest-route", touch)
     advance(page, 45)
     page.get_by_role("button", name="Launch submersible").wait_for()
@@ -214,6 +219,11 @@ def recover(page, item, waypoints=()):
 
 def desktop(page):
     assert state(page)["bag"]["palaceKey"] == 0
+    page.evaluate("works.hero(Salvage.fisherman.x,Salvage.fisherman.y)")
+    page.locator("#fisherman-action").click()
+    assert "Come back when you have an explorer" in page.locator("#fisherman-speech").inner_text()
+    page.locator("#fisherman-accept").click()
+    assert not state(page)["deal"]
     debug_explorer(page, False)
     assert quest(page) == "Build an explorer at Škver"
     page.locator("#quest-log [data-close]").click()
@@ -255,6 +265,12 @@ def desktop(page):
     page.locator("#fisherman-accept").click()
     assert state(page)["paid"]
     assert state(page)["bag"]["romanCoin"] == 0 and state(page)["bag"]["palaceKey"] == 1
+    page.evaluate('salvageTest.give("romanCoin")')
+    page.locator("#fisherman-action").click()
+    page.locator("#fisherman-accept").click()
+    assert "You should enjoy that treasure" in page.locator("#fisherman-speech").inner_text()
+    assert state(page)["bag"]["romanCoin"] == 1
+    page.locator("#fisherman-accept").click()
     assert quest(page) == "Turn the key at the Peristil"
     page.locator("#quest-route").click()
     page.wait_for_function("works.great.afloat && salvageTest.state.sailing>0", timeout=25000)

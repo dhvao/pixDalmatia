@@ -455,6 +455,9 @@ const Traffic=(()=>{
     function onStreet(body) {
       return !area || !blockedBody(body,(x,y)=>groundOpen(area,x,y));
     }
+    // What the overlap and road tests read of a vehicle: its box, not the whole
+    // record. These probes are made several times a frame for every vehicle.
+    const probe=(v,pose)=>({x:pose.x,y:pose.y,angle:pose.angle,length:v.length,width:v.width});
     const pace=o=>Math.abs((o.drivable?o.speed:o.roadSpeed ?? o.speed) ?? 0);
     // Standing where it will stay for a while: a wreck, a parked car, an
     // engine at work, a bus at its stop, or something that has been stuck.
@@ -466,7 +469,7 @@ const Traffic=(()=>{
       const reach=ahead+other.length+v.length+1;
       for(let a=.5;a<=reach;a+=.8) {
         const shift=v.shift+(PASS-v.shift)*Math.min(1,a/2.6);
-        const body={...v,...placed(course,v.distance+a,shift)};
+        const body=probe(v,placed(course,v.distance+a,shift));
         if(!onStreet(body)) return false;
         if(others.some(o=>overlap(body,o))) return false;
       }
@@ -511,8 +514,8 @@ const Traffic=(()=>{
         const blockedSince=v.held==="blocked"?v.stuck:0;
         // Every test below looks at most ~9 tiles ahead, so only neighbours matter;
         // a car that has to be moved on is placed against the whole list.
-        const everyone=obstacles.filter(o=>o!==v);
-        const others=everyone.filter(o=>Math.abs(o.x-v.x)<26 && Math.abs(o.y-v.y)<26);
+        const others=[];
+        for(const o of obstacles) if(o!==v && Math.abs(o.x-v.x)<26 && Math.abs(o.y-v.y)<26) others.push(o);
         const paused=Math.min(dt,v.wait);
         v.wait-=paused;
         const brake=8;
@@ -521,7 +524,7 @@ const Traffic=(()=>{
         // crossing our path is better cleared by driving on.
         const siren=sirens.find(u=>Math.hypot(u.x-v.x,u.y-v.y)<12 && Math.abs(Math.cos(u.angle-v.angle))>.7);
         if(siren) {
-          if(onStreet({...v,...placed(course,start+1.5,KERB)})) want=KERB;
+          if(onStreet(probe(v,placed(course,start+1.5,KERB)))) want=KERB;
           limit=Math.min(limit,Math.hypot(siren.x-v.x,siren.y-v.y)<7?1.1:v.speed*.4);
         }
         // Something standing in the lane ahead.
@@ -529,13 +532,13 @@ const Traffic=(()=>{
         if(v.passing) {
           want=PASS;
           const clear=[-.6,.4,1.4,2.4].every(a=>{
-            const body={...v,...placed(course,start+a,0)};
+            const body=probe(v,placed(course,start+a,0));
             return !others.some(o=>overlap(body,o));
           });
           if(clear) { v.passing=false; want=0; }
         } else {
           for(let a=.6;a<=7;a+=.8) {
-            const body={...v,...placed(course,start+a,0)};
+            const body=probe(v,placed(course,start+a,0));
             const other=others.find(o=>overlap(body,o));
             if(!other) continue;
             if(standing(other) && Math.hypot(body.x-other.x,body.y-other.y)<Math.hypot(v.x-other.x,v.y-other.y)) {
@@ -553,7 +556,7 @@ const Traffic=(()=>{
           const follow=f===2;
           if(follow && (Math.cos(o.angle-v.angle)<.7 || v.passing)) return false;
           const a=follow?look+.9:look*f, pose=placed(course,start+a,shiftAt(a));
-          if(!overlap({...v,...pose},o) || Math.hypot(pose.x-o.x,pose.y-o.y)>Math.hypot(v.x-o.x,v.y-o.y)) return false;
+          if(!overlap(probe(v,pose),o) || Math.hypot(pose.x-o.x,pose.y-o.y)>Math.hypot(v.x-o.x,v.y-o.y)) return false;
           blocker=o;
           return true;
         }));
@@ -581,7 +584,7 @@ const Traffic=(()=>{
         v.held=v.roadSpeed>.1?null:red?"signal":
           blocker && (blocker.held==="signal" || blocker.held==="queue")?"queue":blocker?"blocked":halt<Infinity?"queue":null;
         v.stuck=v.roadSpeed<.1 && v.held && v.held!=="signal"?(v.stuck ?? 0)+dt:0;
-        if(v.stuck>14 && (!to || Math.hypot(v.x-to.x,v.y-to.y)>30)) { moveOn(v,i,everyone,to); return; }
+        if(v.stuck>14 && (!to || Math.hypot(v.x-to.x,v.y-to.y)>30)) { moveOn(v,i,obstacles.filter(o=>o!==v),to); return; }
         const sideways=Math.max(-travel*.7,Math.min(travel*.7,want-v.shift));
         const steps=Math.max(1,Math.ceil((travel+(from?Math.hypot(to.x-from.x,to.y-from.y):0))/.12));
         const shift=v.shift;
@@ -589,11 +592,11 @@ const Traffic=(()=>{
         for(let n=1;n<=steps && travel>0;n++) {
           const t=n/steps;
           let side=shift+sideways*t, pose=placed(course,start+t*travel,side);
-          let other=others.find(o=>overlap({...v,...pose},o));
+          let other=others.find(o=>overlap(probe(v,pose),o));
           if (other && sideways) {
             // Hold the line already taken before giving up.
             side=v.shift; pose=placed(course,start+t*travel,side);
-            other=others.find(o=>overlap({...v,...pose},o));
+            other=others.find(o=>overlap(probe(v,pose),o));
           }
           if (other) {
             const speed=Math.max(0,v.roadSpeed-pace(other)*Math.cos(v.angle-other.angle));
@@ -602,10 +605,10 @@ const Traffic=(()=>{
             break;
           }
           if(sideways) pose.angle+=Math.atan2(sideways,travel);
-          if(!onStreet({...v,...pose})) {
+          if(!onStreet(probe(v,pose))) {
             v.roadSpeed=0; v.held="blocked"; v.stuck=blockedSince+dt;
             if(advanced===0 && v.stuck>14 && (!to || Math.hypot(v.x-to.x,v.y-to.y)>30)) {
-              moveOn(v,i,everyone,to);
+              moveOn(v,i,obstacles.filter(o=>o!==v),to);
               return;
             }
             break;
@@ -619,7 +622,7 @@ const Traffic=(()=>{
         if(v.passing && advanced<.001 && !red && v.stuck>.6) {
           const back=v.distance-1.1*dt;
           const pose=placed(course,back,v.shift-.7*dt);
-          if(v.shift>PASS && onStreet({...v,...pose}) && !others.some(o=>overlap({...v,...pose},o))) {
+          if(v.shift>PASS && onStreet(probe(v,pose)) && !others.some(o=>overlap(probe(v,pose),o))) {
             Object.assign(v,pose,{distance:(back+course.length)%course.length,shift:v.shift-.7*dt});
           }
         }

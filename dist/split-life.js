@@ -129,7 +129,8 @@ const SplitLife=(()=>{
     if(haunts.length) return;
     haunts.push(...choose());
     pods.push(...scatter());
-    leapers.push(...pods.flatMap(leapersOf));
+    // Keep half the dolphins distributed over the same waters.
+    leapers.push(...pods.flatMap(leapersOf).filter((_,i)=>i%2===0));
     fins.push(...haunts.map(finAt));
   }
   function cruise(f,time) {

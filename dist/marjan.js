@@ -104,6 +104,9 @@ const Marjan=(()=>{
   // narrow villa road (1).
   const WIDTH={3:{road:2.05,kerb:3.6},2:{road:1.05,kerb:1.65},1:{road:.75,kerb:1.1}};
   const beds=new Map(), ways=[];
+  // The Spinut approach joins the city grid north-west of HNK. Its final
+  // section shares the city's asphalt and kerbs at the junction.
+  const cityJunction=(x,y)=>x>=-18 && x<0 && y>=-16 && y<0;
   // The same line with each bend turned into a curve, in steps under a tile long.
   function rounded(points,reach=4) {
     const out=[points[0]];
@@ -131,7 +134,7 @@ const Marjan=(()=>{
     const out=surfaces.slice(), copied=new Set();
     for(const [k,code] of beds) {
       const [x,y]=k.split(",").map(Number), row=y-north;
-      if(!"rv".includes(tile(x,y))) continue;
+      if(cityJunction(x+.5,y+.5) || !"rv".includes(tile(x,y))) continue;
       if(!copied.has(row)) { out[row]=out[row].slice(); copied.add(row); }
       out[row][x-west]=code;
     }
@@ -164,11 +167,11 @@ const Marjan=(()=>{
         for(let i=0;i<run.length-1;i++) {
           const mid=[(run[i][0]+run[i+1][0])/2,(run[i][1]+run[i+1][1])/2];
           const reach=(j,s)=>s*dry(run[j],side[j][0]*s,side[j][1]*s,half);
-          if(on(mid)) flat([at(i,reach(i,1)),at(i+1,reach(i+1,1)),at(i+1,reach(i+1,-1)),at(i,reach(i,-1))],z,m);
+          if(!cityJunction(...mid) && on(mid)) flat([at(i,reach(i,1)),at(i+1,reach(i+1,1)),at(i+1,reach(i+1,-1)),at(i,reach(i,-1))],z,m);
         }
         // Rounded ends, so that one street runs into the next without a notch.
         for(const [x,y] of [run[0],run.at(-1)]) {
-          if(!on([x,y])) continue;
+          if(cityJunction(x,y) || !on([x,y])) continue;
           const rim=k=>{
             const dx=Math.cos(k*Math.PI/5), dy=Math.sin(k*Math.PI/5), far=dry([x,y],dx,dy,half);
             return [x+dx*far,y+dy*far];
@@ -177,7 +180,7 @@ const Marjan=(()=>{
         }
       }
       if(kind===2) for(let i=1;i<run.length-2;i+=3)
-        if(on(run[i])) flat([at(i,.07),at(i+1,.07),at(i+1,-.07),at(i,-.07)],.066,paint);
+        if(!cityJunction(...run[i]) && on(run[i])) flat([at(i,.07),at(i+1,.07),at(i+1,-.07),at(i,-.07)],.066,paint);
     }
   }
   // Stamp a line `width` tiles wide on land that is still open.
