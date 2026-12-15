@@ -328,6 +328,53 @@ const Items = (() => {
       blob(g,8,7,3.6,5.2,"aabbccd"); blob(g,8,11.4,5.5,2.8,"bbcde");
       line(g,6,8,10,8,"g"); rect(g,6,4,4,1,"d"); put(g,6,5,"a"); put(g,9,5,"a");
     },
+    glassBeads(g) {
+      for(const [x,y,c] of [[3,10,"b"],[5,12,"c"],[7,13,"b"],[9,12,"e"],[11,10,"b"],[12,7,"c"],[11,4,"b"],[9,3,"e"]])
+        { blob(g,x+.5,y+.5,2.2,2.2,"abcd"); put(g,x,y,"a"); }
+      line(g,3,10,5,12,"g"); line(g,5,12,9,12,"g"); line(g,9,12,12,7,"g");
+    },
+    boneHook(g) {
+      line(g,8,1,8,10,"b"); line(g,7,1,7,10,"a"); line(g,9,3,9,10,"d");
+      blob(g,8.5,11.5,3.4,3,"bbcd",(x,y,dx,dy)=>dx*dx+dy*dy>.3); line(g,11,10,12,7,"c"); put(g,12,6,"e"); rect(g,7,0,3,1,"c");
+    },
+    lionRing(g) {
+      blob(g,8,9,5.6,5.6,"abccd",(x,y,dx,dy)=>dx*dx+dy*dy>.38);
+      blob(g,8,4.5,3.6,2.8,"bbccd"); blob(g,8,4.5,2.4,1.7,"gaag"); line(g,7,4,9,4,"e"); put(g,8,5,"d");
+    },
+    bronzeMirror(g) {
+      blob(g,8,6.5,5.6,5.6,"abccd"); blob(g,8,6.5,4.4,4.4,"gagcb"); line(g,5,4,8,8,"a");
+      rect(g,7,11,2,4,"d"); rect(g,6,14,4,1,"c"); put(g,8,12,"b");
+    },
+    inkwell(g) {
+      rect(g,4,7,8,6,"c"); rect(g,4,7,8,1,"a"); rect(g,5,5,6,2,"d"); rect(g,6,4,4,1,"b");
+      rect(g,5,13,6,1,"e"); line(g,5,8,5,12,"b"); blob(g,8,9,2.2,1.4,"eee"); line(g,12,1,10,6,"g"); line(g,13,1,11,6,"a");
+    },
+    stiletto(g) {
+      line(g,3,12,12,3,"a"); line(g,4,12,13,3,"b"); line(g,4,13,13,4,"c");
+      line(g,3,9,7,13,"d"); line(g,2,13,4,15,"e"); put(g,3,12,"g");
+    },
+    jadeSeal(g) {
+      rect(g,3,8,10,6,"c"); rect(g,3,8,10,1,"a"); rect(g,4,13,8,1,"e");
+      blob(g,8,5.5,3.3,3.4,"abccd"); put(g,7,4,"e"); put(g,9,4,"e"); line(g,6,7,10,7,"d");
+      for(const [x,y] of [[5,10],[7,10],[9,11],[11,10]]) put(g,x,y,"a");
+    },
+    crystalCross(g) {
+      rect(g,7,1,2,13,"b"); rect(g,3,5,10,2,"b"); rect(g,7,1,1,13,"a"); rect(g,3,5,10,1,"a");
+      line(g,8,13,8,14,"g"); for(const [x,y] of [[8,1],[3,5],[12,5],[8,13]]) put(g,x,y,"c"); put(g,8,6,"g");
+    },
+    hourglass(g) {
+      rect(g,3,1,10,2,"d"); rect(g,3,13,10,2,"d"); rect(g,3,1,10,1,"c");
+      blob(g,8,5,3.5,3,"bbaa"); blob(g,8,11,3.5,3,"bbaa"); rect(g,7,7,2,2,"b");
+      blob(g,8,12,2.5,1.6,"ggc"); line(g,4,3,4,13,"c"); line(g,12,3,12,13,"c");
+    },
+    majolicaBowl(g) {
+      blob(g,8,8,6.6,4.2,"abbcdd"); blob(g,8,6.4,5.4,2.1,"aaab"); rect(g,5,11,6,2,"d");
+      for(const x of [5,8,11]) { put(g,x,6,"e"); put(g,x,8,"e"); } line(g,4,7,12,7,"g");
+    },
+    doubloon(g) {
+      blob(g,8,8,6.4,6.4,"abccd"); blob(g,8,8,5,5,"bbcc");
+      line(g,8,4,8,12,"e"); line(g,5,8,11,8,"e"); put(g,6,6,"a"); put(g,10,10,"a");
+    },
     rubySignet(g) {
       blob(g,8,9,5.7,5.2,"abccde",(x,y,dx,dy)=>dx*dx+dy*dy>.49);
       blob(g,8,5,4.2,3.7,"bbccdd");
@@ -349,6 +396,17 @@ const Items = (() => {
     ["silverCup","Engraved silver cup","Rare","A ring of vines circles the bowl and its curled handle.",["f5faf4","d9e3df","a9babc","778d91","455a60","9ae0cb","26383e"]],
     ["bronzeAstrolabe","Mariner’s astrolabe","Mythic","The openwork rete still turns against the engraved bronze plate.",["fff0b4","d9c181","b1a16a","847853","504d41","e4b66b","332d2a"]],
     ["ivoryGamePiece","Carved game piece","Rare","A tiny ivory figure with ink still caught in the cut lines.",["fff6db","e5d8b6","c1b491","8d876e","595746","996659","282b27"]],
+    ["glassBeads","Venetian trade beads","Common","Cobalt and amber glass, still strung on a thread of rotted flax.",["d6eefc","7fb6e2","3f6fa8","2a4778","18253d","e8b04c","101a2a"]],
+    ["boneHook","Carved bone fish hook","Common","A fisherman’s hook, polished smooth by two thousand tides.",["fffaf0","e6dcc0","bfb08c","8d7f63","54493a","caa978","2c261d"]],
+    ["lionRing","Lion intaglio ring","Rare","A lion rears on the red stone of this signet ring.",["fff2c2","ecca72","c19a46","8a6a2c","513c1a","c24a4a","2b1d12"]],
+    ["bronzeMirror","Bronze hand mirror","Rare","A green skin of verdigris covers the polished face.",["e2f5d6","b5d6a0","83a572","567553","33492f","d8b06a","1d2a1c"]],
+    ["inkwell","Pewter inkwell","Common","A notary’s inkwell with a quill still jammed in the neck.",["e7eef2","bcc7cf","8c99a3","5f6b75","39424a","f4f0e6","1d2227"]],
+    ["stiletto","Venetian stiletto","Rare","A slim blade in a rotted grip, ground for a gentleman’s quarrel.",["f3f6fa","c8d0d9","9aa6b3","6b7683","3f4852","b8863c","20252b"]],
+    ["jadeSeal","Jade lion seal","Mythic","A trader’s seal carved from jade, a long way from where it was cut.",["e6ffef","9be0b0","57b080","347f5c","1b4934","e3c466","0f261c"]],
+    ["crystalCross","Crystal pilgrim cross","Mythic","Clear rock crystal set with a single drop of gold.",["ffffff","d9f2fb","a6d4e6","6fa2bf","3f6580","f2cb62","1b2c3a"]],
+    ["hourglass","Brass ship’s hourglass","Rare","Half a watch of sand still waits in the lower bulb.",["fff2c2","e6c777","b99a4c","85692c","4a3a1a","efe2b0","2b2112"]],
+    ["majolicaBowl","Majolica bowl","Common","A tin-glazed bowl painted with a blue pomegranate.",["fffaf0","e9e1cf","9cc0dc","c9a37a","3e6a96","4f7fb0","26211d"]],
+    ["doubloon","Gold ducat","Rare","A doge kneels before a saint on this thin gold coin.",["fffbd0","ffe27a","e0b43c","a67b20","5c3f10","fff2a8","2f2008"]],
     ["rubySignet","Ruby merchant’s signet","Mythic","A ship and a crescent are cut into its red seal stone.",["ffd5bf","deba77","b39357","796444","533c36","a63750","30212c"]]
   ];
   const finds=[

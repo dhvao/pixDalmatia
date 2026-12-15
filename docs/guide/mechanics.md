@@ -193,7 +193,7 @@ At the HRT entrance, press **F** or select **Take HRT helicopter** while it is o
 
 ### The water bomber
 
-The Canadair CL-215 taxis out when an island fire or a Marjan wildfire has taken hold. It scoops water from a clear sea lane, flies over the fire and drops water to cool nearby flames. The aircraft makes up to three runs before returning to its stand. It waits while a Zagreb flight is underway. **Restart** parks it again.
+Three Canadair CL-215s wait on the airport apron. One taxis out when an island fire or a wildfire has taken hold; a second or third goes to another fire, or joins a big one. Each scoops water from a wide, clear stretch of open sea (never a harbour, canal or cove), flies over the fire, opens its belly doors and drops water to cool nearby flames. An aircraft makes up to three runs before returning to its stand. It waits while a Zagreb flight is underway. **Restart** parks it again.
 
 TNT can ignite damaged trees on Marjan, and wildfires can also start on their own. Fire spreads through nearby woodland, with at most ten wildfire patches active at once. The Marjan fire engine tackles patches within reach of roads and open ground.
 
@@ -266,7 +266,7 @@ To change the look of the transition clouds, edit the colours and wisp count in 
 
 - `World.avatar(player,time,moving,pose)` in `hero.js` builds the hero mesh. `World.looks` lists every choice (field, label, options) and `World.presets` the ready-made looks. The editor builds its buttons from these lists, so a new option needs only its entry and its shapes.
 - `Wardrobe.mount` runs the editor; the appearance is saved under the browser storage key `pixDalmatia.character.v1`.
-- See [Character notes](../characters.md) and `templates/player-brass-courier.patch` for adding a selectable body.
+- See [Character notes](../characters.md). A new body goes in `dist/wanderer.js` and its option in `World.looks` (`figure`).
 
 ## Moving scenery
 

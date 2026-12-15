@@ -10,7 +10,8 @@
   <link rel="stylesheet" href="style.css?v=resnik3">
   <link rel="stylesheet" href="hud.css?v=202612141500">
   <script defer src="world.js?v=resnik2"></script>
-  <script defer src="hero.js?v=202612142350"></script>
+  <script defer src="hero.js?v=202612151900"></script>
+  <script defer src="wanderer.js?v=202612151900"></script>
   <script defer src="stretch.js?v=202612131930"></script>
   <script defer src="items.js?v=202612151034"></script>
   <script defer src="starting-kit.js?v=salvage-202612131800"></script>
@@ -95,7 +96,7 @@
   <script defer src="news.js?v=202612132200"></script>
   <script defer src="air-patrol.js?v=202612131800"></script>
   <script defer src="canadair.js?v=stream1"></script>
-  <script defer src="wardrobe.js?v=202612142350"></script>
+  <script defer src="wardrobe.js?v=202612151900"></script>
   <script defer src="runover.js?v=202612131800"></script>
   <script defer src="liner.js?v=stream1"></script>
   <script defer src="yard-view.js?v=202612142350"></script>
@@ -114,7 +115,7 @@
   <script defer src="orbital-view.js?v=resnik3"></script>
   <script defer src="orbital-3d.js?v=r3d1"></script>
   <script defer src="orbital-ui.js?v=resnik2"></script>
-  <script defer src="game.js?v=stream1"></script>
+  <script defer src="game.js?v=perf2"></script>
 </head>
 <body>
   <div class="game">
@@ -310,33 +311,16 @@
             <div class="wardrobe-fields">
               <div class="wardrobe-tabs" role="tablist" aria-label="Parts of your character">
                 <button type="button" role="tab" id="tab-looks" data-tab="looks" aria-controls="panel-looks" aria-selected="true">Looks</button>
-                <button type="button" role="tab" id="tab-head" data-tab="head" aria-controls="panel-head" aria-selected="false">Head</button>
-                <button type="button" role="tab" id="tab-face" data-tab="face" aria-controls="panel-face" aria-selected="false">Face</button>
-                <button type="button" role="tab" id="tab-body" data-tab="body" aria-controls="panel-body" aria-selected="false">Outfit</button>
+                <button type="button" role="tab" id="tab-body" data-tab="body" aria-controls="panel-body" aria-selected="false">Colours</button>
                 <button type="button" role="tab" id="tab-gear" data-tab="gear" aria-controls="panel-gear" aria-selected="false">Gear</button>
                 <button type="button" role="tab" id="tab-friends" data-tab="friends" aria-controls="panel-friends" aria-selected="false">Flair</button>
               </div>
               <div class="wardrobe-panels">
-                <div class="wardrobe-panel" role="tabpanel" id="panel-looks" aria-labelledby="tab-looks"><div id="preset-options" class="choice-grid presets"></div></div>
-                <div class="wardrobe-panel" role="tabpanel" id="panel-head" aria-labelledby="tab-head" hidden>
-                  <p class="wardrobe-note" hidden></p>
-                  <fieldset id="hat-options"></fieldset>
-                  <fieldset id="light-options"></fieldset>
-                </div>
-                <div class="wardrobe-panel" role="tabpanel" id="panel-face" aria-labelledby="tab-face" hidden>
-                  <p class="wardrobe-note" hidden></p>
-                  <fieldset id="skin-options"></fieldset>
-                  <fieldset id="hair-options"></fieldset>
-                  <fieldset id="hairColor-options"></fieldset>
-                  <fieldset id="beard-options"></fieldset>
-                  <fieldset id="eyes-options"></fieldset>
-                </div>
+                <div class="wardrobe-panel" role="tabpanel" id="panel-looks" aria-labelledby="tab-looks"><fieldset id="figure-options"></fieldset><div id="preset-options" class="choice-grid presets"></div></div>
                 <div class="wardrobe-panel" role="tabpanel" id="panel-body" aria-labelledby="tab-body" hidden>
-                  <fieldset id="outfit-options"></fieldset>
                   <fieldset id="cloak-options"></fieldset>
                   <fieldset id="metal-options"></fieldset>
-                  <fieldset id="boots-options"></fieldset>
-                  <fieldset id="cape-options"></fieldset>
+                  <fieldset id="light-options"></fieldset>
                   <fieldset id="capeColor-options"></fieldset>
                   <fieldset id="build-options"></fieldset>
                 </div>

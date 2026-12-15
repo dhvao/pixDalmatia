@@ -5,7 +5,8 @@ Everything that runs is in `dist/`. Each file defines one global object. The lis
 | Order | File | Global | Owns | Main exports |
 | --- | --- | --- | --- | --- |
 | 1 | `world.js` | `World` | Projection constants, mesh primitives, noise, walking and route finding | `axisX axisY slope rise`, `box lathe surface ringSegment arch`, `noise`, `walking`, `routeOn`, `materials` |
-| 1b | `hero.js` | extends `World` | The playable character: every choice the editor offers, the ready-made looks and the model (loaded straight after `world.js`) | `avatar`, `looks`, `presets`, `headTop`, `cloaks lights headwear` |
+| 1c | `wanderer.js` | extends `World` | The Shadow and Veil Wanderer bodies (loaded after `hero.js`) | `wanderer`, `wandererPalette` |
+| 1b | `hero.js` | extends `World` | The playable character: every choice the editor offers, the ready-made looks and the model (loaded straight after `world.js`) | `avatar`, `looks`, `presets`, `headTop`, `cloaks lights metals` |
 | 1b | `items.js` | `Items` | **The item catalog**: every carryable item's name, description, pixel icon and ground model. The bag, pickups and the give action read it | `catalog`, `ids`, `empty`, `drawIcon`, `groundModel`, `name` |
 | 1c | `starting-kit.js` | `StartingKit` | Optional fresh-run grants, kept apart from the item catalogue; `game.js` grants it at load and on Restart | `items`, `grant` |
 | 2 | `dalmatia.js` | `Dalmatia` | The architecture kit for the old town and most of Split: houses, palace, churches, Poljud, campus, Split 3, street furniture, ground texture and sea | `ground`, `hinterland`, `draw(mesh,o)`, `drawSea`, `sunShadows`, `craneAt`, `craneJib` |

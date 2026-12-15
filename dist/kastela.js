@@ -592,7 +592,8 @@ const Kastela=(()=>{
       if(Math.abs(along)<length/2+6 && across>-13 && across<7 && tile(i,j)==="g") fill(i,j,1,1,"i");
     }
     fill(-72,-174,36,14,"f");
-    fill(-46,-181,8,7,"f");                    // a stand for the water bomber, beside the other aircraft
+    fill(-46,-181,8,7,"f");                    // stands for the three water bombers, beside the other aircraft
+    fill(-46,-176,10,15,"f");
     // Angled taxi connector from the apron to the middle of the runway.
     for(let j=-191;j<=-167;j++) for(let i=-54;i<=-42;i++) {
       const t=Math.max(0,Math.min(1,(j+.5+189)/22));
@@ -672,7 +673,6 @@ const Kastela=(()=>{
     place("airportHangar",-38,-175,8,6,"h");
     place("airportTower",-38,-161,3,3,"c");
     place("airportHangar",-77,-161,6,4,"h",1);
-    place("parkedJet",-56,-168,10,6,null,.09);
     place("baggageTrain",-62,-162,5,2,null);
     place("baggageTrain",-44,-164,5,2,null);
     trail([[-84,-145],[-87,-141],[-86,-135],[-81,-134],[-76,-136]]);

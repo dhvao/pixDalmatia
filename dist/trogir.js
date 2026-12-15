@@ -196,8 +196,11 @@ const Trogir=(()=>{
     return {walls:pieces.length,towers:towers.length};
   }
 
+  // Water under a bridge deck: the plan calls it land, but small boats may pass below.
+  const spans=[];
   function build(api) {
     const {fill,place,tile,objects,north}=api;
+    const span=(x,y,w,d)=>{ for(let j=y;j<y+d;j++) for(let i=x;i<x+w;i++) if(tile(i,j)==="~") spans.push([i,j]); };
     const west=-1210;
     // The rectangle we own, in map tiles.
     const U0=PU0, U1=PU0+PW, V0=PV0, V1=PV0+PH;
@@ -452,7 +455,7 @@ const Trogir=(()=>{
     // its deck as land, so the canal is re-cut first.
     {
       for(let v=-8;v<=4;v++) for(let u=94;u<=101;u++) if(!"hwcm".includes(T(u,v))) fill(wx(u),wy(v),1,1,"~");
-      place("trogirRoadBridge",wx(96),wy(-9),4,14,"r",1);
+      span(wx(96),wy(-9),4,14); place("trogirRoadBridge",wx(96),wy(-9),4,14,"r",1);
       road([[98,-14],[98,-10]],1.6,{dash:false,over:"gbeavpqk"});
       road([[98,5],[98,9]],1.6,{dash:false,over:"gbeavpqk"});
       for(let v=-9;v<=4;v+=3) place("roadDash",wx(97),wy(v),1,1,null,Math.PI/2);
@@ -462,13 +465,13 @@ const Trogir=(()=>{
       let end=null; for(let v=58;v<96;v++) if(!isWater(114,v)) { end=v; break; }
       const top=56, bot=(end??78);
       for(let v=top+1;v<bot;v++) for(let u=108;u<=116;u++) if(!"hwcm".includes(T(u,v))) fill(wx(u),wy(v),1,1,"~");
-      place("trogirLiftBridge",wx(111),wy(top),3,bot-top+1,"j",0);
+      span(wx(111),wy(top),3,bot-top+1); place("trogirLiftBridge",wx(111),wy(top),3,bot-top+1,"j",0);
     }
     // Pješački most: a footbridge over the canal beside the market.
     {
       let top=null,bot=null;
       for(let v=-6;v<=24;v++) if(isWater(46,v)) { if(top===null) top=v; bot=v; }
-      if(top!==null) place("trogirFootBridge",wx(46),wy(top-1),2,bot-top+3,"j",2);
+      if(top!==null) { span(wx(46),wy(top-1),2,bot-top+3); place("trogirFootBridge",wx(46),wy(top-1),2,bot-top+3,"j",2); }
     }
 
     // ---- 7b. Most hrvatskih branitelja and the road along Čiovo's north shore ---------
@@ -482,7 +485,7 @@ const Trogir=(()=>{
       if(top!==null && bot!==null) {
         const x=wx(col-1), y=wy(top-1), d=bot-top+3;
         for(let v=top-1;v<=bot+1;v++) for(let u=col-3;u<=col+3;u++) if(!"hwcm".includes(T(u,v)) && v>=top && v<=bot) fill(wx(u),wy(v),1,1,"~");
-        place("trogirNewBridge",x,y,4,d,"r",2);
+        span(x,y,4,d); place("trogirNewBridge",x,y,4,d,"r",2);
         road([[150,1],[147,7],[144,top-3],[144,top-1]],2,{over:"gbeavpkq",clear:true});
         road([[144,bot+1],[144,bot+4]],2,{over:"gbeavpkq",clear:true});
         const mx=wx(col+3), my=wy(bot+3);
@@ -753,5 +756,5 @@ const Trogir=(()=>{
     }
     return closed;
   }
-  return {build,sweep,seal,sites,sights,wx,wy,ch,X0,Y0,zoneOf,streets,landmarks};
+  return {build,sweep,seal,spans,sites,sights,wx,wy,ch,X0,Y0,zoneOf,streets,landmarks};
 })();

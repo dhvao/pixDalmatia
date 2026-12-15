@@ -444,6 +444,8 @@ const Split = (() => {
   for(const o of objects) if(["boat","ferry","seaRock","portLiner","portCatamaran","mooredBoat","yacht","researchShip",...TrogirSea.hulls].includes(o.type)) {
     for(let y=o.y;y<o.y+o.d;y++) for(let x=o.x;x<o.x+o.w;x++) mooredHulls.add(y*width+x);
   }
+  // Water under Trogir's bridge decks: closed to walkers, open to small boats.
+  const bridgeSpans=new Set(Trogir.spans.map(([x,y])=>y*width+x));
   Sailing.swimBoundaries(objects,(x,y)=>grid[y-north]?.[x-west]==="~" && !mooredHulls.has(y*width+x));
   const rows=grid.map(r=>r.join(""));
   const tile=(x,y)=>rows[y-north]?.[x-west] ?? " ";
@@ -538,7 +540,7 @@ const Split = (() => {
     return mesh;
   }
   const crane=Dalmatia.craneAt(objects.find(o=>o.type==="hotelMarjan"));
-  return {crane,width,height,west,north,rows,objects,hydrants,setTiles,restoreTiles,mooredHulls,tile,walkable,canTravel,standingPoint,route,roomAt,start,sites,mapColors,build,bounds,get drawSea(){return Dalmatia.drawSea;},
+  return {crane,width,height,west,north,rows,objects,hydrants,setTiles,restoreTiles,mooredHulls,bridgeSpans,tile,walkable,canTravel,standingPoint,route,roomAt,start,sites,mapColors,build,bounds,get drawSea(){return Dalmatia.drawSea;},
     cloudCornerRadius:38,
     cloudFeather:{west:25,north:9,east:9,south:6},
     cloudBody:.78,

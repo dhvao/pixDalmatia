@@ -1,44 +1,47 @@
 "use strict";
 
-// A Canadair CL-215 water bomber waits on the Split airport runway. When an
-// island fire (the mainland has fire engines) has been burning for a while it takes off, skims a lane of open sea to
-// fill its tanks, flies to the fire, opens its belly doors over it and drops
-// the load, then repeats until the fire is out and lands again.
+// Three Canadair CL-215 water bombers wait on the Split airport apron. When a
+// fire out in the country (the mainland has fire engines) has been burning for a
+// while, one takes off, skims a lane of open sea to fill its tanks, flies to the
+// fire, opens its belly doors over it and drops the load, then repeats until the
+// fire is out and lands again. A second and third aircraft go to other fires, or
+// join a big one, so Čiovo and Kaštela are covered as well as Marjan.
 const Canadair=(()=>{
   const {noise,surface}=World;
   const runway=Kastela.runway, rc=Math.cos(runway.angle), rs=Math.sin(runway.angle);
-  const HALF=runway.length/2, PARK=-21, GEAR=.26, K=.74;
-  const LANE=36;                       // tiles of clear sea a scoop run needs
-  const CRUISE=21, SCOOP=17, DROP=15.5;
+  const HALF=runway.length/2, GEAR=.26, K=.74;
+  const LANE=40, WIDE=8;               // a scoop run: tiles of sea ahead, and clear to each side
+  const CRUISE=21, SCOOP=17, DROP=15.5, TURN=1.4;
   const FALL=10, DRAG=1;               // water: gravity and air drag
   const onRunway=(s,v=0)=>({x:runway.x+rc*s-rs*v,y:runway.y+rs*s+rc*v});
   const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
   const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
   const ease=(from,to,k)=>from+(to-from)*Math.min(1,k);
   const lerp=(a,b,t)=>a+(b-a)*clamp(t,0,1);
+  const smooth=t=>{t=clamp(t,0,1); return t*t*(3-2*t);};
 
-  // It stands on the apron stand added beside the other aircraft (kastela.js)
-  // and taxis out along the connector to the runway, like the Zagreb flight.
+  // The stands are on the apron beside the other aircraft (kastela.js); each
+  // taxis out along the connector to the runway, like the Zagreb flight.
   // Coordinates here are the authored ones; Stretch.y moves them onto the map.
   const at_=(x,y)=>({x:x+Kastela.shift.x,y:Stretch.y(y+Kastela.shift.y)});
   const OUT=[at_(-44.5,-178.3),at_(-47,-178.5),at_(-48.6,-181),at_(-47.8,-185),at_(-46.4,-188.2),
     at_(-46.8,-190),at_(-49,-189.6),at_(-51.6,-186.6)];
   const BACK=[onRunway(HALF-19.6),at_(-47.2,-185.2),at_(-48.5,-181.3),at_(-46.8,-178.9),at_(-42.8,-177.3),
     at_(-41,-178.6),at_(-42.7,-180.2),at_(-44.5,-178.9)];
-  const STAND={...OUT[0],angle:Math.atan2(OUT[1].y-OUT[0].y,OUT[1].x-OUT[0].x)};
+  const TRUNK=OUT.slice(2);                                   // the connector, shared by every stand
+  const STANDS=[
+    {out:OUT,back:BACK},
+    {out:[at_(-41.5,-172),at_(-44.5,-172.4),at_(-48.6,-174.2),at_(-49.4,-177.4),...TRUNK],
+     back:[BACK[0],BACK[1],BACK[2],at_(-49.2,-177),at_(-48.8,-173.8),at_(-46.6,-170.4),at_(-40.6,-169.6),
+       at_(-38.8,-171.2),at_(-40,-172.6),at_(-41.5,-172)]},
+    {out:[at_(-44.5,-165.2),at_(-47.4,-165.6),at_(-49.8,-168),at_(-50,-172.6),at_(-49.4,-177.4),...TRUNK],
+     back:[BACK[0],BACK[1],BACK[2],at_(-49.2,-177),at_(-50,-172.8),at_(-49.4,-168.6),at_(-46.6,-163.4),
+       at_(-42.2,-163),at_(-40.6,-164.4),at_(-42.4,-165.4),at_(-44.5,-165.2)]}];
   const HEAD=runway.angle-Math.PI;          // it takes off toward the west end, as the airliner does
   const STOP=HALF-19.6;                      // where the runway meets the connector
-  const unit={canadair:true,aircraft:true,x:0,y:0,z:0,angle:runway.angle,bank:0,pitch:0,gear:1,speed:0,
-    state:"parked",probe:0,doors:0,tank:0,scooping:false};
-  const parcels=[], splashes=[], wakes=[];
-  let route=[], mission=null, cooldown=8, lanes=[], scan=null, clock=0, drip=0, wakeT=0, taxiPath=null;
+  const planes=[];
+  let clock=0, lastLaunch=-99, lanes=[], scan=null;
   const heights=new Map(), hscan={i:0,done:false};
-
-  function reset() {
-    Object.assign(unit,STAND,{z:0,bank:0,pitch:0,gear:1,speed:0,
-      state:"parked",probe:0,doors:0,tank:0,scooping:false});
-    parcels.length=0; splashes.length=0; wakes.length=0; route=[]; mission=null; cooldown=8; taxiPath=null;
-  }
 
   // --- Keeping clear of buildings -------------------------------------------
   // Index footprints only. Most roofs are never under a flight path, so
@@ -85,22 +88,27 @@ const Canadair=(()=>{
   }
   const MARGIN=3.6;
 
+
   // --- Finding water --------------------------------------------------------
-  // Straight lanes of open sea, found a few rows at a time so no frame stalls.
+  // Straight lanes of open sea, found a row at a time so no frame stalls. A lane
+  // must be wide and clear all along: no scooping in a harbour, a canal, a cove
+  // or beside a beach, and room to come down before it and climb out after it.
+  const LANE_FROM=-10, LANE_TO=LANE+14;
   function scanSome(area) {
-    scan??={y:area.north+3,done:false};
-    for(let rows=0;rows<3 && !scan.done;rows++,scan.y+=5) {
-      if(scan.y>=area.north+area.height-3) { scan.done=true; break; }
-      for(let x=area.west+3;x<area.west+area.width-3;x+=5) {
-        if(area.tile(x,scan.y)!=="~") continue;
-        for(let k=0;k<8;k++) {
-          const a=k*Math.PI/4, c=Math.cos(a), s=Math.sin(a);
-          let clear=true;
-          for(let d=0;d<=LANE && clear;d+=3) for(const w of [-2.5,0,2.5]) {
-            if(area.tile(Math.floor(x+.5+c*d-s*w),Math.floor(scan.y+.5+s*d+c*w))!=="~") { clear=false; break; }
-          }
-          if(clear) lanes.push({x:x+.5,y:scan.y+.5,a,ex:x+.5+c*LANE,ey:scan.y+.5+s*LANE});
+    scan??={y:area.north+4,done:false};
+    if(scan.done) return;
+    const y=scan.y;
+    scan.y+=8;
+    if(y>=area.north+area.height-4) { scan.done=true; return; }
+    for(let x=area.west+4;x<area.west+area.width-4;x+=8) {
+      if(area.tile(x,y)!=="~") continue;
+      for(let k=0;k<8;k++) {
+        const a=k*Math.PI/4, c=Math.cos(a), s=Math.sin(a);
+        let clear=true;
+        for(let d=LANE_FROM;d<=LANE_TO && clear;d+=5) for(const w of [-WIDE,-WIDE/2,0,WIDE/2,WIDE]) {
+          if(area.tile(Math.floor(x+.5+c*d-s*w),Math.floor(y+.5+s*d+c*w))!=="~") { clear=false; break; }
         }
+        if(clear) lanes.push({x:x+.5,y:y+.5,a,ex:x+.5+c*LANE,ey:y+.5+s*LANE});
       }
     }
   }
@@ -108,174 +116,61 @@ const Canadair=(()=>{
     const dx=lane.ex-lane.x, dy=lane.ey-lane.y, t=clamp(((p.x-lane.x)*dx+(p.y-lane.y)*dy)/(dx*dx+dy*dy),0,1);
     return Math.hypot(p.x-(lane.x+dx*t),p.y-(lane.y+dy*t));
   };
-  function pickLane(target,avoid) {
+  // The best lane for a fire: near it, leaving the water roughly toward it, and
+  // reachable from where the aircraft is without turning back on itself.
+  function pickLane(spot,avoid,from,taken) {
     let best=null, bestScore=Infinity;
     for(const lane of lanes) {
-      const score=Math.hypot(target.x-lane.ex,target.y-lane.ey)+.3*Math.hypot(runway.x-lane.x,runway.y-lane.y);
+      const toFire=Math.atan2(spot.y-lane.ey,spot.x-lane.ex);
+      const toLane=Math.atan2(lane.y-from.y,lane.x-from.x);
+      const score=Math.hypot(spot.x-lane.ex,spot.y-lane.ey)+.35*Math.hypot(from.x-lane.x,from.y-lane.y)
+        +34*Math.abs(wrap(lane.a-toFire))/Math.PI+50*Math.abs(wrap(lane.a-toLane))/Math.PI;
       if(score>=bestScore) continue;
-      if(avoid.some(p=>segmentGap(p,lane)<8)) continue;
+      if(taken.some(o=>Math.hypot(o.x+o.ex-lane.x-lane.ex,o.y+o.ey-lane.y-lane.ey)<36)) continue;
+      if(avoid.some(p=>segmentGap(p,lane)<12)) continue;
       best=lane; bestScore=score;
     }
     return best;
   }
 
   // --- Choosing a fire ------------------------------------------------------
-  // The heaviest cluster of flames that has really taken hold.
-  function target(area) {
+  // Clusters of flames that have really taken hold, heaviest first.
+  function clusters(area) {
     const airborne=f=>f.kind==="wildfire" || Sailing.portForLand(f)!==Sailing.ports[0];
     const live=Emergency.fires.filter(f=>f.area===area && f.delay<=0 && f.heat>.25 && airborne(f));
-    if(!live.length) return null;
+    if(!live.length) return [];
     const total=live.reduce((n,f)=>n+f.heat,0);
-    if(!live.some(f=>f.age>6) || total<.9 && live.length<2) return null;
-    let best=live[0], score=-1;
-    for(const f of live) {
-      const s=live.reduce((n,g)=>n+(Math.hypot(g.x-f.x,g.y-f.y)<5?g.heat:0),0);
-      if(s>score) { score=s; best=f; }
+    if(!live.some(f=>f.age>6) || total<.9 && live.length<2) return [];
+    const list=[];
+    let pool=live;
+    while(pool.length) {
+      let best=pool[0], score=-1;
+      for(const f of pool) {
+        const s=pool.reduce((n,g)=>n+(Math.hypot(g.x-f.x,g.y-f.y)<5?g.heat:0),0);
+        if(s>score) { score=s; best=f; }
+      }
+      const near=pool.filter(g=>Math.hypot(g.x-best.x,g.y-best.y)<5);
+      const weight=near.reduce((n,g)=>n+g.heat,0);
+      list.push({x:near.reduce((n,g)=>n+g.x*g.heat,0)/weight,y:near.reduce((n,g)=>n+g.y*g.heat,0)/weight,weight});
+      pool=pool.filter(g=>Math.hypot(g.x-best.x,g.y-best.y)>=9);
     }
-    const near=live.filter(g=>Math.hypot(g.x-best.x,g.y-best.y)<5);
-    const weight=near.reduce((n,g)=>n+g.heat,0);
-    return {x:near.reduce((n,g)=>n+g.x*g.heat,0)/weight,y:near.reduce((n,g)=>n+g.y*g.heat,0)/weight};
+    return list;
   }
-
-  // --- The sortie -----------------------------------------------------------
-  const point=(x,y,z,speed)=>({type:"point",x,y,z,speed});
-  const glide=(s,s0,z0,s1,z1)=>lerp(z0,z1,(s-s0)/(s1-s0));
-  const smooth=t=>{t=clamp(t,0,1); return t*t*(3-2*t);};
-
-  function planLane(lane) {
-    const c=Math.cos(lane.a), s=Math.sin(lane.a);
-    route.push(point(lane.x-c*50,lane.y-s*50,11,CRUISE));
-    route.push({type:"line",ax:lane.x,ay:lane.y,a:lane.a,s1:50,speed:SCOOP,
-      z:d=>d<0?lerp(11,.1,smooth((d+36)/36)):d<=32?.1:lerp(.1,9,smooth((d-32)/18)),
-      act:(d,dt)=>{
-        const skim=d>=1 && d<=33 && unit.z<.5;
-        unit.scooping=skim;
-        if(skim) unit.tank=Math.min(1,unit.tank+dt*1.05);
-      },
-      done:()=>{ unit.scooping=false; planDrop(); }});
-  }
-
-  function planDrop() {
-    const area=Split, spot=target(area);
-    if(!spot || ++mission.sorties>mission.max+1) return planLand();
-    // Parcels leave the belly moving with the aircraft and slow in the air,
-    // so the release point lies a little before the fire.
-    const reach=DROP*.82*(1-Math.exp(-DRAG*Math.sqrt(2*7/FALL)))/DRAG;
-    let a=Math.atan2(spot.y-unit.y,spot.x-unit.x);
-    if(Math.hypot(spot.x-unit.x,spot.y-unit.y)<60) a=unit.angle;
-    const c=Math.cos(a), s=Math.sin(a), ax=spot.x-c*reach, ay=spot.y-s*reach;
-    route.push(point(ax-c*60,ay-s*60,11,CRUISE));
-    route.push({type:"line",ax,ay,a,s1:48,speed:DROP,
-      z:d=>d<-8?lerp(11,7.6,smooth((d+40)/32)):d<=10?7.6:lerp(7.6,13,smooth((d-10)/26)),
-      act:(d,dt)=>openDoors(d,dt),
-      done:()=>{ unit.doors=0; afterDrop(); }});
-  }
-
-  function afterDrop() {
-    const area=Split, spot=target(area);
-    if(spot && mission.sorties<=mission.max) {
-      const lane=pickLane(spot,mission.avoid());
-      if(lane) { planLane(lane); return; }
+  // A fire another aircraft is already working is left to it unless it is a big one.
+  function target(area,self) {
+    const claims=planes.filter(p=>p!==self && p.mission?.spot && p.unit.state!=="parked").map(p=>p.mission.spot);
+    let best=null, top=0;
+    for(const c of clusters(area)) {
+      const n=claims.filter(s=>Math.hypot(s.x-c.x,s.y-c.y)<10).length;
+      const score=c.weight/(1+n*1.6);
+      if(n && score<.75) continue;
+      if(score>top) { best=c; top=score; }
     }
-    planLand();
+    return best;
   }
-
-  function planLand() {
-    unit.landing=true;
-    const start=onRunway(HALF+100);
-    route.push(point(start.x,start.y,12,CRUISE));
-    route.push({type:"line",ax:runway.x,ay:runway.y,a:HEAD,s1:-HALF+2,speed:15,noClear:true,
-      z:d=>d<-HALF-100?12:d<-HALF+.5?glide(d,-HALF-100,12,-HALF+.5,0):0,
-      done:()=>{ unit.state="rollout"; unit.z=0; unit.landing=false; }});
-  }
-
-  function openDoors(d,dt) {
-    const open=d>-5.5 && d<5.5 && unit.tank>0;
-    unit.doors=ease(unit.doors,open?1:0,dt*9);
-    if(!open || unit.doors<.5) return;
-    unit.tank=Math.max(0,unit.tank-dt/.75);
-    drip-=dt;
-    const c=Math.cos(unit.angle), s=Math.sin(unit.angle);
-    for(;drip<=0;drip+=.028) {
-      const sx=(Math.random()-.5)*.7;
-      parcels.push({x:unit.x-c*.3-s*sx,y:unit.y-s*.3+c*sx,z:unit.z+unit.gear*GEAR+.2,
-        vx:c*unit.speed*.82+(Math.random()-.5)*1.1-s*sx*1.5,vy:s*unit.speed*.82+(Math.random()-.5)*1.1+c*sx*1.5,
-        vz:-1.2,age:0,seed:Math.floor(Math.random()*997)});
-    }
-  }
-
-  // Falling water: heavier at first, drawn out into a mist, then it lands.
-  function stepWater(dt,area,calm) {
-    for(let i=parcels.length-1;i>=0;i--) {
-      const p=parcels[i];
-      p.age+=dt;
-      const drag=Math.exp(-DRAG*dt);
-      p.vx*=drag; p.vy*=drag; p.vz-=FALL*dt;
-      p.x+=p.vx*dt; p.y+=p.vy*dt; p.z+=p.vz*dt;
-      if(p.z>.3) continue;
-      parcels.splice(i,1);
-      Emergency.douse(area,p.x,p.y,2.1,.13,!calm);
-      if(splashes.length<60) splashes.push({x:p.x,y:p.y,age:0,seed:p.seed});
-    }
-    for(let i=splashes.length-1;i>=0;i--) {
-      splashes[i].age+=dt;
-      if(splashes[i].age>.7) splashes.splice(i,1);
-    }
-    for(let i=wakes.length-1;i>=0;i--) {
-      wakes[i].age+=dt;
-      if(wakes[i].age>2.6) wakes.splice(i,1);
-    }
-    if(unit.scooping) {
-      wakeT-=dt;
-      for(;wakeT<=0;wakeT+=.05) wakes.push({x:unit.x,y:unit.y,a:unit.angle,age:0,seed:wakes.length*7+(clock*10|0)});
-      if(wakes.length>70) wakes.splice(0,wakes.length-70);
-    }
-  }
-
-  // --- Flying ---------------------------------------------------------------
-  function move(dt,tx,ty,zWant,speed,turnRate=1.25) {
-    unit.speed=ease(unit.speed,speed,dt*1.4);
-    const err=wrap(Math.atan2(ty-unit.y,tx-unit.x)-unit.angle);
-    const turn=clamp(err,-turnRate*dt,turnRate*dt);
-    unit.angle+=turn;
-    unit.bank=ease(unit.bank,clamp(-turn/Math.max(dt,.001)*.45,-.5,.5),dt*3.2);
-    const climb=clamp((zWant-unit.z)*2.2,-5.2,6.2);
-    unit.z=Math.max(0,unit.z+climb*dt);
-    unit.pitch=ease(unit.pitch,clamp(Math.atan2(climb,Math.max(unit.speed,6))*.8,-.22,.26),dt*3);
-    unit.x+=Math.cos(unit.angle)*unit.speed*dt;
-    unit.y+=Math.sin(unit.angle)*unit.speed*dt;
-    unit.gear=ease(unit.gear,unit.landing || unit.z<1.2 && unit.state!=="fly"?1:0,dt*(unit.gear>.5?1.1:.9));
-    if(unit.z>2.6 && !unit.landing) unit.gear=Math.max(0,unit.gear-dt*1.1);
-    unit.probe=ease(unit.probe,unit.scooping?1:0,dt*4);
-  }
-
-  function follow(dt) {
-    if(!route.length) planLand();
-    const leg=route[0];
-    let tx,ty,z,d=0;
-    if(leg.type==="line") {
-      const c=Math.cos(leg.a), s=Math.sin(leg.a);
-      d=(unit.x-leg.ax)*c+(unit.y-leg.ay)*s;
-      const lead=Math.max(10,unit.speed*.9);
-      tx=leg.ax+c*(d+lead); ty=leg.ay+s*(d+lead);
-      z=leg.z(d);
-      leg.act?.(d,dt);
-      if(d>=leg.s1) { route.shift(); leg.done?.(); }
-    } else {
-      tx=leg.x; ty=leg.y; z=leg.z;
-      const gap=Math.hypot(tx-unit.x,ty-unit.y);
-      const ahead=(tx-unit.x)*Math.cos(unit.angle)+(ty-unit.y)*Math.sin(unit.angle);
-      if(gap<5 || ahead<0 && gap<30) { route.shift(); leg.done?.(); }
-    }
-    // Never fly through a roof: climb early enough for whatever lies ahead.
-    // (Not while skimming the sea, nor on the final approach to the runway.)
-    if(!leg.noClear && !unit.scooping && (leg.type!=="line" || d<-4 || d>34)) {
-      const look=leg.type==="line" && d<0 ? Math.max(0,Math.min(44,-d-3)) : 44;
-      const top=roofAhead(unit.x,unit.y,unit.angle,0,look);
-      if(top>0) z=Math.max(z,top+MARGIN);
-    }
-    move(dt,tx,ty,z,leg.speed);
-  }
+  const otherLanes=self=>planes.filter(p=>p!==self && p.mission?.lane && p.unit.state!=="parked").map(p=>p.mission.lane);
+  const groundBusy=self=>planes.some(p=>p!==self &&
+    (["taxi","takeoff","rollout","taxiin"].includes(p.unit.state) || p.unit.state==="fly" && p.unit.landing));
 
   // --- On the ground --------------------------------------------------------
   // A smooth curve through the taxi points, measured by distance.
@@ -298,82 +193,311 @@ const Canadair=(()=>{
     const a=dense[i-1], b=dense[i], far=dense[Math.min(dense.length-1,i+2)];
     return {x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t,angle:Math.atan2(far.y-a.y,far.x-a.x)};
   }
-  function taxi(dt,next) {
-    const path=taxiPath, left=path.length-path.s;
-    // Gentle on the throttle, slow for the bends and for the stop.
-    const want=clamp(2+left*.9,0,Math.min(5.6,.9+path.s*1.6+1.6));
-    unit.speed=ease(unit.speed,Math.max(next==="parked"?.8:2.6,want),dt*2.4);
-    path.s=Math.min(path.length,path.s+unit.speed*dt);
-    const pose=along(path,path.s);
-    unit.x=pose.x; unit.y=pose.y;
-    const err=wrap(pose.angle-unit.angle);
-    unit.angle+=clamp(err,-2.6*dt,2.6*dt);
-    unit.bank=0; unit.pitch=0; unit.z=0; unit.gear=1;
-    if(path.s<path.length-.05) return;
-    taxiPath=null;
-    if(next==="parked") { reset(); cooldown=14; }
-    else { unit.state=next; unit.travel=0; unit.speed=Math.max(2.4,Math.min(unit.speed,4)); }
-  }
 
-  // The roll toward the west end of the runway, as the airliner does it.
-  function takeoff(dt) {
-    unit.speed=Math.min(21,unit.speed+dt*8.5);
-    const dx=Math.cos(HEAD), dy=Math.sin(HEAD);
-    const along_=(unit.x-runway.x)*dx+(unit.y-runway.y)*dy;
-    const lateral=-(unit.x-runway.x)*dy+(unit.y-runway.y)*dx;
-    const nudge=ease(lateral,0,dt*1.5)-lateral;
-    unit.x+=dx*unit.speed*dt-dy*nudge; unit.y+=dy*unit.speed*dt+dx*nudge;
-    unit.angle+=clamp(wrap(HEAD-unit.angle),-2.2*dt,2.2*dt);
-    unit.travel+=unit.speed*dt;
-    const rotate=unit.speed>15.5 && unit.travel>13;
-    unit.pitch=ease(unit.pitch,rotate?.2:0,dt*2.2);
-    if(rotate && unit.pitch>.1) unit.z+=dt*unit.speed*.2;
-    if(unit.z>2.2) unit.gear=Math.max(0,unit.gear-dt*1.1);
-    if(unit.z>7 || along_<-HALF-6 && unit.z>2) {
-      unit.state="fly";
-      const out=onRunway(-HALF-36);
-      route=[point(out.x,out.y,13,CRUISE)];
-      planLane(mission.lane);
+  // --- One aircraft ---------------------------------------------------------
+  const point=(x,y,z,speed)=>({type:"point",x,y,z,speed});
+  const glide=(s,s0,z0,s1,z1)=>lerp(z0,z1,(s-s0)/(s1-s0));
+  const SKIM_END=34;
+
+  function makePlane(slot) {
+    const {out:OUTP,back:BACKP}=STANDS[slot];
+    const STAND={...OUTP[0],angle:Math.atan2(OUTP[1].y-OUTP[0].y,OUTP[1].x-OUTP[0].x)};
+    const unit={canadair:true,aircraft:true,slot,x:0,y:0,z:0,angle:runway.angle,bank:0,pitch:0,gear:1,speed:0,
+      state:"parked",probe:0,doors:0,tank:0,scooping:false};
+    const parcels=[], splashes=[], wakes=[];
+    let route=[], mission=null, cooldown=8+slot*9, taxiPath=null, drip=0, wakeT=0;
+    const plane={unit,parcels,splashes,wakes,get mission(){return mission;}};
+    const cruise=()=>11+slot*1.3;
+
+    function reset() {
+      Object.assign(unit,STAND,{z:0,bank:0,pitch:0,gear:1,speed:0,landing:false,
+        state:"parked",probe:0,doors:0,tank:0,scooping:false});
+      parcels.length=0; splashes.length=0; wakes.length=0; route=[]; mission=null; cooldown=8+slot*9; taxiPath=null;
     }
-  }
 
-  // The roll out after touchdown, stopping where the connector leaves the runway.
-  function rollout(dt) {
-    const dx=Math.cos(HEAD), dy=Math.sin(HEAD);
-    const u=(unit.x-runway.x)*rc+(unit.y-runway.y)*rs, left=Math.max(.5,u-STOP);
-    unit.speed=Math.max(0,unit.speed-dt*Math.max(2.2,unit.speed*unit.speed/(2*left)));
-    const across=-(unit.x-runway.x)*rs+(unit.y-runway.y)*rc;
-    const slip=ease(across,0,dt*2.5), s=u-unit.speed*dt, p=onRunway(s,slip);
-    unit.x=p.x; unit.y=p.y; unit.angle+=clamp(wrap(HEAD-unit.angle),-3*dt,3*dt);
-    unit.z=0; unit.pitch=ease(unit.pitch,0,dt*3); unit.bank=ease(unit.bank,0,dt*3);
-    unit.gear=1; unit.probe=0;
-    if(unit.speed<.35) {
-      unit.state="taxiin"; unit.speed=0;
-      taxiPath=Object.assign(curve([{x:unit.x,y:unit.y},...BACK.slice(1)]),{s:0});
+    // --- The sortie ---------------------------------------------------------
+    // Every run is a straight line to be joined from wherever the aircraft is,
+    // so it comes round in one smooth turn and never has to chase a point.
+    function planLane(lane,detour=false) {
+      const c=Math.cos(lane.a), s=Math.sin(lane.a), cr=cruise();
+      if(detour) route.push(point(lane.x-c*95,lane.y-s*95,cr,CRUISE));
+      const leg={type:"line",ax:lane.x,ay:lane.y,a:lane.a,s1:LANE_TO+2,speed:SCOOP,scoop:true,lane,begun:false,turn:0,
+        z:(d,lat)=>{
+          if(!leg.begun && d>-44 && Math.abs(lat)>6) return cr;     // not lined up yet: stay high
+          return d<-36?cr:d<0?lerp(cr,.1,smooth((d+36)/36)):d<=SKIM_END?.1:lerp(.1,9,smooth((d-SKIM_END)/20));
+        },
+        act:(d,dt,lat)=>{
+          const skim=d>=1 && d<=SKIM_END && unit.z<.5 && Math.abs(lat)<7;
+          unit.scooping=skim;
+          if(skim) unit.tank=Math.min(1,unit.tank+dt*1.05);
+        },
+        done:()=>{ unit.scooping=false; planDrop(); }};
+      route.push(leg);
     }
-  }
 
-  function step(dt,area,{calm=false,avoid=()=>[],hold=false,heightOf=null}={}) {
+    function planDrop() {
+      const spot=target(Split,plane);
+      if(!spot || ++mission.sorties>mission.max+1) return planLand();
+      mission.spot=spot;
+      // Parcels leave the belly moving with the aircraft and slow in the air,
+      // so the release point lies a little before the fire.
+      const reach=DROP*.82*(1-Math.exp(-DRAG*Math.sqrt(2*7/FALL)))/DRAG;
+      const gap=Math.hypot(spot.x-unit.x,spot.y-unit.y);
+      let a=Math.atan2(spot.y-unit.y,spot.x-unit.x);
+      if(gap<130) {
+        // Close to the fire: pick the run that needs the least turning to join.
+        let cost=Infinity;
+        for(let k=0;k<16;k++) {
+          const h=k*Math.PI/8, ex=spot.x-Math.cos(h)*(reach+55), ey=spot.y-Math.sin(h)*(reach+55);
+          const toEntry=Math.atan2(ey-unit.y,ex-unit.x);
+          const behind=Math.hypot(ex-unit.x,ey-unit.y)<2.2*DROP/TURN?3:0;
+          const total=Math.abs(wrap(toEntry-unit.angle))+Math.abs(wrap(h-toEntry))+behind;
+          if(total<cost) { cost=total; a=h; }
+        }
+      }
+      const c=Math.cos(a), s=Math.sin(a), ax=spot.x-c*reach, ay=spot.y-s*reach, cr=cruise(), low=7.6+slot*.8;
+      route.push({type:"line",ax,ay,a,s1:48,speed:DROP,turn:0,
+        z:d=>d<-8?lerp(cr,low,smooth((d+44)/36)):d<=10?low:lerp(low,cr+2,smooth((d-10)/26)),
+        act:(d,dt)=>openDoors(d,dt),
+        done:()=>{ unit.doors=0; afterDrop(); }});
+    }
+
+    function afterDrop() {
+      const spot=target(Split,plane);
+      if(spot && mission.sorties<=mission.max) {
+        const lane=pickLane(spot,mission.avoid(),unit,otherLanes(plane));
+        if(lane) { mission.lane=lane; planLane(lane); return; }
+      }
+      planLand();
+    }
+
+    // Landing is one long straight final. If the aircraft is not already lined up
+    // for it, it first flies out to a point beyond the runway's far end.
+    function planLand(tries=0) {
+      unit.landing=true;
+      const ax=runway.x, ay=runway.y, c=Math.cos(HEAD), s=Math.sin(HEAD);
+      const d0=(unit.x-ax)*c+(unit.y-ay)*s, lat0=-(unit.x-ax)*s+(unit.y-ay)*c;
+      if(d0>-HALF-130 || Math.abs(lat0)>22) {
+        const far=onRunway(HALF+240);
+        route.push(point(far.x,far.y,cruise(),CRUISE));
+      }
+      const leg={type:"line",ax,ay,a:HEAD,s1:-HALF+2,speed:15,noClear:true,turn:0,begun:false,tries,
+        z:(d,lat)=>{
+          const want=d<-HALF-100?12:d<-HALF+.5?glide(d,-HALF-100,12,-HALF+.5,0):0;
+          return !leg.begun && Math.abs(lat)>10?Math.max(want,6):want;
+        },
+        done:()=>{ unit.state="rollout"; unit.z=0; unit.landing=false; }};
+      route.push(leg);
+    }
+
+    function openDoors(d,dt) {
+      const open=d>-5.5 && d<5.5 && unit.tank>0;
+      unit.doors=ease(unit.doors,open?1:0,dt*7);
+      if(!open || unit.doors<.5) return;
+      unit.tank=Math.max(0,unit.tank-dt/.75);
+      drip-=dt;
+      const c=Math.cos(unit.angle), s=Math.sin(unit.angle);
+      for(;drip<=0;drip+=.028) {
+        const sx=(Math.random()-.5)*.5, sa=(Math.random()-.3)*.6;
+        parcels.push({x:unit.x+c*sa-s*sx,y:unit.y+s*sa+c*sx,z:unit.z+unit.gear*GEAR-.12,
+          vx:c*unit.speed*.82+(Math.random()-.5)*1.1-s*sx*1.5,vy:s*unit.speed*.82+(Math.random()-.5)*1.1+c*sx*1.5,
+          vz:-1.2,age:0,seed:Math.floor(Math.random()*997)});
+      }
+    }
+
+    // Falling water: heavier at first, drawn out into a mist, then it lands, on
+    // a roof or a treetop if there is one below it, not through it.
+    function stepWater(dt,area,calm) {
+      for(let i=parcels.length-1;i>=0;i--) {
+        const p=parcels[i];
+        p.age+=dt;
+        const drag=Math.exp(-DRAG*dt);
+        p.vx*=drag; p.vy*=drag; p.vz-=FALL*dt;
+        p.x+=p.vx*dt; p.y+=p.vy*dt; p.z+=p.vz*dt;
+        const floor=Math.max(.3,roof(cellKey(p.x,p.y)));
+        if(p.z>floor) continue;
+        parcels.splice(i,1);
+        Emergency.douse(area,p.x,p.y,2.1,.13,!calm);
+        if(splashes.length<60) splashes.push({x:p.x,y:p.y,z:floor-.05,age:0,seed:p.seed});
+      }
+      for(let i=splashes.length-1;i>=0;i--) {
+        splashes[i].age+=dt;
+        if(splashes[i].age>.7) splashes.splice(i,1);
+      }
+      for(let i=wakes.length-1;i>=0;i--) {
+        wakes[i].age+=dt;
+        if(wakes[i].age>2.6) wakes.splice(i,1);
+      }
+      if(unit.scooping) {
+        wakeT-=dt;
+        for(;wakeT<=0;wakeT+=.05) wakes.push({x:unit.x,y:unit.y,a:unit.angle,age:0,seed:wakes.length*7+(clock*10|0)});
+        if(wakes.length>70) wakes.splice(0,wakes.length-70);
+      }
+    }
+
+    // --- Flying -------------------------------------------------------------
+    function move(dt,tx,ty,zWant,speed) {
+      unit.speed=ease(unit.speed,speed,dt*1.4);
+      const err=wrap(Math.atan2(ty-unit.y,tx-unit.x)-unit.angle);
+      const turn=clamp(err,-TURN*dt,TURN*dt);
+      unit.angle+=turn;
+      unit.bank=ease(unit.bank,clamp(-turn/Math.max(dt,.001)*.45,-.5,.5),dt*3.2);
+      const climb=clamp((zWant-unit.z)*2.2,-5.2,6.2);
+      unit.z=Math.max(0,unit.z+climb*dt);
+      unit.pitch=ease(unit.pitch,clamp(Math.atan2(climb,Math.max(unit.speed,6))*.8,-.22,.26),dt*3);
+      unit.x+=Math.cos(unit.angle)*unit.speed*dt;
+      unit.y+=Math.sin(unit.angle)*unit.speed*dt;
+      unit.gear=ease(unit.gear,unit.landing || unit.z<1.2 && unit.state!=="fly"?1:0,dt*(unit.gear>.5?1.1:.9));
+      if(unit.z>2.6 && !unit.landing) unit.gear=Math.max(0,unit.gear-dt*1.1);
+      unit.probe=ease(unit.probe,unit.scooping?1:0,dt*4);
+      return Math.abs(turn);
+    }
+
+    function follow(dt) {
+      if(!route.length) planLand();
+      const leg=route[0];
+      let tx,ty,z,d=0,finished=false;
+      if(leg.type==="line") {
+        const c=Math.cos(leg.a), s=Math.sin(leg.a);
+        d=(unit.x-leg.ax)*c+(unit.y-leg.ay)*s;
+        const lat=-(unit.x-leg.ax)*s+(unit.y-leg.ay)*c;
+        // Join the line on a shallow angle: the further off it, the further ahead the aim.
+        const lead=clamp(Math.abs(lat)*1.5,Math.max(10,unit.speed*.9),55);
+        tx=leg.ax+c*(d+lead); ty=leg.ay+s*(d+lead);
+        z=leg.z(d,lat);
+        leg.act?.(d,dt,lat);
+        if(leg.scoop && !leg.begun) {
+          if(d>-2 && Math.abs(lat)<5) leg.begun=true;
+          else if(d>6) {
+            // Went past without lining up: come back round on a long approach, once.
+            route.length=0; unit.scooping=false;
+            planLane(leg.lane,true);
+            return;
+          }
+        }
+        if(leg.tries!==undefined && !leg.begun) {
+          if(d>-HALF-70 && d<-HALF+10 && Math.abs(lat)<9) leg.begun=true;
+          else if(d>-HALF-60 && leg.tries<3) {
+            // Missed the approach: go round again, wider.
+            route.length=0;
+            planLand(leg.tries+1);
+            route.unshift(point(onRunway(HALF+240).x,onRunway(HALF+240).y,cruise(),CRUISE));
+            return;
+          }
+        }
+        finished=d>=leg.s1;
+      } else {
+        tx=leg.x; ty=leg.y; z=leg.z;
+        const gap=Math.hypot(tx-unit.x,ty-unit.y);
+        const ahead=(tx-unit.x)*Math.cos(unit.angle)+(ty-unit.y)*Math.sin(unit.angle);
+        finished=gap<Math.max(7,unit.speed/TURN) || ahead<0 && gap<40;
+      }
+      // Never fly through a roof: climb early enough for whatever lies ahead.
+      // (Not while skimming the sea, nor on the final approach to the runway.)
+      const skimming=leg.scoop && d>-4 && d<SKIM_END+2;
+      if(!leg.noClear && !unit.scooping && !skimming) {
+        const look=leg.type==="line" && d<0 ? Math.max(0,Math.min(44,-d-3)) : 44;
+        const top=roofAhead(unit.x,unit.y,unit.angle,0,look);
+        if(top>0) z=Math.max(z,top+MARGIN);
+      }
+      leg.turn=(leg.turn||0)+move(dt,tx,ty,z,leg.speed);
+      // A leg that has turned the aircraft right round more than once is abandoned.
+      if(!finished && leg.turn>(leg.type==="line"?3.4:2.4)*Math.PI) finished=true;
+      if(finished) { route.shift(); leg.done?.(); }
+    }
+
+    // --- On the ground ------------------------------------------------------
+    function taxi(dt,next) {
+      const path=taxiPath, left=path.length-path.s;
+      // Gentle on the throttle, slow for the bends and for the stop.
+      const want=clamp(2+left*.9,0,Math.min(5.6,.9+path.s*1.6+1.6));
+      unit.speed=ease(unit.speed,Math.max(next==="parked"?.8:2.6,want),dt*2.4);
+      path.s=Math.min(path.length,path.s+unit.speed*dt);
+      const pose=along(path,path.s);
+      unit.x=pose.x; unit.y=pose.y;
+      const err=wrap(pose.angle-unit.angle);
+      unit.angle+=clamp(err,-2.6*dt,2.6*dt);
+      unit.bank=0; unit.pitch=0; unit.z=0; unit.gear=1;
+      if(path.s<path.length-.05) return;
+      taxiPath=null;
+      if(next==="parked") { reset(); cooldown=14; }
+      else { unit.state=next; unit.travel=0; unit.speed=Math.max(2.4,Math.min(unit.speed,4)); }
+    }
+
+    // The roll toward the west end of the runway, as the airliner does it.
+    function takeoff(dt) {
+      unit.speed=Math.min(21,unit.speed+dt*8.5);
+      const dx=Math.cos(HEAD), dy=Math.sin(HEAD);
+      const along_=(unit.x-runway.x)*dx+(unit.y-runway.y)*dy;
+      const lateral=-(unit.x-runway.x)*dy+(unit.y-runway.y)*dx;
+      const nudge=ease(lateral,0,dt*1.5)-lateral;
+      unit.x+=dx*unit.speed*dt-dy*nudge; unit.y+=dy*unit.speed*dt+dx*nudge;
+      unit.angle+=clamp(wrap(HEAD-unit.angle),-2.2*dt,2.2*dt);
+      unit.travel+=unit.speed*dt;
+      const rotate=unit.speed>15.5 && unit.travel>13;
+      unit.pitch=ease(unit.pitch,rotate?.2:0,dt*2.2);
+      if(rotate && unit.pitch>.1) unit.z+=dt*unit.speed*.2;
+      if(unit.z>2.2) unit.gear=Math.max(0,unit.gear-dt*1.1);
+      if(unit.z>7 || along_<-HALF-6 && unit.z>2) {
+        unit.state="fly";
+        route=[];
+        planLane(mission.lane);
+      }
+    }
+
+    // The roll out after touchdown, stopping where the connector leaves the runway.
+    function rollout(dt) {
+      const dx=Math.cos(HEAD), dy=Math.sin(HEAD);
+      const u=(unit.x-runway.x)*rc+(unit.y-runway.y)*rs, left=Math.max(.5,u-STOP);
+      unit.speed=Math.max(0,unit.speed-dt*Math.max(2.2,unit.speed*unit.speed/(2*left)));
+      const across=-(unit.x-runway.x)*rs+(unit.y-runway.y)*rc;
+      const slip=ease(across,0,dt*2.5), s=u-unit.speed*dt, p=onRunway(s,slip);
+      unit.x=p.x; unit.y=p.y; unit.angle+=clamp(wrap(HEAD-unit.angle),-3*dt,3*dt);
+      unit.z=0; unit.pitch=ease(unit.pitch,0,dt*3); unit.bank=ease(unit.bank,0,dt*3);
+      unit.gear=1; unit.probe=0;
+      if(unit.speed<.35) {
+        unit.state="taxiin"; unit.speed=0;
+        taxiPath=Object.assign(curve([{x:unit.x,y:unit.y},...BACKP.slice(1)]),{s:0});
+      }
+    }
+
+    function step(dt,area,{calm=false,avoid=()=>[],hold=false}={}) {
+      stepWater(dt,area,calm);
+      if(unit.state==="parked") {
+        cooldown-=dt;
+        if(cooldown>0 || hold || !scan?.done || !hscan.done) return;
+        if(clock-lastLaunch<16 || groundBusy(plane)) return;
+        const spot=target(area,plane);
+        if(!spot) return;
+        const takeOff=onRunway(-HALF-36);
+        const lane=pickLane(spot,avoid(),{x:takeOff.x,y:takeOff.y,angle:HEAD},otherLanes(plane));
+        if(!lane) { cooldown=25; return; }
+        mission={sorties:0,max:3,lane,avoid,spot};
+        lastLaunch=clock;
+        unit.tank=0; unit.state="taxi"; unit.speed=0;
+        taxiPath=Object.assign(curve(OUTP),{s:0});
+      } else if(unit.state==="taxi") taxi(dt,"takeoff");
+      else if(unit.state==="takeoff") takeoff(dt);
+      else if(unit.state==="fly") follow(dt);
+      else if(unit.state==="rollout") rollout(dt);
+      else if(unit.state==="taxiin") taxi(dt,"parked");
+    }
+
+    return Object.assign(plane,{reset,step});
+  }
+  for(let slot=0;slot<STANDS.length;slot++) planes.push(makePlane(slot));
+  const units=planes.map(p=>p.unit);
+
+  function step(dt,area,options={}) {
     if(area!==Split) return;
     clock+=dt;
     if(!scan?.done) scanSome(area);
-    if(!hscan.done) scanHeights(area,heightOf);
-    stepWater(dt,area,calm);
-    if(unit.state==="parked") {
-      cooldown-=dt;
-      if(cooldown>0 || hold || !scan?.done || !hscan.done) return;
-      const spot=target(area);
-      if(!spot) return;
-      const list=avoid(), lane=pickLane(spot,list);
-      if(!lane) { cooldown=25; return; }
-      mission={sorties:0,max:3,lane,avoid};
-      unit.tank=0; unit.state="taxi"; unit.speed=0;
-      taxiPath=Object.assign(curve(OUT),{s:0});
-    } else if(unit.state==="taxi") taxi(dt,"takeoff");
-    else if(unit.state==="takeoff") takeoff(dt);
-    else if(unit.state==="fly") follow(dt);
-    else if(unit.state==="rollout") rollout(dt);
-    else if(unit.state==="taxiin") taxi(dt,"parked");
+    if(!hscan.done) scanHeights(area,options.heightOf);
+    for(const plane of planes) plane.step(dt,area,options);
+  }
+  function reset() {
+    lastLaunch=-99;
+    for(const plane of planes) plane.reset();
   }
 
   // --- Art ------------------------------------------------------------------
@@ -484,6 +608,14 @@ const Canadair=(()=>{
         box(-.1,side*.56,foot+.1,.12,.1,GEAR/K*g+.2,steel); box(-.1,side*.6,foot,.36,.14,.2,dark);
       }
     }
+    // Belly doors, hinged along the keel, swing open over the fire.
+    if(u.doors>.03) {
+      const th=u.doors*1.15;
+      for(const side of [-1,1]) {
+        const out=.17+.32*Math.sin(th), drop=.02-.32*Math.cos(th)+.32;
+        skin([[.6,side*.17,.02],[-.3,side*.17,.02],[-.3,side*out,drop-.32+.02],[.6,side*out,drop-.32+.02]],red);
+      }
+    }
     if(u.probe>.05) for(const side of [-1,1]) box(.2,side*.26,-.34*u.probe,.1,.07,.34*u.probe,steel);
     if(Math.sin(now*9)>.2) box(-.6,0,1.0,.1,.1,.07,lamp);
     return mesh;
@@ -492,6 +624,9 @@ const Canadair=(()=>{
   // --- Effects --------------------------------------------------------------
   function glyphs(area,now,{sign,onScreen,calm}) {
     if(area!==Split) return;
+    for(const {unit,wakes,parcels,splashes} of planes) glyphsOf(unit,wakes,parcels,splashes,now,{sign,onScreen,calm});
+  }
+  function glyphsOf(unit,wakes,parcels,splashes,now,{sign,onScreen,calm}) {
     const wet=[0xe9f8ff,0xbfe6f8,0x8ccbec,0x5aa6de];
     for(const w of wakes) {
       if(!onScreen(w)) continue;
@@ -531,12 +666,13 @@ const Canadair=(()=>{
       const k=sp.age/.7;
       for(let i=0;i<9;i++) {
         const a=i*.7+noise(sp.seed,i,2)*1.6, r=.15+k*(.7+noise(sp.seed,i,3)*.5);
-        sign(sp.x+Math.cos(a)*r,sp.y+Math.sin(a)*r,.25+Math.sin(k*Math.PI)*.6,k<.4?"*":".",k<.5?0xf0faff:0x9bd0ec);
+        sign(sp.x+Math.cos(a)*r,sp.y+Math.sin(a)*r,.25+(sp.z??.25)-.25+Math.sin(k*Math.PI)*.6,k<.4?"*":".",k<.5?0xf0faff:0x9bd0ec);
       }
     }
   }
 
+
   reset();
-  return {unit,parcels,reset,step,model,glyphs,
-    get busy(){return unit.state!=="parked";}, get visible(){return true;}};
+  return {units,unit:units[0],reset,step,model,glyphs,roofAt:(x,y)=>roof(cellKey(x,y)),
+    get busy(){return units.some(u=>u.state!=="parked");}, get visible(){return true;}};
 })();

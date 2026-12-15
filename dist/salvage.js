@@ -5,34 +5,34 @@ const Salvage=(()=>{
   const range=24, depthLimit=95, bounds={width:1100,height:820};
   const tiers={Common:"#a5e0c4",Rare:"#f5d481",Mythic:"#db9dff",Legendary:"#ffb36e"};
   const sites=[
-    {name:"Kaštela Bay Cache",x:27.5,y:-134.5,depth:16,theme:"reef",loot:["romanCoin","romanLamp","romanBrooch"]},
-    {name:"Marjan Cargo Scatter",x:-120.5,y:100.5,depth:23,theme:"wreck",loot:["romanCoin","romanLamp","romanCameo"]},
-    {name:"Outer Mole Moorings",x:151.5,y:104.5,depth:21,theme:"cistern",loot:["romanCoin","romanBrooch","romanGold"]},
-    {name:"Amphora Shoal",x:-56.5,y:154.5,depth:18,theme:"reef",loot:["romanCoin","romanLamp","romanBrooch"]},
-    {name:"The Sunken Merchant",x:-19.5,y:145.5,depth:32,theme:"wreck",loot:["romanLamp","romanGold","romanCameo"]},
-    {name:"Emperor’s Anchorage",x:20.5,y:142.5,depth:44,theme:"temple",loot:["romanCoin","romanMask","palaceKey"]},
-    {name:"Cistern of the Eels",x:-88.5,y:145.5,depth:38,theme:"cistern",loot:["romanLamp","romanBrooch","romanMask"]},
-    {name:"Resnik Wine Barge",x:-628.5,y:-186.5,depth:24,theme:"wreck",loot:["amphoraSeal","seaGlassFlask","romanCoin","romanLamp"]},
-    {name:"Bay Pilot’s Mooring",x:-76.5,y:-155.5,depth:27,theme:"cistern",loot:["leadSounder","pilotCompass","romanBrooch"]},
-    {name:"Saint George’s Cargo",x:-182.5,y:121.5,depth:34,theme:"wreck",loot:["chapelBell","glazedTile","silverCup"]},
-    {name:"Split Roadstead Lighter",x:110.5,y:133.5,depth:28,theme:"wreck",loot:["shipLantern","ivoryGamePiece","leadSounder"]},
-    {name:"Split Channel Pearl Bank",x:-130.5,y:165.5,depth:31,theme:"reef",loot:["coralComb","pearlEarring","seaGlassFlask"]}
+    {name:"Kaštela Bay Cache",x:27.5,y:-134.5,depth:16,theme:"reef",loot:["romanCoin","romanLamp","romanBrooch","glassBeads","boneHook","majolicaBowl"]},
+    {name:"Marjan Cargo Scatter",x:-120.5,y:100.5,depth:23,theme:"wreck",loot:["romanCoin","romanLamp","romanCameo","inkwell","bronzeMirror","doubloon"]},
+    {name:"Outer Mole Moorings",x:151.5,y:104.5,depth:21,theme:"cistern",loot:["romanCoin","romanBrooch","romanGold","hourglass","stiletto","boneHook"]},
+    {name:"Amphora Shoal",x:-56.5,y:154.5,depth:18,theme:"reef",loot:["romanCoin","romanLamp","romanBrooch","majolicaBowl","lionRing","glassBeads"]},
+    {name:"The Sunken Merchant",x:-19.5,y:145.5,depth:32,theme:"wreck",loot:["romanLamp","romanGold","romanCameo","doubloon","jadeSeal","inkwell"]},
+    {name:"Emperor’s Anchorage",x:20.5,y:142.5,depth:44,theme:"temple",loot:["romanCoin","romanMask","palaceKey","crystalCross","lionRing","bronzeMirror"]},
+    {name:"Cistern of the Eels",x:-88.5,y:145.5,depth:38,theme:"cistern",loot:["romanLamp","romanBrooch","romanMask","stiletto","hourglass","glassBeads"]},
+    {name:"Resnik Wine Barge",x:-628.5,y:-186.5,depth:24,theme:"wreck",loot:["amphoraSeal","seaGlassFlask","romanCoin","romanLamp","majolicaBowl","doubloon","boneHook"]},
+    {name:"Bay Pilot’s Mooring",x:-76.5,y:-155.5,depth:27,theme:"cistern",loot:["leadSounder","pilotCompass","romanBrooch","hourglass","inkwell","doubloon"]},
+    {name:"Saint George’s Cargo",x:-182.5,y:121.5,depth:34,theme:"wreck",loot:["chapelBell","glazedTile","silverCup","crystalCross","glassBeads","bronzeMirror"]},
+    {name:"Split Roadstead Lighter",x:110.5,y:133.5,depth:28,theme:"wreck",loot:["shipLantern","ivoryGamePiece","leadSounder","jadeSeal","stiletto","majolicaBowl"]},
+    {name:"Split Channel Pearl Bank",x:-130.5,y:165.5,depth:31,theme:"reef",loot:["coralComb","pearlEarring","seaGlassFlask","lionRing","doubloon","boneHook"]}
   ];
   const surveySites=[...sites,
-    {name:"Resnik Cable Trench",x:-588.5,y:-196.5,depth:36,theme:"cistern",orbital:true,loot:["romanCoin","romanBrooch","romanCameo"]},
-    {name:"Marjan Deep Shelf",x:-148.5,y:118.5,depth:49,theme:"wreck",orbital:true,loot:["romanLamp","romanGold","romanMask"]},
-    {name:"Split Channel Survey Wreck",x:4.5,y:135.5,depth:53,theme:"wreck",orbital:true,loot:["romanGold","romanCameo","romanMask"]},
-    {name:"The Astronomer’s Galley",x:60.5,y:132.5,depth:52,theme:"wreck",orbital:true,loot:["bronzeAstrolabe","romanCameo","pilotCompass"]},
-    {name:"Drowned Chapel Steps",x:-195.5,y:147.5,depth:48,theme:"temple",orbital:true,loot:["enamelReliquary","chapelBell","glazedTile"]},
-    {name:"Red Seal Basin",x:-108.5,y:-170.5,depth:43,theme:"cistern",orbital:true,loot:["rubySignet","amphoraSeal","silverCup"]}
+    {name:"Resnik Cable Trench",x:-588.5,y:-196.5,depth:36,theme:"cistern",orbital:true,loot:["romanCoin","romanBrooch","romanCameo","inkwell","glassBeads"]},
+    {name:"Marjan Deep Shelf",x:-148.5,y:118.5,depth:49,theme:"wreck",orbital:true,loot:["romanLamp","romanGold","romanMask","jadeSeal","hourglass"]},
+    {name:"Split Channel Survey Wreck",x:4.5,y:135.5,depth:53,theme:"wreck",orbital:true,loot:["romanGold","romanCameo","romanMask","stiletto","doubloon"]},
+    {name:"The Astronomer’s Galley",x:60.5,y:132.5,depth:52,theme:"wreck",orbital:true,loot:["bronzeAstrolabe","romanCameo","pilotCompass","hourglass","lionRing"]},
+    {name:"Drowned Chapel Steps",x:-195.5,y:147.5,depth:48,theme:"temple",orbital:true,loot:["enamelReliquary","chapelBell","glazedTile","crystalCross","bronzeMirror"]},
+    {name:"Red Seal Basin",x:-108.5,y:-170.5,depth:43,theme:"cistern",orbital:true,loot:["rubySignet","amphoraSeal","silverCup","doubloon","jadeSeal"]}
   ];
   const practice={name:"Škver Practice Salvage",x:Works.anchorage.x+.5,y:Works.anchorage.y-12.5,
     depth:12,theme:"yard",loot:["salvageWasher"]};
   const layout={
-    reef:{wreck:[570,405,-.24],ruins:[780,320],items:[[398,555],[595,508],[770,228]]},
-    wreck:{wreck:[590,368,.27],ruins:[810,560],items:[[352,549],[663,482],[782,303],[526,269]]},
-    temple:{wreck:[380,330,-.24],ruins:[730,390],items:[[418,570],[632,506],[820,331]]},
-    cistern:{wreck:[760,365,-.49],ruins:[398,359],items:[[350,553],[495,322],[854,466]]},
+    reef:{wreck:[570,405,-.24],ruins:[780,320],items:[[398,555],[595,508],[770,228],[940,640],[190,300],[470,170],[700,730]]},
+    wreck:{wreck:[590,368,.27],ruins:[810,560],items:[[352,549],[663,482],[782,303],[526,269],[960,420],[200,210],[930,720],[430,740]]},
+    temple:{wreck:[380,330,-.24],ruins:[730,390],items:[[418,570],[632,506],[820,331],[960,660],[180,640],[560,150],[250,480]]},
+    cistern:{wreck:[760,365,-.49],ruins:[398,359],items:[[350,553],[495,322],[854,466],[990,690],[160,260],[620,700],[700,150]]},
     yard:{wreck:[547,407,.26],ruins:[812,285],items:[[305,624]]}
   };
   const reach=state=>Market.value(state,"sonar");
@@ -71,13 +71,13 @@ const Salvage=(()=>{
   const remaining=(state,site)=>site.loot.filter((_,i)=>!state.recovered.has(site.name+i)).length;
   function field(site,state) {
     const scene=layout[site.theme], [wx,wy]=scene.wreck, [rx,ry]=scene.ruins;
-    const hazard=(x,y,r,kind)=>({x,y,r,kind,broken:false});
+    const hazard=(x,y,r,kind,style)=>({x,y,r,kind,style,broken:false});
     return {site,scene,x:250,y:658,angle:-Math.PI/3,vx:0,vy:0,air:Market.value(state,"tanks"),elapsed:0,sediment:0,stowed:0,grab:null,snag:null,grace:0,
       nextPulse:0,pulseAt:-Infinity,echoes:[],
       items:site.loot.map((id,i)=>({id,i,x:scene.items[i][0],y:scene.items[i][1]})),
       hazards:[hazard(wx-64,wy+21,38,"rib"),hazard(wx+34,wy-20,44,"rib"),
         hazard(rx-52,ry+24,24,"column"),hazard(rx+28,ry-16,25,"column"),
-        hazard(rx+46,ry+47,40,"net"),hazard(wx+80,wy+83,34,"net")]};
+        hazard(rx+46,ry+47,40,"net","trawl"),hazard(wx+80,wy+83,34,"net","line")]};
   }
   function transition(state,phase) { state.phase=phase; state.age=0; }
   function launch(state,site) {

@@ -413,16 +413,120 @@ const SalvageView=(()=>{
     g.setLineDash([8,6]); oval(g,250,658,49,36,null,"#a9ecc484",1.5); g.setLineDash([]);
     return floor;
   }
-  function net(g,prop,t) {
-    g.save(); g.translate(prop.x,prop.y); g.rotate(.32);
-    if(prop.broken) { path(g,[[-27,-9],[-13,11],[7,5],[20,15]],null,"#c8ae79",2); g.restore(); return; }
-    const wobble=Math.sin(t*2)*3;
-    path(g,[[-33,-13],[17,-23],[35,5],[23,20],[-17,21],[-36,6]],"#9d8b423c","#b5a06e",2);
-    for(let i=-24;i<27;i+=7) {
-      path(g,[[i,-18],[i+6,1+wobble],[i+11,17]],null,"#c2aa736e",1.3);
-      path(g,[[-32,i*.55],[0,i*.55+wobble],[29,i*.55-2]],null,"#c2aa736e",1.3);
+  // A trawl net draped over the sand: diamond mesh with knots, a laid rope edge, cork floats, lead weights,
+  // a torn hole and whatever it caught. It billows slowly, and shudders when the propeller is fouled in it.
+  function netOutline(r,t,caught,seed) {
+    return Array.from({length:14},(_,i)=>{
+      const a=i/14*TAU, bulge=1+noise(i,seed)*.28+Math.sin(t*1.6+i*1.3)*(caught?.07:.035);
+      return [Math.cos(a)*r*1.08*bulge,Math.sin(a)*r*.86*bulge];
+    });
+  }
+  function trawl(g,prop,t,caught) {
+    const r=prop.r*.98, shape=netOutline(r,t,caught,31);
+    // Shadow on the sand, then the body, a little see-through.
+    g.save(); g.translate(3,6);
+    path(g,shape,"#102f357a"); g.restore();
+    path(g,shape,"#8d7a4a30");
+    g.save();
+    g.beginPath(); shape.forEach(([x,y],i)=>i?g.lineTo(x,y):g.moveTo(x,y)); g.closePath(); g.clip();
+    const step=7.4, sag=caught?1.9:1.1;
+    for(const sign of [-1,1]) {
+      for(let k=-12;k<=12;k++) {
+        const pts=[];
+        for(let j=-12;j<=12;j++) {
+          const u=j*step*.62, v=k*step*.62*sign;
+          pts.push([u,v+sign*u*.58+Math.sin(u*.11+t*1.3+k*.7)*sag]);
+        }
+        path(g,pts,null,sign>0?"#cdb98a96":"#bda97a82",1);
+      }
     }
-    for(let i=0;i<4;i++) oval(g,-29+i*15,-17-Math.sin(i)*6,3.3,2.5,"#ca9365");
+    // Knots where the twine crosses.
+    g.fillStyle="#e6d4a2";
+    for(let k=-9;k<=9;k++) for(let j=-9;j<=9;j++) {
+      const x=j*step*.62*1.62+((k&1)?step*.5:0), y=k*step*.62*.8;
+      if((x*x)/(r*r*1.1)+(y*y)/(r*r*.7)<1) g.fillRect(Math.round(x),Math.round(y+Math.sin(x*.11+t*1.3)*sag),1.4,1.4);
+    }
+    // Ragged tear, with strands hanging from it.
+    const hx=-r*.28, hy=r*.12;
+    oval(g,hx,hy,r*.2,r*.14,"#173b43d0","#e0cc9c",1.2);
+    for(let i=0;i<6;i++) {
+      const a=i*1.05+.3;
+      path(g,[[hx+Math.cos(a)*r*.18,hy+Math.sin(a)*r*.12],[hx+Math.cos(a)*r*.31+Math.sin(t*2+i)*1.4,hy+Math.sin(a)*r*.22+3]],null,"#d9c691",.9);
+    }
+    // Weed and silt caught in the twine.
+    for(let i=0;i<7;i++) oval(g,Math.cos(i*2.3)*r*.7,Math.sin(i*1.7)*r*.5,3+noise(i,7)*3,1.8,"#3f6a4a90");
+    g.restore();
+    // The laid rope along the edge, twisted.
+    path(g,[...shape,shape[0]],null,"#7b6638",3.4);
+    g.setLineDash([3,2.2]); path(g,[...shape,shape[0]],null,"#c6ad74",2.1); g.setLineDash([]);
+    // Cork floats on the near edge, lead weights on the far one.
+    for(let i=0;i<7;i++) {
+      const [x,y]=shape[(i*2)%14];
+      oval(g,x*1.02,y*1.02,3.4,2.5,"#e9d6a2","#7d5a33",.8);
+      oval(g,x*1.02-.9,y*1.02-.8,1.2,.8,"#fff6d8");
+    }
+    for(let i=0;i<5;i++) {
+      const [x,y]=shape[(i*3+1)%14];
+      oval(g,x,y+2,2.4,1.7,"#49535a","#1e262b",.6);
+    }
+    // Hauling ropes trailing off across the sand.
+    path(g,[shape[0],[shape[0][0]+r*.7,shape[0][1]+8],[shape[0][0]+r*1.3,shape[0][1]-4+Math.sin(t)*1.5]],null,"#8a7442",2.2);
+    path(g,[shape[7],[shape[7][0]-r*.6,shape[7][1]-6],[shape[7][0]-r*1.1,shape[7][1]+3]],null,"#8a7442",2.2);
+    // A rib of something old trapped inside.
+    path(g,[[r*.2,-r*.25],[r*.38,-r*.12],[r*.32,r*.1]],null,"#e8e0c8",2);
+    path(g,[[r*.28,-r*.3],[r*.48,-r*.17],[r*.42,r*.06]],null,"#cfc7ae",1.6);
+  }
+  // Lost fishing line: loops of near-invisible monofilament, hooks, a lead weight and a faded float.
+  function snarl(g,prop,t,caught) {
+    const r=prop.r;
+    oval(g,2,5,r*.9,r*.5,"#102f3540");
+    for(let i=0;i<9;i++) {
+      const a=i*.7, rr=r*(.35+noise(i,5)*.55);
+      g.beginPath();
+      for(let k=0;k<=24;k++) {
+        const q=k/24*TAU*(1.1+noise(i,6)*.6)+a, w=rr*(1+Math.sin(q*3+t*1.4+i)*.1);
+        const x=Math.cos(q)*w, y=Math.sin(q)*w*.74;
+        k?g.lineTo(x,y):g.moveTo(x,y);
+      }
+      g.strokeStyle=i%3?"#dbeaf0a0":"#9fe0c8a0"; g.lineWidth=.9; g.stroke();
+    }
+    for(let i=0;i<4;i++) {
+      const a=i*1.7+.4, x=Math.cos(a)*r*.62, y=Math.sin(a)*r*.46;
+      path(g,[[x,y],[x+2,y+4],[x+5,y+3],[x+5.5,y-1]],null,"#d6dde2",1.3);
+      path(g,[[x+5.5,y-1],[x+3.5,y-1.8]],null,"#d6dde2",1.1);
+      oval(g,x,y,1.3,1.3,"#f2f6f8");
+    }
+    oval(g,-r*.5,r*.25,4,3,"#59636b","#1c2429",.8);
+    oval(g,r*.55,-r*.3,4.2,3.2,"#d95a4e","#6b2520",.8); oval(g,r*.55,-r*.3,4.2,1.4,"#f1ece0");
+    if(caught) oval(g,0,0,r*1.05,r*.8,null,"#ff7a6a66",1.2);
+  }
+  function net(g,prop,t,caught=false) {
+    g.save(); g.translate(prop.x,prop.y); g.rotate(.32);
+    if(prop.broken) {
+      // Cut: the severed twine lies slack with a few floats scattered where it was.
+      for(let i=0;i<5;i++) path(g,[[-26+i*11,-8+i*3],[-18+i*11,2+(i%2)*5],[-6+i*11,5]],null,i%2?"#c8ae79":"#a8925f",1.5);
+      oval(g,-6,6,12,5,"#8d7a4a30","#c8ae7960",.8);
+      for(const [x,y] of [[-24,-9],[15,13],[28,-2]]) { oval(g,x,y,3.2,2.4,"#e9d6a2","#7d5a33",.7); }
+      g.restore(); return;
+    }
+    (prop.style==="line"?snarl:trawl)(g,prop,t,caught);
+    g.restore();
+  }
+  // The net wound round the propeller: strands pulled taut from the net to the submersible.
+  function tangle(g,d,project,scale,t) {
+    const prop=d.snag; if(!prop) return;
+    const pulse=.5+.5*Math.sin(t*9), [sx,sy]=project(d.x,d.y,9), c=Math.cos(.32), n=Math.sin(.32);
+    g.save();
+    for(let i=0;i<9;i++) {
+      const a=i/9*TAU+.4, lx=Math.cos(a)*prop.r*.85, ly=Math.sin(a)*prop.r*.7;
+      const [nx,ny]=project(prop.x+lx*c-ly*n,prop.y+lx*n+ly*c,2);
+      const mx=(sx+nx)/2+Math.sin(t*30+i)*1.4*scale, my=(sy+ny)/2+8*scale;
+      g.beginPath(); g.moveTo(nx,ny); g.quadraticCurveTo(mx,my,sx,sy);
+      g.strokeStyle=prop.style==="line"?"#dceaf0":"#d8c58f"; g.lineWidth=1.3*scale; g.stroke();
+    }
+    // Twine wrapped about the hull.
+    for(let i=0;i<3;i++) oval(g,sx,sy+(i-1)*4*scale,(24+i*2)*scale,(11+i)*scale,null,"#e0cf9aa6",1.4*scale);
+    oval(g,sx,sy,(36+pulse*6)*scale,(18+pulse*3)*scale,null,`rgba(255,106,90,${.35+pulse*.5})`,2.2*scale);
     g.restore();
   }
   const grassColors=[
@@ -553,6 +657,102 @@ const SalvageView=(()=>{
         }
       }
     }
+  }
+  // Creatures on and just above the sand: crabs, a ray, an octopus, a turtle and bubbling vents.
+  function crab(g,x,y,face,t,i,scale) {
+    g.save(); g.translate(x,y); g.scale(scale,scale);
+    const run=Math.sin(t*9+i*2)*1.3;
+    oval(g,0,4,8,3,"#12333b70");
+    g.strokeStyle="#9a4a38"; g.lineWidth=1.1;
+    for(const side of [-1,1]) for(let k=0;k<3;k++) {
+      g.beginPath(); g.moveTo(side*3,1+k*1.2); g.lineTo(side*(7+k*.6),2+k*1.3+run*(k%2?-1:1)); g.lineTo(side*(8.5+k*.5),4.6+k); g.stroke();
+    }
+    for(const side of [-1,1]) {
+      const wave=Math.sin(t*3+i+side)*1.6;
+      path(g,[[side*4,-1],[side*8,-5+wave],[side*10,-4+wave]],null,"#b9573f",1.5);
+      path(g,[[side*8,-5+wave],[side*11,-6.5+wave],[side*11.5,-3.5+wave],[side*9.5,-3+wave]],"#d9694c","#8f3d2e",.7);
+    }
+    oval(g,0,0,5.6,3.6,"#c25b44","#8f3d2e",.8); oval(g,-1,-1,3,1.6,"#e08266");
+    g.fillStyle="#201815"; g.fillRect(-3,-4.6,1.2,2); g.fillRect(2,-4.6,1.2,2);
+    g.restore();
+  }
+  function stingray(g,t,project,scale,w,h) {
+    const a=t*.23+1, x=560+Math.cos(a)*330, y=420+Math.sin(a)*190;
+    const [px,py]=project(x,y,16), [nx,ny]=project(x-Math.sin(a)*14,y+Math.cos(a)*14,16);
+    if(px<-60 || px>w+60 || py<-50 || py>h+50) return;
+    const flap=Math.sin(t*2.6)*5;
+    g.save(); g.translate(px,py); g.rotate(Math.atan2(ny-py,nx-px)); g.scale(scale,scale);
+    oval(g,2,18,22,9,"#10303766");
+    path(g,[[-22,0],[-26,2],[-40,1+Math.sin(t*3)*3]],null,"#58666a",1.5);
+    path(g,[[20,0],[10,-10-flap],[-6,-24-flap*1.4],[-14,-14],[-18,0],[-14,14],[-6,24+flap*1.4],[10,10+flap]],"#6d7f7b","#9db0a4",.9);
+    path(g,[[18,0],[6,-5],[-10,0],[6,5]],"#8da39a");
+    g.fillStyle="#1d2b30"; g.fillRect(12,-3,1.5,1.5); g.fillRect(12,2,1.5,1.5);
+    g.restore();
+  }
+  function octopus(g,t,project,scale,x,y,tone) {
+    const [px,py]=project(x,y,3);
+    g.save(); g.translate(px,py); g.scale(scale,scale);
+    oval(g,1,6,12,5,"#12333b80");
+    for(let i=0;i<8;i++) {
+      const a=Math.PI*.1+i*Math.PI*.8/7+Math.PI, curl=Math.sin(t*1.4+i*.9)*3.5;
+      const sx=Math.cos(a)*5, sy=Math.sin(a)*2.2+3;
+      g.beginPath(); g.moveTo(sx,sy);
+      g.bezierCurveTo(sx*2+curl,sy+4,sx*2.7-curl,sy+9,sx*3.1+Math.cos(t+i)*2,sy+10+(i%2)*2);
+      g.strokeStyle=tone; g.lineWidth=2.2; g.lineCap="round"; g.stroke();
+    }
+    oval(g,0,-2,7,6.2,tone,"#5c3a4a",.8); oval(g,-2,-4,2.6,1.7,"#ffffff40");
+    g.fillStyle="#f0e0b0"; g.fillRect(-3.4,-1.6,2,2); g.fillRect(1.6,-1.6,2,2);
+    g.fillStyle="#201512"; g.fillRect(-2.6,-1,1,1.2); g.fillRect(2.4,-1,1,1.2);
+    g.restore();
+  }
+  function turtle(g,t,project,scale,w,h) {
+    const a=-t*.19+.6, x=520+Math.cos(a)*280, y=380+Math.sin(a)*150;
+    const [px,py]=project(x,y,26), [nx,ny]=project(x+Math.sin(a)*14,y-Math.cos(a)*14,26);
+    if(px<-50 || px>w+50 || py<-50 || py>h+50) return;
+    const paddle=Math.sin(t*2.1)*5;
+    g.save(); g.translate(px,py); g.rotate(Math.atan2(ny-py,nx-px)); g.scale(scale,scale);
+    oval(g,2,14,13,7,"#10303760");
+    for(const side of [-1,1]) {
+      path(g,[[4,side*4],[10,side*(11+paddle)],[3,side*(13+paddle)],[-2,side*5]],"#6c8a5a","#a1bb83",.7);
+      path(g,[[-7,side*4],[-12,side*(8-paddle*.4)],[-8,side*(9-paddle*.4)]],"#6c8a5a");
+    }
+    oval(g,0,0,10,7,"#7e6b3d","#c3a96a",1); oval(g,-1,-1,6,4,"#9b8650");
+    path(g,[[-8,0],[8,0]],null,"#5b4c2b",.8); path(g,[[0,-6],[0,6]],null,"#5b4c2b",.8);
+    oval(g,12,0,3.6,3,"#7fa069"); g.fillStyle="#1d2b24"; g.fillRect(13,-1.8,1.2,1.2);
+    g.restore();
+  }
+  function vents(g,t,d,project,scale,w,h) {
+    const [wx,wy]=d.scene.wreck;
+    for(let v=0;v<3;v++) {
+      const vx=wx-120+v*130+noise(v,5)*40, vy=wy+120+noise(v,6)*70;
+      const [bx,by]=project(vx,vy,0);
+      if(bx<-20 || bx>w+20 || by<-120 || by>h+30) continue;
+      oval(g,bx,by,7*scale,3*scale,"#0f2b31a0","#6c8c84",1);
+      for(let i=0;i<9;i++) {
+        const k=(t*.32+i/9+v*.3)%1, z=k*70, [px,py]=project(vx+Math.sin(k*9+i)*3,vy,z);
+        const r=(1+k*2.3+(i%3)*.4)*scale;
+        g.globalAlpha=(1-k)*.8;
+        oval(g,px,py,r,r,"#cfeeea30","#e7fbf5",.9);
+        g.fillStyle="#fff"; g.fillRect(px-r*.45,py-r*.5,Math.max(1,r*.4),Math.max(1,r*.4));
+      }
+      g.globalAlpha=1;
+    }
+  }
+  function extras(g,t,d,project,scale,w,h) {
+    const theme=d.site.theme;
+    for(let i=0;i<7;i++) {
+      const phase=t*.22+i*1.7, bx=130+noise(i,901)*(worldWidth-260), by=120+noise(i,902)*(worldHeight-240);
+      const x=bx+Math.sin(phase)*45*(i%2?-1:1), y=by+Math.cos(phase*.7)*16;
+      const [px,py]=project(x,y,0);
+      if(px<-20 || px>w+20 || py<-20 || py>h+20) continue;
+      crab(g,px,py,Math.cos(phase),t,i,scale*(.8+noise(i,903)*.35));
+    }
+    vents(g,t,d,project,scale,w,h);
+    if(theme==="wreck" || theme==="temple") stingray(g,t,project,scale,w,h);
+    if(theme==="reef" || theme==="temple") turtle(g,t,project,scale,w,h);
+    if(theme==="reef") octopus(g,t,project,scale,700,620,"#b8606c");
+    else if(theme==="cistern") octopus(g,t,project,scale,300,430,"#8d6fa3");
+    else if(theme==="wreck") octopus(g,t,project,scale,870,470,"#c07a54");
   }
   // Each find is rasterised once into a small picture and drawn live, so recovering one never rebakes the seabed.
   const findSprites=new Map();
@@ -926,8 +1126,9 @@ const SalvageView=(()=>{
       caustics(g,t,project,scale,w,h,d.site.theme);
       seagrass(g,t,d,project,scale,w,h);
       fauna(g,t,d,project,scale,w,h);
+      extras(g,t,d,project,scale,w,h);
       g.save(); g.transform(su,axisY*sy,-sv,axisX*sy,ox,oy);
-      for(const p of d.hazards) if(p.kind==="net") net(g,p,t);
+      for(const p of d.hazards) if(p.kind==="net") net(g,p,t,d.snag===p);
       subShadow ??= picture(94,78,brush=>{
         brush.translate(47,39); brush.scale(1,39/47);
         const shade=brush.createRadialGradient(0,0,6,0,0,47);
@@ -941,6 +1142,7 @@ const SalvageView=(()=>{
       }
       g.restore();
       drawSub(g,scene,flat,ox,oy,d,t,ascii);
+      tangle(g,d,project,scale,t);
       const ux=Math.cos(d.angle),uy=Math.sin(d.angle);
       const head=project(d.x+ux*24,d.y+uy*24,22), lamps=Market.value(state,"lamps")/100, far=project(d.x+ux*205*lamps,d.y+uy*205*lamps);
       const beam=g.createLinearGradient(head[0],head[1],far[0],far[1]);

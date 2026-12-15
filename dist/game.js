@@ -2903,9 +2903,12 @@
     const waking=Boolean(statue) && !actor.dormant, k=viewport.dpr*viewport.scale;
     const parked=actor.vehicle && actor.drivable && !actor.tank && !actor.unit && !actor.occupied &&
       !actor.wrecked && !actor.lights && actor.condition===100;
-    const fixed=!layers.length && (actor.signal || parked || actor.orbitalPad && (!orbitalSequence || orbitalSequence.kind==="launch" && launchVehicle.arm===1));
+    // A Canadair waiting on its stand changes only with its beacon.
+    const idlePlane=actor.canadair && actor.state==="parked";
+    const fixed=!layers.length && (actor.signal || parked || idlePlane || actor.orbitalPad && (!orbitalSequence || orbitalSequence.kind==="launch" && launchVehicle.arm===1));
     const poseKey=actor.orbitalPad?[salvage.orbital.phase,demolitionStats.repaints].join():actor.signal?[actor.color,actor.broken,actor.tilt,demolitionStats.repaints].join():
-      parked?[actor.x,actor.y,actor.angle,actor.finish?.paint ?? actor.paint,actor.finish?.wheels,demolitionStats.repaints].join():null;
+      parked?[actor.x,actor.y,actor.angle,actor.finish?.paint ?? actor.paint,actor.finish?.wheels,demolitionStats.repaints].join():
+      idlePlane?[actor.x,actor.y,actor.angle,actor.doors,actor.probe,Math.sin(now*9)>.2,motionPreference.matches,demolitionStats.repaints].join():null;
     const kept=(waking || fixed) && keptFigures.get(actor);
     const figureRate=statue==="grgur" && actor.pace>.05?18:12;
     if(kept && kept.k===k && (fixed?kept.poseKey===poseKey:time-kept.time<1/figureRate && time>=kept.time)) {
@@ -3835,7 +3838,7 @@
       for(const object of [area.crane,voyage.cruise,voyage.boat,Kastela.flights.open?jet:null]) if(object && onScreen(object)) actors.push(object);
       for(const unit of AirResponse.aircraft) if(unit.state!=="disabled" && onScreen(unit)) actors.push(unit);
       for(const part of AirResponse.fragments) if(onScreen(part)) actors.push(part);
-      if(Canadair.visible && onScreen(Canadair.unit)) actors.push(Canadair.unit);
+      for(const bomber of Canadair.units) if(onScreen(bomber)) actors.push(bomber);
       for(const vessel of voyage.marina) if(onScreen(vessel)) actors.push(vessel);
       for(const vessel of voyage.locals.fleet) if(vessel.sink<3.45 && onScreen(vessel)) actors.push(vessel);
       if(plantVisible) {
@@ -4266,7 +4269,7 @@
       for (const unit of Emergency.units) if (unit.state!=="parked" && !unit.wrecked) diamond(unit,unit.vehicle==="fire"?"#ff8d6a":"#7fb8ff",2.6);
       for (const unit of AirResponse.aircraft) if (unit.state!=="parked" && unit.state!=="disabled")
         diamond(unit,"#b1e5ff",3);
-      if (Canadair.busy) diamond(Canadair.unit,"#ffffff",3.4);
+      for (const bomber of Canadair.units) if(bomber.state!=="parked") diamond(bomber,"#ffffff",3.4);
       for (const fire of Emergency.fires) {
         if(fire.delay>0 || fire.heat<=0 || !onMap(fire.x,fire.y,layout)) continue;
         const radius=(overview?1.4:2.4)+Math.min(1.8,fire.heat);

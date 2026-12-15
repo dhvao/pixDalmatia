@@ -26,8 +26,8 @@ def exercise(page):
     page.keyboard.press("Space")
     assert editor.is_visible()
     preview=pixels("#wardrobe-preview")
-    tab("Head")
-    choose("Pilgrim hood")
+    tab("Colours")
+    choose("Coral")
     assert pixels("#wardrobe-preview")!=preview
     editor.get_by_role("button",name="Turn preview right").click()
     editor.get_by_label("Name",exact=True).fill("Draft")
@@ -35,7 +35,7 @@ def exercise(page):
     assert not editor.is_visible()
     assert page.locator("#hero-name").inner_text()=="Wayfarer"
     open_editor()
-    assert editor.get_by_label("Plumed helm").is_checked()
+    assert editor.locator("input[name=figure][value=wandererM]").is_checked()
     assert editor.get_by_label("Name",exact=True).input_value()=="Wayfarer"
     name=editor.get_by_label("Name",exact=True)
     name.fill("   ")
@@ -45,10 +45,8 @@ def exercise(page):
     name.press_sequentially("Eve Q West")
     assert name.input_value()=="Eve Q West" and page.locator("#timer-beam").inner_text()=="Energy"
     name.fill("  Šimun od Splita  ")
-    tab("Head")
-    choose("Travel hat")
+    tab("Colours")
     choose("Honey")
-    tab("Outfit")
     choose("Madder")
     changed=pixels("#wardrobe-preview")
     editor.get_by_role("button",name="Turn preview left").click()
@@ -60,13 +58,13 @@ def exercise(page):
     for element in ["#hero-name","#player-label"]:
         assert page.locator(element).text_content()=="Šimun od Splita"
     saved=page.evaluate("key=>JSON.parse(localStorage.getItem(key))",KEY)
-    expected=page.evaluate("()=>({...World.looksDefaults,name:'Šimun od Splita',hat:'brim',cloak:'madder',light:'honey'})")
+    expected=page.evaluate("()=>({...World.looksDefaults,name:'Šimun od Splita',cloak:'madder',light:'honey'})")
     assert saved==expected,saved
     # A ready-made look is put on whole and keeps the name; the close button drops it.
     open_editor()
     tab("Looks")
-    editor.get_by_role("button",name="Legionary").click()
-    assert editor.locator('input[name=hat][value=galea]').is_checked()
+    editor.get_by_role("button",name="Veil Wanderer").first.click()
+    assert editor.locator('input[name=figure][value=wandererF]').is_checked()
     assert editor.get_by_label("Name",exact=True).input_value()==saved["name"]
     editor.get_by_role("button",name="Close character editor").click()
     assert page.evaluate("key=>JSON.parse(localStorage.getItem(key))",KEY)==saved
@@ -74,7 +72,7 @@ def exercise(page):
     assert page.locator("#hero-name").inner_text()==saved["name"]
     page.evaluate(PROBE)
     page.wait_for_function("()=>!!window.hero")
-    assert page.evaluate("()=>hero.appearance.hat==='brim'")
+    assert page.evaluate("()=>hero.appearance.cloak==='madder'")
     page.locator("#reset").click()
     reached(page,18.5,24.5)
     assert page.locator("#player-label").text_content()==saved["name"]
@@ -94,12 +92,12 @@ if __name__=="__main__":
             page.close()
         page=browser.new_page()
         page.goto(ENTRY)
-        for broken in ['{"hat":"__proto__","cloak":99,"light":null,"name":" "}',"not json"]:
+        for broken in ['{"figure":"__proto__","cloak":99,"light":null,"name":" "}',"not json"]:
             page.evaluate("([k,v])=>localStorage.setItem(k,v)",[KEY,broken])
             page.reload()
             assert page.locator("#hero-name").inner_text()=="Wayfarer"
             page.locator("#edit-character").click()
-            assert page.get_by_label("Plumed helm").is_checked()
+            assert page.locator("input[name=figure][value=wandererM]").is_checked()
             page.keyboard.press("Escape")
         page.add_init_script("""Object.defineProperty(window,'localStorage',{get(){throw Error('unavailable')}})""")
         page.reload()

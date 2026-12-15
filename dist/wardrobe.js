@@ -6,13 +6,12 @@ const Wardrobe=(() => {
   const defaults={name:"Wayfarer",...World.looksDefaults};
 
   // Options shown as small pictures of your own character, and how close up.
-  const pictured={hat:"head",hair:"head",beard:"head",eyes:"head",outfit:"body",cape:"body",
-    build:"figure",held:"body",back:"body",aura:"figure"};
-  // Faces are shown head on, things on your back from behind.
-  const facing={hat:-.62,hair:-.62,beard:-.66,eyes:-.66,cape:2.5,back:2.5};
+  // Options shown as small pictures of your own character, and how close up.
+  const pictured={figure:"figure",build:"figure",held:"body",back:"body",aura:"figure"};
+  // Things on your back are shown from behind.
+  const facing={back:2.5};
   // What a picture leaves off so the choice itself can be seen.
-  const bare={hat:"none",held:"none",back:"none",cape:"none",outfit:"summer"};
-  const clear={hat:{held:"none",back:"none",outfit:"summer"},hair:bare,beard:bare,eyes:bare};
+  const clear={held:{back:"none"},back:{held:"none"}};
 
   function cleanName(value) {
     return typeof value==="string" ? Array.from(value.replace(/[\u0000-\u001f\u007f]/gu," ").trim()).slice(0,24).join("") : "";
@@ -87,6 +86,10 @@ const Wardrobe=(() => {
     function paintChoices() {
       if (tab==="looks") {
         for (const {picture,look} of presetCards) portrait(picture,look,-.48,{crop:"figure"});
+        // The figure tiles wear the colours chosen so far.
+        for (const {field,value,picture} of pictures) {
+          if (field==="figure") portrait(picture,{...draft,aura:"none",figure:value},-.48,{crop:"figure"});
+        }
         return;
       }
       for (const {field,value,picture} of pictures) {
@@ -100,21 +103,8 @@ const Wardrobe=(() => {
         form.elements[field].value=draft[field];
         legends[field].textContent=World.looks[field].options[draft[field]].label;
       }
-      $("#capeColor-options").hidden=draft.cape==="none";
       for (const {card,look} of presetCards) {
         card.setAttribute("aria-pressed",String(Object.keys(World.looks).every(f=>draft[f]===look[f])));
-      }
-      // Say why a choice made here cannot be seen yet, and offer the way out.
-      for (const note of dialog.querySelectorAll(".wardrobe-note")) {
-        const panel=note.parentElement.id;
-        const hides=panel==="panel-face" && (draft.hat==="plume" ? "Your plumed helm covers your face and hair." :
-          draft.hat==="hood" || draft.hat==="galea" ? "Your headwear hides most of your hair." : "");
-        note.hidden=!hides;
-        if (!hides) continue;
-        const off=document.createElement("button");
-        off.type="button"; off.textContent="Take it off";
-        off.addEventListener("click",()=>wear({hat:"none"}));
-        note.replaceChildren(hides+" ",off);
       }
     }
     function refresh() { sync(); draw(); paintChoices(); }

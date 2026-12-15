@@ -480,7 +480,8 @@ const Sailing=(()=>{
     // Reserve water on both sides of the keel, including the decorative moorings.
     const {west,north,width,height}=area;
     const index=(x,y)=>(y-north)*width+x-west;
-    const sea=(x,y)=>area.tile(x,y)==="~" && !area.mooredHulls.has(y*area.width+x);
+    const underBridge=(x,y)=>area.bridgeSpans?.has(y*area.width+x);
+    const sea=(x,y)=>(area.tile(x,y)==="~" || underBridge(x,y)) && !area.mooredHulls.has(y*area.width+x);
     const reefs=shoals.filter(h=>sea(Math.floor(h.x),Math.floor(h.y)));
     const reefNear=(x,y,margin=0)=>reefs.some(h=>Math.hypot(x-h.x,y-h.y)<h.r+margin);
     const water=(x,y)=>sea(x,y) && !reefNear(x+.5,y+.5,.45);
@@ -518,6 +519,8 @@ const Sailing=(()=>{
     function open(x,y) {
       const large=boat===great, margin=large?8:2;
       if(!clearance(x,y,boat===cruise?6:large?5:1)) return false;
+      // Under a bridge only the small craft fit.
+      if((large || boat===cruise) && area.bridgeSpans?.size) for(let j=-7;j<=7;j++) for(let i=-7;i<=7;i++) if(underBridge(x+i,y+j)) return false;
       const cx=x+.5, cy=y+.5;
       const close=(v,r)=>Math.abs(cx-v.x)<=r && Math.abs(cy-v.y)<=r;
       const roundClear=v=>{

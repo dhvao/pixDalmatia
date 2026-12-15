@@ -12,7 +12,7 @@ const read = name => fs.readFileSync(path.join(root, "dist", name), "utf8");
 for (const file of fs.readdirSync(path.join(root, "dist")).filter(f=>f.endsWith(".js")))
   assert.ok(!/getContext\(\s*["']2d["']\s*\)/.test(read(file)), `${file}: 2D contexts need {willReadFrequently:true}`);
 const context = vm.createContext({ Math });
-for (const name of ["world.js","hero.js","stretch.js","items.js","starting-kit.js","combat.js","dalmatia.js","grgur.js","sphinx.js","kerum.js","works.js","sailing.js","orbital.js","kastela.js","kastela-art.js",
+for (const name of ["world.js","hero.js","wanderer.js","stretch.js","items.js","starting-kit.js","combat.js","dalmatia.js","grgur.js","sphinx.js","kerum.js","works.js","sailing.js","orbital.js","kastela.js","kastela-art.js",
   "regional-art.js","details.js","east-split.js","koteks.js","bacvice.js","brodarica.js","gaje-bulata.js","marmontova.js","port.js","cementara.js","solin.js","trenerka.js","bunker.js","traffic.js","marjan-data.js","marjan-art.js","marjan.js","lucac.js","city-plan.js","poljud.js","neighbourhoods.js","priko.js","graffiti.js","stations.js","ciovo.js","trogir-plan.js","trogir-art.js","trogir-sights.js","trogir-heritage.js","trogir-sea.js","trogir-farm.js","ciovo-art.js","trogir.js","trogir-land.js","ciovo-towns.js","solin-more.js","split.js","air-response.js","emergency.js","jelacic.js","zagreb.js","house.js","roman-split.js","rift.js","devourer.js","devourer-fight.js","boss.js","encounter.js","pula-kit.js","pula-plan.js","pula-clouds.js","pula-arena.js","pula-city.js","pula.js","pula-life.js","split-life.js","trogir-life.js","crossing.js","star-machine.js","pula-stage.js","scenery.js","aviation.js","demolition.js","blackhole.js","news.js","air-patrol.js","canadair.js","terrain.js","scene.js","market.js","salvage.js"])
   vm.runInContext(read(name), context, {filename:name});
 const [c,world,city,sailing] = vm.runInContext("[Combat, World, Split, Sailing]",context);
@@ -943,7 +943,7 @@ for(const kind of asleep) city.encounter.inert.add(kind);
 const player={...city.start,angle:0};
 // Every choice in the editor, from four sides, walking and at rest, and in the beam pose.
 for (const [field,{options}] of Object.entries(world.looks)) for (const value of Object.keys(options)) {
-  const appearance={...world.looksDefaults,hat:"none",cloak:"madder",light:"iris",[field]:value};
+  const appearance={...world.looksDefaults,cloak:"madder",light:"iris",[field]:value};
   for (const angle of [0,1.57,3.14,4.71]) {
     checkMesh(world.avatar({...player,angle,appearance},.4,true,{}),field+" "+value);
     checkMesh(world.avatar({...player,angle,appearance},.4,false,{cast:.8,beam:.6,thrust:1}),field+" "+value+" beam");
