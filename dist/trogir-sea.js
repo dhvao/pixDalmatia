@@ -204,18 +204,6 @@ const TrogirSea=(()=>{
     for(let i=0;i<L;i+=3) { const u=-L/2+.5+i; if(long) K.block(u,0,.05,.18,.18,.28,iron); else K.block(0,u,.05,.18,.18,.28,iron); }
     for(let i=0;i<L;i+=9) { const u=-L/2+.5+i; if(long) K.oval(u,0,.05,[[0,.22],[.18,.2],[.2,.12],[.3,.08]],mat([62,70,74]),6); else K.oval(0,u,.05,[[0,.22],[.18,.2],[.2,.12],[.3,.08]],mat([62,70,74]),6); }
   }
-  // A town wall with a wall walk and battlements: the remains along the north bank.
-  function wall(K) {
-    const {w,d,v}=K, long=w>=d, L=long?w:d, h=2.4;
-    const B=(u,n,z,l,s,hh,m)=>long?K.block(u,n,z,l,s,hh,m):K.block(n,u,z,s,l,hh,m);
-    const wd=Math.min(w,d)-.25;
-    B(0,0,.05,L,wd,h,mat([200,190,168],"ashlar"));
-    B(0,0,h+.05,L+.04,wd+.1,.12,stone);
-    for(const s of [-1,1]) for(let i=0;i<Math.max(1,Math.round(L/.95));i++) { const u=-L/2+(i+.5)*L/Math.max(1,Math.round(L/.95)); B(u,s*(wd/2-.1),h+.17,Math.min(.5,L/Math.round(L/.95)*.55),.2,.36,stone); }
-    for(let i=0;i<Math.floor(L/3);i++) B(-L/2+1.5+i*3,0,.7+(i%2)*.3,.12,wd+.02,.3,stoneDark);
-  }
-
-
   // Most hrvatskih branitelja: the new road bridge between the mainland and Čiovo.
   // A long low deck on concrete piers, lamps down both sides and a steel arch over
   // the movable span in the middle, with a tricolour at each end.
@@ -281,7 +269,7 @@ const TrogirSea=(()=>{
 
   const types={ trogirNewBridge:newBridge, trogirMemorial:memorial, trogirGajeta:gajeta, trogirRunabout:runabout, trogirSloop:sloop, trogirRib:rib, trogirFisher:fisher, trogirGulet:gulet,
     trogirSuperyacht:superyacht, trogirTourBoat:tourBoat, trogirKayak:kayak, trogirLiftBridge:liftBridge, trogirRoadBridge:roadBridge,
-    trogirFootBridge:footBridge, trogirPier:pier, trogirBeacon:beacon, trogirQuay:quayLine, trogirWall:wall };
+    trogirFootBridge:footBridge, trogirPier:pier, trogirBeacon:beacon, trogirQuay:quayLine };
   function draw(mesh,o) {
     const fn=types[o.type];
     if(!fn) return false;
@@ -291,7 +279,7 @@ const TrogirSea=(()=>{
   const kinds={
     sink:"trogirGajeta trogirRunabout trogirSloop trogirRib trogirFisher trogirGulet trogirSuperyacht trogirTourBoat trogirKayak",
     landmark:"trogirLiftBridge trogirRoadBridge trogirFootBridge trogirNewBridge",
-    sectional:"trogirMemorial trogirWall",
+    sectional:"trogirMemorial",
     prop:"trogirBeacon trogirPier",
     none:"trogirQuay",
   };

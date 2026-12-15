@@ -519,7 +519,7 @@ const Split = (() => {
   function drawObject(mesh,item) {
     if(!RegionalArt.draw(mesh,item) && !Lucac.draw(mesh,item) && !EastSplit.draw(mesh,item) && !Koteks.draw(mesh,item) && !Bacvice.draw(mesh,item) &&
         !Brodarica.draw(mesh,item) && !GajeBulata.draw(mesh,item) && !Marmontova.draw(mesh,item) && !PortSplit.draw(mesh,item) &&
-        !KastelaArt.draw(mesh,item) && !TrogirArt.draw(mesh,item) && !TrogirSights.draw(mesh,item) && !TrogirSea.draw(mesh,item) && !TrogirFarm.draw(mesh,item) && !CiovoArt.draw(mesh,item) && !MarjanArt.draw(mesh,item) && !Solin.draw(mesh,item) && !Priko.draw(mesh,item) && !Stations.draw(mesh,item) && !Details.draw(mesh,item) && !Bunker.draw(mesh,item)) Dalmatia.draw(mesh,item);
+        !KastelaArt.draw(mesh,item) && !TrogirArt.draw(mesh,item) && !TrogirSights.draw(mesh,item) && !TrogirHeritage.draw(mesh,item) && !TrogirSea.draw(mesh,item) && !TrogirFarm.draw(mesh,item) && !CiovoArt.draw(mesh,item) && !MarjanArt.draw(mesh,item) && !Solin.draw(mesh,item) && !Priko.draw(mesh,item) && !Stations.draw(mesh,item) && !Details.draw(mesh,item) && !Bunker.draw(mesh,item)) Dalmatia.draw(mesh,item);
   }
   function build({stream=false}={}) {
     const mesh=[];

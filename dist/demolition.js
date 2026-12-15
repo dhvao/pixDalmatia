@@ -77,7 +77,7 @@ const Demolition=(()=>{
   };
   const regionalBays=new Set(["salonaMall","airportTerminal","airportFootbridge","skverHall"]);
   for (const art of [typeof KastelaArt!=="undefined" && KastelaArt, typeof TrogirArt!=="undefined" && TrogirArt,
-      typeof TrogirSights!=="undefined" && TrogirSights, typeof TrogirSea!=="undefined" && TrogirSea, typeof TrogirFarm!=="undefined" && TrogirFarm, typeof CiovoArt!=="undefined" && CiovoArt]) if (art)
+      typeof TrogirSights!=="undefined" && TrogirSights, typeof TrogirHeritage!=="undefined" && TrogirHeritage, typeof TrogirSea!=="undefined" && TrogirSea, typeof TrogirFarm!=="undefined" && TrogirFarm, typeof CiovoArt!=="undefined" && CiovoArt]) if (art)
     for (const [kind,list] of Object.entries(art.kinds)) kinds[kind]+=" "+list;
   const kindOfType=new Map();
   for (const [kind,list] of Object.entries(kinds)) for (const type of list.split(" ")) kindOfType.set(type,kind);

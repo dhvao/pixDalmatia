@@ -185,6 +185,22 @@ Trogir is a full town on its island, laid out from the satellite trace: the Kopn
 
 The road continues onto Čiovo: Slatine, Okrug Gornji and Donji, Arbanija, Mavarština, Žedno, Mastrinka and Prizidnica each have houses, a harbour or pier, a chapel or monastery, konobas, nets, laundry lines and cats. Pine woods, bare limestone and pocket beaches use the Marjan terrain art. Every building, boat and field type can be demolished; the bridges stay standing. Houses and a parish church, a cemetery and farmsteads now fill the Klis foothills above Solin.
 
+
+### Where Trogir's old town is fitted to the real map
+
+The plan (`dist/trogir-plan.js`) is a satellite trace at about 4.2 m per tile, turned 11.5° from north. A similarity transform fitted to seven surveyed points (cathedral 43.51708 N 16.25139 E, Kamerlengo 43.51528 16.24750, Gradska loža 43.51667 16.25113, clock tower 43.51669 16.25119, Čipiko 43.51715 16.25098, Batarija pitch 43.51583 16.24694, St Mark's tower 43.51629 16.24666) agrees with where the earlier landmarks stand to within two tiles. Other coordinates projected through the same fit: Garagnin-Fanfogna palace (Wikidata, 43.51733 16.25067) lands at u 92, v 12 beside the Land Gate; St Peter's (Wikidata) at u 72, v 32; the Kairos relief of St Nicholas' convent at u 89, v 44; the St Dominic restaurant, a proxy for the Dominican church, at u 57, v 48.
+
+| Building | Basis |
+| --- | --- |
+| Cathedral, bell tower, loggia, clock tower, Čipiko, Kamerlengo, St Mark's, Batarija | surveyed coordinates, fit residual under 2.5 tiles |
+| Garagnin-Fanfogna palace (Town Museum), St Peter, St Nicholas' convent | one coordinate each (Wikidata or the Kairos site), so within a few tiles |
+| Mala Čipiko | beside the great palace, by description |
+| Dominican church and monastery | walking route puts it west of the Sea Gate on the Riva side, and a restaurant of that name projects inside its footprint |
+| **St Barbara** | **placed by street, not surveyed** |
+| Town walls and towers | the north wall (Land Gate to St Mark's) and the Riva stubs near Kamerlengo and the Sea Gate survive; the west wall was demolished. The east end is drawn walled. The tower spacing is the game's own, not a survey. |
+
+The wall and its towers are made by `ring()` in `dist/trogir.js` (north shore and east end traced and smoothed, a tower roughly every thirteen tiles, gaps at the road bridge and the footbridge landing); their art is `dist/trogir-heritage.js`.
+
 ## Sailing off Split
 
 Board at Mandrač and choose **Split cruise berth**. Transfer to the cruise ship at the offshore berth, then follow the chart to the **Outer Mole** to dock, land and reboard. The original sailboat waits alongside the offshore berth.

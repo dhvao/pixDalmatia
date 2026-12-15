@@ -80,8 +80,121 @@ const Trogir=(()=>{
     {type:"trogirCipiko",u:92,v:18,w:6,d:5,code:"h",name:"Palača Čipiko",title:"Palača Čipiko · Čipiko palace"},
     {type:"trogirGate",u:94,v:5,w:9,d:3,code:"w",name:"Kopnena vrata",title:"Kopnena vrata · Land Gate",variant:0,pass:true,mapOverview:true},
     {type:"trogirGate",u:104,v:53,w:6,d:3,code:"w",name:"Morska vrata",title:"Morska vrata · Sea Gate",variant:1,pass:true},
-    {type:"trogirStJohn",u:109,v:39,w:5,d:5,code:"h",name:"Crkva sv. Ivana Krstitelja",title:"Crkva sv. Ivana Krstitelja"}
+    {type:"trogirStJohn",u:109,v:39,w:5,d:5,code:"h",name:"Crkva sv. Ivana Krstitelja",title:"Crkva sv. Ivana Krstitelja"},
+    // Placed from real coordinates fitted to the plan (see docs/maps.md, Trogir): the
+    // Garagnin-Fanfogna palace stands by the Land Gate, the small Čipiko palace beside
+    // the great one, St Peter's west of the square, St Nicholas' convent (the Kairos
+    // relief) south of it on the way to the Riva. St Barbara's is placed by street, not by survey.
+    {type:"trogirGaragnin",u:85,v:8,w:10,d:9,code:"h",name:"Palača Garagnin-Fanfogna",title:"Palača Garagnin-Fanfogna · Town Museum"},
+    {type:"trogirMalaCipiko",u:87,v:19,w:5,d:4,code:"h",name:"Mala palača Čipiko",title:"Mala palača Čipiko · Small Čipiko palace"},
+    {type:"trogirStPeter",u:69,v:29,w:6,d:6,code:"h",name:"Crkva sv. Petra",title:"Crkva sv. Petra · St Peter’s church"},
+    {type:"trogirStBarbara",u:62,v:33,w:4,d:5,code:"h",name:"Crkva sv. Barbare",title:"Crkva sv. Barbare · St Barbara’s church"},
+    {type:"trogirStNicholas",u:84,v:41,w:9,d:8,code:"h",name:"Samostan sv. Nikole",title:"Benediktinski samostan sv. Nikole · St Nicholas’ convent"}
   ];
+
+  // The town wall. Of the real ring the north wall (Land Gate to St Mark's tower) and
+  // the stretches from Kamerlengo and to the Sea Gate along the Riva survive; the west
+  // side was pulled down. So: a wall along the whole north shore and the east end, a
+  // tower every dozen tiles and one either side of the Land Gate, and short stubs with
+  // a tower at each end of the open Riva. Each wall tile is claimed from the houses
+  // before the lots are cut. Returns what it built.
+  function ring({U0,U1,V0,V1,at,isIsland,foot,reserved,roof,place,wx,wy,alleyCols}) {
+    const grid=new Uint8Array(PW*PH), towers=[];
+    // the road bridge deck and the footbridge's landing stay open: no wall there
+    const gap=(u,v)=>(u>=93 && u<=102 && v<=4) || (u>=44 && u<=49 && v<=14);
+    const free=(u,v)=>isIsland(u,v) && !foot[at(u,v)] && !gap(u,v);
+    const put=(u,v)=>{ if(free(u,v)) grid[at(u,v)]=1; };
+    const median=(a,i,r)=>{ const w=[]; for(let k=-r;k<=r;k++) if(a[i+k]!=null) w.push(a[i+k]); w.sort((x,y)=>x-y); return w[w.length>>1]; };
+    const smooth=a=>{
+      const m=a.map((x,i)=>x==null?null:median(a,i,3));
+      return m.map((x,i)=>{ if(x==null) return null; let t=0,c=0; for(let k=-2;k<=2;k++) if(m[i+k]!=null) { t+=m[i+k]; c++; } return Math.round(t/c); });
+    };
+    // 1. the north shore: the first island tile below the canal in each column
+    const nu=[], nv=[];
+    for(let u=16;u<=132;u++) {
+      let top=null;
+      for(let v=Math.floor(canalAt(u))-3;v<canalAt(u)+34;v++) if(isIsland(u,v)) { top=v; break; }
+      nu.push(u); nv.push(top);
+    }
+    const ns=smooth(nv), north=[];
+    nu.forEach((u,i)=>{
+      if(ns[i]==null) return;
+      let v=ns[i]; while(v<ns[i]+3 && !isIsland(u,v)) v++;
+      const prev=north.at(-1);
+      if(prev && prev.u===u-1) for(let k=Math.min(prev.v,v);k<=Math.max(prev.v,v);k++) put(u,k);
+      put(u,v); north.push({u,v});
+    });
+    // 2. the east end: the last island tile in each row
+    const east=[];
+    {
+      const ev=[], er=[];
+      for(let v=0;v<=50;v++) {
+        let right=null;
+        for(let u=132;u>=100;u--) if(isIsland(u,v)) { right=u; break; }
+        ev.push(v); er.push(right);
+      }
+      const es=smooth(er);
+      ev.forEach((v,i)=>{
+        if(es[i]==null) return;
+        let u=es[i]; while(u>es[i]-3 && !isIsland(u,v)) u--;
+        const prev=east.at(-1);
+        if(prev && prev.v===v-1) for(let k=Math.min(prev.u,u);k<=Math.max(prev.u,u);k++) put(k,v);
+        put(u,v); east.push({u,v});
+      });
+    }
+    // 3. stubs along the Riva, behind the quay, with a gap at every alley and the Gradska
+    const bot=u=>{ for(let v=64;v>=40;v--) if(isIsland(u,v)) return v; return null; };
+    const stubs=[];
+    for(const [a,b] of [[28,40],[91,103]]) for(let u=a;u<=b;u++) {
+      const b0=bot(u); if(b0==null) continue;
+      if(alleyCols.includes(u) || (u>=98 && u<=102)) continue;
+      put(u,b0-3);
+    }
+    // 4. towers
+    const rect=(u0,v0,w,d)=>{ for(let j=0;j<d;j++) for(let i=0;i<w;i++) if(!free(u0+i,v0+j)) return false; return true; };
+    const tower=(u0,v0)=>{
+      if(!rect(u0,v0,3,3)) return false;
+      if(towers.some(t=>Math.abs(t.u-u0)<5 && Math.abs(t.v-v0)<5)) return false;
+      for(let j=0;j<3;j++) for(let i=0;i<3;i++) grid[at(u0+i,v0+j)]=0;
+      towers.push({u:u0,v:v0}); return true;
+    };
+    const along=(list,spacing,make)=>{
+      let last=null;
+      for(const p of list) if(last===null || Math.hypot(p.u-last.u,p.v-last.v)>=spacing) { if(make(p)) last=p; }
+    };
+    const northCut=north.filter(p=>p.u>=22);
+    along(northCut,13,p=>tower(p.u-1,p.v));
+    if(northCut.length) { const e=northCut.at(-1); tower(e.u-2,e.v); }
+    along(east.filter(p=>p.v>=10),13,p=>tower(p.u-2,p.v-1));
+    if(east.length) { const e=east.at(-1); tower(e.u-2,e.v-2); }
+    for(const u0 of [90,104]) {
+      let v0=null; for(let v=-3;v<40;v++) if(isIsland(u0+1,v)) { v0=v; break; }
+      if(v0!=null) tower(u0,v0);
+    }
+    for(const u0 of [41,89]) { const b0=bot(u0+1); if(b0!=null) tower(u0,b0-4); }
+    // 5. merge wall tiles into runs and place everything
+    const used=new Uint8Array(PW*PH), pieces=[];
+    const on=(u,v)=>u>=U0&&u<U1&&v>=V0&&v<V1 && grid[at(u,v)] && !used[at(u,v)];
+    for(let v=V0;v<V1;v++) for(let u=U0;u<U1;u++) {
+      if(!on(u,v)) continue;
+      let w=1; while(on(u+w,v)) w++;
+      if(w>=2) { for(let i=0;i<w;i++) used[at(u+i,v)]=1; pieces.push([u,v,w,1]); }
+    }
+    for(let u=U0;u<U1;u++) for(let v=V0;v<V1;v++) {
+      if(!on(u,v)) continue;
+      let d=1; while(on(u,v+d)) d++;
+      for(let j=0;j<d;j++) used[at(u,v+j)]=1; pieces.push([u,v,1,d]);
+    }
+    for(const [u,v,w,d] of pieces) {
+      for(let j=0;j<d;j++) for(let i=0;i<w;i++) { reserved[at(u+i,v+j)]=1; roof[at(u+i,v+j)]=0; }
+      place("trogirTownWall",wx(u),wy(v),w,d,"w",Math.floor(noise(u,v,911)*997));
+    }
+    for(const t of towers) {
+      for(let j=0;j<3;j++) for(let i=0;i<3;i++) { reserved[at(t.u+i,t.v+j)]=1; roof[at(t.u+i,t.v+j)]=0; }
+      place("trogirWallTower",wx(t.u),wy(t.v),3,3,"w",Math.floor(noise(t.u,t.v,912)*997));
+    }
+    return {walls:pieces.length,towers:towers.length};
+  }
 
   function build(api) {
     const {fill,place,tile,objects,north}=api;
@@ -180,8 +293,9 @@ const Trogir=(()=>{
       if(dense[i]>=(zone===1?7:9)) roof[i]=1;
     }
     // alleys: a loose grid through every block, so no house is more than a lot deep
+    const alleyCols=[];
     for(let k=0;k<22;k++) {
-      const u=34+k*9+Math.floor(noise(k,3,901)*4);
+      const u=34+k*9+Math.floor(noise(k,3,901)*4); alleyCols.push(u);
       for(let v=V0;v<V1;v++) if(isIsland(u,v) && (v>=8 && v<=56)) { roof[at(u,v)]=0; fill(wx(u),wy(v),1,1,"p"); }
     }
     for(let k=0;k<7;k++) {
@@ -191,10 +305,12 @@ const Trogir=(()=>{
     // squares: Trg Ivana Pavla II in front of the cathedral, the quay forecourts
     for(const [u,v,w,d] of [[100,26,10,6],[94,8,10,4],[102,53,8,4],[22,50,10,10],[10,56,20,4]])
       for(let j=0;j<d;j++) for(let i=0;i<w;i++) if(isIsland(u+i,v+j)) { roof[at(u+i,v+j)]=0; fill(wx(u+i),wy(v+j),1,1,"q"); }
-    // ---- 5. house lots from the roof tiles ------------------------------------------
-    const reserved=new Uint8Array(PW*PH);
+    // ---- 4b. the town walls and their towers -----------------------------------------
+    const reserved=new Uint8Array(PW*PH), foot=new Uint8Array(PW*PH);
     for(const l of landmarks) for(let v=l.v-1;v<l.v+l.d+1;v++) for(let u=l.u-1;u<l.u+l.w+1;u++)
-      if(u>=U0&&u<U1&&v>=V0&&v<V1) reserved[at(u,v)]=1;
+      if(u>=U0&&u<U1&&v>=V0&&v<V1) { reserved[at(u,v)]=1; if(u>=l.u&&u<l.u+l.w&&v>=l.v&&v<l.v+l.d) foot[at(u,v)]=1; }
+    const wallInfo=ring({U0,U1,V0,V1,at,isIsland,foot,reserved,roof,place,wx,wy,alleyCols});
+    // ---- 5. house lots from the roof tiles ------------------------------------------
     // keep the promenades open: no house within two tiles of the water on the south
     // side, and none on a street
     const free=(u,v)=>u>=U0 && u<U1 && v>=V0 && v<V1 && roof[at(u,v)] && !reserved[at(u,v)] && dist[at(u,v)]>(kind[at(u,v)]===1 && v>=48?3:1);
@@ -227,7 +343,8 @@ const Trogir=(()=>{
       const toWater=Math.min(...[0,1,2,3,4,5].map(k=>dist[at(Math.min(U1-1,Math.max(U0,l.u)),Math.min(V1-1,l.v+l.d+k))])) ;
       if(zone===1) {
         if(l.v+l.d>=48 && dist[at(l.u,Math.min(V1-1,l.v+l.d))]<=5 && l.w>=2) type=noise(x,y,18)<.7?"trogirShop":"trogirHouse";
-        else if(l.w>=3 && l.d>=3 && (noise(x,y,19)<(toSquare<22?.34:.1))) type="trogirPalazzo";
+        else if(l.w>=3 && l.d>=3 && l.w<=5 && l.d<=5 && noise(x,y,24)<.055) type="trogirTowerHouse";
+        else if(l.w>=3 && l.d>=3 && (noise(x,y,19)<(toSquare<22?.34:.1))) type=noise(x,y,25)<.42?"trogirGothicHouse":"trogirPalazzo";
       } else if(zone===3) {
         const n=noise(x,y,20);
         type=l.v<92?(n<.8?"trogirHouse":"trogirShop"):(n<.30?"trogirHouse":n<.55?"trogirVilla":n<.8?"trogirFlats":"trogirHouse");
@@ -290,7 +407,7 @@ const Trogir=(()=>{
     const paintOn=(u,v,code,over)=>{ if(over.includes(T(u,v))) fill(wx(u),wy(v),1,1,code); };
     // A road: asphalt `half` tiles either side of the line, a verge outside it, dashes
     // down the middle. It never crosses water, paving or buildings.
-    const HOUSES=new Set(["trogirHouse","trogirShop","trogirVilla","trogirFlats","trogirShed","trogirPalazzo"]);
+    const HOUSES=new Set(["trogirHouse","trogirShop","trogirVilla","trogirFlats","trogirShed","trogirPalazzo","trogirGothicHouse","trogirTowerHouse"]);
     function road(points,half,{verge=true,dash=true,over="gbeav",clear=false}={}) {
       const pts=[];
       for(let i=1;i<points.length;i++) {
@@ -462,11 +579,6 @@ const Trogir=(()=>{
       const q=v-1; let ok=true;
       for(let i=0;i<9;i++) if(T(uq+i,q)!=="k") ok=false;
       if(ok) place("trogirQuay",wx(uq),wy(q),9,1,null,uq);
-    }
-    for(let uw=38,n=0;uw<=84 && n<3;uw+=3) {                           // remains of the town wall on the north bank
-      let best=null;
-      for(let v=-12;v<=2;v++) { let ok=true; for(let j=0;j<2 && ok;j++) for(let i=0;i<10;i++) if(!"gv".includes(T(uw+i,v+j)) || zoneOf(uw+i,v+j)!=="mainland") ok=false; if(ok && v<canalAt(uw)-9) { best=v; break; } }
-      if(best!==null) { place("trogirWall",wx(uw),wy(best),10,2,"m",uw); uw+=16; n++; }
     }
     for(const [u0,v0,w0,d0] of [[100,26,10,6],[94,8,10,4],[102,53,8,4],[22,50,10,10],[10,56,20,4]]) {      // the squares
       const sqs=[];

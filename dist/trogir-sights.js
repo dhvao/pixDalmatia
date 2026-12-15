@@ -251,30 +251,64 @@ const TrogirSights=(()=>{
     K.block(0,S+.3,.05,w-.2,.3,.1,stoneDark);
   }
 
-  // The clock tower and the little church of St Sebastian: a square tower with a
-  // clock face to the south and east and a pyramid roof.
+  // The clock tower of St Sebastian, drawn from the photograph on Wikimedia Commons
+  // ("Clock tower in Trogir"): a squat tower of coursed ashlar, a big pale-blue dial
+  // with Roman numerals and gold hands round a star on the south and east faces, a
+  // round oculus with two crests and a standing statue below it, small slit
+  // windows, a bulging four-sided dome of dark lead and, on top, a stone finial
+  // carrying an iron bell cage with its bell and a cross vane.
   function clockTower(K) {
-    const {w,d,v}=K, S=d/2, E=w/2;
+    const {w,d,v}=K, S=d/2, E=w/2, fS=S-.15+.03, fE=E-.15+.03;
+    const ash=mat([208,200,182],"ashlar"), leadDark=mat([92,52,50]), leadWorn=mat([124,72,62]);
+    const face=mat([166,192,214]), brass=mat([228,178,62]), ink=mat([44,44,48]);
     K.block(0,0,.05,w-.15,d-.15,.3,stoneDark);
-    K.block(0,0,.3,w-.3,d-.3,6.4,limestone);
-    for(const z of [2.4,4.1]) K.block(0,0,z,w-.2,d-.2,.1,stone);
-    K.block(0,S-.1,.35,.8,.07,1.1,woodDark); arch(K,0,S-.08,.3,.34,woodDark,1,.12,.08);
-    const disc=(a,b,sideS)=>{
-      for(let i=0;i<16;i++) { const t0=i*Math.PI/8, t1=(i+1)*Math.PI/8;
-        const p=(t,r)=>sideS?K.at(Math.cos(t)*r,S-.12+.04,4.55+Math.sin(t)*r):K.at(E-.12+.04,Math.cos(t)*r,4.55+Math.sin(t)*r);
-        K.both([p(t0,.62),p(t1,.62),p(t1,.5),p(t0,.5)],iron);
-        K.both([sideS?K.at(0,S-.08,4.55):K.at(E-.08,0,4.55),p(t0,.5),p(t1,.5),sideS?K.at(0,S-.08,4.55):K.at(E-.08,0,4.55)],cream); }
-      if(sideS) { K.block(0,S-.06,4.55,.04,.03,.44,iron); K.block(.1,S-.06,4.55,.2,.03,.04,iron); for(let k=0;k<12;k++) { const t=k*Math.PI/6; K.block(Math.cos(t)*.55,S-.07,4.55+Math.sin(t)*.55,.04,.03,.06,iron); } }
-      else { K.block(E-.06,0,4.55,.03,.04,.44,iron); K.block(E-.06,.1,4.55,.03,.2,.04,iron); for(let k=0;k<12;k++) { const t=k*Math.PI/6; K.block(E-.07,Math.cos(t)*.55,4.55+Math.sin(t)*.55,.03,.04,.06,iron); } }
+    K.block(0,0,.3,w-.3,d-.3,6.4,ash);
+    // a string course under the dial, the cornice over it
+    K.block(0,0,3.25,w-.2,d-.2,.1,stone);
+    K.block(0,0,6.7,w-.1,d-.1,.14,stone); K.block(0,0,6.84,w-.2,d-.2,.08,limestone);
+    // a vertical disc on the south (sideS) or east face, centre at height cz
+    const P=(sideS,lat,z)=>sideS?K.at(lat,fS,z):K.at(fE,lat,z);
+    const ring=(sideS,cz,r0,r1,m,n=20)=>{
+      for(let i=0;i<n;i++) { const t0=i*Math.PI*2/n, t1=(i+1)*Math.PI*2/n;
+        K.both([P(sideS,Math.cos(t0)*r1,cz+Math.sin(t0)*r1),P(sideS,Math.cos(t1)*r1,cz+Math.sin(t1)*r1),P(sideS,Math.cos(t1)*r0,cz+Math.sin(t1)*r0),P(sideS,Math.cos(t0)*r0,cz+Math.sin(t0)*r0)],m); }
     };
-    disc(0,0,true); disc(0,0,false);
-    // belfry openings, parapet and the pyramid roof with a ball and cross
-    for(const o of [-.3,.3]) { K.block(o,S-.12,5.1,.3,.07,.9,voidInk); K.block(E-.12,o,5.1,.07,.3,.9,voidInk); }
-    K.block(0,0,6.7,w-.05,d-.05,.14,stone);
-    K.block(0,0,6.84,w-.5,d-.5,.3,limestone);
-    K.hip(0,0,7.14,w-.35,d-.35,1.7,mat([172,96,70],"pantile"));
-    K.oval(0,0,8.8,[[0,.06],[.1,.13],[.2,.1],[.3,.02]],gold,8); cross(K,0,0,9.1);
-    K.block(0,S-.1,3.2,.5,.06,.4,lion);
+    const fill=(sideS,cz,r,m,n=20)=>{
+      for(let i=0;i<n;i++) { const t0=i*Math.PI*2/n, t1=(i+1)*Math.PI*2/n, c=P(sideS,0,cz);
+        K.both([c,P(sideS,Math.cos(t0)*r,cz+Math.sin(t0)*r),P(sideS,Math.cos(t1)*r,cz+Math.sin(t1)*r),c],m); }
+    };
+    const hand=(sideS,cz,deg,len,tk,m)=>{      // degrees clockwise from twelve
+      const a=deg*Math.PI/180, dx=Math.sin(a), dz=Math.cos(a), px=-dz*tk, pz=dx*tk;
+      K.both([P(sideS,px,cz+pz),P(sideS,dx*len+px*.4,cz+dz*len+pz*.4),P(sideS,dx*len-px*.4,cz+dz*len-pz*.4),P(sideS,-px,cz-pz)],m);
+    };
+    const dial=sideS=>{
+      const cz=4.55;
+      ring(sideS,cz,.78,.9,stone); ring(sideS,cz,.72,.78,stoneDark); fill(sideS,cz,.72,face);
+      for(let h=0;h<12;h++) { const a=h*Math.PI/6, lat=Math.sin(a)*.6, z=cz+Math.cos(a)*.6;
+        if(sideS) K.block(lat,fS+.01,z-.045,.07,.03,.09,ink); else K.block(fE+.01,lat,z-.045,.03,.07,.09,ink); }
+      hand(sideS,cz,305,.4,.045,brass); hand(sideS,cz,64,.62,.032,brass);
+      const star=sideS?K.block:K.block; if(sideS) K.block(0,fS+.015,cz-.07,.14,.03,.14,brass); else K.block(fE+.015,0,cz-.07,.03,.14,.14,brass);
+    };
+    dial(true); dial(false);
+    // south face: the oculus with its two crests, the statue above it
+    ring(true,1.05,.26,.4,stone); fill(true,1.05,.26,ink,14);
+    for(const sx of [-1,1]) { K.block(sx*.72,fS+.01,.78,.34,.05,.42,limestone); K.block(sx*.72,fS+.03,.9,.2,.04,.2,mat([150,120,86])); }
+    K.block(-.15,fS+.04,1.56,.34,.2,.14,stone);
+    K.block(-.15,fS+.04,1.7,.2,.13,.6,limestone);                                  // the standing figure
+    K.oval(-.15,fS+.04,2.3,[[0,.07],[.1,.09],[.2,.05]],limestone,8);
+    K.block(-.15+.1,fS+.07,1.95,.1,.06,.3,limestone);
+    // slit windows
+    K.block(.45,fS+.01,2.4,.1,.05,.44,ink); K.block(fE+.01,.55,4.05,.05,.2,.3,ink); K.block(fE+.01,-.5,2.2,.05,.1,.44,ink);
+    // the dome: four-sided, bulging, dark lead with worn patches, a stone finial above
+    const layers=[[w-.18,0,.22],[w-.12,.22,.22],[w-.2,.44,.2],[w-.5,.64,.18],[w-.95,.82,.16],[w-1.45,.98,.12]];
+    for(const [sz,z0,hh] of layers) K.block(0,0,6.92+z0,sz,sz*(d/w),hh+.02,(Math.round(z0*10)+v)%3===0?leadWorn:leadDark);
+    const top=6.92+1.12;
+    K.block(0,0,top,.5,.5,.24,limestone); K.block(0,0,top+.24,.34,.34,.2,stone);
+    for(const [a,b] of [[-.13,-.13],[.13,-.13],[.13,.13],[-.13,.13]]) K.block(a,b,top+.44,.03,.03,.5,iron);     // the bell cage
+    K.block(0,0,top+.94,.34,.34,.03,iron);
+    K.oval(0,0,top+.5,[[0,.13],[.1,.12],[.3,.06],[.4,.04]],bronze,10);                                            // the bell
+    K.oval(0,0,top+.97,[[0,.06],[.1,.06],[.18,.02]],bronze,8);
+    K.block(0,0,top+1.0,.03,.03,.4,iron); K.block(0,0,top+1.28,.28,.03,.03,iron);
+    K.block(.18,0,top+1.0,.3,.02,.16,iron);                                                                       // the vane's banner
   }
 
   // Gradska vijećnica: a Renaissance block round a small court, arcaded to the
@@ -365,6 +399,7 @@ const TrogirSights=(()=>{
     for(let i=0;i<2;i++) gothic(K,0,-S+1.6+i*2.4,1.5,.36,1.4,false);
     K.doorE(0,.05,.8,1.4,woodDark,E-0);
     K.oval(cu+nw*.2,S-.02,2.7,[[0,.3],[.04,.3]],glassBlue,10);
+    if(typeof TrogirHeritage!=="undefined") TrogirHeritage.belfry(K,cu-nw/2+.95,S-.95,1.7,.05,6.6);       // the campanile at the south-west corner
     // bell gable on the east end
     K.block(E-.35,0,h+.1,.3,1.2,1.7,wall); K.block(E-.35,-.28,h+.8,.3,.24,.5,voidInk); K.block(E-.35,.28,h+.8,.3,.24,.5,voidInk); cross(K,E-.35,0,h+1.8);
     // convent: two floors, a gallery along the cloister, roofs and a garden
@@ -451,5 +486,5 @@ const TrogirSights=(()=>{
     topple:"trogirBellTower trogirMarkTower trogirClockTower trogirGlorijet",
     light:"trogirPitch"
   };
-  return {draw,types:Object.keys(types),kinds};
+  return {draw,types:Object.keys(types),kinds,helpers:{arch,round,gothic,cross,octagon}};
 })();
