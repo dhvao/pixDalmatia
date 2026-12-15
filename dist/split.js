@@ -499,19 +499,38 @@ const Split = (() => {
     else name="Dioklecijanova palača";
     return {name};
   }
-  function build() {
+  // The checker validates these conservative envelopes against every vertex.
+  // Keep unusual silhouettes, painted walls and tile-dependent shore art
+  // in the fixed mesh. All other objects can be drawn from their recipes.
+  const fixed=new Set((
+    "fireStation mosorBackdrop klisFortress koteksTerraces dalmatiaTower portCrane yardWorks sirinaDeck "+
+    "cementWorks mallCrane sirinaCrane runway skverJib apronGuides airportBusBays airportServiceTrack"
+  ).split(" "));
+  const low=new Set((
+    "pine forest olive streetTree tamarisk cypress shoreRocks palm oleander lanternPost agave streetLamp "+
+    "kastelaHouse kastelaGarden kastelaVilla kastelaVines kastelaOrchard kastelaFlats villa parkedCar stoneHouse "+
+    "trogirHouse trogirShop trogirFlats trogirVilla trogirSloop trogirPier trogirVineyard trogirGreenhouse "+
+    "trogirRib trogirRunabout mooredBoat fireHydrant roadDash"
+  ).split(" "));
+  function bounds({type,x,y,w,d}) {
+    if(fixed.has(type) || Graffiti.walls.has(type) || Bacvice.types[type] && type!=="tamarisk") return null;
+    return {x0:x-2,y0:y-2,x1:x+w+2,y1:y+d+2,z0:-1,z1:low.has(type)?8:18};
+  }
+  function drawObject(mesh,item) {
+    if(!RegionalArt.draw(mesh,item) && !Lucac.draw(mesh,item) && !EastSplit.draw(mesh,item) && !Koteks.draw(mesh,item) && !Bacvice.draw(mesh,item) &&
+        !Brodarica.draw(mesh,item) && !GajeBulata.draw(mesh,item) && !Marmontova.draw(mesh,item) && !PortSplit.draw(mesh,item) &&
+        !KastelaArt.draw(mesh,item) && !TrogirArt.draw(mesh,item) && !TrogirSights.draw(mesh,item) && !TrogirSea.draw(mesh,item) && !TrogirFarm.draw(mesh,item) && !CiovoArt.draw(mesh,item) && !MarjanArt.draw(mesh,item) && !Solin.draw(mesh,item) && !Priko.draw(mesh,item) && !Stations.draw(mesh,item) && !Details.draw(mesh,item) && !Bunker.draw(mesh,item)) Dalmatia.draw(mesh,item);
+  }
+  function build({stream=false}={}) {
     const mesh=[];
     Dalmatia.ground(mesh,Marjan.underRoads(surfaces,west,north,tile),west,north);
     Marjan.streets(mesh,tile);
     Dalmatia.hinterland(mesh,surfaces,west,north);
-    // Each art module returns true when it owns the type; Dalmatia is the fallback.
-    // `item.faces` records the slice of the mesh each object drew, so a
-    // building can later be cracked, scorched or demolished on its own.
     for (const item of objects) {
       const from=mesh.length;
-      if(!RegionalArt.draw(mesh,item) && !Lucac.draw(mesh,item) && !EastSplit.draw(mesh,item) && !Koteks.draw(mesh,item) && !Bacvice.draw(mesh,item) &&
-        !Brodarica.draw(mesh,item) && !GajeBulata.draw(mesh,item) && !Marmontova.draw(mesh,item) && !PortSplit.draw(mesh,item) &&
-        !KastelaArt.draw(mesh,item) && !TrogirArt.draw(mesh,item) && !TrogirSights.draw(mesh,item) && !TrogirSea.draw(mesh,item) && !TrogirFarm.draw(mesh,item) && !CiovoArt.draw(mesh,item) && !MarjanArt.draw(mesh,item) && !Solin.draw(mesh,item) && !Priko.draw(mesh,item) && !Stations.draw(mesh,item) && !Details.draw(mesh,item) && !Bunker.draw(mesh,item)) Dalmatia.draw(mesh,item);
+      const extent=stream && bounds(item);
+      if(extent) mesh.push({extent,build:()=>{const faces=[]; drawObject(faces,item); return faces;}});
+      else drawObject(mesh,item);
       item.faces=[from,mesh.length];
     }
     Graffiti.paint(mesh,objects);
@@ -519,7 +538,7 @@ const Split = (() => {
     return mesh;
   }
   const crane=Dalmatia.craneAt(objects.find(o=>o.type==="hotelMarjan"));
-  return {crane,width,height,west,north,rows,objects,hydrants,setTiles,restoreTiles,mooredHulls,tile,walkable,canTravel,standingPoint,route,roomAt,start,sites,mapColors,build,get drawSea(){return Dalmatia.drawSea;},
+  return {crane,width,height,west,north,rows,objects,hydrants,setTiles,restoreTiles,mooredHulls,tile,walkable,canTravel,standingPoint,route,roomAt,start,sites,mapColors,build,bounds,get drawSea(){return Dalmatia.drawSea;},
     cloudCornerRadius:38,
     cloudFeather:{west:25,north:9,east:9,south:6},
     cloudBody:.78,

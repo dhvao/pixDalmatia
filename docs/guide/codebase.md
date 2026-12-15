@@ -76,6 +76,8 @@ Everything that runs is in `dist/`. Each file defines one global object. The lis
 | 20b | `demolition.js` | `Demolition` | **Destructible scenery**: how each object type collapses (`kinds`), damage and crack levels per object, scorch marks, TNT charges and their fuse, the collapse plan (stump, falling pieces, ruin mesh), the falling animation (`pose`), moored ships sinking (`planSink`, `posed` cuts them at the waterline), dust, bricks, fireball and sea-spray particles, floating charges, bubbles over wrecks, the crack/scorch shade modifier, TNT and crate models | `kinds`, `bagSize`, `plan`, `pose`, `posed`, `blast`, `crash`, `crush`, `shader`, `scorchBox`, `place`, `step`, `finish`, `flush`, `reset`, `glyphs`, `clouds`, `splash`, `sunkAt`, `wetAt`, `floatFuse`, `model`, `depots` |
 | 20c | `blackhole.js` | `BlackHole` | **The Telegrin flag event**: the beacon over the flag on Marjan, the saucer, the thrown ball and its five-second fuse, the black hole (growth, pull, capture of the hero, collapse), the crater shader, and all of its art (`glyphs`, `drawGround`, `drawSky`) | `create`, `step`, `start`, `reset`, `radiusAt`, `swallows`, `pull`, `capture`, `doomed`, `note`, `shader`, `shipModel`, `look`, `glyphs`, `drawGround`, `drawSky` |
 | 21 | `wardrobe.js` | `Wardrobe` | Character editor dialog and saved appearance | `read`, `mount` |
+| 20d | `terrain.js` | `Terrain` | Bounded cache of terrain cells and spatial indices | `create`, `index`, `width`, `height` |
+| 20d.1 | `scene.js` | `Scene` | Fixed geometry, deferred models, camera and sun queries, damage | `pack` → `objectFaces`, `visible`, `casters`, `receivers` |
 | 20e | `ground.js` | `Ground` | The still ground kept at screen resolution and copied each frame; `game.js` says what goes into it | `create` → `{draw, reset, invalidate, read, margin}` |
 | 22 | `game.js` | (none) | Rendering, camera, input, HUD, minimap and chart, flight, driving, sailing control, nameplates and speech, the boss intro card, the give button and the bag panel; starts the run | — |
 
@@ -83,15 +85,8 @@ Everything that runs is in `dist/`. Each file defines one global object. The lis
 
 ## How a frame is made
 
-1. `Split.build()` (in `split.js`) returns one big mesh: ground from `Dalmatia.ground`, hills beyond the edge from `Dalmatia.hinterland`, then every placed object. Each object goes to the first art module that accepts its `type`:
-
-   ```js
-   if(!RegionalArt.draw(mesh,item) && !EastSplit.draw(mesh,item) &&
-      !Solin.draw(mesh,item) && !Details.draw(mesh,item)) Dalmatia.draw(mesh,item);
-   ```
-
-   A module's `draw` returns `true` when it drew the type. `Dalmatia.draw` is the fallback and draws nothing for unknown types.
-2. `game.js` `bakeWorld()` projects that mesh, adds sun shadows and writes depth, glyph and colour buffers. This is slow and happens once per area. The bake is progressive: the chunks in view are rasterised first and the rest in the background (`planBake`, `bakeChunk`). Anything that reads `still` outside the view must call `ensureBaked(c0,r0,c1,r1)` for the rectangle it reads (not `finishBake()`, which bakes the whole map: [architecture](../architecture.md#static-city-and-moving-figures)). The result is cached in 40 × 32-cell pages. The mesh is then kept in packed form (`packScene`) with each face's owning object (the area build records `item.faces=[from,to]`), so a crash, a blast or a collapse can re-rasterise just the rectangle it touched (`repaintScene`). See [demolition](mechanics.md#demolition-tnt-and-crashes).
+1. `Split.build({stream:true})` emits ground, hills, fixed models and recipes for objects the camera or sunlight may need later. `drawObject` uses the first art module that accepts an object's type, with `Dalmatia.draw` as the fallback. The checker uses plain `Split.build()` to expand everything and verifies each deferred object's vertices against `Split.bounds`. Update the envelope when a model grows. Keep art that depends on changing tiles or the position of another face in the fixed mesh.
+2. `bakeWorld` in `game.js` calls `Scene.pack` once per area. `item.faces=[from,to]` names a range of scene entries. Use `scene.objectFaces(index)` to get an object's original faces and stable IDs. The screen index supplies the faces in each terrain tile. The sunlight index supplies shadow casters and receivers. `prepareGround` loads the view, then assembles 40 × 32-cell glyph pages. Read off-screen cells only after calling `ensureBaked(c0,r0,c1,r1)`. A [collapse](mechanics.md#demolition-tnt-and-crashes) edits scene state and repaints just the affected cached cells. See [static city and moving figures](../architecture.md#static-city-and-moving-figures).
 3. Each frame `tick()` moves the player, enemies, traffic, boats and the camera, copies the kept ground (see [keeping frames cheap](../architecture.md#keeping-frames-cheap)), then draws the moving figures (each with its own small mesh), then the HUD and minimap.
 
 ## How the Split grid is built (order matters)

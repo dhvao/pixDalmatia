@@ -339,12 +339,12 @@ const TrogirLand=(()=>{
     {name:"Petrol Žnjan",x:208,y:-40}
   ];
   function stations({fill,place,tile,objects,sites}) {
-    let taken=[...sites];
+    const taken=sites.filter(s=>s.bounds).map(s=>s.bounds);
     const natural=new Set(["pine","olive","cypress","tamarisk","forest","agave","poplar","willow","karstWall","oleander","shoreRocks"]);
     const solid=new Map(), K=(x,y)=>y*4000+x;
     for(const o of objects) if(!natural.has(o.type)) for(let j=0;j<o.d;j++) for(let i=0;i<o.w;i++) solid.set(K(o.x+i,o.y+j),1);
-    const free=(x,y,w,d)=>{
-      for(const t of taken) if(t.bounds && x-4<t.bounds[2] && x+w+4>t.bounds[0] && y-4<t.bounds[3] && y+d+4>t.bounds[1]) return false;
+    const free=(x,y,w,d,nearby)=>{
+      for(const t of nearby) if(x-4<t[2] && x+w+4>t[0] && y-4<t[3] && y+d+4>t[1]) return false;
       for(let j=-1;j<d+1;j++) for(let i=-1;i<w+1;i++) {
         const c=tile(x+i,y+j), inner=i>=0 && j>=0 && i<w && j<d;
         if(solid.has(K(x+i,y+j))) return false;
@@ -359,11 +359,13 @@ const TrogirLand=(()=>{
       return null;
     };
     let placed=0;
+    const radius=110, pad=radius+13+4;
     for(const st of STATIONS) {
+      const nearby=taken.filter(([l,t,r,b])=>l<st.x+pad && r>st.x-pad && t<st.y+pad && b>st.y-pad);
       let found=null;
-      for(let r=0;r<110 && !found;r+=2) for(let a=0;a<Math.max(1,r*3) && !found;a++) {
+      for(let r=0;r<radius && !found;r+=2) for(let a=0;a<Math.max(1,r*3) && !found;a++) {
         const t=a/Math.max(1,r*3)*Math.PI*2, x=Math.round(st.x+Math.cos(t)*r), y=Math.round(st.y+Math.sin(t)*r*.7);
-        if(free(x,y,13,11)) { const rd=roadNear(x,y,13,11); if(rd) found={x,y,rd}; }
+        if(free(x,y,13,11,nearby)) { const rd=roadNear(x,y,13,11); if(rd) found={x,y,rd}; }
       }
       if(!found) continue;
       const {x,y,rd}=found;
@@ -374,7 +376,7 @@ const TrogirLand=(()=>{
         const [bx,by,rx,ry]=rd, dx=Math.sign(rx-bx), dy=Math.sign(ry-by);
         for(let cx=bx,cy=by,n=0;(cx!==rx || cy!==ry) && n<6;cx+=dx,cy+=dy,n++) for(let o=0;o<2;o++) if("gbtae".includes(tile(cx+(dy?o:0),cy+(dx?o:0)))) fill(cx+(dy?o:0),cy+(dx?o:0),1,1,"v");
       }
-      taken=[...taken,{bounds:[x-1,y-1,x+14,y+12]}];
+      taken.push([x-1,y-1,x+14,y+12]);
       stationSites.push({name:st.name,title:st.name+" · Petrol station",approach:[rd[0],rd[1]],bounds:[x-1,y-1,x+14,y+12]});
       placed++;
     }

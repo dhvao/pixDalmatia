@@ -486,9 +486,10 @@ const Sailing=(()=>{
     const water=(x,y)=>sea(x,y) && !reefNear(x+.5,y+.5,.45);
     // A summed-area table gives both hulls a clearance mask, including room to turn.
     const stride=width+1, blocked=new Uint32Array(stride*(height+1));
-    // Rebuilt when a moored hull goes down and frees its water (`refresh`).
-    function survey() {
-      for(let y=0;y<height;y++) for(let x=0;x<width;x++) {
+    // A prefix sum can only change south-east of the edited cells. The
+    // liner starts near that corner, so stamping it needs only a small patch.
+    function survey(x0=west,y0=north) {
+      for(let y=y0-north;y<height;y++) for(let x=x0-west;x<width;x++) {
         const k=(y+1)*stride+x+1;
         blocked[k]=Number(!water(west+x,north+y))+blocked[k-1]+blocked[k-stride]-blocked[k-stride-1];
       }

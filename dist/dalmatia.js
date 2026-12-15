@@ -31,21 +31,24 @@ const Dalmatia = (() => {
   function ground(mesh,rows,west,north,{shoreline=true}={}) {
     const height=rows.length,width=rows[0].length;
     const wet=(x,y)=>(rows[y]?.[x]??"~")==="~";
-    const coast=new Map(), stride=width+1;
+    const coast=new Map(), stride=width+1, edgeCells=new Uint8Array(stride*(height+1));
     // Move shared corners on natural shores towards the local contour.
     // Each adjoining top and both ends of the tidal shelf use the same vertex.
     if(shoreline) for(let y=0;y<=height;y++) for(let x=0;x<=width;x++) {
-      const cells=[rows[y-1]?.[x-1],rows[y-1]?.[x],rows[y]?.[x],rows[y]?.[x-1]];
-      const dry=cells.filter(c=>c && c!=="~");
-      if(!dry.length || dry.length===4 || dry.some(c=>!"egab".includes(c))) continue;
+      const a=rows[y-1]?.[x-1], b=rows[y-1]?.[x], c=rows[y]?.[x], d=rows[y]?.[x-1];
+      const nw=Number(!a || a==="~"), ne=Number(!b || b==="~"), se=Number(!c || c==="~"), sw=Number(!d || d==="~");
+      const dry=4-nw-ne-se-sw;
+      if(!dry || dry===4) continue;
+      if([a,b,c,d].some(code=>code && code!=="~" && !"egab".includes(code))) continue;
       // The east boundary continues into the mainland scenery.
       if(x===width) continue;
-      const [nw,ne,se,sw]=cells.map(c=>Number(!c || c==="~"));
       const dx=ne+se-nw-sw,dy=se+sw-ne-nw,len=Math.hypot(dx,dy);
       if(!len) continue;
       const nx=dx/len,ny=dy/len;
-      const inset=dry.length===1?-.37:dry.length===3?.37:0;
-      coast.set(y*stride+x,{x:west+x+nx*inset,y:north+y+ny*inset,nx,ny});
+      const inset=dry===1?-.37:dry===3?.37:0;
+      const id=y*stride+x;
+      edgeCells[id]=edgeCells[id-1]=edgeCells[id-stride]=edgeCells[id-stride-1]=1;
+      coast.set(id,{x:west+x+nx*inset,y:north+y+ny*inset,nx,ny});
     }
     const rim=mat([179,182,153],"earth"), shallows=mat([82,163,164],"adriatic");
     function nodes(x,y) {
@@ -55,14 +58,13 @@ const Dalmatia = (() => {
     for(let y=0;y<height;y++) for(let x=0;x<width;) {
       const code=rows[y][x];
       if(code==="~") {x++;continue;}
-      const corners=nodes(x,y);
-      if(!corners.some(Boolean)) {
+      if(!edgeCells[y*stride+x]) {
         let end=x+1;
-        while(end<width && rows[y][end]===code && !nodes(end,y).some(Boolean)) end++;
+        while(end<width && rows[y][end]===code && !edgeCells[y*stride+end]) end++;
         box(mesh,west+(end+x)/2,north+y+.5,-.32,end-x,1,.37,paving[code]);
         x=end; continue;
       }
-      const offsets=[[0,0],[1,0],[1,1],[0,1]];
+      const corners=nodes(x,y), offsets=[[0,0],[1,0],[1,1],[0,1]];
       const top=corners.map((p,i)=>p?[p.x,p.y,.05]:[west+x+offsets[i][0],north+y+offsets[i][1],.05]);
       surface(mesh,top,paving[code]);
       const water=[wet(x,y-1),wet(x+1,y),wet(x,y+1),wet(x-1,y)];
@@ -112,9 +114,10 @@ const Dalmatia = (() => {
     // or east, the sides the camera sees), a short winding path leads from the
     // door across the grass to the nearest paving, with a pad at the doorstep.
     const claimed=new Set(), isBuilding=(x,y)=>(rows[y]?.[x]||"~")==="h";
+    const directions=[[0,-1,0,1],[-1,0,1,0]];
     for(let y=1;y<height-1;y++) for(let x=1;x<width-1;x++) {
-      if(!grass(x,y)) continue;
-      for(const [bx,by,dx,dy] of [[0,-1,0,1],[-1,0,1,0]]) {
+      if(!grass(x,y) || !(isBuilding(x-1,y) || isBuilding(x,y-1))) continue;
+      for(const [bx,by,dx,dy] of directions) {
         if(!isBuilding(x+bx,y+by)) continue;
         if(World.noise(x,y,83)>.6) continue;
         let n=0, cx=x, cy=y;
@@ -138,15 +141,21 @@ const Dalmatia = (() => {
         claimed.add(key);
       }
     }
+    // Visit large hillsides without allocating a pair of coordinates for
+    // each tile. Only lawns of 400 tiles or fewer can have a path.
+    const stack=[], neighbours=[[1,0],[-1,0],[0,1],[0,-1]];
     for(let y0=0;y0<height;y0++) for(let x0=0;x0<width;x0++) {
-      if(seen[y0*width+x0]||!grass(x0,y0)) continue;
-      const tiles=[], stack=[[x0,y0]]; seen[y0*width+x0]=1;
+      const origin=y0*width+x0;
+      if(seen[origin] || !grass(x0,y0)) continue;
+      const tiles=[];
+      stack.push(origin); seen[origin]=1;
       while(stack.length) {
-        const [x,y]=stack.pop(); tiles.push([x,y]);
-        for(const [i,j] of [[1,0],[-1,0],[0,1],[0,-1]]) {
-          const nx=x+i, ny=y+j;
-          if(nx<0||ny<0||nx>=width||ny>=height||seen[ny*width+nx]||!grass(nx,ny)) continue;
-          seen[ny*width+nx]=1; stack.push([nx,ny]);
+        const id=stack.pop(), x=id%width, y=Math.floor(id/width);
+        if(tiles.length<=400) tiles.push([x,y]);
+        for(const [i,j] of neighbours) {
+          const nx=x+i, ny=y+j, next=ny*width+nx;
+          if(nx<0||ny<0||nx>=width||ny>=height||seen[next]||!grass(nx,ny)) continue;
+          seen[next]=1; stack.push(next);
         }
       }
       if(tiles.length<16 || tiles.length>400) continue;
@@ -197,54 +206,65 @@ const Dalmatia = (() => {
 
   // Bake mid-afternoon shadows in sun space during the static terrain bake.
   // Each sample stores the highest surface along one sunlight ray.
-  function sunShadows(mesh,width,height,west,north) {
+  function sunShadows(casters,width,height,west,north) {
     const density=5,pad=9,cols=(width+pad*2)*density,rows=(height+pad*2)*density;
-    const tops=new Float32Array(cols*rows).fill(-Infinity);
     const u=(x,z)=>(pad+x-west+.72*z)*density, v=(y,z)=>(pad+y-north-.36*z)*density;
-    // `clip` limits the fill to a window of samples (used by redo below).
-    let clip=null;
+    // One extra row and column supply the neighbours for bilinear sampling.
+    // Keep all triangle arithmetic in the original, global sample coordinates.
+    const size=64, stride=size+1, across=Math.ceil(cols/size);
+    const blocks=new Map();
+    let x0,y0,tops,current=-1;
     function triangle(a,b,c) {
       const dx=b[0]-a[0],dy=b[1]-a[1],ex=c[0]-a[0],ey=c[1]-a[1];
       const det=dx*ey-dy*ex;
       if (Math.abs(det)<.001) return;
-      const left=Math.max(clip?clip[0]:0,Math.ceil(Math.min(a[0],b[0],c[0])-.5));
-      const right=Math.min(clip?clip[2]:cols-1,Math.floor(Math.max(a[0],b[0],c[0])-.5));
-      const top=Math.max(clip?clip[1]:0,Math.ceil(Math.min(a[1],b[1],c[1])-.5));
-      const bottom=Math.min(clip?clip[3]:rows-1,Math.floor(Math.max(a[1],b[1],c[1])-.5));
+      const left=Math.max(x0,Math.ceil(Math.min(a[0],b[0],c[0])-.5));
+      const right=Math.min(x0+size,Math.floor(Math.max(a[0],b[0],c[0])-.5));
+      const top=Math.max(y0,Math.ceil(Math.min(a[1],b[1],c[1])-.5));
+      const bottom=Math.min(y0+size,Math.floor(Math.max(a[1],b[1],c[1])-.5));
       for (let j=top;j<=bottom;j++) for (let i=left;i<=right;i++) {
         const px=i+.5-a[0],py=j+.5-a[1];
         const wb=(px*ey-py*ex)/det,wc=(dx*py-dy*px)/det;
         if (wb<0 || wc<0 || wb+wc>1) continue;
-        const z=a[2]+wb*(b[2]-a[2])+wc*(c[2]-a[2]),index=j*cols+i;
+        const z=a[2]+wb*(b[2]-a[2])+wc*(c[2]-a[2]),index=(j-y0)*stride+i-x0;
         if (z>tops[index]) tops[index]=z;
       }
     }
-    function cast(faces) {
-      for (const {vertices} of faces) {
-        if (vertices.every(p=>p[2]<.24)) continue;
+    function load(bx,by,id) {
+      current=id;
+      tops=blocks.get(id);
+      if(tops) {
+        blocks.delete(id); blocks.set(id,tops);
+        return;
+      }
+      x0=bx*size; y0=by*size;
+      tops=new Float32Array(stride*stride).fill(-Infinity);
+      const faces=casters(x0/density+west-pad,y0/density+north-pad,
+        (x0+stride)/density+west-pad,(y0+stride)/density+north-pad);
+      for(const {vertices} of faces) {
+        if(vertices.every(p=>p[2]<.24)) continue;
         const [a,b,c,d]=vertices.map(([x,y,z])=>[u(x,z),v(y,z),z]);
         triangle(a,b,c); triangle(a,c,d);
       }
+      blocks.set(id,tops);
+      if(blocks.size>256) blocks.delete(blocks.keys().next().value);
     }
-    cast(mesh);
     const sample=(x,y,z)=>{
       const sx=u(x,z)-.5,sy=v(y,z)-.5,ix=Math.floor(sx),iy=Math.floor(sy);
-      if (ix<0 || iy<0 || ix+1>=cols || iy+1>=rows) return 0;
-      const ax=sx-ix,ay=sy-iy,i=ix+iy*cols,h=z+.23;
+      if(ix<0 || iy<0 || ix+1>=cols || iy+1>=rows) return 0;
+      const bx=Math.floor(ix/size), by=Math.floor(iy/size), id=by*across+bx;
+      if(id!==current) load(bx,by,id);
+      const ax=sx-ix,ay=sy-iy,i=ix%size+iy%size*stride,h=z+.23;
       return (1-ay)*((1-ax)*(tops[i]>h)+ax*(tops[i+1]>h))+
-        ay*((1-ax)*(tops[i+cols]>h)+ax*(tops[i+cols+1]>h));
+        ay*((1-ax)*(tops[i+stride]>h)+ax*(tops[i+stride+1]>h));
     };
-    // Recompute one window of the height field after scenery changes
-    // (demolition.js). The window is in sun space: x+.72z by y-.36z, in tiles.
-    // `faces` must be every surface that can cast into that window.
-    sample.redo=(faces,x0,y0,x1,y1)=>{
-      clip=[Math.max(0,Math.floor(u(x0,0))),Math.max(0,Math.floor(v(y0,0))),
-        Math.min(cols-1,Math.ceil(u(x1,0))),Math.min(rows-1,Math.ceil(v(y1,0)))];
-      if (clip[2]<clip[0] || clip[3]<clip[1]) { clip=null; return; }
-      for (let j=clip[1];j<=clip[3];j++) tops.fill(-Infinity,j*cols+clip[0],j*cols+clip[2]+1);
-      cast(faces);
-      clip=null;
+    sample.invalidate=(s0,t0,s1,t1)=>{
+      const left=Math.max(0,Math.floor((u(s0,0)-1)/size)), right=Math.min(across-1,Math.floor(u(s1,0)/size));
+      for(let by=Math.max(0,Math.floor((v(t0,0)-1)/size));by<=Math.floor(v(t1,0)/size);by++)
+        for(let bx=left;bx<=right;bx++) blocks.delete(by*across+bx);
+      current=-1;
     };
+    sample.clear=()=>{ blocks.clear(); current=-1; tops=null; };
     return sample;
   }
 

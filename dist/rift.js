@@ -139,20 +139,20 @@ const Rift=(()=>{
   // buffers: roofs and towers go near black, the streets a violet dusk, and the
   // whole of it thins away with distance from the wall.
   function silhouette(picture,cells,wall,unit) {
-    const {still,columns,left,top,cellX,cellY}=picture, {c0,r0,c1,r1}=cells;
+    const {still,left,top,cellX,cellY}=picture, {c0,r0,c1,r1}=cells;
     const w=c1-c0+1, h=r1-r0+1;
     const canvas=document.createElement("canvas");
     canvas.width=w; canvas.height=h;
     const g=canvas.getContext("2d",{willReadFrequently:true}), image=g.createImageData(w,h), data=image.data;
     const above=new Float32Array(w);
     for(let row=0;row<h;row++) for(let col=0;col<w;col++) {
-      const i=(r0+row)*columns+c0+col;
-      if(!still.glyphs[i]) { above[col]=0; continue; }
-      const u=((c0+col+.5)*cellX+left)/unit, v=((r0+row+.5)*cellY+top)/unit, depth=still.depth[i];
+      const word=still.ink(c0+col,r0+row);
+      if(!word) { above[col]=0; continue; }
+      const u=((c0+col+.5)*cellX+left)/unit, v=((r0+row+.5)*cellY+top)/unit, depth=still.depthAt(c0+col,r0+row);
       const forward=v*slope+depth*rise, z=depth*slope-v*rise;
       const x=u*axisX+forward*axisY, y=forward*axisX-u*axisY;
       const off=Math.max(wall.x0-x,x-wall.x1,wall.y0-y,y-wall.y1,0);
-      const ink=still.colors[i], light=((ink>>16)*.3+(ink>>8&255)*.59+(ink&255)*.11)/255;
+      const ink=word>>>8, light=((ink>>16)*.3+(ink>>8&255)*.59+(ink&255)*.11)/255;
       // A building's upper edge keeps a faint rim so its outline reads.
       const rim=z>.5 && above[col]<z-.7, tall=z>.45;
       above[col]=z;

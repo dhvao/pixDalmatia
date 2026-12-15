@@ -50,7 +50,7 @@ def check(page, name):
 
 
 def zoom(page, steps):
-    page.mouse.move(600, 400)
+    page.locator("#dungeon").hover()
     for _ in range(abs(steps)):
         page.mouse.wheel(0, 100 if steps > 0 else -100)
         page.wait_for_timeout(80)

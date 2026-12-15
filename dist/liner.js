@@ -526,10 +526,13 @@ const Liner=(()=>{
   function create(kit) {
     const {project,raster,buffer,unit,world,glyphStamp,copyStamp,stampW,stampH,sign,blob,rgbOf,visible}=kit;
     const state={hits:0,scars:[],sinking:0,gone:false};
-    const images=[null,null];
+    const images=[null,null], pending=[null,null];
     let clock=0, waveAt=0, boomAt=0;
 
-    function rasterise(mesh) {
+    // The two large hull pictures are built in small batches on approach.
+    // Keep one depth test across batches and upload only a few rows at a time.
+    function* rasterise(side) {
+      const mesh=half(side,state.scars);
       let u0=Infinity,u1=-Infinity,v0=Infinity,v1=-Infinity;
       for(const f of mesh) for(const p of f.vertices) {
         const [u,v]=project(...p);
@@ -539,19 +542,48 @@ const Liner=(()=>{
       const columns=Math.ceil(u1/world.cellX)-c0+2, rows=Math.ceil(v1/world.cellY)-r0+2;
       const grid={cellX:world.cellX,cellY:world.cellY,columns,rows};
       const pixels=buffer(grid), ox=c0*world.cellX, oy=r0*world.cellY;
-      raster(pixels,mesh,grid,(x,y,z)=>{ const [u,v,d]=project(x,y,z); return [u-ox,v-oy,d]; });
+      const local=(x,y,z)=>{ const [u,v,d]=project(x,y,z); return [u-ox,v-oy,d]; };
+      pending[side].box={ox,oy,w:columns*world.cellX,h:rows*world.cellY};
+      yield;
+      for(let i=0;i<mesh.length;i+=256) {
+        raster(pixels,mesh.slice(i,i+256),grid,local);
+        yield;
+      }
       const image=document.createElement("canvas");
       image.width=columns*stampW; image.height=rows*stampH;
-      const g=image.getContext("2d",{willReadFrequently:true}), data=g.createImageData(image.width,image.height);
+      const g=image.getContext("2d",{willReadFrequently:true}), data=g.createImageData(image.width,8*stampH);
       const rgba=new Uint32Array(data.data.buffer);
-      for(let i=0;i<pixels.glyphs.length;i++) if(pixels.glyphs[i])
-        copyStamp(rgba,Math.floor(i/columns)*stampH*image.width+(i%columns)*stampW,image.width,
-          glyphStamp(pixels.glyphs[i],pixels.colors[i],"terrain"));
-      g.putImageData(data,0,0);
+      for(let row=0;row<rows;row+=8) {
+        rgba.fill(0);
+        const start=row*columns, end=Math.min(row+8,rows)*columns;
+        for(let i=start;i<end;i++) if(pixels.glyphs[i])
+          copyStamp(rgba,Math.floor((i-start)/columns)*stampH*image.width+(i%columns)*stampW,image.width,
+            glyphStamp(pixels.glyphs[i],pixels.colors[i],"terrain"));
+        g.putImageData(data,0,row*stampH);
+        yield;
+      }
       return {image,c0,r0,columns,rows,depth:pixels.depth,glyphs:pixels.glyphs,
         ox,oy,width:columns*world.cellX,height:rows*world.cellY};
     }
-    const picture=side=>images[side] ??= rasterise(half(side,state.scars));
+    function discard(side) { images[side]=pending[side]=null; }
+    function prepare() {
+      const end=performance.now()+2, {u0,v0,u1,v1}=kit.viewBounds();
+      for(let side=0;side<2;side++) {
+        if(images[side]) continue;
+        const job=pending[side] ??= {steps:rasterise(side)};
+        if(!job.box) job.steps.next();
+        const {ox,oy,w,h}=job.box;
+        // A jump straight to the ship needs the visible half immediately.
+        const needed=state.sinking || ox<=u1 && ox+w>=u0 && oy<=v1 && oy+h>=v0;
+        while(needed || performance.now()<end) {
+          const step=job.steps.next();
+          if(!step.done) continue;
+          images[side]=step.value;
+          pending[side]=null;
+          break;
+        }
+      }
+    }
     // Her depth at a world cell, so that figures pass behind the cabins.
     function depthAt(col,row) {
       if(state.gone || state.sinking>3) return -Infinity;
@@ -602,15 +634,15 @@ const Liner=(()=>{
       const u=Math.max(2,Math.min(LENGTH-3,x-X)), v=Math.max(north(u)+.5,Math.min(south(u)-.5,y-Y));
       state.scars.push({u,v,z}); state.hits++;
       // Only a half the scorch reaches needs painting again.
-      if(u<MID+8) images[0]=null;
-      if(u>MID-8) images[1]=null;
+      if(u<MID+8) discard(0);
+      if(u>MID-8) discard(1);
       if(state.hits<HITS) return "hit";
       state.sinking=.001;
       return "sinking";
     }
     function reset() {
       Object.assign(state,{hits:0,scars:[],sinking:0,gone:false});
-      images[0]=images[1]=null;
+      discard(0); discard(1);
     }
     // Returns "gone" on the step she disappears under. `boom` and `ripple` are
     // game.js effects.
@@ -631,13 +663,16 @@ const Liner=(()=>{
       return null;
     }
 
-    const onScreen=()=>visible(X+MID,Y+BEAM/2,MID+30);
+    const onScreen=()=>visible(X+MID,Y+BEAM/2,state.sinking?MID+30:MID+9);
     // Fire, smoke, gulls, flags, lamps and foam: glyphs over the scene, laid
     // down before game.js draws its overlay.
     function glyphs(time,calm) {
       clock=time;
-      if(!onScreen()) return;
-      if(!state.gone) { picture(0); picture(1); }
+      if(!onScreen()) {
+        if(!visible(X+MID,Y+BEAM/2,MID+35)) { discard(0); discard(1); }
+        return;
+      }
+      if(!state.gone) prepare();
       const t=calm?0:time;
       const puff=(u,v,z,r,seed,flame,fade=0)=>blob(X+u,Y+v,z,r,seed,(d,n)=>{
         if(n<d*d*.75+fade) return null;
@@ -749,7 +784,7 @@ const Liner=(()=>{
 
     // One half going down: tipped about the break, cut off at the waterline.
     function wreckHalf(ctx,side,t,calm) {
-      const L=picture(side);
+      const L=images[side];
       const k=Math.max(0,Math.min(1,(t-3)/(SINK-4)));
       const tip=(side?-1:1)*(calm?.16:.42)*Math.min(1,k*2.2);
       const down=Math.pow(k,1.7)*62, jolt=calm?0:Math.sin(t*31+side)*3*(t<5?1:.3);
@@ -804,7 +839,7 @@ const Liner=(()=>{
         if(t>3) { wreckHalf(ctx,0,t,calm); wreckHalf(ctx,1,t,calm); }
         else {
           const jolt=t && !calm?Math.sin(t*40)*3:0;
-          for(const side of [0,1]) { const L=picture(side); ctx.drawImage(L.image,L.ox+jolt,L.oy,L.width,L.height); }
+          for(const L of images) if(L) ctx.drawImage(L.image,L.ox+jolt,L.oy,L.width,L.height);
         }
       }
       if(t) flotsam(ctx,calm);

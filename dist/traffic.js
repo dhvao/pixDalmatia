@@ -423,6 +423,8 @@ const Traffic=(()=>{
     });
     const routeSignals=routes.map(({line})=>signals.filter(signal=>signal.line===line));
     const vehicles=routes.map(({vehicle,length,width,speed,lights,paint},i)=>({vehicle,length,width,speed,lights,paint:paint ?? i}));
+    // Queue spacing only depends on the other vehicles sharing this loop.
+    const peers=tracks.map((track,i)=>vehicles.filter((v,j)=>j!==i && tracks[j]===track));
     const impacts=[];
     function restart(v,i) {
       Object.assign(v,healthy(),tracks[i].pose(routes[i].start),{
@@ -482,11 +484,11 @@ const Traffic=(()=>{
     function spacing(v,i) {
       const course=tracks[i];
       let count=1, gap=Infinity;
-      vehicles.forEach((o,j)=>{
-        if(j===i || o.wrecked || tracks[j]!==course) return;
+      for(const o of peers[i]) {
+        if(o.wrecked) continue;
         count++;
         gap=Math.min(gap,(o.distance-v.distance+course.length)%course.length-(o.length+v.length)/2);
-      });
+      }
       return count<2?1:Math.max(.55,Math.min(1,gap/(course.length/count*.75)));
     }
     // Stuck for good and out of sight: carry on from a clear stretch of the loop.
@@ -536,7 +538,7 @@ const Traffic=(()=>{
             return !others.some(o=>overlap(body,o));
           });
           if(clear) { v.passing=false; want=0; }
-        } else {
+        } else if(others.length) {
           for(let a=.6;a<=7;a+=.8) {
             const body=probe(v,placed(course,start+a,0));
             const other=others.find(o=>overlap(body,o));

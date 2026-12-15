@@ -144,7 +144,8 @@ const Graffiti=(()=>{
   // building's own slice of the mesh, so they come down with it.
   function paint(mesh,objects) {
     const added=new Map();
-    const slice=o=>mesh.slice(o.faces[0],o.faces[1]);
+    const slice=o=>mesh[o.faces[0]]?.build && o.faces[0]<o.faces[1]
+      ? mesh[o.faces[0]].build() : mesh.slice(o.faces[0],o.faces[1]);
     for(const item of objects) {
       if(!walls.has(item.type) || noise(item.x,item.y,901)>.8) continue;
       const nearby=()=>objects.filter(o=>o.x<item.x+item.w+9 && o.x+o.w>item.x-1 &&
@@ -159,6 +160,9 @@ const Graffiti=(()=>{
       const from=mesh.length;
       for(let i=item.faces[0];i<item.faces[1];i++) mesh.push(old[i]);
       for(const face of added.get(item) ?? []) mesh.push(face);
+      // The added faces shift the swimmers behind earlier tagged buildings.
+      const offset=from-item.faces[0];
+      for(const person of item.people ?? []) { person.from+=offset; person.to+=offset; }
       item.faces=[from,mesh.length];
     }
   }

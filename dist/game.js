@@ -33,8 +33,6 @@
   const bakedAreas=new Map();
   const terrainPages = new Map();
   const pageColumns=40, pageRows=32;
-  const overviewPageSize=512;
-  let terrainOverview;
   const cameraButton = document.querySelector("#camera-lock");
   const mapHelp = document.querySelector("#map-help");
   const camera = { locked:true, x:area.start.x, y:area.start.y };
@@ -239,12 +237,11 @@
     return { x: u*axisX+v*axisY, y: -u*axisY+v*axisX };
   }
 
-  function buffer(grid,lazyDepth=false) {
+  function buffer(grid) {
     const size = grid.columns * grid.rows, depth=new Float32Array(size);
-    if(!lazyDepth) depth.fill(-Infinity);
+    depth.fill(-Infinity);
     return {depth,glyphs:new Uint8Array(size),colors:new Uint32Array(size)};
   }
-  const bakedDepth=index=>still.glyphs[index]?still.depth[index]:-Infinity;
 
   function color(r, g, b) {
     return Math.min(255, Math.max(0, r)) << 16 |
@@ -265,7 +262,7 @@
     const x = col * world.cellX;
     const y = row * world.cellY;
     const [ink, tint] = styles(rgb);
-    if (still.glyphs[index]) {
+    if (still.ink(col,row)) {
       if (!paper.has(rgb)) {
         const [r,g,b]=[rgb>>16,rgb>>8&255,rgb&255];
         const [red,green,blue,rBias,gBias,bBias]=area.paperTone;
@@ -499,9 +496,10 @@
       windowTriangle(k, a, c, d, va, vc, vd, grid, clip);
     }
     const { depth: depths, face: faces, x: xs, y: ys, z: zs } = region;
-    const { columns } = grid, td = target.depth, tg = target.glyphs, tc = target.colors;
+    const td=target.depth, ink=target.ink;
     for (let row = 0; row < height; row++) {
-      const base = row * width, out = (clip.r0 + row) * columns + clip.c0;
+      const base=row*width, out=(clip.r0+row-target.y)*Terrain.width+clip.c0-target.x;
+      ink.fill(0,out,out+width);
       for (let col = 0; col < width; col++) {
         const k = faces[base + col];
         if (k < 0) continue;
@@ -509,8 +507,7 @@
         let packed = shade(px, py, pz, mesh[k]);
         if (shadeModifier) packed = shadeModifier(packed, px, py, pz, mesh[k]);
         td[out + col] = depths[base + col];
-        tg[out + col] = packed & 255;
-        tc[out + col] = packed >>> 8;
+        ink[out + col] = packed;
       }
     }
   }
@@ -543,9 +540,12 @@
   }
 
   function loadWorld() {
+    still?.trim(0);
+    scene?.clearCache();
+    scene?.shadows?.clear();
     const saved=bakedAreas.get(area);
     if(saved) {
-      ({left,top,still,terrainOverview,scene,bake}=saved);
+      ({left,top,still,scene}=saved);
       Object.assign(world,saved.dimensions);
     } else bakeWorld();
     overlay.clear();
@@ -555,188 +555,59 @@
     forgetGround();
     mapCache=null;
     restoreScene();
-    scheduleBake();
   }
 
   function bakeWorld() {
-    const geometry=area.build();
+    const geometry=area.build({stream:true});
     Lamps.install(area,geometry);
     left=Infinity; top=Infinity;
     let right=-Infinity, bottom=-Infinity;
-    for (const face of geometry) {
-      for (const [x,y,z] of face.vertices) {
-        const u = (x*axisX - y*axisY)*unit;
-        const v = ((x*axisY + y*axisX)*slope - z*rise)*unit;
-        left = Math.min(u,left); right = Math.max(u,right);
-        top = Math.min(v,top); bottom = Math.max(v,bottom);
+    function include(vertices) {
+      for(const [x,y,z] of vertices) {
+        const u=(x*axisX-y*axisY)*unit, v=((x*axisY+y*axisX)*slope-z*rise)*unit;
+        left=Math.min(u,left); right=Math.max(u,right);
+        top=Math.min(v,top); bottom=Math.max(v,bottom);
       }
     }
-    left -= unit; top -= unit;
-    world.columns = Math.ceil((right+unit-left)/world.cellX);
-    world.rows = Math.ceil((bottom+unit-top)/world.cellY);
-    still=buffer(world,true);
-    const shadows=area.sunShadows?.(geometry);
+    for(const face of geometry) if(!face.extent) include(face.vertices);
+    // Only an object at the outer rim could change the global pixel origin.
+    for(const entry of geometry) if(entry.extent) {
+      const {x0,x1,y0,y1,z0,z1}=entry.extent;
+      if((x0*axisX-y1*axisY)*unit<left || (x1*axisX-y0*axisY)*unit>right ||
+         ((x0*axisY+y0*axisX)*slope-z1*rise)*unit<top || ((x1*axisY+y1*axisX)*slope-z0*rise)*unit>bottom)
+        for(const face of entry.build()) include(face.vertices);
+    }
+    left-=unit; top-=unit;
+    world.columns=Math.ceil((right+unit-left)/world.cellX);
+    world.rows=Math.ceil((bottom+unit-top)/world.cellY);
     const packStart=performance.now();
-    scene=packScene(geometry);
-    scene.shadows=shadows;
+    scene=Scene.pack(area,geometry,world,project,measure);
+    scene.shadows=area.sunShadows?.(scene.casters);
+    if(area===Split) scene.swimmers=Split.objects.flatMap(o=>o.people ?? []);
     demolitionStats.pack=performance.now()-packStart;
-    terrainOverview=new Map();
-    // The scene is rasterised chunk by chunk (see bakeChunk) instead of all at once.
-    bake=planBake(scene,shadows);
-    bakedAreas.set(area,{left,top,still,terrainOverview,scene,bake,dimensions:{columns:world.columns,rows:world.rows}});
-    const packed=scene;
-    Demolition.attach(area,index=>objectFaces(packed,index));
+    still=Terrain.create(world,bakeChunk);
+    bakedAreas.set(area,{left,top,still,scene,dimensions:{columns:world.columns,rows:world.rows}});
+    Demolition.attach(area,scene.objectFaces);
   }
 
-  // ---------------------------------------------------------------------------
-  // Progressive bake. Rasterising a whole city takes seconds, so the baked
-  // buffer is filled in chunks of bakePages × bakePages terrain pages: the
-  // chunks in view are baked before they are drawn and the rest nearest-first
-  // when the browser is idle. Each chunk rasterises, in their original order,
-  // only the faces whose cell box reaches it, clipped to the chunk. Every cell
-  // is solved on its own (see triangle), so the result is identical to a single
-  // full raster. Anything that reads or rewrites cells beyond the view calls
-  // finishBake first.
-  const bakePages=4;
-  let bake=null;
-  // The face lists are made from the packed scene's cell boxes. The face objects
-  // the area built are not kept: a chunk is rasterised from the packed arrays
-  // (see bakeChunk), so the city's mesh is garbage as soon as it is packed.
-  function planBake(packed,shadows) {
-    const box=packed.box;
-    const w=pageColumns*bakePages, h=pageRows*bakePages;
-    const across=Math.ceil(world.columns/w), down=Math.ceil(world.rows/h), chunks=across*down;
-    // Face lists per chunk, in face order, packed as offsets into one array.
-    const counts=new Int32Array(chunks+1), n=packed.n;
-    const range=i=>{
-      const j=i*4, c0=Math.max(0,box[j]), r0=Math.max(0,box[j+1]);
-      const c1=Math.min(world.columns-1,box[j+2]), r1=Math.min(world.rows-1,box[j+3]);
-      return c1<c0 || r1<r0 ? null : [Math.floor(c0/w),Math.floor(r0/h),Math.floor(c1/w),Math.floor(r1/h)];
-    };
-    for (let i=0;i<n;i++) {
-      const r=range(i);
-      if (r) for (let y=r[1];y<=r[3];y++) for (let x=r[0];x<=r[2];x++) counts[y*across+x+1]++;
+  // First draw, a return after eviction and a local edit use the same faces,
+  // lighting and damage. Empty stretches of sea need no backing arrays.
+  function bakeChunk(tile,clip) {
+    const list=scene.visible(clip);
+    if(!tile.ink) {
+      if(!list.length) return 0;
+      tile.ink=new Uint32Array(Terrain.width*Terrain.height);
+      tile.depth=new Float32Array(tile.ink.length);
     }
-    for (let k=0;k<chunks;k++) counts[k+1]+=counts[k];
-    const faces=new Int32Array(counts[chunks]), fill=counts.slice(0,chunks);
-    for (let i=0;i<n;i++) {
-      const r=range(i);
-      if (r) for (let y=r[1];y<=r[3];y++) for (let x=r[0];x<=r[2];x++) faces[fill[y*across+x]++]=i;
-    }
-    const done=new Uint8Array(chunks);
-    let left=0;
-    for(let i=0;i<chunks;i++) {
-      if(counts[i]===counts[i+1]) done[i]=1;
-      else left++;
-    }
-    return {scene:packed,shadows,w,h,across,down,offsets:counts,faces,done,left,order:null,cursor:0,at:null};
+    sampleSunShadow=scene.shadows;
+    shadeModifier=Demolition.shader(area);
+    if(area===Split) shadeModifier=BlackHole.shader(hole,shadeModifier);
+    rasterRegion(tile,list,world,project,clip);
+    sampleSunShadow=null; shadeModifier=null;
+    return list.length;
   }
-  // A face as `shade` and the raster read it, taken from the packed arrays.
-  function bakeFace(packed,i) {
-    const v=packed.verts, o=i*12, flags=packed.flags[i];
-    return {vertices:[[v[o],v[o+1],v[o+2]],[v[o+3],v[o+4],v[o+5]],[v[o+6],v[o+7],v[o+8]],[v[o+9],v[o+10],v[o+11]]],
-      material:packed.materials[packed.mat[i]],light:packed.light[i],upward:(flags&1)===1,edge:flags&2?"\\":"/"};
-  }
-  function bakeChunk(k) {
-    if (!bake || bake.done[k]) return;
-    const {scene:packed,w,h,across,offsets,faces}=bake;
-    const c0=k%across*w, r0=Math.floor(k/across)*h;
-    const clip={c0,r0,c1:Math.min(world.columns-1,c0+w-1),r1:Math.min(world.rows-1,r0+h-1)};
-    const list=new Array(offsets[k+1]-offsets[k]);
-    for (let f=offsets[k],n=0;f<offsets[k+1];f++,n++) list[n]=bakeFace(packed,faces[f]);
-    const saved=sampleSunShadow;
-    sampleSunShadow=bake.shadows;
-    rasterRegion(still,list,world,project,clip);
-    sampleSunShadow=saved;
-    bake.done[k]=1;
-    bake.left--;
-    patchOverview(clip);
-    // Pages cached before this chunk was baked are blank: drop them.
-    for (let py=Math.floor(r0/pageRows);py*pageRows<=clip.r1;py++) for (let px=Math.floor(c0/pageColumns);px*pageColumns<=clip.c1;px++)
-      terrainPages.delete(py*Math.ceil(world.columns/pageColumns)+px);
-    lastDraw=-Infinity;
-  }
-  // Bake every chunk that overlaps a rectangle of cells.
   function ensureBaked(c0,r0,c1,r1) {
-    if (!bake?.left) return;
-    const {w,h,across,down}=bake;
-    for (let y=Math.max(0,Math.floor(r0/h));y<=Math.min(down-1,Math.floor(r1/h));y++)
-      for (let x=Math.max(0,Math.floor(c0/w));x<=Math.min(across-1,Math.floor(c1/w));x++) bakeChunk(y*across+x);
-  }
-  function finishBake() {
-    if (bake?.left) ensureBaked(0,0,world.columns-1,world.rows-1);
-  }
-  // The packed faces whose cell boxes reach a rectangle, in face order. A chunk's
-  // list holds every face that touches it, so the lists of the chunks the
-  // rectangle covers hold every face that can reach the rectangle.
-  function facesReaching(c0,r0,c1,r1) {
-    const {w,h,across,down,offsets,faces}=bake;
-    const x0=Math.max(0,Math.floor(c0/w)), x1=Math.min(across-1,Math.floor(c1/w));
-    const y0=Math.max(0,Math.floor(r0/h)), y1=Math.min(down-1,Math.floor(r1/h));
-    let total=0;
-    for (let y=y0;y<=y1;y++) for (let x=x0;x<=x1;x++) total+=offsets[y*across+x+1]-offsets[y*across+x];
-    const all=new Int32Array(total);
-    let at=0;
-    for (let y=y0;y<=y1;y++) for (let x=x0;x<=x1;x++) {
-      const k=y*across+x;
-      all.set(faces.subarray(offsets[k],offsets[k+1]),at); at+=offsets[k+1]-offsets[k];
-    }
-    all.sort();
-    let kept=0;
-    for (let i=0;i<all.length;i++) if (i===0 || all[i]!==all[i-1]) all[kept++]=all[i];
-    return all.subarray(0,kept);
-  }
-  // Which chunk to bake next: the nearest to the middle of the view. The order
-  // is worked out once and followed until the view has moved half a chunk.
-  function nextChunk() {
-    const {w,h,across,done}=bake;
-    const cx=viewport ? (viewport.width/2-viewport.dx)/viewport.scale/world.cellX : 0;
-    const cy=viewport ? (viewport.height/2-viewport.dy)/viewport.scale/world.cellY : 0;
-    if (!bake.order || bake.cursor>=bake.order.length || Math.hypot(cx-bake.at[0],cy-bake.at[1])>w*.5) {
-      const pending=[], distance=new Float64Array(done.length);
-      for (let k=0;k<done.length;k++) {
-        if (done[k]) continue;
-        distance[k]=Math.hypot((k%across+.5)*w-cx,(Math.floor(k/across)+.5)*h-cy);
-        pending.push(k);
-      }
-      pending.sort((a,b)=>distance[a]-distance[b]);
-      bake.order=pending; bake.cursor=0; bake.at=[cx,cy];
-    }
-    while (bake.cursor<bake.order.length) {
-      const k=bake.order[bake.cursor++];
-      if (!done[k]) return k;
-    }
-    return -1;
-  }
-  // Baking is never allowed to cost a frame its time. Whatever a frame leaves
-  // over, and the browser's idle time, go to the nearest chunks first.
-  function bakeSlice(budget) {
-    const end=performance.now()+budget;
-    while (bake?.left && performance.now()<end) {
-      const k=nextChunk();
-      if (k<0) break;
-      bakeChunk(k);
-    }
-  }
-  const frameBudget=1000/60;
-  function bakeSpare(frameStarted) {
-    // Leave three milliseconds in hand, and never take more than eight.
-    const spare=frameBudget-3-(performance.now()-frameStarted);
-    if (spare>=1.5) bakeSlice(Math.min(8,spare));
-  }
-  function bakeInBackground(deadline) {
-    // A timed-out idle callback means the page never went quiet: take almost nothing.
-    bakeSlice(!deadline ? 4 : deadline.didTimeout ? 1 : Math.max(1,Math.min(12,deadline.timeRemaining()-1)));
-    scheduleBake();
-  }
-  let bakeScheduled=false;
-  function scheduleBake() {
-    if (!bake?.left || bakeScheduled) return;
-    bakeScheduled=true;
-    // The world is hidden underwater; surfacing resumes the bake from the frame loop.
-    const run=deadline=>{ bakeScheduled=false; if(!Salvage.underwater(salvage.phase)) bakeInBackground(deadline); };
-    if (window.requestIdleCallback) requestIdleCallback(run,{timeout:400});
-    else setTimeout(run,16);
+    still.ensure(c0,r0,c1,r1);
   }
 
   function terrainPage(col0,row0,cols,rows) {
@@ -745,10 +616,9 @@
     const g=page.getContext("2d",{willReadFrequently:true}), image=g.createImageData(page.width,page.height);
     const rgba=new Uint32Array(image.data.buffer);
     for (let row=0;row<rows;row++) for (let col=0;col<cols;col++) {
-      const i=(row0+row)*world.columns+col0+col;
-      if (!still.glyphs[i]) continue;
-      const ink=still.colors[i];
-      const stamp=glyphStamp(still.glyphs[i],ink,"terrain");
+      const word=still.ink(col0+col,row0+row);
+      if(!word) continue;
+      const stamp=glyphStamp(word&255,word>>>8,"terrain");
       copyStamp(rgba,row*stampH*page.width+col*stampW,page.width,stamp);
     }
     g.putImageData(image,0,0);
@@ -802,11 +672,11 @@
   }
 
   const yardView=YardView.create({project,raster,buffer,paintFigure,sceneDepth,unit,world,radarHead:Works.radarHead});
-  const liner=Liner.create({project,raster,buffer,unit,world,glyphStamp:(...a)=>glyphStamp(...a),
+  const liner=Liner.create({project,viewBounds,raster,buffer,unit,world,glyphStamp:(...a)=>glyphStamp(...a),
     copyStamp:(...a)=>copyStamp(...a),stampW:6,stampH:8,sign,blob:(...a)=>blob(...a),
     rgbOf:(r,g,b)=>rgbOf(r,g,b),visible:(x,y,m)=>onScreenAt(x,y,m)});
   // She is part of the map: walkable deck, solid to boats.
-  liner.stamp(Split); voyage.refresh();
+  liner.stamp(Split); voyage.refresh(Liner.X,Liner.Y);
   // How high the walking surface stands: heaped rubble, or the liner's deck.
   // Built-up floors: the liner's decks in Split, the terraced hill of ancient Pula.
   const floorAt=(a,x,y)=>a===Split?liner.height(x,y):a.elevation?.(x,y) ?? 0;
@@ -840,11 +710,23 @@
     return {k,x,y,width,height,w,h,overview,
       x0:Math.floor((x-m)/w),y0:Math.floor((y-m)/h),x1:Math.ceil((x+width+m)/w),y1:Math.ceil((y+height+m)/h)};
   }
+  let warming=false;
+  function warmBorder() {
+    if(warming || !still.pending || !window.requestIdleCallback) return;
+    warming=true;
+    requestIdleCallback(deadline=>{
+      warming=false;
+      if(still?.pending && deadline.timeRemaining()>4 && !Salvage.underwater(salvage.phase)) still.warm();
+    });
+  }
   function prepareGround(view) {
     const pagesAcross=Math.ceil(world.columns/pageColumns), pagesDown=Math.ceil(world.rows/pageRows);
     const x0=Math.max(0,view.x0), y0=Math.max(0,view.y0), x1=Math.min(pagesAcross,view.x1), y1=Math.min(pagesDown,view.y1);
     // The pages in view, and one page around them for figures at the edge, must be baked.
-    ensureBaked((x0-1)*pageColumns,(y0-1)*pageRows,(x1+1)*pageColumns-1,(y1+1)*pageRows-1);
+    const sx=world.cellX*view.k, sy=world.cellY*view.k, m=ground.margin;
+    still.view(Math.floor((view.x-m)/sx)-pageColumns,Math.floor((view.y-m)/sy)-pageRows,
+      Math.ceil((view.x+view.width+m)/sx)+pageColumns-1,Math.ceil((view.y+view.height+m)/sy)+pageRows-1);
+    warmBorder();
     if(view.overview) return;
     const missing=[], cx=view.x+view.width/2, cy=view.y+view.height/2;
     for (let py=y0;py<y1;py++) for (let px=x0;px<x1;px++) {
@@ -879,7 +761,7 @@
     if(sea!==undefined) return sea;
     sea=false;
     for(let r=row;r<row+pageRows && !sea;r++) for(let c=col;c<col+pageColumns;c++) {
-      if(c<world.columns && r<world.rows && still.glyphs[r*world.columns+c]) continue;
+      if(c<world.columns && r<world.rows && still.ink(c,r)) continue;
       if(area.seaHidden) {
         const u=((c+.5)*world.cellX+left)/unit, v=((r+.5)*world.cellY+top)/unit/slope;
         if(area.seaHidden(u*axisX+v*axisY,-u*axisY+v*axisX)) continue;
@@ -974,62 +856,12 @@
   // the parts that stand are drawn as clipped pieces, the ruin as extra faces.
   let scene=null;
   const demolitionStats={pack:0,repaints:0,lastRepaint:0,lastShadow:0,lastCells:0,lastFaces:0,layer:0};
-  function packScene(geometry) {
-    const n=geometry.length;
-    const verts=new Float64Array(n*12), light=new Float64Array(n), flags=new Uint8Array(n);
-    const mat=new Uint32Array(n), owner=new Int32Array(n).fill(-1), box=new Int32Array(n*4), sun=new Float32Array(n*4);
-    const materials=[], ids=new Map();
-    let maxZ=0;
-    (area.objects ?? []).forEach((o,k)=>{ if(o.faces) owner.fill(k,o.faces[0],o.faces[1]); });
-    const {cellX,cellY}=world;
-    for (let i=0;i<n;i++) {
-      const face=geometry[i];
-      let id=ids.get(face.material);
-      if (id===undefined) { id=materials.length; materials.push(face.material); ids.set(face.material,id); }
-      mat[i]=id; light[i]=face.light;
-      let bits=(face.upward?1:0)|(face.edge==="\\"?2:0);
-      let u0=Infinity,u1=-Infinity,v0=Infinity,v1=-Infinity,s0=Infinity,s1=-Infinity,t0=Infinity,t1=-Infinity;
-      const vertices=face.vertices;
-      for (let k=0;k<4;k++) {
-        const vertex=vertices[k], x=vertex[0], y=vertex[1], z=vertex[2], o=i*12+k*3;
-        verts[o]=x; verts[o+1]=y; verts[o+2]=z;
-        const u=(x*axisX-y*axisY)*unit-left, v=((x*axisY+y*axisX)*slope-z*rise)*unit-top;
-        if (u<u0) u0=u; if (u>u1) u1=u; if (v<v0) v0=v; if (v>v1) v1=v;
-        const su=x+.72*z, sv=y-.36*z;
-        if (su<s0) s0=su; if (su>s1) s1=su; if (sv<t0) t0=sv; if (sv>t1) t1=sv;
-        if (z>=.24) bits|=4;
-        if (z>maxZ) maxZ=z;
-      }
-      flags[i]=bits;
-      const j=i*4;
-      box[j]=Math.ceil(u0/cellX-.5); box[j+1]=Math.ceil(v0/cellY-.5);
-      box[j+2]=Math.floor(u1/cellX-.5); box[j+3]=Math.floor(v1/cellY-.5);
-      sun[j]=s0; sun[j+1]=t0; sun[j+2]=s1; sun[j+3]=t1;
-    }
-    return {n,verts,light,flags,mat,materials,owner,box,sun,maxZ,hidden:new Uint8Array(n),pieces:new Map(),
-      extras:[],dirty:[],windows:[],objectRects:new Map(),restorePending:false,shadows:null};
-  }
-  function packedFace(packed,i) {
-    const v=packed.verts, o=i*12, flags=packed.flags[i];
-    return {vertices:[[v[o],v[o+1],v[o+2]],[v[o+3],v[o+4],v[o+5]],[v[o+6],v[o+7],v[o+8]],[v[o+9],v[o+10],v[o+11]]],
-      material:packed.materials[packed.mat[i]],light:packed.light[i],upward:(flags&1)===1,edge:flags&2?"\\":"/",
-      owner:packed.owner[i],index:i};
-  }
-  // How far an object's mesh rises above its base, read from the packed
-  // vertices (the same figure `Demolition.statsOf` calls H, without the rest).
   function objectHeight(index) {
-    const o=area.objects?.[index], range=o?.faces;
-    if (!scene || !range || range[1]<=range[0]) return 1;
-    const v=scene.verts;
-    let top=0;
-    for (let k=range[0]*12+2,end=range[1]*12;k<end;k+=3) if (v[k]>top) top=v[k];
-    return Math.max(0,top-(o.z || 0));
-  }
-  function objectFaces(packed,index) {
-    const range=area.objects?.[index]?.faces, out=[];
-    if (!range) return out;
-    for (let i=range[0];i<range[1];i++) out.push(packedFace(packed,i));
-    return out;
+    const faces=scene.objectFaces(index);
+    if(!faces.length) return 1;
+    let height=0;
+    for(const face of faces) for(const p of face.vertices) height=Math.max(height,p[2]);
+    return Math.max(0,height-(area.objects[index].z || 0));
   }
   // Cell rectangle and sun-space bounds of a face that is not in the packed mesh.
   function measure(face) {
@@ -1052,12 +884,7 @@
   function objectRect(index) {
     let rect=scene.objectRects.get(index);
     if (rect) return rect;
-    rect=emptyRect();
-    const range=area.objects?.[index]?.faces;
-    if (range) for (let i=range[0];i<range[1];i++) {
-      const j=i*4;
-      grow(rect,scene.box[j],scene.box[j+1],scene.box[j+2],scene.box[j+3]);
-    }
+    rect=facesRect(scene.objectFaces(index).map(measure));
     scene.objectRects.set(index,rect);
     return rect;
   }
@@ -1089,9 +916,7 @@
   // Recompute sun shadows for faces whose casters changed, then return the
   // cells whose shading may differ (`receivers`).
   function updateShadows(changed) {
-    if (!scene.shadows?.redo) return null;
-    // Chunks not yet baked are untouched by this change: they come out right
-    // whenever they are baked, and the repaint that follows bakes the ones it needs.
+    if(!scene.shadows) return null;
     let s0=Infinity,t0=Infinity,s1=-Infinity,t1=-Infinity;
     for (const f of changed) {
       if (!f.sun) continue;
@@ -1100,80 +925,35 @@
     if (!(s1>=s0)) return null;
     s0-=.45; t0-=.45; s1+=.45; t1+=.45;
     const started=performance.now();
-    const casters=[], {n,sun,flags,hidden,pieces}=scene;
-    // The height field snaps the window outward to whole samples (.2 tiles)
-    // and the lookup is bilinear, so casters and receivers get a margin.
-    const m=.5;
-    const overlaps=b=>b && b[0]<=s1+m && b[2]>=s0-m && b[1]<=t1+m && b[3]>=t0-m;
-    for (let i=0;i<n;i++) {
-      const j=i*4;
-      if (!(flags[i]&4) || sun[j]>s1+m || sun[j+2]<s0-m || sun[j+1]>t1+m || sun[j+3]<t0-m) continue;
-      if (!hidden[i]) casters.push(packedFace(scene,i));
-      else for (const piece of pieces.get(i) ?? []) if (overlaps(piece.sun)) casters.push(piece);
-    }
-    for (const f of scene.extras) if (overlaps(f.sun)) casters.push(f);
-    scene.shadows.redo(casters,s0,t0,s1,t1);
-    scene.windows.push([s0,t0,s1,t1]);
-    // Only surfaces whose sun-space footprint meets the window can change
-    // shade. Take the part of each that can lie in it: a receiver at height
-    // z looks up x+.72z, y-.36z.
-    const receivers=emptyRect(), {verts,box}=scene;
-    const receive=(x0,y0,z0,x1,y1,z1,b)=>{
-      const rx0=Math.max(x0,s0-m-.72*z1), rx1=Math.min(x1,s1+m-.72*z0), ry0=Math.max(y0,t0-m+.36*z0), ry1=Math.min(y1,t1+m+.36*z1);
-      if (rx1<rx0 || ry1<ry0) return;
-      const r=worldRect({x0:rx0,x1:rx1,y0:ry0,y1:ry1,z0,z1});
-      grow(receivers,Math.max(r.c0-1,b[0]),Math.max(r.r0-1,b[1]),Math.min(r.c1+1,b[2]),Math.min(r.r1+1,b[3]));
-    };
-    for (let i=0;i<n;i++) {
-      const j=i*4;
-      if (sun[j]>s1+m || sun[j+2]<s0-m || sun[j+1]>t1+m || sun[j+3]<t0-m) continue;
+    scene.shadows.invalidate(s0,t0,s1,t1);
+    // A receiver at height z samples x+.72z, y-.36z. Clip long ground
+    // ribbons to this sun window before projecting their affected part.
+    const receivers=emptyRect(), m=.5;
+    for(const f of scene.receivers(s0-m,t0-m,s1+m,t1+m)) {
       let x0=Infinity,y0=Infinity,z0=Infinity,x1=-Infinity,y1=-Infinity,z1=-Infinity;
-      for (let k=i*12;k<i*12+12;k+=3) {
-        x0=Math.min(x0,verts[k]); x1=Math.max(x1,verts[k]); y0=Math.min(y0,verts[k+1]); y1=Math.max(y1,verts[k+1]);
-        z0=Math.min(z0,verts[k+2]); z1=Math.max(z1,verts[k+2]);
+      for(const [x,y,z] of f.vertices) {
+        x0=Math.min(x0,x); x1=Math.max(x1,x); y0=Math.min(y0,y); y1=Math.max(y1,y); z0=Math.min(z0,z); z1=Math.max(z1,z);
       }
-      receive(x0,y0,z0,x1,y1,z1,[box[j],box[j+1],box[j+2],box[j+3]]);
-    }
-    for (const f of [...scene.extras,...[...pieces.values()].flat()]) {
-      let x0=Infinity,y0=Infinity,z0=Infinity,x1=-Infinity,y1=-Infinity,z1=-Infinity;
-      for (const [x,y,z] of f.vertices) { x0=Math.min(x0,x); x1=Math.max(x1,x); y0=Math.min(y0,y); y1=Math.max(y1,y); z0=Math.min(z0,z); z1=Math.max(z1,z); }
-      receive(x0,y0,z0,x1,y1,z1,f.box);
+      x0=Math.max(x0,s0-m-.72*z1); x1=Math.min(x1,s1+m-.72*z0);
+      y0=Math.max(y0,t0-m+.36*z0); y1=Math.min(y1,t1+m+.36*z1);
+      if(x1<x0 || y1<y0) continue;
+      const r=worldRect({x0,x1,y0,y1,z0,z1}), b=f.box ?? measure(f).box;
+      grow(receivers,Math.max(r.c0-1,b[0]),Math.max(r.r0-1,b[1]),Math.min(r.c1+1,b[2]),Math.min(r.r1+1,b[3]));
     }
     demolitionStats.lastShadow=performance.now()-started;
     return receivers.c1>=receivers.c0 ? receivers : null;
   }
   // Re-rasterise one rectangle of the baked scene with every change applied.
-  function repaintScene(rect,record=true) {
+  function repaintScene(rect) {
     if (!scene || !(rect.c1>=rect.c0)) return;
     const started=performance.now();
     const c0=Math.max(0,rect.c0-1), r0=Math.max(0,rect.r0-1);
     const c1=Math.min(world.columns-1,rect.c1+1), r1=Math.min(world.rows-1,rect.r1+1);
     if (c1<c0 || r1<r0) return;
-    // Only the chunks this rectangle touches are baked first; the rest of the
-    // city can wait.
-    ensureBaked(c0,r0,c1,r1);
-    for (let r=r0;r<=r1;r++) {
-      const a=r*world.columns+c0, b=r*world.columns+c1+1;
-      still.glyphs.fill(0,a,b); still.colors.fill(0,a,b);
-    }
-    const list=[], {box,hidden,pieces}=scene;
-    const inside=b=>b[0]<=c1 && b[2]>=c0 && b[1]<=r1 && b[3]>=r0;
-    for (const i of facesReaching(c0,r0,c1,r1)) {
-      const j=i*4;
-      if (box[j]>c1 || box[j+2]<c0 || box[j+1]>r1 || box[j+3]<r0) continue;
-      if (!hidden[i]) list.push(packedFace(scene,i));
-      else for (const piece of pieces.get(i) ?? []) if (inside(piece.box)) list.push(piece);
-    }
-    for (const f of scene.extras) if (inside(f.box)) list.push(f);
     const clip={c0,r0,c1,r1};
-    const scanned=performance.now();
-    sampleSunShadow=scene.shadows;
-    shadeModifier=Demolition.shader(area);
-    if (area===Split) shadeModifier=BlackHole.shader(hole,shadeModifier);
-    rasterRegion(still,list,world,project,clip);
-    sampleSunShadow=null; shadeModifier=null;
+    const count=still.repaint(clip);
     const rastered=performance.now();
-    patchOverview(clip);
+    groundChanged(clip);
     // Pages on screen are rebuilt now so the change shows this frame; cached
     // pages off screen are dropped and rebuilt when they come into view.
     const view=viewport ? {
@@ -1186,16 +966,17 @@
         const col=px*pageColumns, row=py*pageRows;
         const visible=view && col<=view.c1 && col+pageColumns>=view.c0 && row<=view.r1 && row+pageRows>=view.r0;
         if (!visible) { terrainPages.delete(key); continue; }
+        ensureBaked(col,row,col+pageColumns-1,row+pageRows-1);
         terrainPages.set(key,terrainPage(col,row,Math.min(pageColumns,world.columns-col),Math.min(pageRows,world.rows-row)));
       }
     restingFigures=new WeakMap();
     lastDraw=-Infinity;
-    demolitionStats.split=[scanned-started,rastered-scanned,performance.now()-rastered].map(Math.round);
-    if (record && !scene.dirty.some(d=>d.c0<=c0 && d.r0<=r0 && d.c1>=c1 && d.r1>=r1)) scene.dirty.push(clip);
+    demolitionStats.split=[rastered-started,performance.now()-rastered].map(Math.round);
+    scene.dirty=true;
     demolitionStats.repaints++;
     demolitionStats.lastRepaint=performance.now()-started;
     demolitionStats.lastCells=(c1-c0+1)*(r1-r0+1);
-    demolitionStats.lastFaces=list.length;
+    demolitionStats.lastFaces=count;
   }
   // Several charges can go off in one frame: collect their rectangles and
   // redraw each overlapping group once (flushRepaints, end of the step).
@@ -1217,46 +998,8 @@
     for (const rect of list) repaintScene(rect);
     if(staleScenery && area.pieces) { scenery.refresh(area,staleScenery); staleScenery=null; }
   }
-  // Keep overview pixels only where the terrain has been baked. A single
-  // canvas covering the projected region would also allocate the empty sea.
-  function overviewPages(c0,r0,c1,r1,visit) {
-    const size=overviewPageSize, across=Math.ceil(world.columns/size);
-    for(let y=Math.floor(r0/size);y<=Math.floor(r1/size);y++)
-      for(let x=Math.floor(c0/size);x<=Math.floor(c1/size);x++) {
-        const col=x*size, row=y*size;
-        visit(y*across+x,col,row,Math.max(col,c0),Math.max(row,r0),
-          Math.min(size+col,c1+1)-Math.max(col,c0),Math.min(size+row,r1+1)-Math.max(row,r0));
-      }
-  }
   function drawOverview(g,col,row,cols,rows,x,y,w,h) {
-    const sx=w/cols, sy=h/rows;
-    overviewPages(col,row,col+cols-1,row+rows-1,(key,px,py,c,r,width,height)=>{
-      const page=terrainOverview.get(key);
-      if(page) g.drawImage(page,c-px,r-py,width,height,x+(c-col)*sx,y+(r-row)*sy,width*sx,height*sy);
-    });
-  }
-  function patchOverview({c0,r0,c1,r1}) {
-    groundChanged({c0,r0,c1,r1});
-    const tone=area.paperTone;
-    overviewPages(c0,r0,c1,r1,(key,px,py,col,row,w,h)=>{
-      let page=terrainOverview.get(key);
-      if(!page) {
-        page=document.createElement("canvas");
-        page.width=page.height=overviewPageSize;
-        terrainOverview.set(key,page);
-      }
-      const g=page.getContext("2d",{willReadFrequently:true}), image=g.createImageData(w,h), data=image.data;
-      for(let r=0;r<h;r++) for(let c=0;c<w;c++) {
-        const i=(row+r)*world.columns+col+c;
-        if(!still.glyphs[i]) continue;
-        const ink=still.colors[i], j=(r*w+c)*4;
-        data[j]=(ink>>16)*tone[0]+tone[3];
-        data[j+1]=(ink>>8&255)*tone[1]+tone[4];
-        data[j+2]=(ink&255)*tone[2]+tone[5];
-        data[j+3]=255;
-      }
-      g.putImageData(image,col-px,row-py);
-    });
+    still.overview(g,col,row,cols,rows,x,y,w,h,area.paperTone);
   }
   // Rubble tiles: walkable, drivable and drawn on the map.
   function setRubble(tiles) {
@@ -1277,22 +1020,19 @@
     const collapse=Demolition.plan(area,order.index,{from:order.from,bays:order.bays});
     collapse.source=order.source;
     if(area===Split && collapse.type==="fireHydrant") brokenHydrants.set(order.index,0);
-    const range=area.objects[order.index].faces;
     const changed=[];
-    for (let i=range[0];i<range[1];i++) {
-      if (scene.hidden[i] || collapse.hide.has(i)) changed.push(measure(packedFace(scene,i)));
-      scene.hidden[i]=0; scene.pieces.delete(i);
+    for(const f of scene.objectFaces(order.index)) {
+      const i=f.index;
+      if(scene.pieces.has(i) || collapse.hide.has(i)) changed.push(measure(f));
+      scene.pieces.delete(i);
     }
-    for (const i of collapse.hide) {
-      scene.hidden[i]=1;
-      scene.pieces.set(i,(collapse.keep.get(i) ?? []).map(measure));
-    }
+    for(const i of collapse.hide) scene.pieces.set(i,(collapse.keep.get(i) ?? []).map(measure));
     for (const list of scene.pieces.values()) for (const f of list) if (f.owner===order.index) changed.push(f);
     for (const f of collapse.ruin) measure(f);
     // Torn ends left on bays that are falling now come down with them.
     const torn=scene.extras.filter(f=>f.torn?.fallen);
     if (torn.length) {
-      scene.extras=scene.extras.filter(f=>!f.torn?.fallen);
+      for(let i=scene.extras.length-1;i>=0;i--) if(scene.extras[i].torn?.fallen) scene.extras.splice(i,1);
       changed.push(...torn);
     }
     const rect=objectRect(order.index);
@@ -1387,32 +1127,24 @@
   function restoreScene() {
     if (!scene?.restorePending) return;
     scene.restorePending=false;
-    scene.hidden.fill(0); scene.pieces.clear(); scene.extras.length=0;
-    const windows=scene.windows.splice(0), dirty=scene.dirty.splice(0);
-    const {n,sun,flags}=scene;
-    if (scene.shadows?.redo) for (const [s0,t0,s1,t1] of windows) {
-      const casters=[];
-      for (let i=0;i<n;i++) {
-        const j=i*4;
-        if ((flags[i]&4) && sun[j]<=s1+.5 && sun[j+2]>=s0-.5 && sun[j+1]<=t1+.5 && sun[j+3]>=t0-.5) casters.push(packedFace(scene,i));
-      }
-      scene.shadows.redo(casters,s0,t0,s1,t1);
-    }
-    for (const rect of dirty) repaintScene(rect,false);
+    scene.pieces.clear(); scene.extras.length=0; scene.dirty=false;
+    scene.shadows?.clear();
+    still.trim(0);
+    terrainPages.clear();
+    forgetGround();
     mapCache=null; mapStamp=-Infinity;
   }
 
   // Take everyone the hull has reached out of the baked scene and redraw there.
   function stepRunOver(dt) {
     if(area!==Split || !scene) return;
-    const people=Split.objects.flatMap(o=>o.people ?? []);
-    const hit=runOver.step(dt,ship,people);
+    const hit=runOver.step(dt,ship,scene.swimmers);
     if(!hit.length) return;
     const gone=[];
     for(const person of hit) {
       for(let i=person.from;i<person.to;i++) {
-        gone.push(measure(packedFace(scene,i)));
-        scene.hidden[i]=1;
+        gone.push(measure(scene.face(i)));
+        scene.pieces.set(i,[]);
       }
       shakeAt(person.x,person.y,3);
     }
@@ -1684,7 +1416,7 @@
     else blasts.push({x,y,z,age:0,area,size,seed:Math.floor(Math.random()*65536)});
     const [gu,gv]=project(x,y,0), groundCol=Math.floor(gu/world.cellX), groundRow=Math.floor(gv/world.cellY);
     ensureBaked(groundCol,groundRow,groundCol,groundRow);
-    const ground=still.colors[groundRow*world.columns+groundCol] ?? 0x787064;
+    const ground=still.ink(groundCol,groundRow)>>>8;
     Demolition.explode(area,x,y,[ground>>16&255,ground>>8&255,ground&255],z);
     shakeAt(x,y,14);
   }
@@ -1841,7 +1573,7 @@
       ripple:(x,y,r)=>Sailing.waves.ring(Split,x,y,{rx:r,ry:r*.5,speed:3,life:5,crests:3,foam:2,strength:1.1})
     });
     if (gone!=="gone") return;
-    liner.stamp(Split); voyage.refresh(); mapCache=null; mapStamp=-Infinity;
+    liner.stamp(Split); voyage.refresh(Liner.X,Liner.Y); mapCache=null; mapStamp=-Infinity;
     Sailing.waves.slick(Split,Liner.X+Liner.LENGTH/2,Liner.Y+Liner.BEAM/2,24,6,2);
   }
 
@@ -2013,7 +1745,7 @@
   // The ground point a baked cell shows, from its depth.
   function overHole(col,row) {
     if (col<0 || row<0 || col>=world.columns || row>=world.rows) return false;
-    const u=((col+.5)*world.cellX+left)/unit, v=((row+.5)*world.cellY+top)/unit, depth=bakedDepth(row*world.columns+col);
+    const u=((col+.5)*world.cellX+left)/unit, v=((row+.5)*world.cellY+top)/unit, depth=still.depthAt(col,row);
     const forward=v*slope+depth*rise, z=depth*slope-v*rise;
     return z<.3 && Bunker.inHole(u*axisX+forward*axisY,forward*axisX-u*axisY);
   }
@@ -2494,7 +2226,7 @@
       rasterMoved(buf,ruin,ruinPositions,grid,local);
       for (let r=0;r<rows;r++) for (let k=0;k<cols;k++) {
         const i=r*cols+k;
-        if (buf.glyphs[i] && buf.depth[i]<=bakedDepth((r0+r)*world.columns+c0+k)) buf.glyphs[i]=0;
+        if (buf.glyphs[i] && buf.depth[i]<=still.depthAt(c0+k,r0+r)) buf.glyphs[i]=0;
       }
       const image=c.layer?.image ?? document.createElement("canvas");
       c.layer={...buf,c0,r0,cols,rows,image,time,view,clippedImage:c.layer?.clippedImage};
@@ -2765,12 +2497,11 @@
   function hideTargets() {
     const s=Demolition.stateOf(Split), changed=[];
     for (const target of hole.targets) {
-      const range=area.objects[target.index]?.faces;
-      if (!range || Demolition.infoOf(s,target.index).status!=="standing") continue;
-      for (let i=range[0];i<range[1];i++) {
-        if (scene.hidden[i]) continue;
-        changed.push(measure(packedFace(scene,i)));
-        scene.hidden[i]=1; scene.pieces.set(i,[]);
+      if(Demolition.infoOf(s,target.index).status!=="standing") continue;
+      for(const f of scene.objectFaces(target.index)) {
+        if(scene.pieces.has(f.index)) continue;
+        changed.push(measure(f));
+        scene.pieces.set(f.index,[]);
       }
     }
     if (changed.length) updateShadows(changed);
@@ -3091,8 +2822,7 @@
   const paintGaps=[];
   function watchFrameRate(stamp,previous) {
     const gap=stamp-previous;
-    // Ignore pauses, area switches and loading. The background bake only takes
-    // what a frame has to spare, so it does not excuse slow frames.
+    // Ignore pauses, area switches and loading.
     if (!viewport || viewport.dpr<=1 || gap>100) { paintGaps.length=0; return; }
     paintGaps.push(gap);
     if (paintGaps.length<120) return;
@@ -3121,7 +2851,7 @@
 
   function sceneDepth(col,row) {
     if (col<0 || row<0 || col>=world.columns || row>=world.rows) return -Infinity;
-    let depth=bakedDepth(row*world.columns+col);
+    let depth=still.depthAt(col,row);
     if (area===Split) depth=Math.max(depth,liner.depthAt(col,row));
     if (area.pieces) depth=Math.max(depth,scenery.depthAt(area,col,row));
     for (const L of layers) {
@@ -3980,6 +3710,8 @@
 
   function paint(bare=false) {
     if(orbitalSequence?.shot?.space===1) { paintOrbitalOverlay(); return; }
+    const view=groundView();
+    prepareGround(view);
     paintedActors.length = 0;
     overlay.clear();
     visibleCells={c0:Math.floor(-viewport.dx/viewport.scale/world.cellX)-2,r0:Math.floor(-viewport.dy/viewport.scale/world.cellY)-2,
@@ -4022,8 +3754,6 @@
     showDusk(area===Pula && !journey.crossing?.covered && !expandedMap);
     if(journey.crossing?.covered) { paintCrossing(); return; }
     ctx.setTransform(dpr*scale,0,0,dpr*scale,dpr*dx,dpr*dy);
-    const view=groundView();
-    prepareGround(view);
     view.shade=0;
     view.scarred=scarred();
     if(area===Pula) {
@@ -4897,13 +4627,9 @@
     finishFlight();
     // Every cracked, scorched or fallen building goes back up.
     for (const [place,saved] of bakedAreas) {
-      if (!Demolition.damaged(place) && !saved.scene?.extras.length && !saved.scene?.dirty.length) continue;
+      if(!Demolition.damaged(place) && !saved.scene.extras.length && !saved.scene.dirty && !saved.scene.pieces.size) continue;
       place.restoreTiles?.();
-      // After a lot of damage a fresh bake is quicker than redrawing each patch.
-      if (saved.scene?.dirty.length>60) {
-        bakedAreas.delete(place);
-        if (place===area) still=null;
-      } else if (saved.scene) saved.scene.restorePending=true;
+      saved.scene.restorePending=true;
     }
     Demolition.reset();
     Pula.restoreTiles(); SplitLife.settle(); TrogirLife.settle(); scenery.forget(Pula); staleScenery=null;
@@ -4933,7 +4659,7 @@
     player.angle=-.25;
     enterArea(Split,Split.start);
     restoreScene();
-    liner.stamp(Split); voyage.refresh(); mapCache=null;
+    liner.stamp(Split); voyage.refresh(Liner.X,Liner.Y); mapCache=null;
     drive.forgetTiles();
   }
 
@@ -5190,7 +4916,7 @@
   // Pula, whole again: a new fight begins in an unbroken city.
   function rebuildPula() {
     const saved=bakedAreas.get(Pula);
-    const marked=Demolition.damaged(Pula) || saved?.scene.dirty.length || saved?.scene.extras.length;
+    const marked=Demolition.damaged(Pula) || saved?.scene.dirty || saved?.scene.extras.length;
     Demolition.clear(Pula);
     Pula.restoreTiles();
     scenery.forget(Pula);
@@ -5204,7 +4930,7 @@
     bout.reset(); journey.reset();
     rebuildPula();
     const saved=bakedAreas.get(RomanSplit);
-    const marked=Demolition.damaged(RomanSplit) || saved?.scene.dirty.length || saved?.scene.extras.length;
+    const marked=Demolition.damaged(RomanSplit) || saved?.scene.dirty || saved?.scene.extras.length;
     Demolition.clear(RomanSplit);
     RomanSplit.restoreTiles(); RomanSplit.block([]);
     if(marked) {
@@ -5598,7 +5324,7 @@
     bossBarGhost=document.querySelector("#boss-bar-ghost"), bossBarMark=document.querySelector("#boss-bar-mark");
   const scenery=Scenery.create({project,raster,buffer,world,stampW:6,stampH:8,copyStamp:(...a)=>copyStamp(...a),ensureBaked,
     stamp:(glyph,ink)=>glyphStamp(glyph,ink,"terrain"),
-    staticDepth:(col,row)=>bakedDepth(row*world.columns+col),
+    staticDepth:(col,row)=>still.depthAt(col,row),
     // Things that move are lit without the baked shadows.
     lit(draw) { const saved=sampleSunShadow; sampleSunShadow=null; draw(); sampleSunShadow=saved; }});
   let inCinema=false, realmSpot=null;
@@ -5619,7 +5345,7 @@
   }
   // Build the far side of the crossing a little at a time, while it is unseen.
   function preparePula() {
-    // The city behind need not be baked: it picks up where it left off on return.
+    // On return the current view is reconstructed from the saved scene.
     return scenery.warm(Pula,10);
   }
   function enterRealm() {
@@ -6240,7 +5966,9 @@
       panCamera(edge.x*dt*760,edge.y*dt*760);
     }
     const redraw=lastDraw===-Infinity;
-    const intervals=Math.floor((stamp-lastDraw+.5)/frameInterval);
+    // Accept a slightly early refresh. Otherwise timer jitter can skip a
+    // paint at 60 Hz despite the preceding frame finishing with time to spare.
+    const intervals=Math.floor((stamp-lastDraw+2)/frameInterval);
     if (viewport && (redraw || (!expandedMap && !finished && intervals>=1))) {
       const viewZoom=flight?.animate && !flight.swapped?Math.min(.63,zoom):viewZoomNow();
       viewport.scale=viewport.base*viewZoom/unit;
@@ -6248,7 +5976,6 @@
       if (lastPaintAt!==null) watchFrameRate(stamp,lastPaintAt);
       lastPaintAt=stamp;
       paint();
-      if (bake?.left) bakeSpare(frameStarted);
       if (area.pieces) scenery.warm(area,Math.max(2,12-(performance.now()-frameStarted)));
       const mapInterval=ship.afloat && !ship.direct && ship.course.length?200:90;
       if (mapStamp===-Infinity || (!flight && stamp-mapStamp>=mapInterval)) { drawMinimap(); mapStamp=stamp; }
@@ -6781,7 +6508,6 @@
     // scene the player walks through, only the timeline and camera are driven.
     viewport.scale=viewport.base*Math.round(seq.shot.zoom*40)/40/unit;
     follow(); paint();
-    if(!seq.shot.space && bake?.left) bakeSlice(3);
   }
   function assemblySparks(t) {
     const build=orbitalSequence.build, load=build.load;
@@ -7895,16 +7621,12 @@
     particles:()=>Demolition.particles.filter(p=>p.area===area).length,
     rubble:()=>area.rows.reduce((n,row)=>n+row.split("x").length-1,0),
     // A checksum of the baked scene: Restart must bring back the same picture.
-    hash() {
-      finishBake();
-      let h=2166136261;
-      for (let i=0;i<still.glyphs.length;i+=7) h=Math.imul(h^still.glyphs[i]^still.colors[i],16777619);
-      return h>>>0;
-    },
+    hash:()=>still.hash(),
     cell(x,y,z=0) {
-      finishBake();
-      const [u,v]=project(x,y,z), i=Math.floor(v/world.cellY)*world.columns+Math.floor(u/world.cellX);
-      return {glyph:String.fromCharCode(still.glyphs[i]),color:still.colors[i],depth:bakedDepth(i)};
+      const [u,v]=project(x,y,z), c=Math.floor(u/world.cellX), r=Math.floor(v/world.cellY);
+      ensureBaked(c,r,c,r);
+      const word=still.ink(c,r);
+      return {glyph:String.fromCharCode(word&255),color:word>>>8,depth:still.depthAt(c,r)};
     }
   };
   // Test hooks for the boat run-overs: put the boat to sea and steer it.
@@ -8021,7 +7743,7 @@
     skip:()=>journey.skip(),
     hurt:amount=>fight.hurtPlayer(amount,"test"),
     // Draw everything in view now, so a screenshot is complete.
-    settle() { finishBake(); if(area.pieces) while(!scenery.warm(area,1000)); terrainPages.clear(); forgetGround(); lastDraw=-Infinity; }
+    settle() { hurry=true; if(area.pieces) while(!scenery.warm(area,1000)); terrainPages.clear(); forgetGround(); lastDraw=-Infinity; }
   };
   // Test hooks for the kept ground (tests/ground.py).
   window.keptGround={read:()=>ground.read(),repaint() { terrainPages.clear(); forgetGround(); lastDraw=-Infinity; }};

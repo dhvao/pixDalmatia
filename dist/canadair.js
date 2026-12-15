@@ -41,31 +41,44 @@ const Canadair=(()=>{
   }
 
   // --- Keeping clear of buildings -------------------------------------------
-  // The tallest thing in every two-tile square, worked out a few hundred
-  // objects at a time while the aircraft stands.
+  // Index footprints only. Most roofs are never under a flight path, so
+  // measuring all their meshes while parked would defeat terrain streaming.
   const CELL=2, cellKey=(x,y)=>Math.floor(y/CELL)*4001+Math.floor(x/CELL);
-  // `heightOf` reads an object's height straight from the packed mesh. Measuring
-  // an object through the demolition stats works out its materials and cracks
-  // too, which cost a frame 20-50 ms at 220 objects a frame on today's map.
+  const roofs=new Map();
+  let measureRoof;
   function scanHeights(area,heightOf) {
     const state=Demolition.stateOf(area), list=state.objects;
-    for(let n=0;n<(heightOf?600:60) && hscan.i<list.length;n++,hscan.i++) {
-      const o=list[hscan.i], H=heightOf ? heightOf(hscan.i) : Demolition.statsOf(state,Demolition.infoOf(state,hscan.i)).H;
-      if(!(H>1.2)) continue;
+    measureRoof=heightOf ?? (i=>Demolition.statsOf(state,Demolition.infoOf(state,i)).H);
+    for(let n=0;n<600 && hscan.i<list.length;n++,hscan.i++) {
+      const o=list[hscan.i];
       for(let y=Math.floor(o.y/CELL);y<=Math.floor((o.y+o.d)/CELL);y++)
         for(let x=Math.floor(o.x/CELL);x<=Math.floor((o.x+o.w)/CELL);x++) {
           const key=y*4001+x;
-          if((heights.get(key) ?? 0)<H) heights.set(key,H);
+          if(!roofs.has(key)) roofs.set(key,[]);
+          roofs.get(key).push(hscan.i);
         }
     }
     if(hscan.i>=list.length) hscan.done=true;
+  }
+  function roof(key) {
+    const list=roofs.get(key);
+    if(!list) return 0;
+    if(typeof list==="number") return list;
+    let top=0;
+    for(const index of list) {
+      if(!heights.has(index)) heights.set(index,measureRoof(index));
+      const h=heights.get(index);
+      if(h>1.2 && h>top) top=h;
+    }
+    roofs.set(key,top);
+    return top;
   }
   // The highest roof under a wing-wide strip from here, `look` tiles ahead.
   function roofAhead(x,y,angle,from,look) {
     let top=0;
     const c=Math.cos(angle), n=Math.sin(angle);
     for(let d=from;d<=look;d+=2) for(const w of [-3.4,0,3.4]) {
-      const h=heights.get(cellKey(x+c*d-n*w,y+n*d+c*w));
+      const h=roof(cellKey(x+c*d-n*w,y+n*d+c*w));
       if(h>top) top=h;
     }
     return top;

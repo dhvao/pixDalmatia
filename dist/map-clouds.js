@@ -59,26 +59,35 @@ const MapClouds = (() => {
     const shape=(length,phase)=>Array.from({length},(_,i)=>.44+.68*swell(i,phase));
     const west=shape(height,.3), east=shape(height,2.1);
     const north=shape(width,4.8), south=shape(width,1.9);
-    for(let y=0;y<height;y++) for(let x=0;x<width;x++) {
-      const side=1-Math.min((x+.5)/(feather.west*west[y]),(width-x-.5)/(feather.east*east[y]));
-      const end=1-Math.min((y+.5)/(feather.north*north[x]),(height-y-.5)/(feather.south*south[x]));
-      let clear=1-ease(Math.hypot(Math.max(0,side),Math.max(0,end)));
-      const dx=Math.min(x+.5,width-x-.5), dy=Math.min(y+.5,height-y-.5);
-      if(dx<radius && dy<radius) {
-        const arc=radius-Math.hypot(radius-dx,radius-dy);
-        clear=Math.min(clear,ease(arc/2.5));
+    // Most tiles are clear. Work on one scanline, intersect only the banks
+    // that reach it and round once, after all overlapping banks are applied.
+    const clear=new Float64Array(width);
+    for(let y=0;y<height;y++) {
+      clear.fill(1);
+      const wy=top+y+.5, dy=Math.min(y+.5,height-y-.5);
+      for(let x=0;x<width;x++) {
+        const side=1-Math.min((x+.5)/(feather.west*west[y]),(width-x-.5)/(feather.east*east[y]));
+        const end=1-Math.min((y+.5)/(feather.north*north[x]),(height-y-.5)/(feather.south*south[x]));
+        if(side>0 || end>0) clear[x]=1-ease(Math.hypot(Math.max(0,side),Math.max(0,end)));
+        const dx=Math.min(x+.5,width-x-.5);
+        if(dx<radius && dy<radius) {
+          const arc=radius-Math.hypot(radius-dx,radius-dy);
+          clear[x]=Math.min(clear[x],ease(arc/2.5));
+        }
       }
       for(const {bounds:[l,t,r,b],direction,feather,sideFeather,opacity=1} of area.cloudBanks ?? []) {
-        const wx=left+x+.5, wy=top+y+.5;
-        if(wx<l || wx>r || wy<t || wy>b) continue;
-        const across=direction==="west"?wy:wx;
+        if(wy<t || wy>b) continue;
         const start=direction==="west"?t:l, stop=direction==="west"?b:r;
-        const depth=direction==="west"?r-wx:b-wy;
-        const side=ease(Math.min(across-start,stop-across)/sideFeather);
-        const front=ease(depth/(feather*(.95+.85*swell(across,3.8)))-(1-side)*.65);
-        clear*=1-opacity*front*side;
+        const last=Math.min(width-1,Math.floor(r-left-.5));
+        for(let x=Math.max(0,Math.ceil(l-left-.5));x<=last;x++) {
+          const wx=left+x+.5, across=direction==="west"?wy:wx;
+          const depth=direction==="west"?r-wx:b-wy;
+          const side=ease(Math.min(across-start,stop-across)/sideFeather);
+          const front=ease(depth/(feather*(.95+.85*swell(across,3.8)))-(1-side)*.65);
+          clear[x]*=1-opacity*front*side;
+        }
       }
-      pixels.data[(y*width+x)*4+3]=Math.round(clear*255);
+      for(let x=0;x<width;x++) pixels.data[(y*width+x)*4+3]=Math.round(clear[x]*255);
     }
     g.putImageData(pixels,0,0);
     g.globalCompositeOperation="destination-out";

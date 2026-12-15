@@ -13,7 +13,7 @@ for (const file of fs.readdirSync(path.join(root, "dist")).filter(f=>f.endsWith(
   assert.ok(!/getContext\(\s*["']2d["']\s*\)/.test(read(file)), `${file}: 2D contexts need {willReadFrequently:true}`);
 const context = vm.createContext({ Math });
 for (const name of ["world.js","hero.js","stretch.js","items.js","starting-kit.js","combat.js","dalmatia.js","grgur.js","sphinx.js","kerum.js","works.js","sailing.js","orbital.js","kastela.js","kastela-art.js",
-  "regional-art.js","details.js","east-split.js","koteks.js","bacvice.js","brodarica.js","gaje-bulata.js","marmontova.js","port.js","cementara.js","solin.js","trenerka.js","bunker.js","traffic.js","marjan-data.js","marjan-art.js","marjan.js","lucac.js","city-plan.js","poljud.js","neighbourhoods.js","priko.js","graffiti.js","stations.js","ciovo.js","trogir-plan.js","trogir-art.js","trogir-sights.js","trogir-sea.js","trogir-farm.js","ciovo-art.js","trogir.js","trogir-land.js","ciovo-towns.js","solin-more.js","split.js","air-response.js","emergency.js","jelacic.js","zagreb.js","house.js","roman-split.js","rift.js","devourer.js","devourer-fight.js","boss.js","encounter.js","pula-kit.js","pula-plan.js","pula-clouds.js","pula-arena.js","pula-city.js","pula.js","pula-life.js","split-life.js","trogir-life.js","crossing.js","star-machine.js","pula-stage.js","scenery.js","aviation.js","demolition.js","blackhole.js","news.js","air-patrol.js","canadair.js","market.js","salvage.js"])
+  "regional-art.js","details.js","east-split.js","koteks.js","bacvice.js","brodarica.js","gaje-bulata.js","marmontova.js","port.js","cementara.js","solin.js","trenerka.js","bunker.js","traffic.js","marjan-data.js","marjan-art.js","marjan.js","lucac.js","city-plan.js","poljud.js","neighbourhoods.js","priko.js","graffiti.js","stations.js","ciovo.js","trogir-plan.js","trogir-art.js","trogir-sights.js","trogir-sea.js","trogir-farm.js","ciovo-art.js","trogir.js","trogir-land.js","ciovo-towns.js","solin-more.js","split.js","air-response.js","emergency.js","jelacic.js","zagreb.js","house.js","roman-split.js","rift.js","devourer.js","devourer-fight.js","boss.js","encounter.js","pula-kit.js","pula-plan.js","pula-clouds.js","pula-arena.js","pula-city.js","pula.js","pula-life.js","split-life.js","trogir-life.js","crossing.js","star-machine.js","pula-stage.js","scenery.js","aviation.js","demolition.js","blackhole.js","news.js","air-patrol.js","canadair.js","terrain.js","scene.js","market.js","salvage.js"])
   vm.runInContext(read(name), context, {filename:name});
 const [c,world,city,sailing] = vm.runInContext("[Combat, World, Split, Sailing]",context);
 // A legal diagonal requires two open side cells, so cardinal flood fill suffices.
@@ -159,7 +159,17 @@ const originalDraws=artModules.map(([name,module])=>{
   };
   return [module,original];
 });
-checkMesh(city.build(),"Split");
+{
+  const mesh=city.build();
+  checkMesh(mesh,"Split");
+  for(const item of city.objects) {
+    const b=city.bounds(item);
+    if(!b) continue;
+    for(let i=item.faces[0];i<item.faces[1];i++) for(const [x,y,z] of mesh[i].vertices)
+      if(x<b.x0 || x>b.x1 || y<b.y0 || y>b.y1 || z<b.z0 || z>b.z1)
+        assert.fail(item.type+" outside its streaming bounds at "+[x,y,z]);
+  }
+}
 for(const [module,original] of originalDraws) module.draw=original;
 assert.equal(unplaced.size,0,"Art type never placed: "+[...unplaced].join(", "));
 for(const l of vm.runInContext("EastSplit",context).landmarks)

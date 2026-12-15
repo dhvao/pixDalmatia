@@ -4,6 +4,7 @@ Run these commands from the project root. The browser suites use Python Playwrig
 
 ```sh
 node tools/check-content.cjs
+node tests/terrain.cjs
 sh tools/check-templates.sh
 python3 tests/browser_input.py
 python3 tests/split_city.py
@@ -24,6 +25,21 @@ python3 tests/split_life.py
 ```
 
 On Windows, if `node` is not installed, use the Node that ships with Python Playwright: see [the guide](guide/README.md#commands-on-windows). The browser suites launch Firefox; with only Chromium installed, run them from a copy in which `.firefox` is replaced by `.chromium`.
+
+`node tests/terrain.cjs` checks the spatial index, cache limits during travel, eviction and idle work. If Git reports a line-ending mismatch in `split-dyers-court.patch`, run `GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=apply.ignoreWhitespace GIT_CONFIG_VALUE_0=change sh tools/check-templates.sh` to tolerate whitespace in patch context for that run.
+
+## Comparing builds
+
+Run these separately from other browser tests. Set `previous` to a clean copy of the earlier project, containing its own `dist/`.
+
+```sh
+python3 tests/performance.py "$previous"
+python3 tests/render_parity.py "$previous" --full
+```
+
+The first reports JSON per build and viewport. Install Python `psutil` for Firefox content-process resident memory on Linux. The second freezes time and randomness in two temporary copies, checks canvas PNGs, and verifies that damage survives travel and disappears on restart. The optional `--full` also checks every Split cell and the depth at each occupied cell. See [performance](performance.md) for the measurement protocol and limitations.
+
+## Gameplay checks
 
 The content checker flood-fills from the Pjaca, validates every walkable tile, checks every named approach and the four palace gates, checks body clearance on routes to every landmark, tests a diagonal past a palm and a dash toward its trunk, builds the city and actor meshes, and simulates Grgur, the sphinx and Kerum. For the east Split, Solin and detail modules it also requires every art type to be placed at least once with valid faces, keeps building meshes off the asphalt, checks that no path cuts through a building footprint, requires every east Split landmark to find its lot, and checks the Jadro, Gospin otok and the road to Klis. The sphinx checks cover its first pounce, a sidestep, following a retreating hero, a stun, defeat and restart. Grgur, Kerum and Ban Jelačić are checked the same way, together with the intro card trigger, Kerum's cigarette drop and pickup, and giving the cigarette to Jure, who never fights. The sailing checks dock the cruise ship at the Outer Mole, confirm the small boat stays at its mooring, and verify that only the small boat sinks at the wreck. The browser sailing suite switches vessels, docks at the Outer Mole, returns to the waiting small boat, disembarks and reboards there, and restarts after the sinking. The driving suite operates the 4×4 on roads and open paving with street clicks, chart clicks, keys and pedals, then parks and re-enters it. The template checker applies each example to an isolated copy and repeats the content check.
 
@@ -65,7 +81,7 @@ To measure camera performance, close the other browser suites and run `python3 t
 
 - `node tools/check-content.cjs` passes (about two minutes: it draws every Trogir and Čiovo type). A browser pass blew up one instance of each new building, boat and field type with no page errors; every one fell, apart from the bridges, which are indestructible by design.
 - `tests/market.py`, `split_life.py`, `camera_pan.py`, `traffic.py`, `port_traffic.py`, `canadair.py` and `browser_input.py` pass.
-- `tests/sailing.py` waits for **Dock cruise ship** and times out; it still times out with every Trogir and Čiovo module stubbed out, so it comes from earlier work. `tests/salvage.py` now finds **Kaštela Bay Cache** next to the practice wreck (`found` expects only the practice wreck). `tests/ground.py` and `tests/demolition.py` fail on the last commit too. `tests/split_city.py` and `tests/driving.py` import `chart_point` from `sailing.py`, which no longer exists.
+- `tests/sailing.py` waits for **Dock cruise ship** and times out; it still times out with every Trogir and Čiovo module stubbed out, so it comes from earlier work. `tests/salvage.py` now finds **Kaštela Bay Cache** next to the practice wreck (`found` expects only the practice wreck). The earlier ground and demolition tests both failed here. The ground test now zooms over the canvas at both viewport sizes. `tests/split_city.py` and `tests/driving.py` import `chart_point` from `sailing.py`, which no longer exists.
 - The launch cutscene can be parked on any frame in `?debug` with `salvageTest.orbital("launch", seconds)` (or `"build"`), and `salvageTest.chart()` opens the orbital chart.
 
 ## Still to run after the Kaštela extension (15 Dec 2026)
