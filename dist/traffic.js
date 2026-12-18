@@ -8,13 +8,8 @@ const Traffic=(()=>{
     ambulance:{name:"Ambulance",length:3.25,width:1.18,cruise:4.7},
     fire:{name:"Fire engine",length:3.82,width:1.24,cruise:3.55}
   };
-  const civilian={
-    rover:{name:"4×4",length:2.72,width:1.25,cruise:3.65,paint:"olive"},
-    hatch:{name:"Hatchback",length:1.98,width:.93,cruise:4.25,paint:"lagoon"},
-    wagon:{name:"Estate",length:2.55,width:1.02,cruise:4.7,paint:"ivory"},
-    pickup:{name:"Pickup",length:2.84,width:1.16,cruise:3.9,paint:"ochre"},
-    coupe:{name:"Coupé",length:2.30,width:1.02,cruise:4.8,paint:"oxblood"}
-  };
+  const civilian=SolinMotors.catalog;
+  const approachValue=(current,target,step)=>current+Math.sign(target-current)*Math.min(Math.abs(target-current),step);
   const routes=[
     // The Spinut bus leaves the road for the station between the corner house
     // and Prima: down the west side, round, and back out. A third number on a
@@ -46,7 +41,7 @@ const Traffic=(()=>{
   for (const [route,start] of [[0,82],[2,6],[2,108],[3,52]]) {
     routes.push({...routes[0],line:routes[route].line,start,stops:busLines[route]});
   }
-  function track(points) {
+  function track(points,lane=.42) {
     const path=[], ends=[];
     function append(x,y) {
       const prev=path[path.length-1];
@@ -79,10 +74,17 @@ const Traffic=(()=>{
     append(path[0].x,path[0].y);
     const length=ends[ends.length-1];
     function pose(distance) {
-      const d=distance%length, i=ends.findIndex(end=>end>d);
+      const d=distance%length;
+      let lo=1, hi=ends.length-1;
+      while(lo<hi) {
+        const middle=(lo+hi)>>1;
+        if(ends[middle]>d) hi=middle;
+        else lo=middle+1;
+      }
+      const i=lo;
       const a=path[i-1],b=path[i],span=ends[i]-ends[i-1],t=(d-ends[i-1])/span;
       const ux=(b.x-a.x)/span,uy=(b.y-a.y)/span;
-      return {x:a.x+t*(b.x-a.x)-uy*.42,y:a.y+t*(b.y-a.y)+ux*.42,angle:Math.atan2(uy,ux)};
+      return {x:a.x+t*(b.x-a.x)-uy*lane,y:a.y+t*(b.y-a.y)+ux*lane,angle:Math.atan2(uy,ux)};
     }
     return {length,pose};
   }
@@ -142,7 +144,8 @@ const Traffic=(()=>{
     const rb=(Math.abs(Math.cos(b.angle-axis))*b.length+Math.abs(Math.sin(b.angle-axis))*b.width)/2;
     return Math.abs(dx*Math.cos(axis)+dy*Math.sin(axis))>=ra+rb-1e-7;
   }
-  const groundOpen=(area,x,y)=>area.walkable(x,y) && !Demolition.blocksVehicles(area,x,y);
+  const groundOpen=(area,x,y)=>!Demolition.blocksVehicles(area,x,y) &&
+    (area.walkable(x,y) || Demolition.breakawayAt(area,x,y).length>0);
   function blockedBody(body,open,tiles=null) {
     const radius=Math.hypot(body.length,body.width)/2;
     for(let y=Math.floor(body.y-radius);y<=Math.floor(body.y+radius);y++)
@@ -161,25 +164,39 @@ const Traffic=(()=>{
     // The tank waits in the bunker (bunker.js) until its lift brings it up.
     parking.push({vehicle:"tank",...Bunker.spec,x:Bunker.bay.x,y:Bunker.bay.y,angle:Bunker.bay.angle,stowed:true});
     const vehicles=parking.map(spec=>({...spec,drivable:true}));
-    let car=vehicles[0], radius;
+    const originalFleet=vehicles.length;
+    let car=vehicles[0], radius, jamTime=0;
     // A tank goes anywhere a person can walk, over rubble, and through trees,
     // lamp posts and small props, which it flattens (game.js).
     const ground=(x,y)=>car.tank ? area.walkable(x,y) || Demolition.crushable(area,x,y) : groundOpen(area,x,y);
-    const ignores=v=>car.tank && (v.wrecked || v.stowed);
+    const ignores=v=>v.stowed || car.tank && v.wrecked;
     function select(vehicle) {
       car=vehicle;
       radius=Math.hypot(car.length,car.width)/2;
+      jamTime=0;
       turnCells.clear();
     }
     function park(v,home,point=home,finish={paint:home.paint,wheels:"alloy",stripe:false,rack:false}) {
       Object.assign(v,home,point,healthy(),{
         angle:home.angle ?? 0,speed:0,occupied:false,route:[],avoidWait:0,bump:null,
+        steering:0,wheelRoll:0,braking:false,boost:1,boosting:false,
         reload:0,recoil:0,flash:0,rockV:0,finish
       });
     }
     function reset() {
+      vehicles.length=originalFleet;
+      parking.length=originalFleet;
       vehicles.forEach((v,i)=>park(v,parking[i]));
       select(vehicles[0]);
+    }
+    function acquire(id,obstacles=[],player=null) {
+      if(!Object.hasOwn(civilian,id) || vehicles.some(v=>v.saveKey===SolinMotors.stockKey(id))) return null;
+      const home=SolinMotors.home(id), vehicle={drivable:true,...home};
+      if(blockedBody(home,(x,y)=>groundOpen(area,x,y)) || !clearSpawn(home,vehicle,obstacles,player)) return null;
+      park(vehicle,home);
+      parking.push(home);
+      vehicles.push(vehicle);
+      return vehicle;
     }
     function replace(v,now,obstacles,player) {
       if(!replacementDue(v,now)) return false;
@@ -196,6 +213,53 @@ const Traffic=(()=>{
     function fits(p,traffic) {
       if(blockedBody(p,ground)) return false;
       return !traffic.some(v=>v!==car && !ignores(v) && overlap(p,v));
+    }
+    function along(p,distance) {
+      return {...p,x:p.x+Math.cos(p.angle)*distance,y:p.y+Math.sin(p.angle)*distance};
+    }
+    function canRoll(p,traffic) {
+      return fits(p,traffic) && (fits(along(p,.18),traffic) || fits(along(p,-.18),traffic));
+    }
+    function pullClear(traffic,needsDoor=false) {
+      const player={x:car.x,y:car.y};
+      const usable=p=>fits(p,traffic) &&
+        [1,-1].some(dir=>[.18,.36,.54].every(step=>fits(along(p,dir*step),traffic))) &&
+        (!needsDoor || doors(traffic,p).length);
+      // Try the nearest ground first, keeping the driver's heading where there is room.
+      for(const distance of [0,.4,.8,1.3,2,3,4.5,6,8]) {
+        for(let i=0;i<(distance?8:1);i++) {
+          const bearing=car.angle+i*Math.PI/4, point=along({...car,angle:bearing},distance);
+          for(const angle of [car.angle,bearing,bearing+Math.PI/2]) {
+            if(!distance && angle===car.angle) continue;
+            const pose={...point,angle};
+            if(usable(pose)) return clearAt(pose);
+          }
+        }
+      }
+      // A collapse may leave no room nearby. Fall back to a clear parking area.
+      for(const home of parking) {
+        const point=nearbySpawn(car,home,ground,traffic,player,usable);
+        if(point) return clearAt(point);
+      }
+      return false;
+    }
+    function clearAt({x,y,angle}) {
+      Object.assign(car,{x,y,angle,speed:0,steering:0,route:[],bump:null,boosting:false});
+      jamTime=0;
+      return true;
+    }
+    function escapeJam(dt,traffic) {
+      // A car facing a wall can still back out. Recover only when neither
+      // direction is clear or a moving obstacle has overlapped the car.
+      jamTime=canRoll(car,traffic)?0:jamTime+dt;
+      if(jamTime<.45) return;
+      jamTime=0;
+      pullClear(traffic);
+    }
+    function recover(player,traffic) {
+      if(!car.occupied || car.wrecked || Math.abs(car.speed)>.5 || !pullClear(traffic)) return false;
+      Object.assign(player,{x:car.x,y:car.y,angle:car.angle-Math.PI/2});
+      return true;
     }
     // The solid tiles under a body that does not fit: what the bumper hit.
     function blockedTiles(p) {
@@ -244,9 +308,11 @@ const Traffic=(()=>{
     }
     function leave(player,traffic) {
       if(!car.occupied) return false;
-      const door=doors(traffic)[0];
+      let door=doors(traffic)[0];
+      if(!door && pullClear(traffic,true)) door=doors(traffic)[0];
       if(!door) return false;
-      car.speed=0; car.route=[]; car.occupied=false; Object.assign(player,door); return true;
+      Object.assign(car,{speed:0,route:[],occupied:false,steering:0,braking:false,boosting:false});
+      Object.assign(player,door); return true;
     }
     // Reserve room at turns. Straight legs can use narrower ground if the
     // car's oriented footprint clears the whole way.
@@ -299,6 +365,7 @@ const Traffic=(()=>{
       if(!open && !landmark) return false;
       if(open && clearStraight(car,point,obstacles)) {car.route=[point];return true;}
       const trafficFree=p=>obstacles.every(v=>{
+        if(ignores(v)) return true;
         const dx=p.x-v.x,dy=p.y-v.y,cs=Math.cos(v.angle),sn=Math.sin(v.angle);
         const u=Math.max(0,Math.abs(dx*cs+dy*sn)-v.length/2);
         const n=Math.max(0,Math.abs(dy*cs-dx*sn)-v.width/2);
@@ -313,7 +380,7 @@ const Traffic=(()=>{
       const goal=approach || (pointFree?point:nearestTurn(point,reach,trafficFree));
       if(!goal) return false;
       if(clearStraight(car,goal,obstacles)) {car.route=approach?[goal,point]:[goal];return true;}
-      const start=nearestTurn(car,3,p=>trafficFree(p) && clearStraight(car,p,obstacles));
+      const start=nearestTurn(car,Math.max(3,car.length*1.75),p=>trafficFree(p) && clearStraight(car,p,obstacles));
       const end=nearestTurn(goal,2,p=>trafficFree(p) && clearLeg(p,goal,free));
       if(!start || !end) return false;
       const route=World.routeOn({width:area.width,walkable},start,Math.floor(end.x),Math.floor(end.y));
@@ -335,7 +402,8 @@ const Traffic=(()=>{
       if(gap<.025) {car.route.shift(); if(!car.route.length) car.speed=0;return;}
       const desired=Math.atan2(dy,dx), error=headingError(car.angle,desired);
       const turn=Math.max(-5.6*dt,Math.min(5.6*dt,error));
-      const speed=Math.min(car.tank?5.2:9.5,Math.max(1.3,Math.sqrt(30*gap)),Math.max(0,car.speed)+(car.tank?7:17)*dt);
+      const maximum=car.tank?5.2:(car.topSpeed ?? 8.5)+(car.tune?.engine?1.3:0);
+      const speed=Math.min(maximum,Math.max(1.3,Math.sqrt(30*gap)),Math.max(0,car.speed)+(car.tank?7:17)*dt);
       const travel=Math.abs(error)>.001?0:Math.min(speed*dt,gap);
       car.avoidWait=Math.max(0,car.avoidWait-dt);
       // Look past the bumper while there is still room to turn around a
@@ -366,28 +434,93 @@ const Traffic=(()=>{
       }
       car.speed=travel?speed:0;
     }
-    function step(dt,player,throttle,steer,traffic,touch=false) {
+    function step(dt,player,throttle,steer,traffic,touch=false,boostHeld=false) {
       if(!car.occupied || car.wrecked) return;
       if(throttle || steer) car.route=[];
       if(car.route.length) {
+        const x=car.x,y=car.y,angle=car.angle;
+        car.steering=0; car.boosting=false; car.braking=false;
+        chargeBoost(dt,false);
         followRoute(dt,traffic.filter(v=>v!==car));
+        rollWheels(Math.hypot(car.x-x,car.y-y));
+        if(x===car.x && y===car.y && angle===car.angle && car.route.length) escapeJam(dt,traffic);
+        else jamTime=0;
         Object.assign(player,{x:car.x,y:car.y,angle:car.angle-Math.PI/2});
         return;
       }
       if(car.tank) { tankStep(dt,player,throttle,steer,traffic); return; }
-      const forward=touch && steer ? 6 : 9.5;
-      const target=throttle*(throttle>=0 ? forward : touch ? 3.6 : 4.5);
-      const lowSpeed=Math.max(0,1-Math.abs(car.speed)/4);
-      const rate=car.speed*throttle<0?46:throttle?(touch?22:17)+16*lowSpeed:touch?24:21;
-      car.speed+=Math.sign(target-car.speed)*Math.min(Math.abs(target-car.speed),rate*dt);
-      const travel=car.speed*dt, n=Math.max(1,Math.ceil(Math.abs(travel)/.13));
+      const tune=car.tune ?? {};
+      chargeBoost(dt,Boolean(tune.boost && boostHeld && throttle>.45 && car.speed>=0));
+      const forward=(car.topSpeed ?? 8.5)+(tune.engine?1.3:0)+(car.boosting?3.6:0);
+      const target=throttle*(throttle>=0?forward:touch?3.2:4);
+      const changingGear=car.speed*throttle<0;
+      const slowing=Math.abs(target)<Math.abs(car.speed);
+      car.braking=changingGear || slowing && Math.abs(car.speed)>.55;
+      const rate=changingGear?28:slowing?(touch?24:17)+(tune.grip?6:0):
+        (car.accel ?? 9)+(tune.engine?2:0)+(car.boosting?9:0);
+      const speedTarget=changingGear?0:target;
+      car.speed=approachValue(car.speed,speedTarget,rate*dt);
+      // Keys and pedals reach full lock quickly. The analogue stick eases
+      // into turns, and all inputs hold the heading when centered.
+      car.steering=steer?approachValue(car.steering,steer,(touch?5:13)*dt):0;
+      const speed=Math.abs(car.speed), grip=tune.grip?1.14:1;
+      const response=touch?1:1.12, steeringSpeed=touch?4:8;
+      const curvature=(car.turning ?? .48)*grip*response/(1+(speed/steeringSpeed)**2);
+      const travel=car.speed*dt, n=Math.max(1,Math.ceil(Math.abs(travel)/.12));
+      if(!throttle && !steer) jamTime=0;
+      let grazed=false;
       for(let i=0;i<n;i++) {
-        const length=travel/n, turn=length*steer*((touch?.87:.64)+.2*lowSpeed), heading=car.angle+turn/2;
+        const length=travel/n, turn=length*car.steering*curvature, heading=car.angle+turn/2;
         const next={...car,x:car.x+Math.cos(heading)*length,y:car.y+Math.sin(heading)*length,angle:car.angle+turn};
-        if(!fits(next,traffic)) {bump(next,car.speed,traffic);car.speed=0;break;}
+        if(!fits(next,traffic)) {
+          const straight=along(car,length);
+          if(turn && fits(straight,traffic)) {
+            Object.assign(car,straight);
+            rollWheels(length);
+            jamTime=0;
+            continue;
+          }
+          bump(next,car.speed,traffic);
+          const glance=!car.bump?.other && slideAlong(next,length,traffic);
+          if(glance) {
+            const distance=Math.hypot(glance.x-car.x,glance.y-car.y);
+            Object.assign(car,glance);
+            rollWheels(Math.sign(length)*distance);
+            if(car.bump) car.bump.speed*=.65;
+            grazed=true;
+            jamTime=0;
+            continue;
+          }
+          car.speed=0;
+          if(throttle || steer) escapeJam(dt,traffic);
+          break;
+        }
         Object.assign(car,next);
+        rollWheels(length);
+        if(length) jamTime=0;
       }
+      if(grazed) car.speed*=Math.exp(-1.7*dt);
       Object.assign(player,{x:car.x,y:car.y,angle:car.angle-Math.PI/2});
+    }
+    function slideAlong(next,distance,traffic) {
+      // Keep the tangential part of a shallow impact. A head-on hit still stops.
+      if(Math.abs(distance)<.002) return null;
+      const moves=[{...next,y:car.y},{...next,x:car.x}];
+      moves.sort((a,b)=>Math.hypot(b.x-car.x,b.y-car.y)-Math.hypot(a.x-car.x,a.y-car.y));
+      for(const p of moves) {
+        if(Math.hypot(p.x-car.x,p.y-car.y)<Math.abs(distance)*.65) continue;
+        p.angle=car.angle;
+        if(fits(p,traffic)) return p;
+      }
+      return null;
+    }
+    function chargeBoost(dt,requested) {
+      car.boosting=requested && car.boost>0;
+      // An empty bottle stays empty until the driver releases the boost control.
+      car.boost=Math.max(0,Math.min(1,car.boost+(requested?(car.boosting?-dt/2.4:0):dt/5)));
+    }
+    function rollWheels(distance) {
+      car.wheelRoll=(car.wheelRoll+distance/.23)%(Math.PI*2);
     }
     // Tracks: slower than a car, heavier to get going, and it turns on the spot.
     function tankStep(dt,player,throttle,steer,traffic) {
@@ -405,17 +538,21 @@ const Traffic=(()=>{
           const turned={...car,angle:next.angle};
           if(travel && fits(straight,traffic)) Object.assign(car,straight);
           else if(spin && fits(turned,traffic)) Object.assign(car,turned);
-          else car.speed*=.3;
+          else {
+            car.speed*=.3;
+            if(throttle || steer) escapeJam(dt,traffic);
+          }
           break;
         }
         Object.assign(car,next);
+        if(travel || spin || !(throttle || steer)) jamTime=0;
       }
       Object.assign(player,{x:car.x,y:car.y,angle:car.angle-Math.PI/2});
     }
     reset();
     // Rubble opened tiles (or Restart closed them): forget cached turn room.
     const forgetTiles=()=>turnCells.clear();
-    return {get car(){return car;},vehicles,reset,replace,fits,doors,nearby,canEnter:player=>Boolean(nearby(player)),enter,leave,driveTo,step,forgetTiles};
+    return {get car(){return car;},vehicles,reset,acquire,replace,fits,doors,nearby,canEnter:player=>Boolean(nearby(player)),enter,leave,recover,driveTo,step,forgetTiles};
   }
   const replacementDelay=90_000;
   const healthy=()=>({condition:100,impactTime:0,impactSide:1,smokeClock:0,wreckAge:0,wrecked:false,replaceAt:null});
@@ -428,7 +565,7 @@ const Traffic=(()=>{
     return (!player || bodyDistanceSquared(body,player)>.75*.75) &&
       !obstacles.some(other=>other!==vehicle && !other.stowed && overlap(body,other));
   }
-  function nearbySpawn(vehicle,home,open,obstacles,player) {
+  function nearbySpawn(vehicle,home,open,obstacles,player,accept=()=>true) {
     const angle=home.angle ?? 0;
     for(const distance of [0,2,4,6,8]) {
       const offsets=distance?[[distance,0],[-distance,0],[0,distance],[0,-distance],
@@ -436,7 +573,7 @@ const Traffic=(()=>{
       for(const [dx,dy] of offsets) {
         const point={x:home.x+dx,y:home.y+dy,angle};
         const body={...vehicle,...point};
-        if(!blockedBody(body,open) && clearSpawn(body,vehicle,obstacles,player)) return point;
+        if(!blockedBody(body,open) && clearSpawn(body,vehicle,obstacles,player) && accept(body)) return point;
       }
     }
     return null;
@@ -449,7 +586,8 @@ const Traffic=(()=>{
   function damage(v,amount,impactSide) {
     if (v.wrecked || !Number.isFinite(v.condition)) return false;
     // Armour: a tank feels a tenth of it, but always a little.
-    if (v.armour) amount=Math.max(amount>0?1:0,Math.round(amount*v.armour));
+    const protection=v.armour ?? (v.tune?.armour ? .65 : 1);
+    if (protection!==1) amount=Math.max(amount>0?1:0,Math.round(amount*protection));
     v.impactTime=.55;
     v.impactSide=impactSide;
     v.condition=Math.max(0,v.condition-amount);
@@ -462,7 +600,17 @@ const Traffic=(()=>{
     return true;
   }
 
+  const originalRoutes=routes, originalTracks=tracks;
+  const regionalRoutes=RegionalTraffic.map(({name,vehicle,line},i)=>{
+    const {length,width,topSpeed}=civilian[vehicle], course=track(line,0);
+    const palette=["lagoon","ivory","violet","ochre","coral","graphite","olive","rosso"];
+    return {region:name,vehicle,line,length,width,course,
+      speed:Math.min(4.65,topSpeed*.52),start:course.length*((i*.618+.18)%1),paint:palette[i%palette.length]};
+  });
   function create(area=null) {
+    const regional=area?regionalRoutes:[];
+    const routes=[...originalRoutes,...regional];
+    const tracks=[...originalTracks,...regional.map(route=>route.course)];
     let clock=0;
     const signals=signalStops.map(([route,distance,phase])=>{
       const {x,y,angle}=tracks[route].pose(distance);
@@ -472,13 +620,16 @@ const Traffic=(()=>{
         x:x-Math.sin(angle)*offset,y:y+Math.cos(angle)*offset,angle};
     });
     const routeSignals=routes.map(({line})=>signals.filter(signal=>signal.line===line));
-    const vehicles=routes.map(({vehicle,length,width,speed,lights,paint},i)=>({vehicle,length,width,speed,lights,paint:paint ?? i,routeIndex:i}));
+    const vehicles=routes.map(({vehicle,length,width,speed,lights,paint,region},i)=>({
+      vehicle,length,width,speed,lights,paint:paint ?? i,routeIndex:i,region
+    }));
     // Queue spacing only depends on the other vehicles sharing this loop.
     const peers=tracks.map((track,i)=>vehicles.filter((v,j)=>j!==i && tracks[j]===track));
     const impacts=[];
     function restart(v,i,distance=routes[i].start) {
       Object.assign(v,healthy(),tracks[i].pose(distance),{
-        wait:0,distance,roadSpeed:v.speed,shift:0,passing:false,stuck:0,held:null,tilt:0,yielding:0
+        wait:0,distance,roadSpeed:v.speed,shift:0,passing:false,stuck:0,held:null,tilt:0,yielding:0,
+        wheelRoll:0,steering:0,braking:false
       });
     }
     function replace(v,now,obstacles,player) {
@@ -498,7 +649,20 @@ const Traffic=(()=>{
       for (const signal of signals) { signal.broken=false; signal.tilt=0; }
       clock=0;
       updateSignals();
-      vehicles.forEach((v,i)=>restart(v,i));
+      vehicles.forEach((v,i)=>{
+        let distance=routes[i].start;
+        if(v.region) {
+          const course=tracks[i], occupied=vehicles.slice(0,i);
+          for(let offset=0;offset<course.length;offset+=3) {
+            const point=(routes[i].start+offset)%course.length;
+            const body={...v,...course.pose(point)};
+            if(!clearSpawn(body,v,occupied,null)) continue;
+            distance=point;
+            break;
+          }
+        }
+        restart(v,i,distance);
+      });
     }
     function updateSignals() {
       for (const signal of signals) {
@@ -575,6 +739,7 @@ const Traffic=(()=>{
       vehicles.forEach((v,i)=>{
         if (v.wrecked) return;
         const course=tracks[i], start=v.distance;
+        const speedBefore=v.roadSpeed, headingBefore=v.angle;
         const blockedSince=v.held==="blocked"?v.stuck:0;
         // Every test below looks at most ~9 tiles ahead, so only neighbours matter;
         // a car that has to be moved on is placed against the whole list.
@@ -701,6 +866,10 @@ const Traffic=(()=>{
           if(from && touches(v,{x:from.x+(to.x-from.x)*t,y:from.y+(to.y-from.y)*t})) hit=v.vehicle;
         }
         v.distance=(start+advanced)%course.length;
+        v.wheelRoll=(v.wheelRoll+advanced/.23)%(Math.PI*2);
+        const angleChange=Math.atan2(Math.sin(v.angle-headingBefore),Math.cos(v.angle-headingBefore));
+        v.steering=Math.max(-1,Math.min(1,angleChange/Math.max(.08,advanced)*1.25));
+        v.braking=v.roadSpeed<.25 || v.roadSpeed<speedBefore-.09;
         // Standing still, or stopped short: the lean it has is the lean it keeps.
         if(advanced<travel-1e-9 || travel<=0)
           v.tilt=Math.atan2(Math.sin(v.angle-course.pose(v.distance).angle),Math.cos(v.angle-course.pose(v.distance).angle));
@@ -711,6 +880,7 @@ const Traffic=(()=>{
           pose.angle+=v.tilt ?? 0;
           if(v.shift>PASS && onStreet(probe(v,pose)) && !others.some(o=>overlap(probe(v,pose),o))) {
             Object.assign(v,pose,{distance:(back+course.length)%course.length,shift:v.shift-.7*dt});
+            v.wheelRoll=(v.wheelRoll-1.1*dt/.23)%(Math.PI*2);
           }
         }
       });
@@ -723,12 +893,13 @@ const Traffic=(()=>{
   const mat=color=>({color,texture:"fine",sculpture:true});
   const yellow=mat([249,197,45]), trim=mat([54,66,65]), glass=mat([77,126,140]), pale=mat([224,219,190]);
   const tyre=mat([36,41,43]), red=mat([184,75,62]), blue=mat([68,127,151]), lamp=mat([255,238,168]);
-  const white=mat([236,230,207]), amber=mat([255,178,40]), aqua=mat([86,161,155]), cargo=mat([181,144,96]);
+  const white=mat([236,230,207]), amber=mat([255,178,40]), aqua=mat([86,161,155]);
   const paints={
     olive:{name:"Olive",color:[84,126,93]}, lagoon:{name:"Lagoon",color:[64,145,157]},
     ivory:{name:"Ivory",color:[231,218,183]}, ochre:{name:"Ochre",color:[216,156,66]},
     oxblood:{name:"Oxblood",color:[168,62,59]}, violet:{name:"Aubergine",color:[117,79,131]},
-    graphite:{name:"Graphite",color:[65,72,80]}, coral:{name:"Coral",color:[231,115,89]}
+    graphite:{name:"Graphite",color:[65,72,80]}, coral:{name:"Coral",color:[231,115,89]},
+    rosso:{name:"Racing red",color:[224,48,37]}
   };
   const wheels={
     alloy:{name:"Alloy",color:[177,188,182]}, steel:{name:"Black steel",color:[66,75,77]},
@@ -737,136 +908,30 @@ const Traffic=(()=>{
   const letters={P:["110","101","110","100","100"],R:["110","101","110","101","101"],
     O:["010","101","101","101","010"],M:["101","111","111","101","101"],
     E:["111","100","110","100","111"],T:["111","010","010","010","010"]};
-  function roverModel(v) {
-    const mesh=[],cs=Math.cos(v.angle),sn=Math.sin(v.angle);
-    const paint=mat(paints[v.finish?.paint ?? v.paint]?.color ?? paints.olive.color);
-    const roof=mat([236,228,199]), dark=mat([37,46,46]);
-    const windows=mat([70,106,119]), chrome=mat([177,188,182]), led=mat([255,246,196]);
-    const wheel=v.finish?.wheels ?? "alloy", rimColor=mat(wheels[wheel].color);
-    const point=([u,n,z])=>[v.x+cs*u-sn*n,v.y+sn*u+cs*n,z];
-    function panel(points,material) {World.surface(mesh,points.map(point),material);}
-    function box(u,n,z,l,w,h,m) {
-      const [x,y]=point([u,n,z]); World.box(mesh,x,y,z,l,w,h,m,1,v.angle);
-    }
-    // Successive outlines give the bonnet a leading lip and rake the windscreen
-    // and rear glass inwards below the overhanging contrast roof.
-    function shell(rings,materials) {
-      const corners=([back,front,width,z])=>[[back,-width,z],[front,-width,z],[front,width,z],[back,width,z]];
-      for(let j=1;j<rings.length;j++) {
-        const low=corners(rings[j-1]), high=corners(rings[j]);
-        for(let i=0;i<4;i++) {const k=(i+1)%4;panel([low[i],low[k],high[k],high[i]],materials[j-1]);}
-      }
-      panel(corners(rings[rings.length-1]),materials[materials.length-1]);
-    }
-    shell([[-1.29,1.28,.54,.26],[-1.35,1.34,.60,.38],[-1.34,1.35,.61,.49],
-      [-1.32,1.34,.60,.75],[-1.29,1.27,.56,.81]],[dark,paint,paint,paint]);
-    shell([[-1.28,.67,.55,.80],[-1.15,.34,.50,1.28]],[windows]);
-    shell([[-1.18,.38,.53,1.26],[-1.17,.37,.54,1.31],[-1.11,.34,.50,1.37]],[dark,roof]);
-    box(-.35,0,1.371,.86,.76,.015,dark);
-    for(const side of [-1,1]) {
-      for(const [bottom,top,width] of [[-1.25,-1.13,.12],[-.81,-.75,.065],[-.25,-.24,.075],[.61,.31,.085]]) {
-        const pts=[[bottom,side*.555,.81],[bottom+width,side*.555,.81],[top+width,side*.51,1.27],[top,side*.51,1.27]];
-        panel(side===-1?pts:pts.reverse(),dark);
-      }
-      box(-.07,side*.611,.72,2.38,.028,.024,chrome);
-      for(const u of [-.65,.02]) box(u,side*.62,.675,.137,.04,.032,dark);
-      box(.43,side*.675,.86,.19,.16,.102,paint);
-      box(.44,side*.69,.86,.12,.17,.029,led);
-      box(-.01,side*.605,.29,1.19,.09,.08,dark);
-      for(const u of [-.87,.83]) {
-        const radius=.31, z=.35, face=side*.653, rear=side*.476;
-        for(let k=0;k<16;k++) {
-          const a=k*Math.PI/8,b=(k+1)*Math.PI/8;
-          const rim=(r,t,y)=>[u+r*Math.cos(t),y,z+r*Math.sin(t)];
-          const oriented=(pts,m)=>panel(side>0?pts.reverse():pts,m);
-          oriented([rim(radius,a,face),rim(radius,b,face),rim(radius,b,rear),rim(radius,a,rear)],tyre);
-          const spoke=wheel==="steel" ? k%4===0 : k%2===0;
-          for(const [outer,inner,m] of [[radius,.187,tyre],[.187,.14,rimColor],[.14,.060,spoke?rimColor:dark],[.060,0,rimColor]])
-            oriented([rim(outer,a,face),rim(outer,b,face),rim(inner,b,face),rim(inner,a,face)],m);
-          if(k<8) oriented([rim(.353,a,side*.664),rim(.353,b,side*.664),rim(.312,b,side*.664),rim(.312,a,side*.664)],dark);
-        }
-      }
-      box(1.342,side*.41,.603,.035,.31,.089,led);
-      box(1.338,side*.546,.544,.046,.045,.12,led);
-      box(-1.331,side*.46,.61,.035,.20,.12,red);
-    }
-    box(1.35,0,.50,.035,.70,.165,dark);
-    for(const z of [.52,.58,.64]) box(1.373,0,z,.024,.67,.016,chrome);
-    box(1.32,0,.322,.09,.87,.071,chrome);
-    box(-1.34,0,.49,.035,.34,.10,lamp);
-    box(-1.31,0,.738,.055,1.04,.036,dark);
-    addAccessories(box,v,1.37,-.39,1.52,.81,.96);
-    return mesh;
-  }
-  function addAccessories(block,v,roofZ,roofCenter,roofLength,bodyZ,w) {
-    if (v.finish?.stripe) {
-      for(const n of [-.10,.10]) {
-        block(v.length*.365,n,bodyZ,.22*v.length,.082,.012,white);
-        block(roofCenter,n,roofZ,roofLength,.082,.012,blue);
-      }
-    }
-    if (v.finish?.rack) {
-      for (const n of [-w*.32,w*.32]) block(roofCenter,n,roofZ,roofLength*.84,.054,.14,trim);
-      for (const u of [-.32,0,.32]) block(roofCenter+u*roofLength,0,roofZ+.105,.045,w*.70,.04,pale);
-    }
-  }
-  const carCabins={
-    hatch:{rear:-.42,front:.20,roofRear:-.35,roofFront:.11,rise:.40},
-    wagon:{rear:-.44,front:.22,roofRear:-.39,roofFront:.12,rise:.38},
-    pickup:{rear:-.13,front:.27,roofRear:-.10,roofFront:.16,rise:.53},
-    coupe:{rear:-.36,front:.21,roofRear:-.16,roofFront:.08,rise:.28}
-  };
-  function civilianCabin(mesh,block,v,body) {
-    const {rear,front,roofRear,roofFront,rise}=carCabins[v.vehicle];
-    const {length:L,width:W,x,y,angle}=v, cs=Math.cos(angle), sn=Math.sin(angle);
-    const base=.62, top=base+rise;
-    const low=[[rear*L,-W*.43,base],[front*L,-W*.43,base],[front*L,W*.43,base],[rear*L,W*.43,base]];
-    const high=[[roofRear*L,-W*.36,top],[roofFront*L,-W*.36,top],[roofFront*L,W*.36,top],[roofRear*L,W*.36,top]];
-    const rotate=([u,n,z])=>[x+u*cs-n*sn,y+u*sn+n*cs,z];
-    for(let i=0;i<4;i++) {
-      const k=(i+1)%4;
-      World.surface(mesh,[low[i],low[k],high[k],high[i]].map(rotate),glass);
-    }
-    const center=(roofFront+roofRear)*L/2, span=(roofFront-roofRear)*L;
-    block(center,0,top,span+.055,W*.77,.065,body);
-    for(const side of [-1,1]) {
-      block(center,side*W*.397,base+.023,.07,.065,rise-.035,trim);
-      block(L*.177,side*W*.509,base-.025,.12,.17,.068,body);
-      block(-L*.10,side*W*.5,base-.11,.12,.03,.034,pale);
-      block(0,side*W*.501,.35,L*.82,.035,.053,trim);
-    }
-    if(v.vehicle==="pickup") {
-      block(-L*.30,0,base+.01,L*.33,W*.82,.025,trim);
-      for(const side of [-1,1]) block(-L*.30,side*W*.43,base,L*.35,.11,.13,body);
-      block(-L*.478,0,base,.12,W*.93,.13,body);
-    } else if(v.vehicle==="coupe") {
-      block(-L*.43,0,base+.05,.11,W*.84,.055,trim);
-      block(-L*.43,0,base+.10,.15,W*.92,.066,body);
-    }
-    addAccessories(block,v,top+.065,center,span,base,W*.76);
-  }
-  function intactModel(v,now) {
-    if(v.vehicle==="rover") return roverModel(v);
+  function intactModel(v,now,calm) {
     const mesh=[],cs=Math.cos(v.angle),sn=Math.sin(v.angle);
     function block(u,n,z,l,w,h,m) {
       World.box(mesh,v.x+u*cs-n*sn,v.y+u*sn+n*cs,z,l,w,h,m,1,v.angle);
     }
     const service=services[v.vehicle];
     const bus=["bus","coach","minibus"].includes(v.vehicle);
-    const truck=["delivery","flatbed","ambulance","fire"].includes(v.vehicle);
+    const truck=v.vehicle==="ambulance" || v.vehicle==="fire";
     const tall=bus || truck;
     const paint=paints[v.finish?.paint ?? v.paint];
-    const body=paint?mat(paint.color):v.vehicle==="fire"?red:service?white:v.vehicle==="bus"?yellow:v.vehicle==="coach"?white:v.vehicle==="minibus"?aqua:
-      v.vehicle==="delivery"?aqua:v.vehicle==="flatbed"?red:v.paint===1?red:blue;
+    const body=paint?mat(paint.color):v.vehicle==="fire"?red:service?white:v.vehicle==="bus"?yellow:v.vehicle==="coach"?white:aqua;
     const L=v.length,W=v.width;
-    const axles=v.vehicle==="flatbed"?[-.36,-.22,.33]:[-.30,.31];
-    for(const axle of axles) for(const side of [-1,1]) {
+    for(const axle of [-.30,.31]) for(const side of [-1,1]) {
       const u=axle*L;
       block(u,side*(W/2-.06),.075,tall?.44:.34,.16,tall?.43:.31,tyre);
       const wheel=v.finish?.wheels;
       block(u,side*W/2,.17,.16,.035,.14,wheel?mat(wheels[wheel].color):pale);
       if(wheel==="bronze") block(u,side*(W/2+.017),.21,.061,.019,.061,trim);
       if(wheel==="steel") block(u,side*(W/2+.017),.20,.077,.018,.076,steel);
+      const spin=calm?0:v.wheelRoll ?? 0;
+      for(let spoke=0;spoke<4;spoke++) {
+        const angle=spin+spoke*Math.PI/2;
+        block(u+Math.cos(angle)*.052,side*(W/2+.025),.235+Math.sin(angle)*.052,.021,.014,.021,trim);
+      }
     }
     block(0,0,.26,L,W,bus?.56:truck?.43:.36,body);
     if(bus) {
@@ -882,6 +947,13 @@ const Traffic=(()=>{
       }
       block(L/2-.013,0,.89,.045,W-.16,.49,glass);
       block(L/2+.01,.05,1.45,.03,.70,.07,lamp);
+      block(-L/2-.002,0,1.01,.029,W*.72,.36,glass);
+      block(L/2+.019,0,1.405,.025,W*.74,.165,trim);
+      for(let col=-3;col<=3;col++) block(L/2+.033,col*W*.083,1.455,.012,.047,.038,amber);
+      for(const side of [-1,1]) {
+        block(L*.43,side*(W/2+.054),1.15,.13,.146,.105,trim);
+        block(-L*.30,side*(W/2+.013),.77,L*.29,.023,.043,pale);
+      }
       block(0,0,1.62,L+.01,W,.10,body);block(-.43,0,1.72,L*.36,.71,.17,pale);
       if(coach || minibus) for(const side of [-1,1]) {
         block(-L*.06,side*(W/2+.009),.58,L*.73,.025,.13,coach?blue:white);
@@ -901,65 +973,67 @@ const Traffic=(()=>{
         block(L*.353,side*(W/2-.012),.88,L*.22,.051,.39,glass);
         block(L*.43,side*(W/2+.07),1.01,.11,.16,.094,trim);
       }
-      if (v.vehicle==="ambulance" || v.vehicle==="fire") {
-        const ambulance=v.vehicle==="ambulance", stripe=ambulance?red:yellow;
-        block(-L*.16,0,.66,L*.65,W-.02,1.16,body);
-        for (const side of [-1,1]) {
-          block(-L*.16,side*W*.5,.84,L*.64,.035,.15,stripe);
-          if (ambulance) {
-            block(-L*.18,side*(W/2+.02),1.30,.44,.026,.13,red);
-            block(-L*.18,side*(W/2+.02),1.15,.13,.027,.43,red);
-          } else {
-            block(-L*.24,side*W*.5,.99,L*.36,.047,.60,pale);
-            block(-L*.24,side*(W/2+.023),1.28,.21,.022,.045,trim);
-          }
-        }
-        // The back of the body: shutter or doors, a step, and lamps that show
-        // against the paint, so it reads as a vehicle from behind.
-        const tail=-L*.485;
-        block(tail-.012,0,.74,.03,W*.72,.94,ambulance?pale:steel);
+      const ambulance=v.vehicle==="ambulance", stripe=ambulance?red:yellow;
+      block(-L*.16,0,.66,L*.65,W-.02,1.16,body);
+      for (const side of [-1,1]) {
+        block(-L*.16,side*W*.5,.84,L*.64,.035,.15,stripe);
         if (ambulance) {
-          for(const side of [-1,1]) block(tail-.034,side*W*.17,1.26,.02,W*.24,.28,glass);
-          block(tail-.034,0,.78,.02,.035,.82,trim);
-          block(tail-.04,0,1.02,.02,W*.62,.14,red);
+          block(-L*.18,side*(W/2+.02),1.30,.44,.026,.13,red);
+          block(-L*.18,side*(W/2+.02),1.15,.13,.027,.43,red);
         } else {
-          for(let k=0;k<5;k++) block(tail-.034,0,.84+k*.17,.016,W*.70,.028,trim);
-          for(let i=-3;i<=3;i++) block(tail-.036,i*W*.13,.42,.022,W*.13,.22,i&1?yellow:white);
-          for(const side of [-1,1]) block(-L*.16,side*(W/2+.004),.42,L*.62,.022,.07,pale);
-        }
-        for(const side of [-1,1]) {
-          block(tail-.03,side*W*.43,1.52,.045,.14,.17,amber);
-          block(tail-.03,side*W*.43,.72,.045,.14,.2,ambulance?red:white);
-        }
-        block(-L*.5-.04,0,.2,.16,W+.03,.12,trim);
-        // And the front: a bumper and a grille under the windscreen.
-        block(L*.5+.035,0,.24,.11,W+.02,.17,ambulance?trim:pale);
-        block(L*.485+.012,0,.46,.03,W*.46,.24,trim);
-        if (!ambulance) {
-          for (const side of [-1,1]) block(-.53,side*.21,1.83,1.52,.07,.10,pale);
-          for (let i=0;i<6;i++) block(-1.16+i*.24,0,1.86,.045,.43,.05,pale);
-        }
-      } else if(v.vehicle==="delivery") {
-        block(-L*.165,0,.67,L*.63,W-.035,1.09,white);
-        for(const side of [-1,1]) {
-          block(-L*.165,side*W/2,.83,L*.58,.033,.11,aqua);
-          for(const u of [-.33,.10]) block(u*L,side*W/2,1.16,.31,.032,.28,blue);
-        }
-        block(-L*.48,0,.82,.056,W-.14,.78,pale);
-        for(const side of [-1,1]) block(-L*.49,side*.25,1.14,.035,.06,.26,trim);
-      } else {
-        block(-L*.17,0,.66,L*.61,W,.12,cargo);
-        for(const side of [-1,1]) {
-          block(-L*.17,side*(W/2-.035),.77,L*.63,.081,.27,red);
-          for(let i=0;i<4;i++) block((i-2)*.48-L*.06,side*W/2,.64,.076,.044,.43,trim);
-        }
-        for(const u of [-.94,-.36]) {
-          block(u,0,.77,.52,.69,.49,cargo);
-          block(u,0,1.26,.17,.70,.041,aqua);
+          block(-L*.24,side*W*.5,.99,L*.36,.047,.60,pale);
+          block(-L*.24,side*(W/2+.023),1.28,.21,.022,.045,trim);
         }
       }
-    } else if(carCabins[v.vehicle]) {
-      civilianCabin(mesh,block,v,body);
+      // The back of the body: shutter or doors, a step, and lamps that show
+      // against the paint, so it reads as a vehicle from behind.
+      const tail=-L*.485;
+      block(tail-.012,0,.74,.03,W*.72,.94,ambulance?pale:steel);
+      if (ambulance) {
+        for(const side of [-1,1]) block(tail-.034,side*W*.17,1.26,.02,W*.24,.28,glass);
+        block(tail-.034,0,.78,.02,.035,.82,trim);
+        block(tail-.04,0,1.02,.02,W*.62,.14,red);
+      } else {
+        for(let k=0;k<5;k++) block(tail-.034,0,.84+k*.17,.016,W*.70,.028,trim);
+        for(let i=-3;i<=3;i++) block(tail-.036,i*W*.13,.42,.022,W*.13,.22,i&1?yellow:white);
+        for(const side of [-1,1]) block(-L*.16,side*(W/2+.004),.42,L*.62,.022,.07,pale);
+      }
+      for(const side of [-1,1]) {
+        block(tail-.03,side*W*.43,1.52,.045,.14,.17,amber);
+        block(tail-.03,side*W*.43,.72,.045,.14,.2,ambulance?red:white);
+      }
+      block(-L*.5-.04,0,.2,.16,W+.03,.12,trim);
+      // And the front: a bumper and a grille under the windscreen.
+      block(L*.5+.035,0,.24,.11,W+.02,.17,ambulance?trim:pale);
+      block(L*.485+.012,0,.46,.03,W*.46,.24,trim);
+      if (!ambulance) {
+        for (const side of [-1,1]) block(-.53,side*.21,1.83,1.52,.07,.10,pale);
+        for (let i=0;i<6;i++) block(-1.16+i*.24,0,1.86,.045,.43,.05,pale);
+        for(const side of [-1,1]) {
+          for(const axle of [-.33,-.15,.04]) {
+            const u=L*axle,n=side*(W/2+.024);
+            block(u,n,.84,L*.157,.035,.59,steel);
+            for(let slat=0;slat<5;slat++)
+              block(u,n+side*.021,.875+slat*.105,L*.147,.016,.022,trim);
+            block(u,n+side*.025,.88,L*.05,.018,.033,pale);
+          }
+          block(-L*.30,side*.26,1.82,.65,.22,.13,carbonCabinet);
+          for(let tooth=0;tooth<3;tooth++)
+            block(-L*.34+tooth*.16,side*.26,1.95,.055,.19,.07,amber);
+          block(L*.26,side*(W/2+.021),.41,.38,.040,.055,pale);
+        }
+        for(const side of [-1,1]) block(-L*.507,side*.23,.54,.048,.105,.10,amber);
+      } else {
+        for(const side of [-1,1]) {
+          const n=side*(W/2+.022);
+          for(let panel=0;panel<5;panel++)
+            block(-L*.37+panel*.23,n,.72,.14,.022,.09,amber);
+          block(-L*.23,n,1.52,.47,.026,.075,blue);
+          block(L*.27,n,.54,.24,.036,.065,pale);
+        }
+        block(-L*.18,0,1.83,.55,W*.53,.075,pale);
+        block(-L*.50,0,1.67,.04,.40,.08,lamp);
+      }
     } else {
       block(-.12,0,.62,1.25,W-.15,.35,glass);
       block(-.12,0,.95,1.13,W-.10,.09,body);block(-.10,0,.61,.09,W-.09,.36,body);
@@ -967,20 +1041,29 @@ const Traffic=(()=>{
     if (service) {
       const patrol=v.vehicle==="police", z=patrol?1.04:v.vehicle==="ambulance"?1.82:1.54;
       const u=patrol?-.09:.32*L;
-      if (patrol) for (const side of [-1,1]) block(0,side*W*.5,.41,L*.88,.024,.17,blue);
+      if (patrol) for (const side of [-1,1]) {
+        block(0,side*W*.5,.41,L*.88,.024,.17,blue);
+        for(let panel=0;panel<7;panel++)
+          block(-L*.38+panel*L*.114,side*(W*.5+.025),.426+panel%2*.055,L*.093,.019,.050,brightPatrol);
+        block(L*.36,side*W*.19,.62,L*.185,.054,.02,blue);
+        block(L*.493,side*W*.15,.36,.041,.18,.09,trim);
+        block(L*.10,side*(W*.5+.055),.65,.10,.16,.065,white);
+      }
       block(u,0,z,.21,W*.64,.06,trim);
       for (const side of [-1,1]) {
-        const flash=(v.lights || v.occupied) && Math.floor(now*7)%2===(side>0?1:0);
-        block(u,side*W*.17,z+.05,.20,W*.27,.11,flash?beacon:blue);
+        const flash=(v.lights || v.occupied) && (calm || Math.floor(now*7)%2===(side>0?1:0));
+        for(const segment of [0,1,2])
+          block(u,side*W*(.10+segment*.10),z+.05,.20,W*.079,.11,flash?beacon:blue);
       }
     }
     for(const s of [-1,1]) {
       block(L/2+.007,s*W*.33,.43,.035,.19,.12,lamp);
-      block(-L/2-.007,s*W*.34,.47,.035,.16,.12,red);
+      block(-L/2-.007,s*W*.34,.47,.035,.16,.12,v.braking?litBrake:red);
     }
     return mesh;
   }
   const beacon=mat([97,217,255]), soot=mat([48,45,44]), steel=mat([97,85,77]);
+  const carbonCabinet=mat([44,53,58]), brightPatrol=mat([207,229,232]), litBrake=mat([255,68,51]);
   function model(v,now=0,calm=false) {
     if (v.tank) return Bunker.tankModel(v,now,calm);
     if (v.wrecked) {
@@ -997,7 +1080,11 @@ const Traffic=(()=>{
       if (v.crushed) return mesh.map(face=>({...face,vertices:face.vertices.map(([x,y,z])=>[x,y,.03+z*.28])}));
       return mesh;
     }
-    const mesh=intactModel(v,calm?0:now);
+    const spec=Object.hasOwn(civilian,v.vehicle)?civilian[v.vehicle]:null;
+    const mesh=spec?
+      SolinMotors.model(v,mat((paints[v.finish?.paint ?? v.paint] ?? paints[spec.paint]).color),
+        mat((wheels[v.finish?.wheels] ?? wheels.alloy).color),calm):
+      intactModel(v,now,calm);
     if (!Number.isFinite(v.condition) || v.condition===100) return mesh;
     const dent=(1-v.condition/100)*.24;
     const jolt=!calm && v.impactTime>0 ? Math.sin(v.impactTime*28)*v.impactTime*.24*v.impactSide : 0;

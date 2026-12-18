@@ -1,6 +1,6 @@
 # Split street plan
 
-New players begin at the Pjaca (18,24). The 1475 × 630 Split grid has 354,615 connected walkable tiles and reaches Trogir and Čiovo by road. Zagreb has a separate 47 × 52 grid. +X runs east and +Y runs south on both maps. The corner chart keeps its center and zoom when enlarged. Left-click the map to move the camera and right-click to travel.
+New players begin at the Pjaca (18,24). The 1475 × 630 Split grid has 337,556 connected walkable tiles and reaches Trogir and Čiovo by road. Zagreb has a separate 47 × 52 grid. +X runs east and +Y runs south on both maps. The corner chart stays centered on the player. The expanded map can pan independently. Click or tap the expanded map to set a waypoint. The route follows roads in a car and walkable ground on foot. Right-click to travel or Shift-click to scout.
 
 The design takes the palace’s four gates and crossing streets, the Peristil and the octagonal cathedral from the historic centre. The play map shortens the routes between the Pjaca, Pazar and Riva. Building footprints, housing blocks, piers and boats are composed for the game’s scale. [Visit Split’s palace guide](https://visitsplit.com/en/448/diocletian-palace) · [Cathedral of Saint Domnius](https://visitsplit.com/en/527/cathedral-of-saint-domnius)
 

@@ -7,8 +7,8 @@
   <meta name="description" content="Explore Split’s Roman palace, stone alleys and Adriatic waterfront.">
   <title>pixDalmatia</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="style.css?v=batch1217b">
-  <link rel="stylesheet" href="hud.css?v=batch1217b">
+  <link rel="stylesheet" href="style.css?v=tank-controls">
+  <link rel="stylesheet" href="hud.css?v=road-clearance">
   <script defer src="world.js?v=resnik2"></script>
   <script defer src="hero.js?v=202612151900"></script>
   <script defer src="wanderer.js?v=202612151900"></script>
@@ -35,21 +35,23 @@
   <script defer src="marmontova.js?v=202612131800"></script>
   <script defer src="port.js?v=202612131800"></script>
   <script defer src="cementara.js?v=save1"></script>
-  <script defer src="solin.js?v=202612142031"></script>
+  <script defer src="solin-motors.js?v=expanded-stock"></script>
+  <script defer src="solin.js?v=expanded-stock"></script>
   <script defer src="trenerka.js?v=202612131800"></script>
   <script defer src="bunker.js?v=202612131800"></script>
-  <script defer src="traffic.js?v=batch1217e"></script>
+  <script defer src="regional-traffic.js?v=1"></script>
+  <script defer src="traffic.js?v=regional-fleet"></script>
   <script defer src="marjan-data.js?v=202612131900"></script>
   <script defer src="marjan-art.js?v=202612151034"></script>
   <script defer src="marjan.js?v=batch1217b"></script>
   <script defer src="lucac.js?v=202612132900"></script>
   <script defer src="city-plan.js?v=202612132600"></script>
   <script defer src="poljud.js?v=staged1"></script>
-  <script defer src="neighbourhoods.js?v=batch1217b"></script>
+  <script defer src="neighbourhoods.js?v=solin-motors"></script>
   <script defer src="priko.js?v=batch1217b"></script>
   <script defer src="graffiti.js?v=stream1"></script>
   <script defer src="stations.js?v=trogir1"></script>
-  <script defer src="roadway.js?v=batch1217c"></script>
+  <script defer src="roadway.js?v=road-clearance"></script>
   <script defer src="ciovo.js?v=batch1217c"></script>
   <script defer src="trogir-plan.js?v=t1"></script>
   <script defer src="trogir-art.js?v=t1"></script>
@@ -66,9 +68,9 @@
   <script defer src="rebuild.js?v=batch1217e"></script>
   <script defer src="site-art.js?v=batch1217b"></script>
   <script defer src="construction.js?v=batch1217e"></script>
-  <script defer src="split.js?v=batch1217c"></script>
+  <script defer src="split.js?v=paved-road-clearance"></script>
   <script defer src="air-response.js?v=202612142350"></script>
-  <script defer src="emergency.js?v=batch1217e"></script>
+  <script defer src="emergency.js?v=service-fleet"></script>
   <script defer src="jelacic.js?v=202612131800"></script>
   <script defer src="zagreb.js?v=202612131800"></script>
   <script defer src="house.js?v=202612131800"></script>
@@ -97,7 +99,7 @@
   <script defer src="aviation.js?v=202612131800"></script>
   <script defer src="combat.js?v=batch1217c"></script>
   <script defer src="beam.js?v=202612140130"></script>
-  <script defer src="demolition.js?v=brodo1"></script>
+  <script defer src="demolition.js?v=road-debris"></script>
   <script defer src="blackhole.js?v=save1"></script>
   <script defer src="news.js?v=batch1217b"></script>
   <script defer src="air-patrol.js?v=202612131800"></script>
@@ -123,7 +125,8 @@
   <script defer src="orbital-view.js?v=resnik3"></script>
   <script defer src="orbital-3d.js?v=r3d1"></script>
   <script defer src="orbital-ui.js?v=resnik2"></script>
-  <script defer src="game.js?v=batch1217e"></script>
+  <script defer src="map-waypoint.js?v=2"></script>
+  <script defer src="game.js?v=regional-fleet"></script>
 </head>
 <body>
   <div class="game">
@@ -172,6 +175,8 @@
       </div>
       <div class="hud-actions" id="hud-actions">
         <button class="action" type="button" id="garage-action" aria-haspopup="dialog" aria-controls="garage" title="Open Kampus Garage (G)" hidden>Kampus Garage</button>
+        <button class="action" type="button" id="dealer-action" aria-haspopup="dialog" aria-controls="car-dealer" title="Browse Solin Motors (F)" hidden>Solin Motors</button>
+        <button class="action" type="button" id="recover-car" title="Move a stuck car to nearby clear ground (R)" hidden>Recover car</button>
         <button class="action" type="button" id="heli-action" hidden>Take HRT helicopter</button>
         <button class="action" type="button" id="give-action" hidden>Give a cigarette</button>
         <button class="action" type="button" id="challenge-action" hidden>Challenge Ban Jelačić</button>
@@ -228,13 +233,14 @@
           <button class="map-heading" id="map-toggle" type="button" aria-label="Expand Split map" aria-controls="minimap" aria-expanded="false"><span id="map-title">Split map</span><span class="map-action" aria-hidden="true"></span></button>
         </div>
         <div class="map-sheet">
-          <canvas id="minimap" width="300" height="186" aria-label="Split map. Left-click to move the camera and right-click to travel."></canvas>
+          <canvas id="minimap" width="300" height="186" aria-label="Split map. Open the map to set a waypoint. Right-click to travel."></canvas>
           <div class="map-magnify" role="group" aria-label="Map zoom">
             <button type="button" id="map-zoom-out" aria-label="Zoom map out">−</button>
             <button type="button" id="map-zoom-in" aria-label="Zoom map in">+</button>
           </div>
         </div>
         <div class="map-instruction"><span><i class="legend-person"></i> You</span><span><i class="legend-activity"></i> Activity</span><span><i class="legend-foe"></i> Danger</span><span id="map-fire-legend" hidden><i class="legend-fire"></i> Fire</span><span id="map-help">Left-click to scout · Right-click to travel</span></div>
+        <div id="map-waypoint" hidden><output id="waypoint-status" role="status"></output><button type="button" id="waypoint-clear">Clear waypoint</button></div>
         <form id="city-directions"><select aria-label="City destination" id="city-destination"></select><button type="submit">Walk here</button></form>
         <button type="button" id="camera-lock" aria-pressed="true" title="Unlock camera for scouting">Unlock camera</button>
         <div class="camera-zoom" role="group" aria-label="Game camera zoom">
@@ -270,6 +276,32 @@
             <p id="item-viewer-desc"></p>
           </div>
         </div>
+      </dialog>
+      <dialog id="car-dealer" aria-labelledby="car-dealer-title">
+        <header class="garage-header">
+          <div><h2 id="car-dealer-title">Solin Motors</h2><output id="dealer-balance" aria-label="Wallet"></output></div>
+          <button id="dealer-close" type="button" aria-label="Close dealership">×</button>
+        </header>
+        <div class="dealer-body">
+          <section class="dealer-display" aria-label="Car preview">
+            <canvas id="dealer-preview" width="540" height="330" role="img" aria-label="Vehicle preview"></canvas>
+            <div class="garage-turn">
+              <button type="button" data-dealer-turn="-1" aria-label="Rotate car left">↶</button>
+              <button type="button" data-dealer-turn="1" aria-label="Rotate car right">↷</button>
+            </div>
+            <label for="dealer-car">Model</label>
+            <select id="dealer-car"></select>
+            <h3 id="dealer-model"></h3>
+            <p id="dealer-description"></p>
+            <p id="dealer-stats"></p>
+            <button id="dealer-buy" type="button">Collect for free</button>
+          </section>
+          <section class="dealer-tuning" aria-label="Performance upgrades">
+            <h3>Performance upgrades</h3>
+            <div id="dealer-upgrades"></div>
+          </section>
+        </div>
+        <p id="dealer-status" role="status"></p>
       </dialog>
       <dialog id="garage" aria-labelledby="garage-title">
         <form id="garage-form">
@@ -416,7 +448,7 @@
       <div id="helm" hidden><span class="compass" aria-hidden="true"><i></i></span><div><b id="helm-heading">At the tiller</b><small id="helm-course"></small>
         <span id="helm-hull" class="helm-hull" aria-hidden="true" hidden><span class="hull-meter"><i></i></span></span></div>
         <div id="drive-controls" role="group" aria-label="Driving controls" hidden>
-          <div id="drive-joystick" role="group" aria-label="Driving stick. Push up to drive forward, down to reverse, left or right to turn, or between them for both. Let go to stop.">
+          <div id="drive-joystick" role="group" aria-label="Driving stick. Touch and drag up to accelerate, down to brake or reverse, and sideways to steer. Release to stop.">
             <i class="stick-up" aria-hidden="true">▲</i><i class="stick-down" aria-hidden="true">▼</i><i class="stick-left" aria-hidden="true">◀</i><i class="stick-right" aria-hidden="true">▶</i>
             <span class="joystick-knob" aria-hidden="true"></span>
           </div>
@@ -427,6 +459,10 @@
           <div class="drive-status">
           <button type="button" id="drive-tnt" class="tnt" aria-label="Throw TNT behind the vehicle" title="TNT · Click lobs a stick behind; on touch, press then pick a spot (T aims with the mouse)"><i class="skill-mark" aria-hidden="true"></i><b id="drive-tnt-count">12</b></button>
             <output id="vehicle-condition" aria-label="Vehicle condition" title="Vehicle condition">100%</output>
+          </div>
+          <div class="drive-boost" hidden>
+            <button type="button" data-drive="boost" aria-label="Hold for nitrous boost (Shift)">Boost</button>
+            <progress id="boost-charge" max="1" value="1" aria-label="Nitrous charge"></progress>
           </div>
           <div class="drive-pad drive-pedals" role="group" aria-label="Pedals">
             <button type="button" data-drive="reverse" aria-label="Brake or reverse"><span aria-hidden="true">▼</span><small>Brake / Rev</small></button>

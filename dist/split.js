@@ -372,7 +372,7 @@ const Split = (() => {
     Roadway.town(Stretch.line(points,false),half,style);
   for(const {points,half,...style} of Priko.ribbons()) Roadway.town(points,half,style);
   const bare=Marjan.underRoads(surfaces,west,north,groveTile);
-  Roadway.finish({place,objects,tile:groveTile,ground:(x,y)=>bare[y-north]?.[x-west],origin:{west,north}});
+  const drawnPaving=Roadway.finish({place,objects,tile:groveTile,ground:(x,y)=>bare[y-north]?.[x-west],origin:{west,north}});
   {
     // pockets the late building left shut in: the hinterland, the Čiovo villages, Klis
     const [sx0,sy0,sx1,sy1]=SolinMore.REGION, solinRoad=sites.find(s=>s.name==="Rupotina").approach;
@@ -445,6 +445,27 @@ const Split = (() => {
     }
   }
 
+  // Rounded streets and junctions can paint over sealed grass or an old prop
+  // slot. Open the actual paving where no object stands, keeping the rendered
+  // surface and the authored footprints of buildings, trees and planters.
+  const emptyPaving=new Map();
+  const tileId=(x,y)=>(y-north)*width+x-west;
+  for(const paving of drawnPaving) {
+    const {x,y}=paving;
+    if(["i","m","t"].includes(groveTile(x,y))) emptyPaving.set(tileId(x,y),paving);
+  }
+  const roadDecal=new Set(["roadway","roadDash","crossing"]);
+  for(const o of objects) {
+    if(o.helper || roadDecal.has(o.type)) continue;
+    if(o.cells) {
+      for(const [x,y] of o.cells) emptyPaving.delete(tileId(x,y));
+      continue;
+    }
+    for(let y=Math.floor(o.y);y<o.y+o.d;y++) for(let x=Math.floor(o.x);x<o.x+o.w;x++)
+      emptyPaving.delete(tileId(x,y));
+  }
+  for(const {x,y,asphalt} of emptyPaving.values()) grid[y-north][x-west]=asphalt?"r":"v";
+
   // Hydrants sit at the road edge on the paved verge, within reach of a bumper.
   const occupiedVerge=new Set();
   for(const o of objects) {
@@ -476,6 +497,64 @@ const Split = (() => {
   }
   // Water under Trogir's bridge decks: closed to walkers, open to small boats.
   const bridgeSpans=new Set(Trogir.spans.map(([x,y])=>y*width+x));
+  // A single tile of sea left cut into a quay, a pavement or a road, or shut in
+  // by land all round, reads as a hole in the ground: it is filled with the
+  // quay or pavement beside it. Coves with a beach or pebbles, jetties, hulls,
+  // bridge decks and the dead end of a river are left as they are.
+  {
+    const at=(x,y)=>grid[y-north]?.[x-west];
+    const sides=[[1,0],[-1,0],[0,1],[0,-1]], paved="kqvrps", built="kqvrpshwcmtgi";
+    const covered=new Set();
+    for(const o of objects) if(!o.helper && o.type!=="roadway")
+      for(let y=Math.floor(o.y);y<o.y+o.d;y++) for(let x=Math.floor(o.x);x<o.x+o.w;x++) covered.add(y*width+x);
+    const fills=[];
+    for(let y=north;y<north+height;y++) for(let x=west;x<west+width;x++) {
+      const key=y*width+x;
+      if(at(x,y)!=="~" || mooredHulls.has(key) || bridgeSpans.has(key) || covered.has(key)) continue;
+      const round=sides.map(([dx,dy])=>at(x+dx,y+dy) ?? "~"), land=round.filter(c=>c!=="~");
+      if(land.length===3) {
+        if(!land.every(c=>built.includes(c)) || !land.some(c=>paved.includes(c))) continue;
+        // It must open on to a wider stretch of water, not end a river.
+        const [dx,dy]=sides[round.indexOf("~")];
+        if(sides.filter(([ex,ey])=>!(ex===-dx && ey===-dy) && at(x+dx+ex,y+dy+ey)==="~").length<2) continue;
+      } else if(land.length!==4) continue;
+      fills.push([x,y,[..."kqvps"].find(c=>land.includes(c)) ?? (land.includes("r")?"v":land.find(c=>"gaeb".includes(c)) ?? "k")]);
+    }
+    for(const [x,y,code] of fills) { grid[y-north][x-west]=code; surfaces[y-north][x-west]=code; }
+    // A little pocket of sea shut off from the open water between a quay and the
+    // shore (as between Škver and Brodarica) is a hole too. Rivers (crossed by
+    // roads), sandy lagoons and walled basins keep their water. Each tile takes
+    // the ground of the nearest edge, so the quay and the shore both run on.
+    const seen=new Set();
+    for(let y=north;y<north+height;y++) for(let x=west;x<west+width;x++) {
+      if(at(x,y)!=="~" || seen.has(y*width+x)) continue;
+      const pool=[[x,y]], mine=new Set([y*width+x]), border={};
+      let open=false;
+      seen.add(y*width+x);
+      for(let i=0;i<pool.length && pool.length<=30 && !open;i++) for(const [dx,dy] of sides) {
+        const nx=pool[i][0]+dx, ny=pool[i][1]+dy, c=at(nx,ny), key=ny*width+nx;
+        if(c===undefined) { open=true; continue; }
+        if(c!=="~") { border[c]=(border[c] ?? 0)+1; continue; }
+        if(mine.has(key)) continue;
+        // Water looked at before belongs to a stretch already found too big.
+        if(seen.has(key)) { open=true; continue; }
+        seen.add(key); mine.add(key); pool.push([nx,ny]);
+      }
+      if(open || pool.length>30 || !border.e || border.r || border.a || (border.g ?? 0)>2) continue;
+      if(pool.some(([px,py])=>mooredHulls.has(py*width+px) || bridgeSpans.has(py*width+px))) continue;
+      let left=pool;
+      while(left.length) {
+        const now=[], still=[];
+        for(const [px,py] of left) {
+          const ground=sides.map(([dx,dy])=>at(px+dx,py+dy)).find(c=>c && "jkeqvpgsb".includes(c));
+          (ground?now:still).push([px,py,ground]);
+        }
+        if(!now.length) break;
+        for(const [px,py,ground] of now) { grid[py-north][px-west]=ground; surfaces[py-north][px-west]=ground; }
+        left=still;
+      }
+    }
+  }
   Sailing.swimBoundaries(objects,(x,y)=>grid[y-north]?.[x-west]==="~" && !mooredHulls.has(y*width+x));
   // Bathers inside every other beach's buoy line, as at Bačvice (bacvice.js).
   Bacvice.placeShoreBathers(objects);

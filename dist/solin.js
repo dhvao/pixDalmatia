@@ -43,6 +43,7 @@ const Solin=(()=>{
   const oldShore=[[143,-108],[161,-112],[176,-106],[192,-103],[210,-104],[226,-98],[244,-98],[264,-89]];
 
   const sites=[
+    {name:SolinMotors.name,approach:SolinMotors.approach,bounds:SolinMotors.lot,activity:"service",dealership:true},
     {name:"Širina",title:"Širina · Jadro overpass under construction",approach:[136,-123],bounds:[126,-138,148,-122],mapOverview:true},
     {name:"Guliver Energija",title:"Guliver Energija · Fitness centre",approach:[169,-120],bounds:[165,-126,175,-119]},
     {name:"Salona Mall",title:"Salona Mall · Shopping centre",approach:[181,-120],bounds:[175,-127,195,-119]},
@@ -351,7 +352,7 @@ const Solin=(()=>{
   }
 
   function districtLots(api) {
-    const {fill,place,tile,open,clear}=api;
+    const {fill,place,tile,pave,open,clear}=api;
     const houses=[
       ["solinTownhouse",151,-149,5,3,0],["solinTownhouse",155,-144,3,4,1],
       ["solinTownhouse",175,-153,5,4,2],["solinTownhouse",177,-160,5,4,1],
@@ -382,11 +383,16 @@ const Solin=(()=>{
 
     const ruins=[117,-177,165,-146];
     const riverPark=[162,-145,180,-127];
+    const [west,north,east,south]=SolinMotors.lot;
+    pave(west,north,east-west,south-north,"p");
+    place("solinShowroom",206,-128,9,3,"h");
+    place("parkingLot",206,-123,10,3,null);
+    place("parkingLot",216,-129,18,10,null);
     const urban=EastSplit.pack({place,clear},[
       [126,-151,198,-118],[163,-186,193,-146],[206,-184,226,-171],
       [213,-151,251,-127],[142,-197,174,-181],[172,-194,216,-180]
     ],(x,y)=>x>204 || y<-161?"solinNorth":"solin",
-    {avoid:[ruins,riverPark,[194,-172,229,-153]],anchor:.20});
+    {avoid:[ruins,riverPark,SolinMotors.lot,[194,-172,229,-153]],anchor:.20});
     Details.amenities({fill,place,tile},urban.filter(p=>p.type!=="familyHouse"));
     const village=EastSplit.pack({place,clear},[
       [148,-220,193,-199],[196,-234,229,-211],[198,-209,227,-195],
@@ -745,6 +751,7 @@ const Solin=(()=>{
     const {type,x,y,w,d,variant:v}=o, cx=x+w/2, cy=y+d/2;
     const B=(dx,dy,z,l,s,h,m)=>box(mesh,cx+dx,cy+dy,z,l,s,h,m);
     switch(type) {
+      case "solinShowroom": SolinMotors.showroom(mesh,o); return true;
       case "salonaMall":
       case "guliverEnergija":
         drawRetail(mesh,o);
@@ -1058,7 +1065,7 @@ const Solin=(()=>{
       default: return false;
     }
   }
-  const types=["salonaMall","guliverEnergija","sirinaDeck","sirinaCrane","sirinaTruck","sirinaGate","sirinaDetourSign","sirinaWorks","sirinaExcavator","bridgeRail","footbridge","gospaOtok","vranjicChurch","stoneMill","salonaWall","salonaTower",
+  const types=["solinShowroom","salonaMall","guliverEnergija","sirinaDeck","sirinaCrane","sirinaTruck","sirinaGate","sirinaDetourSign","sirinaWorks","sirinaExcavator","bridgeRail","footbridge","gospaOtok","vranjicChurch","stoneMill","salonaWall","salonaTower",
     "portaCaesarea","basilicaRuin","tusculum","cementWorks","cementBench","smallStadium","springHouse","aqueduct","holyFamily","coronationRuins","solinTownhouse","varosHouse","jadroWillow","mosorRidge","klisRock","klisFortress","mosorBackdrop"];
   return {sites,streets,terrain,build,draw,district,types,jadro,jure};
 })();

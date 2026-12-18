@@ -154,7 +154,7 @@ const Neighbourhoods=(()=>{
       for(const [x,y,angle] of crossings) if(tile(x,y)==="r") place("crossing",x,y,1,1,null,angle);
       let parked=false;
       for(const [x,y,id,angle] of verges) {
-        if(tile(x,y)!=="v" || crossroads.has(key(x,y)) ||
+        if(tile(x,y)!=="v" || SolinMotors.inLot(x,y) || crossroads.has(key(x,y)) ||
           crossings.some(([cx,cy])=>Math.hypot(x+.5-cx,y+.5-cy)<3.4)) continue;
         // No posts or trees where the buses swing into the station.
         if(x<-319 && y<-185 || x>=17 && x<31 && y>=-18 && y<8) continue;

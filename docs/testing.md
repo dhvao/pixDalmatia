@@ -11,6 +11,9 @@ python3 tests/split_city.py
 python3 tests/sailing.py
 python3 tests/traffic.py
 python3 tests/driving.py
+python3 tests/tank.py
+python3 tests/solin_motors.py
+python3 tests/crews.py
 python3 tests/garage.py
 python3 tests/flight.py
 python3 tests/wardrobe.py
@@ -26,6 +29,8 @@ python3 tests/pula_demolition.py
 python3 tests/split_life.py
 python3 tests/rebuild.py
 ```
+
+`tests/crews.py` wrecks big buildings around the map, leaves the parked 4×4 on one of the sites and the player watching, and runs the town on a second at a time: no crew may stand still for 30 seconds outside the building phase, every crane load must land in a working truck or a skip within the jib's reach, and every site must stand again. `--sites 8` checks more.
 
 `tests/rebuild.py` brings down one object of every type and runs the town on until each is rebuilt, then checks that no broken piece or rubble is left. It is long; name some types, or use `--step 10`, for a quick check.
 

@@ -99,7 +99,8 @@ def desktop(browser, errors):
     page.evaluate("rift.takeKey()")
     action = page.locator("#rift-action")
     action.wait_for()
-    assert action.inner_text() == "Examine the keyhole"
+    # The label follows the bag on the next HUD update.
+    page.wait_for_function("document.querySelector('#rift-action').textContent==='Examine the keyhole'")
     page.keyboard.press("f")
     page.wait_for_function("()=>document.body.innerText.includes('The Palace Key lies in the Split Channel')")
     shot(page, "desktop-no-key")

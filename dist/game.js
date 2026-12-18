@@ -11,6 +11,7 @@
   const chartScales=[.25,.35,.5,.7,1,1.4,2,2.8,4,5.6,8,11.2,16];
   const defaultChartScale=4;
   let mapCenter=null, mapScale=defaultChartScale, mapGesture=null;
+  let waypoint=null, waypointNote=null;
   const destinations=document.querySelector("#city-destination");
   const mapContext = minimap.getContext("2d",{willReadFrequently:true});
   const objective = document.querySelector("#objective-text");
@@ -36,6 +37,7 @@
   const pageColumns=40, pageRows=32;
   const cameraButton = document.querySelector("#camera-lock");
   const mapHelp = document.querySelector("#map-help");
+  const waypointPanel=document.querySelector("#map-waypoint"), waypointStatus=document.querySelector("#waypoint-status");
   const camera = { locked:true, x:area.start.x, y:area.start.y };
   let drag = null;
   let edge = {x:0,y:0};
@@ -64,6 +66,7 @@
   const launchVehicle={orbitalRocket:true};
   let orbitalSequence=null;
   const brokenHydrants=new Map();
+  const hydrantBases=new Map(Split.hydrants.map(hydrant=>[hydrant.index,hydrant]));
   const mate={...Salvage.fisherman,salvageNpc:true,citizen:true,fall:.46};
   // Baba Ana sells vegetables just inside the Silver Gate at Pazar. Mirko stands in the auction house (auction.js).
   const ana={x:76.5,y:22.5,name:"Baba Ana · Pazar",salvageNpc:true,vendor:"ana",citizen:true,fall:.46};
@@ -81,7 +84,7 @@
   let ship=voyage.active;
   const traffic=Traffic.create(Split), drive=Traffic.driving(Split);
   let car=drive.car, vehicleDeathAt=Infinity, nextVehicleCheck=0;
-  const carSites=drive.vehicles.filter(vehicle=>!vehicle.tank).map(vehicle=>({name:"Parked "+vehicle.name,vehicle,approach:[]}));
+  let carSites=[];
   // The bunker in the meadow and the tank it keeps (bunker.js).
   const bunker=Bunker.create(), tank=drive.vehicles.find(vehicle=>vehicle.tank);
   const bunkerSite={bunker:true,x:Bunker.centre.x,y:Bunker.centre.y,z:0};
@@ -91,20 +94,24 @@
   const driveInputs=new Map();
   const pressedDriveInputs=new Map();
   const driveControls=document.querySelector("#drive-controls");
+  const recoverAction=document.querySelector("#recover-car");
   const driveButtons=driveControls.querySelectorAll("[data-drive]");
   const driveJoystick=document.querySelector("#drive-joystick");
   const joystickKnob=driveJoystick.querySelector(".joystick-knob");
   const driveStick={id:null,throttle:0,steer:0};
+  const boostControls=driveControls.querySelector(".drive-boost");
+  const boostMeter=document.querySelector("#boost-charge");
   let pressedDriveStick=null;
   const driveTnt=document.querySelector("#drive-tnt"), driveTntCount=document.querySelector("#drive-tnt-count");
   const vehicleCondition=document.querySelector("#vehicle-condition");
   const roadObstacles=()=>[...traffic.vehicles,...drive.vehicles,...(area===Split?[...Emergency.units,...Construction.vehicles]:[])];
   const parkedObstacles=()=>drive.vehicles.filter(v=>v!==car);
   function markCars() {
-    for (const site of carSites) {
-      const point=drive.doors([],site.vehicle)[0] || site.vehicle;
-      site.approach=[Math.floor(point.x),Math.floor(point.y)];
-    }
+    carSites=drive.vehicles.filter(vehicle=>!vehicle.tank).map(vehicle=>{
+      const point=drive.doors([],vehicle)[0] || vehicle;
+      const name=(vehicle.dealerStock && vehicle.original?"Owned ":"Parked ")+vehicle.name;
+      return {name,vehicle,approach:[Math.floor(point.x),Math.floor(point.y)]};
+    });
   }
   markCars();
   const trafficGrid={columns:106,rows:92,cellX:2.35,cellY:2.5};
@@ -119,6 +126,8 @@
   const garageStatus=document.querySelector("#garage-repair-status");
   const garageCondition=document.querySelector("#garage-condition"), garageConditionText=document.querySelector("#garage-condition-text");
   let garageAngle=.52, garageDrag=null;
+  const dealership=document.querySelector("#car-dealer"), dealerAction=document.querySelector("#dealer-action");
+  const dealerSite=Split.sites.find(site=>site.dealership);
   const yardTask=document.querySelector("#yard-task"), yardAction=document.querySelector("#yard-action");
   const yardHint=document.querySelector("#yard-hint"), craneStep=document.querySelector("#crane-step");
   const debugExplorer=document.querySelector("#debug-explorer");
@@ -141,7 +150,7 @@
   const inventoryCount=document.querySelector("#inventory-count");
   const completeNews=document.querySelector("#complete-news");
   const newsDesk=NewsDesk.mount(()=>{
-    if(flight || expandedMap || wardrobe.open || garage.open || introEnemy) return false;
+    if(flight || expandedMap || wardrobe.open || garage.open || dealership.open || introEnemy) return false;
     setInventoryOpen(false);
     clearDriveInput(); cancelGesture();
     return true;
@@ -1228,6 +1237,27 @@
     return out;
   }
   const grain=(p,seed)=>World.noise(Math.floor(p.x*1.6),Math.floor(p.y*1.6),seed);
+  // A skip on open ground near `at`, for rubble with no truck to go in. One
+  // already standing within `reach` is used again.
+  function skipNear(job,at,toward,clearOf,reach) {
+    job.skips ??= [];
+    const near=job.skips.find(s=>{ const d=Math.hypot(s.x-at.x,s.y-at.y); return d>=2 && d<=reach; });
+    if(near) return near;
+    const inSite=p=>job.sites.some(({o})=>p.x>o.x-.9 && p.x<o.x+o.w+.9 && p.y>o.y-.9 && p.y<o.y+o.d+.9);
+    const ground=p=>[[0,0],[.85,.5],[-.85,.5],[.85,-.5],[-.85,-.5]].every(([u,v])=>
+      siteHooks.open(Math.floor(p.x+u),Math.floor(p.y+v))) && !inSite(p) && clearOf(p) &&
+      job.skips.every(s=>Math.hypot(s.x-p.x,s.y-p.y)>2.2);
+    let spot=null;
+    for(const r of [3,3.8,4.6,5.4]) for(const turn of [0,.5,-.5,1,-1,1.6,-1.6,2.3,-2.3,Math.PI]) {
+      const p={x:at.x+Math.cos(toward+turn)*r,y:at.y+Math.sin(toward+turn)*r};
+      if(!spot && ground(p)) spot=p;
+    }
+    // Hemmed in: it stands on the cleared part of the site.
+    spot ??= {x:at.x+Math.cos(toward)*3,y:at.y+Math.sin(toward)*3};
+    const skip={x:spot.x,y:spot.y,angle:Math.round(toward/(Math.PI/2))*Math.PI/2,load:0,cap:0};
+    job.skips.push(skip);
+    return skip;
+  }
   // Where a clean-up crane stands beside its truck, and the patches it lifts
   // away: each a few tiles of wreckage, taken in no tidy order and at no
   // steady beat. Its jib is a fixed length: wreckage beyond it is crawled to.
@@ -1241,13 +1271,28 @@
     const clearOf=p=>Construction.vehicles.every(v=>v.state==="parked" || Math.hypot(v.x-p.x,v.y-p.y)>3) &&
       Construction.crews.every(c=>!c.job?.crane || c.job===job || Math.hypot(c.job.crane.x-p.x,c.job.crane.y-p.y)>5);
     const stands=p=>(siteHooks.open(Math.floor(p.x),Math.floor(p.y)) || job.sites.some(({o})=>p.x>o.x && p.x<o.x+o.w && p.y>o.y && p.y<o.y+o.d)) && clearOf(p);
-    let crane=null;
+    // The bed of the truck where it will stand while loaded (it may still be
+    // backing in). Every grab is swung into it if the jib reaches.
+    const lorryTruck=job.truck?.state==="working"?job.truck:null;
+    const parked=lorryTruck?.line?{x:lorryTruck.line.to.x,y:lorryTruck.line.to.y,angle:lorryTruck.line.angle}:lorryTruck;
+    const bed=parked?{x:parked.x-Math.cos(parked.angle)*.62,y:parked.y-Math.sin(parked.angle)*.62}:null;
+    const feeds=p=>Boolean(bed) && Math.hypot(p.x-bed.x,p.y-bed.y)<=Construction.JIB-1.6 && Math.hypot(p.x-bed.x,p.y-bed.y)>=2;
+    let crane=null, spare=null;
     for(const radius of [out,out*.75,out*1.25,4]) for(const turn of [0,.35,-.35,.7,-.7,1.2,-1.2,1.9,-1.9]) {
       if(crane) break;
       const p={x:truck.x+Math.cos(inward+turn)*radius,y:truck.y+Math.sin(inward+turn)*radius};
-      if(stands(p)) crane=p;
+      if(!stands(p)) continue;
+      if(!bed || feeds(p)) crane=p; else spare??=p;
     }
-    job.crane=crane ?? {x:truck.x+Math.cos(inward)*4,y:truck.y+Math.sin(inward)*4};
+    job.crane=crane ?? spare ?? {x:truck.x+Math.cos(inward)*4,y:truck.y+Math.sin(inward)*4};
+    const skipFor=mast=>skipNear(job,mast,Math.atan2(truck.y-mast.y,truck.x-mast.x),clearOf,Construction.JIB-1.5);
+    const dropFor=mast=>{
+      // A margin, so that a truck stopping a little off its mark is still in reach.
+      if(bed && Math.hypot(mast.x-bed.x,mast.y-bed.y)<=Construction.JIB-1.4) return {x:bed.x,y:bed.y};
+      const skip=skipFor(mast);
+      skip.cap++;
+      return {x:skip.x,y:skip.y,skip};
+    };
     // Patches of about ten square tiles, on a grid nudged off square.
     const patches=new Map();
     for(const e of rest) {
@@ -1272,20 +1317,25 @@
       at+=beat*(.6+Math.random()*.7)+(Math.random()<.12?2.5+Math.random()*3:0);
       // Out of the jib's reach (or right under the mast): it moves up first,
       // the shortest way that brings the patch well inside its swing.
-      const gap=Math.hypot(patch.x-mast.x,patch.y-mast.y);
-      if(gap>reach || gap<1.6) {
+      // It also moves if where it stands cannot swing the load into the truck,
+      // to the stand nearest it that reaches both.
+      const gap=Math.hypot(patch.x-mast.x,patch.y-mast.y), reaches=gap<=reach && gap>=1.6;
+      if(!reaches || (bed && !feeds(mast))) {
         const back=Math.atan2(mast.y-patch.y,mast.x-patch.x);
-        let spot=null;
+        let spot=null, best=Infinity, loose=null;
         for(const r of [reach-1.5,reach-3,4]) for(const turn of [0,.4,-.4,.9,-.9,1.6,-1.6,2.4,-2.4,Math.PI]) {
           const p={x:patch.x+Math.cos(back+turn)*r,y:patch.y+Math.sin(back+turn)*r};
-          if(!spot && stands(p)) spot=p;
+          if(!stands(p)) continue;
+          loose??=p;
+          const d=Math.hypot(p.x-mast.x,p.y-mast.y);
+          if(feeds(p) && d<best) { spot=p; best=d; }
         }
-        spot ??= {x:patch.x+Math.cos(back)*(reach-1.5),y:patch.y+Math.sin(back)*(reach-1.5)};
-        at+=Math.hypot(spot.x-mast.x,spot.y-mast.y)/3;
-        mast=spot;
+        // No stand reaches both: it stays put if it already reaches the patch.
+        spot ??= reaches?mast:loose ?? {x:patch.x+Math.cos(back)*(reach-1.5),y:patch.y+Math.sin(back)*(reach-1.5)};
+        if(spot!==mast) { at+=Math.hypot(spot.x-mast.x,spot.y-mast.y)/3; mast=spot; }
       }
       for(const e of patch.list) e.due=at+Math.random()*.3;
-      job.grabs.push({x:patch.x,y:patch.y,z:.2,t:at,mast});
+      job.grabs.push({x:patch.x,y:patch.y,z:.2,t:at,mast,drop:dropFor(mast)});
       from=patch;
     }
   }
@@ -1354,6 +1404,22 @@
     drive.forgetTiles(); path=[]; marker=null; mapCache=null; mapStamp=-Infinity;
   };
   let crackScan=0;
+  // The nearest clear spot off the site's edge for a parked car.
+  function towClear(v,o,outside) {
+    const open=(x,y)=>Traffic.groundOpen(Split,x,y);
+    const others=[...drive.vehicles,...Emergency.units,...Construction.vehicles.filter(c=>c.state!=="parked")];
+    const sides=[[o.x-2.5,o.y+o.d/2,Math.PI/2],[o.x+o.w+2.5,o.y+o.d/2,Math.PI/2],
+      [o.x+o.w/2,o.y-2.5,0],[o.x+o.w/2,o.y+o.d+2.5,0]].sort((a,b)=>Math.hypot(a[0]-v.x,a[1]-v.y)-Math.hypot(b[0]-v.x,b[1]-v.y));
+    for(const [x,y,angle] of sides) {
+      const p=Traffic.nearbySpawn(v,{x,y,angle},open,others,player,outside);
+      if(!p) continue;
+      Demolition.puff(Split,v.x,v.y,.3,10,[196,190,178]);
+      Object.assign(v,{x:p.x,y:p.y,angle:p.angle,speed:0,route:[]});
+      Demolition.puff(Split,p.x,p.y,.3,10,[196,190,178]);
+      return true;
+    }
+    return false;
+  }
   const siteHooks={
     get area() { return Split; },
     get eye() { return ship.afloat || AirResponse.piloted?null:car.occupied?car:player; },
@@ -1362,9 +1428,19 @@
     busy:index=>Demolition.collapses.some(c=>c.area===Split && c.index===index && !c.done),
     // A stadium is an oval: the corners of its lot are clear of it, but the
     // pitch is not, as closing the stands would shut a person in.
-    occupied:({o,style})=>!ship.afloat && [car.occupied?car:player,...drive.vehicles].some(style==="ring"
-      ?p=>Math.hypot((p.x-o.x-o.w/2)/(o.w/2),(p.y-o.y-o.d/2)/(o.d/2))<1.04
-      :p=>p.x>o.x-.6 && p.x<o.x+o.w+.6 && p.y>o.y-.6 && p.y<o.y+o.d+.6),
+    // Only the player holds the fence up. A car left standing on the site is
+    // towed clear (in a puff of dust) rather than stopping the job for ever.
+    occupied({o,style}) {
+      if(ship.afloat) return false;
+      const inside=(p,pad=.6)=>style==="ring"
+        ?Math.hypot((p.x-o.x-o.w/2)/(o.w/2+pad-.6),(p.y-o.y-o.d/2)/(o.d/2+pad-.6))<1.04
+        :p.x>o.x-pad && p.x<o.x+o.w+pad && p.y>o.y-pad && p.y<o.y+o.d+pad;
+      const who=car.occupied?car:player;
+      if(inside(who)) return true;
+      let held=false;
+      for(const v of drive.vehicles) if(v!==who && !v.stowed && !v.occupied && inside(v) && !towClear(v,o,p=>!inside(p,1.6))) held=true;
+      return held;
+    },
     open:(x,y)=>Split.walkable(x,y) || "r".includes(Split.tile(x,y) || "-"),
     fits:body=>!Traffic.blockedBody(body,(x,y)=>Split.walkable(x,y) || Split.tile(x,y)==="r"),
     puff:(x,y)=>Demolition.puff(Split,x,y,.4,22,[190,178,158]),
@@ -1393,8 +1469,15 @@
       // ragged grabs at uneven moments.
       job.swept=all.length-near.size>200;
       job.grabs=null;
+      job.skips=null;
       if(!job.swept) dig=all;
       else grabPlan(job,all.filter(e=>!near.has(e)),truck,centre);
+      // No truck got here: the excavator loads a skip beside the wreck instead.
+      const digger=job.excavator;
+      if(job.truck?.state!=="working" && digger?.state==="working") {
+        const clear=p=>Construction.vehicles.every(v=>v===digger || v.state==="parked" || Math.hypot(v.x-p.x,v.y-p.y)>2.6);
+        job.ownSkip=skipNear(job,digger,Math.atan2(digger.y-centre.y,digger.x-centre.x),clear,4.5);
+      } else job.ownSkip=null;
       const area=job.sites.reduce((n,s)=>n+s.o.w*s.o.d,0);
       const count=Math.max(5,Math.min(job.swept?8:14,Math.round(area/8)+3));
       const gapTo=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
@@ -1418,6 +1501,7 @@
         for(let i=1;i<seeds.length;i++) if(reach(i)<reach(k)) k=i;
         job.lumps[k].push(e);
       }
+      if(job.ownSkip) job.ownSkip.cap+=seeds.length;
       return seeds.map(({x,y,z})=>({x,y,z:Math.min(1.2,z)}));
     },
     scoop(job,k) {
@@ -1434,6 +1518,21 @@
       clearing.add(job);
     },
     peeling:job=>Boolean(job.loose?.length),
+    // The truck has backed in and stopped: drops planned for its bed follow it
+    // there, and any it ended up out of reach of go to a skip instead.
+    retarget(job) {
+      const t=job.truck;
+      if(!job.grabs?.length) return;
+      const bed=t?.state==="working"?{x:t.x-Math.cos(t.angle)*.62,y:t.y-Math.sin(t.angle)*.62}:null;
+      const clearOf=p=>Construction.vehicles.every(v=>v.state==="parked" || Math.hypot(v.x-p.x,v.y-p.y)>3);
+      for(const g of job.grabs) {
+        if(!g.drop || g.drop.skip || g.t+1.6<=job.clock) continue;
+        if(bed && Math.hypot(bed.x-g.mast.x,bed.y-g.mast.y)<=Construction.JIB-.8) { g.drop={x:bed.x,y:bed.y}; continue; }
+        const skip=skipNear(job,g.mast,bed?Math.atan2(bed.y-g.mast.y,bed.x-g.mast.x):0,clearOf,Construction.JIB-1.5);
+        skip.cap++;
+        g.drop={x:skip.x,y:skip.y,skip};
+      }
+    },
     craning:job=>Boolean(job.grabs?.length && job.clock<job.grabs[job.grabs.length-1].t+1.5),
     // A small wreck with no crew is cleared behind its scaffolding.
     tidy(site) {
@@ -2226,7 +2325,7 @@
     updateHud();
     return true;
   }
-  let vehicleHitUntil=0;
+  let vehicleHitUntil=0, crashContacts=new WeakMap(), terrainContacts=new WeakMap();
   function wreckVehicle(vehicle) {
     queueProgress();
     blastEffect(vehicle.x,vehicle.y,1.18);
@@ -2246,8 +2345,21 @@
   }
   function handleCrash(bump) {
     if (bump.vehicle?.tank || bump.other?.tank) { tankImpact(bump); return; }
-    if (bump.speed<1.3 || !scene) return;
+    if (bump.speed<1.3 || !scene || bump.vehicle?.wrecked) return;
     const {vehicle,other,speed,x,y,tiles}=bump;
+    if(vehicle && other) {
+      // Both the driver and the traffic simulation may report the same hit.
+      // Pressure from the same pair of bumpers stays one contact.
+      const contacts=crashContacts.get(vehicle) ?? new WeakMap();
+      const recent=Math.max(contacts.get(other) ?? -Infinity,crashContacts.get(other)?.get(vehicle) ?? -Infinity);
+      contacts.set(other,time);
+      crashContacts.set(vehicle,contacts);
+      if(time-recent<.4) return;
+    } else if(vehicle && tiles.length) {
+      const previous=terrainContacts.get(vehicle);
+      terrainContacts.set(vehicle,{x,y,time});
+      if(previous && time-previous.time<.4 && Math.hypot(x-previous.x,y-previous.y)<1.5) return;
+    }
     const cushion=!other && tiles.length && Demolition.soft(area,tiles) ? .2 : 1;
     const damage=Math.round(Math.min(46,(speed-1)**1.25*2.25)*cushion);
     const side=vehicle && (x-vehicle.x)*Math.sin(vehicle.angle)-(y-vehicle.y)*Math.cos(vehicle.angle)<0 ? -1 : 1;
@@ -2418,9 +2530,10 @@
     const yaw=t.angle+(t.turret ?? 0), rx=t.x+Math.cos(t.angle)*-.25, ry=t.y+Math.sin(t.angle)*-.25;
     return {x:rx+Math.cos(yaw)*3.45,y:ry+Math.sin(yaw)*3.45,z:1.2,yaw};
   }
-  function fireCannon() {
+  function fireCannon(yaw) {
     const t=car;
     if (!t?.tank || !t.occupied || t.wrecked || (t.reload ?? 0)>0 || finished || expandedMap || battle.hp<=0 || area!==Split) return false;
+    if(Number.isFinite(yaw)) t.turret=yaw-t.angle;
     const m=muzzle(t);
     shells.push({x:m.x,y:m.y,z:m.z,vx:Math.cos(m.yaw)*SHELL_SPEED,vy:Math.sin(m.yaw)*SHELL_SPEED,run:0,from:{x:t.x,y:t.y},trail:[]});
     t.reload=1.2; t.recoil=1; t.flash=.14; t.rockV=(t.rockV ?? 0)-2.4;
@@ -2523,7 +2636,7 @@
     if (area!==Split) return;
     const o=area.objects[index], {kind,H}=collapse, {x,y}={x:o.x+o.w/2,y:o.y+o.d/2};
     // A ship going down in the harbour is beyond the fire brigade's reach.
-    if (kind==="sink") return;
+    if (kind==="sink" || Demolition.breakawayType(o.type)) return;
     if(Demolition.parkedVehicle(o.type)) {
       blastEffect(x,y,o.type==="portParkedCoach"?1.45:1.05);
       callOut({x,y,level:2,fire:true,z:.45,kind:"fuel"});
@@ -2628,21 +2741,33 @@
       Object.assign(signal,{broken:true,tilt:0,fallX:dx/d,fallY:dy/d});
       Demolition.puff(area,signal.x,signal.y,.4,10,[170,170,160]);
       shakeAt(signal.x,signal.y,2.5);
-      if (!car.tank) car.speed*=.75;
     }
   }
   function stepHydrants(dt) {
     for(const hydrant of Split.hydrants) {
       const {index,x,y}=hydrant;
-      if(!brokenHydrants.has(index) && car.occupied && Math.abs(car.speed)>.8 && Traffic.bodyDistanceSquared(car,hydrant)<.34**2) {
-        const state=Demolition.stateOf(Split), info=Demolition.infoOf(state,index);
-        info.status="falling";
-        queueRepaint(beginCollapse({index,from:car}));
-      }
       if(!brokenHydrants.has(index) || !onScreenAt(x,y,5)) continue;
       const carry=brokenHydrants.get(index)+dt*(motionPreference.matches?4:27), count=Math.floor(carry);
       brokenHydrants.set(index,carry-count);
       if(count) Demolition.hydrantSpray(Split,x,y,count);
+    }
+  }
+  function breakRoadProps(from) {
+    const radius=Math.hypot(car.length,car.width)/2;
+    const state=Demolition.stateOf(area);
+    for(let y=Math.floor(car.y-radius);y<=Math.floor(car.y+radius);y++) {
+      for(let x=Math.floor(car.x-radius);x<=Math.floor(car.x+radius);x++) {
+        if(!Traffic.overlap(car,{x:x+.5,y:y+.5,angle:0,length:1,width:1})) continue;
+        for(const index of Demolition.breakawayAt(area,x,y)) {
+          const info=Demolition.infoOf(state,index);
+          if(info.status!=="standing") continue;
+          const {x:west,y:north,w,d}=info.o;
+          const base=hydrantBases.get(index) ?? {x:west+w/2,y:north+d/2};
+          if(Traffic.bodyDistanceSquared(car,base)>.30**2) continue;
+          info.status="falling";
+          queueRepaint(beginCollapse({index,from}));
+        }
+      }
     }
   }
   function stepVehicleEffects(dt) {
@@ -2714,6 +2839,7 @@
   // A toppled tower lands: it hurts whoever stood there and crushes what it
   // falls on, which may come down in turn.
   function landing(collapse) {
+    if(Demolition.breakawayType(collapse.type)) return;
     const result=Demolition.crush(collapse), {collapses,zones}=result;
     if (!zones.length) return;
     const heavy=collapse.kind!=="tree" && collapse.kind!=="prop";
@@ -3270,6 +3396,11 @@
       const focus=ship.attack ? .24*Math.min(1,ship.attack) : 0;
       camera.x=player.x+(Sailing.wreck.x-player.x)*focus;
       camera.y=player.y+(Sailing.wreck.y-player.y)*focus;
+      if(car.occupied && !car.wrecked && !motionPreference.matches) {
+        const ahead=Math.max(-1.15,Math.min(2.15,car.speed*.24));
+        camera.x+=Math.cos(car.angle)*ahead;
+        camera.y+=Math.sin(car.angle)*ahead;
+      }
       // While the saucer visits, the view drifts up towards it.
       const look=area===Split && !motionPreference.matches ? BlackHole.look(hole) : null;
       if (look) { camera.x+=(look.x-camera.x)*look.k; camera.y+=(look.y-camera.y)*look.k; }
@@ -3525,6 +3656,7 @@
   let redrawsAt=-1, redraws=0;
   function drawActor(actor, now, cementElapsed) {
     const isPlayer = actor === player;
+    const driven=actor===car && car.occupied && !car.wrecked;
     const isProjectile = Boolean(actor.type);
     const crane=actor===area.crane;
     // A crew's machines, one alone or several standing close and drawn as one.
@@ -3613,7 +3745,7 @@
     }
     const model = plane || (actor.build ? Construction.model(actor,now,motionPreference.matches) : actor.salvageNpc ? MarketArt.sign(actor,now) : actor.summoned ? PulaLife.actorModel(actor) : actor.cementPart ? Cementara.partModel(actor) :
       actor.cementMachine ? Cementara.machineModel(cement.installed,cementElapsed) :
-      actor.tram ? area.tramModel(actor) : crane ? Dalmatia.craneJib(actor,now) : actor.signal ? Traffic.signalModel(actor) : actor.unit ? Emergency.model(actor,now) : actor.vehicle ? Traffic.model(actor,now,motionPreference.matches) : actor.shoal ? Sailing.shoalModel(actor) : actor.maritime ? Sailing.underDecks(Sailing.boatModel(actor,now,motionPreference.matches),actor,area===Split?bridgeDecks:[]) : isPlayer ? World.avatar(player,now,path.length>0,pose) :
+      actor.tram ? area.tramModel(actor) : crane ? Dalmatia.craneJib(actor,now) : actor.signal ? Traffic.signalModel(actor) : actor.unit ? Emergency.model(actor,now,motionPreference.matches) : actor.vehicle ? Traffic.model(actor,now,motionPreference.matches) : actor.shoal ? Sailing.shoalModel(actor) : actor.maritime ? Sailing.underDecks(Sailing.boatModel(actor,now,motionPreference.matches),actor,area===Split?bridgeDecks:[]) : isPlayer ? World.avatar(player,now,path.length>0,pose) :
       isProjectile ? (actor.prop ? Demolition.model(actor,now) : area.projectileModel(actor)) :
       statue ? (statue==="grgur"?Grgur:Sphinx).model(actor,now,motionPreference.matches) : actor.citizen ? area.actorModel(actor,now) : area.enemyModel(actor,now));
     const vehicleSurface=actor.tram ? tramSurfaces[actor.id] : actor.vehicle ? actor : null;
@@ -3643,7 +3775,7 @@
       drawAmbient(ambient,pixels,grid,ox,oy,footDepth,small);
       return;
     }
-    let hiddenEdge=null;
+    let hiddenEdge=null, hiddenBody=null;
     pixels.glyphs.fill(0);
     for(let i=0;i<pixels.glyphs.length;i++) {
       if(face[i]<0) continue;
@@ -3658,7 +3790,11 @@
         pixels.colors[i]=packed>>>8;
         continue;
       }
-      if(!isPlayer) continue;
+      if(driven) {
+        hiddenBody ??= new Path2D();
+        hiddenBody.rect(ox+x*grid.cellX,oy+y*grid.cellY,grid.cellX,grid.cellY);
+      }
+      if(!isPlayer && !driven) continue;
       // Use the complete silhouette, including neighbours hidden by scenery.
       if (x===0 || x===grid.columns-1 || y===0 || y===grid.rows-1 ||
           face[i-1]<0 || face[i+1]<0 || face[i-grid.columns]<0 || face[i+grid.columns]<0) {
@@ -3666,10 +3802,14 @@
         hiddenEdge.rect(ox+x*grid.cellX,oy+y*grid.cellY,grid.cellX,grid.cellY);
       }
     }
+    if (hiddenBody) {
+      ctx.fillStyle="#10353a94";
+      ctx.fill(hiddenBody);
+    }
     if (hiddenEdge) {
       ctx.save();
-      ctx.globalCompositeOperation="difference";
-      ctx.fillStyle="#fff";
+      if(!driven) ctx.globalCompositeOperation="difference";
+      ctx.fillStyle=driven?"#b8fff0":"#fff";
       ctx.fill(hiddenEdge);
       ctx.restore();
     }
@@ -3885,20 +4025,23 @@
     garageCondition.value=car.condition;
     garageConditionText.value=car.condition+"%";
     garageRepair.disabled=car.condition===100;
+    drawVehiclePreview(garagePreview,{...car,finish},garageAngle);
+  }
 
+  function drawVehiclePreview(canvas,vehicle,angle,zoom=1) {
     const grid=trafficGrid, pixels=buffer(grid);
     const width=grid.columns*grid.cellX, height=grid.rows*grid.cellY;
-    const fit=Math.min(width,height)*.93/(car.length+car.width);
-    const faces=Traffic.model({...car,x:0,y:0,angle:garageAngle,finish},0,true);
+    const fit=Math.min(width,height)*.93*zoom/(vehicle.length+vehicle.width);
+    const faces=Traffic.model({...vehicle,x:0,y:0,angle},0,true);
     raster(pixels,faces,grid,(x,y,z)=>{
       const forward=x*axisY+y*axisX;
       return [width*.5+(x*axisX-y*axisY)*fit,height*.57+(forward*slope-z*rise)*fit,forward*rise+z*slope];
     });
-    const target=garagePreview.getContext("2d",{willReadFrequently:true});
-    target.clearRect(0,0,garagePreview.width,garagePreview.height);
-    const scale=Math.min(garagePreview.width/width,garagePreview.height/height);
+    const target=canvas.getContext("2d",{willReadFrequently:true});
+    target.clearRect(0,0,canvas.width,canvas.height);
+    const scale=Math.min(canvas.width/width,canvas.height/height);
     target.save();
-    target.translate((garagePreview.width-width*scale)/2,(garagePreview.height-height*scale)/2);
+    target.translate((canvas.width-width*scale)/2,(canvas.height-height*scale)/2);
     target.scale(scale,scale);
     target.imageSmoothingEnabled=false;
     paintFigure(target,grid,pixels,0,0,undefined,true);
@@ -3981,6 +4124,101 @@
   garage.addEventListener("close",()=>{
     lastDraw=-Infinity;
     canvas.focus({preventScroll:true});
+  });
+
+  const dealerModels=document.querySelector("#dealer-car"), dealerPreview=document.querySelector("#dealer-preview");
+  const dealerBuy=document.querySelector("#dealer-buy"), dealerStatus=document.querySelector("#dealer-status");
+  const dealerBalance=document.querySelector("#dealer-balance"), dealerUpgrades=document.querySelector("#dealer-upgrades");
+  const showroomAngle=-.37;
+  let dealerAngle=showroomAngle;
+  const ownedDealerCar=id=>drive.vehicles.find(vehicle=>vehicle.saveKey===SolinMotors.stockKey(id));
+  function canBrowseCars() {
+    if(area!==Split || car.occupied || ship.afloat || AirResponse.piloted || flight || finished || expandedMap ||
+        battle.beam || salvage.phase!=="deck" || journey.holding()) return false;
+    const [x,y]=dealerSite.approach;
+    const counter={x:x+.5,y:y+.5};
+    return Math.hypot(player.x-counter.x,player.y-counter.y)<=2.4 && area.canTravel(player,counter);
+  }
+  function openCarDealer() {
+    if(dealership.open || !canBrowseCars()) return false;
+    path=[]; marker=null; battle.target=null;
+    clearDriveInput(); cancelGesture();
+    dealerStatus.textContent="";
+    dealership.showModal();
+    drawCarDealer();
+    return true;
+  }
+  function drawCarDealer() {
+    const id=dealerModels.value, spec=SolinMotors.catalog[id], owned=ownedDealerCar(id), tune=owned?.tune;
+    drawVehiclePreview(dealerPreview,owned && !owned.wrecked?owned:SolinMotors.home(id),dealerAngle,1.44);
+    dealerBalance.value="Wallet €"+salvage.euros.toLocaleString();
+    document.querySelector("#dealer-model").textContent=spec.type;
+    document.querySelector("#dealer-description").textContent=spec.description;
+    document.querySelector("#dealer-stats").textContent=
+      `Top speed ${(spec.topSpeed+(tune?.engine?1.3:0)).toFixed(1)} tiles/s · ${tune?.armour?65:100}% damage taken`;
+    dealerBuy.disabled=Boolean(owned);
+    dealerBuy.textContent=owned?"In your fleet":"Collect for free";
+    for(const {id,name,price} of SolinMotors.upgrades) {
+      const button=dealerUpgrades.querySelector(`button[data-upgrade="${id}"]`);
+      button.disabled=!owned || Boolean(tune?.[id]) || salvage.euros<price;
+      button.textContent=tune?.[id]?"Installed":"€"+price.toLocaleString();
+      button.setAttribute("aria-label",tune?.[id]?`${name} installed`:`Buy ${name} for €${price}`);
+    }
+  }
+  for(const [label,ids] of [
+    ["Sport and luxury",["highline","rossa","veloce","bura","coupe"]],
+    ["Everyday drivers",["hatch","wagon","mare","rover"]],
+    ["Utility and touring",["pickup","jadran","delivery","flatbed"]]
+  ]) {
+    const group=document.createElement("optgroup");
+    group.label=label;
+    for(const id of ids) group.append(new Option(SolinMotors.catalog[id].name,id));
+    dealerModels.append(group);
+  }
+  for(const {id,name,effect} of SolinMotors.upgrades) {
+    const row=document.createElement("div"), text=document.createElement("div"), label=document.createElement("strong");
+    const caption=document.createElement("small"), button=document.createElement("button");
+    label.textContent=name; caption.textContent=effect; button.type="button"; button.dataset.upgrade=id;
+    text.append(label,caption); row.append(text,button); dealerUpgrades.append(row);
+  }
+  dealerAction.addEventListener("click",openCarDealer);
+  document.querySelector("#dealer-close").addEventListener("click",()=>dealership.close());
+  dealership.addEventListener("close",()=>{
+    lastDraw=-Infinity;
+    canvas.focus({preventScroll:true});
+  });
+  dealerModels.addEventListener("change",()=>{
+    dealerStatus.textContent="";
+    dealerAngle=showroomAngle;
+    drawCarDealer();
+  });
+  for(const button of dealership.querySelectorAll("[data-dealer-turn]")) {
+    button.addEventListener("click",()=>{
+      dealerAngle+=Number(button.dataset.dealerTurn)*Math.PI/6;
+      drawCarDealer();
+    });
+  }
+  dealerBuy.addEventListener("click",()=>{
+    if(!dealership.open || !canBrowseCars() || ownedDealerCar(dealerModels.value)) return;
+    const vehicle=drive.acquire(dealerModels.value,roadObstacles(),player);
+    if(!vehicle) {
+      dealerStatus.textContent="Clear the delivery bay and try again.";
+      return;
+    }
+    markCars(); mapStamp=-Infinity; queueProgress();
+    dealerStatus.textContent=vehicle.name+" is parked in the forecourt.";
+    drawCarDealer();
+  });
+  dealerUpgrades.addEventListener("click",event=>{
+    const upgrade=SolinMotors.upgrades.find(({id})=>id===event.target.dataset.upgrade);
+    const vehicle=ownedDealerCar(dealerModels.value);
+    if(!dealership.open || !canBrowseCars() || !vehicle || !upgrade ||
+        vehicle.tune?.[upgrade.id] || salvage.euros<upgrade.price) return;
+    salvage.euros-=upgrade.price;
+    vehicle.tune={...vehicle.tune,[upgrade.id]:true};
+    dealerStatus.textContent=upgrade.name+" fitted to "+vehicle.name+".";
+    queueProgress();
+    drawCarDealer();
   });
 
 
@@ -4906,13 +5144,13 @@
   function mapLayout() {
     const size=Math.max(mapFitScale(),mapScale);
     const width=minimap.width/size, height=minimap.height/size;
-    const center=mapCenter ?? player;
+    const center=expandedMap?mapCenter ?? player:player;
     const bounded=(value,start,span,view)=>{
       const inset=Math.min(span,view)/2;
       return Math.max(start+inset,Math.min(start+span-inset,value));
     };
-    const west=bounded(center.x,area.west,area.width,width)-width/2;
-    const north=bounded(center.y,area.north,area.height,height)-height/2;
+    const west=(expandedMap?bounded(center.x,area.west,area.width,width):center.x)-width/2;
+    const north=(expandedMap?bounded(center.y,area.north,area.height,height):center.y)-height/2;
     return {west,north,width,height,size,left:-west*size,top:-north*size};
   }
 
@@ -4921,6 +5159,82 @@
     "Brodarica","Brodosplit","Tvrđava Klis","HRT Radio Split","Trogir","Slatine","Mandrač landing"
   ]);
   const mapFireLegend=document.querySelector("#map-fire-legend");
+
+  function waypointRoute() {
+    const pin=waypoint?.area===area?waypoint:null;
+    waypointPanel.hidden=!pin;
+    if(!pin) return null;
+    const mode=car.occupied?"driving":ship.afloat || AirResponse.piloted || flight?"aboard":"walking";
+    const origin=car.occupied?car:player;
+    const moved=pin.origin && Math.hypot(pin.origin.x-origin.x,pin.origin.y-origin.y);
+    const revision=Demolition.stateOf(area).version;
+    if(pin.mode!==mode || time-pin.checked>.8 && (pin.revision!==revision || moved>=2.5)) {
+      pin.mode=mode; pin.revision=revision; pin.checked=time;
+      pin.origin={x:origin.x,y:origin.y};
+      pin.route=mode==="aboard"?null:MapWaypoint[mode](area,origin,pin.point);
+    }
+    const route=pin.route;
+    // Arrived: the pin goes, with a word to say so.
+    const goal=route?.near?route.end:pin.point;
+    if(mode!=="aboard" && Math.hypot(goal.x-origin.x,goal.y-origin.y)<(mode==="driving"?3:2)) {
+      waypoint=null; waypointPanel.hidden=true;
+      waypointNote={text:"You have reached your waypoint.",until:time+3.5};
+      return null;
+    }
+    // How far is left along the route, from where you are now.
+    let left=0;
+    if(route?.points.length) {
+      let at=origin;
+      for(const point of route.points) { left+=Math.hypot(point.x-at.x,point.y-at.y); at=point; }
+    }
+    const far=left?` · ${left<20?Math.max(1,Math.round(left)):Math.round(left/5)*5} tiles`:"";
+    const text=mode==="aboard"?"Waypoint set · route available on land":route?
+      (mode==="driving"?(route.near?"Road route · park near the waypoint":"Road route"):
+        (route.near?"Walking route · ends near the waypoint":"Walking route"))+far:
+      (mode==="driving"?"No connected road near the waypoint":"No walking route to the waypoint");
+    if(waypointStatus.value!==text) waypointStatus.value=text;
+    return pin;
+  }
+
+  // The waypoint: a coral map pin with a slow pulse where it stands, or, when
+  // it is off the corner map, an arrow on the map's edge pointing the way.
+  function drawWaypointPin(g,tag,layout,px,py) {
+    const {west,north,width,height}=layout, coral="#ff5d4d", ink="#3a1512";
+    if(onMap(tag.point.x,tag.point.y,layout)) {
+      const x=px(tag.point.x), y=py(tag.point.y), r=expandedMap?7:5.5, head=y-r*1.9;
+      if(!motionPreference.matches) {
+        const pulse=(time*.8)%1;
+        g.beginPath(); g.arc(x,y,r*.5+pulse*r*1.7,0,2*Math.PI);
+        g.strokeStyle=`rgba(255,93,77,${((1-pulse)*.85).toFixed(3)})`; g.lineWidth=1.6; g.stroke();
+      }
+      g.beginPath(); g.ellipse(x,y,r*.6,r*.28,0,0,2*Math.PI); g.fillStyle="#00000055"; g.fill();
+      g.beginPath();
+      g.moveTo(x,y);
+      g.bezierCurveTo(x-r*.3,y-r*.55,x-r,y-r*1.15,x-r,head);
+      g.arc(x,head,r,Math.PI,0);
+      g.bezierCurveTo(x+r,y-r*1.15,x+r*.3,y-r*.55,x,y);
+      g.closePath();
+      g.fillStyle=coral; g.fill(); g.strokeStyle=ink; g.lineWidth=1.4; g.stroke();
+      g.beginPath(); g.arc(x,head,r*.42,0,2*Math.PI); g.fillStyle="#fff7ef"; g.fill();
+      return;
+    }
+    if(expandedMap) return;
+    // From where you are on the map toward the pin, stopped at the edge.
+    const here=car.occupied?car:player;
+    const x0=px(west), y0=py(north), x1=px(west+width), y1=py(north+height);
+    const cx=Math.min(x1,Math.max(x0,px(here.x))), cy=Math.min(y1,Math.max(y0,py(here.y)));
+    const dx=px(tag.point.x)-cx, dy=py(tag.point.y)-cy, inset=9;
+    const t=Math.min(dx>0?(x1-inset-cx)/dx:dx<0?(x0+inset-cx)/dx:Infinity,dy>0?(y1-inset-cy)/dy:dy<0?(y0+inset-cy)/dy:Infinity);
+    if(!Number.isFinite(t) || t<=0) return;
+    const ax=cx+dx*t, ay=cy+dy*t, a=Math.atan2(dy,dx), c=Math.cos(a), s=Math.sin(a), k=7;
+    g.beginPath();
+    g.moveTo(ax+c*k,ay+s*k);
+    g.lineTo(ax-c*k*.7-s*k*.75,ay-s*k*.7+c*k*.75);
+    g.lineTo(ax-c*k*.3,ay-s*k*.3);
+    g.lineTo(ax-c*k*.7+s*k*.75,ay-s*k*.7-c*k*.75);
+    g.closePath();
+    g.fillStyle=coral; g.fill(); g.strokeStyle=ink; g.lineWidth=1.3; g.stroke();
+  }
 
   function drawMinimap() {
     const g=mapContext, layout=mapLayout();
@@ -4996,6 +5310,20 @@
       g.strokeStyle="#263f3d"; g.lineWidth=3.7; g.stroke();
       g.strokeStyle="#f8d58d"; g.lineWidth=2; g.stroke();
     }
+    const tag=waypointRoute();
+    if(tag?.route?.points.length) {
+      const here=car.occupied?car:player;
+      g.beginPath();
+      g.moveTo(px(here.x),py(here.y));
+      for(const point of tag.route.points) g.lineTo(px(point.x),py(point.y));
+      g.lineJoin="round"; g.lineCap="round";
+      g.strokeStyle="#103c3d"; g.lineWidth=5; g.stroke();
+      g.strokeStyle="#83f2db"; g.lineWidth=2.6; g.stroke();
+      if(tag.route.near && tag.mode==="driving") {
+        g.beginPath(); g.arc(px(tag.route.end.x),py(tag.route.end.y),3.5,0,2*Math.PI);
+        g.fillStyle="#83f2db"; g.fill(); g.strokeStyle="#103c3d"; g.lineWidth=1.2; g.stroke();
+      }
+    }
     g.restore();
 
     const diamond=(point,fill,radius)=>{
@@ -5037,6 +5365,7 @@
         diamond(point,selected?"#ffe7aa":pinColor(site),selected?4:overview?1.7:2.8);
       }
     }
+    if(tag) drawWaypointPin(g,tag,layout,px,py);
     {
       g.save();
       g.font=expandedMap?'12px Georgia, serif':'11px Georgia, serif';
@@ -5188,6 +5517,7 @@
     }
     const hideGarage=!inGarage();
     if (garageAction.hidden!==hideGarage) garageAction.hidden=hideGarage;
+    dealerAction.hidden=!canBrowseCars();
     const hideRift=!canUseKeyhole() || finished || expandedMap;
     if(riftAction.hidden!==hideRift) riftAction.hidden=hideRift;
     const riftLabel=battle.items.palaceKey>0?"Turn the Palace Key":"Examine the keyhole";
@@ -5204,22 +5534,26 @@
     const doorLabel=area.indoor?"Go outside":"Go inside";
     if(doorAction.textContent!==doorLabel) doorAction.textContent=doorLabel;
     driveControls.hidden=!car.occupied;
+    driveControls.toggleAttribute("data-tank",Boolean(car.occupied && car.tank));
+    recoverAction.hidden=!car.occupied || car.tank || car.wrecked || finished || expandedMap || Math.abs(car.speed)>.5;
     if(craneDeck.hidden===works.operating) craneDeck.hidden=!works.operating;
     if(car.occupied) {
+      boostControls.hidden=!car.tune?.boost;
+      if(!boostControls.hidden) boostMeter.value=car.boost;
       const condition=car.condition+"%";
       if (vehicleCondition.value!==condition) vehicleCondition.value=condition;
       vehicleCondition.dataset.low=String(car.condition<=45);
       const left=car.tank?"Fire":battle.items.tnt>0?battle.items.tnt:0, off=car.tank?(car.reload>0 || finished || expandedMap):!left || battle.cooldown.tnt>0 || finished || expandedMap;
       if(driveTnt.disabled!==off) driveTnt.disabled=off;
       if(driveTntCount.textContent!==String(left)) driveTntCount.textContent=String(left);
-      const chargeLabel=car.tank?"Fire the main gun (T)":`Throw TNT from the ${car.name}, ${left} left`;
+      const chargeLabel=car.tank?"Fire the main gun (click or T)":`Throw TNT from the ${car.name}, ${left} left`;
       if(driveTnt.getAttribute("aria-label")!==chargeLabel) driveTnt.setAttribute("aria-label",chargeLabel);
     }
     helm.hidden=!riding || flyingHrt;
     const hideSkills=riding || works.operating;
     if(skillbar.hidden!==hideSkills) {
       skillbar.hidden=hideSkills;
-      canvas.title=flyingHrt?"Fly with WASD or arrows. R climbs, C descends. Land and press F to get out.":car.occupied?(car.tank?"Right-click or use WASD to drive. T fires the gun. F gets out.":"Right-click or use WASD to drive. F parks."):ship.afloat?"Right-click or tap to steer":"Right-click to walk or attack. Left-click to move the camera.";
+      canvas.title=flyingHrt?"Fly with WASD or arrows. R climbs, C descends. Land and press F to get out.":car.occupied?(car.tank?"WASD or arrows drive. Left-click or right-click to fire. F gets out.":"Right-click or use WASD to drive. F parks. R recovers a stuck car."):ship.afloat?"Right-click or tap to steer":"Right-click to walk or attack. Left-click to move the camera.";
       if(flyingHrt) canvas.setAttribute("aria-label",canvas.title);
       else if(car.occupied) canvas.setAttribute("aria-label",canvas.title);
       else if(ship.afloat) canvas.setAttribute("aria-label","Sail the Adriatic. Right-click or tap to steer. Press F to board, dock or go ashore when an action appears.");
@@ -5245,7 +5579,7 @@
     updateHullWarning();
     if(car.occupied) {
       helmHeading.textContent=car.tank?"In the tank":"At the wheel";
-      helmCourse.textContent=car.tank?"WASD to drive · T fires":"Right-click to drive · WASD or arrows";
+      helmCourse.textContent=car.tank?"WASD or arrows drive · Both mouse buttons fire":"Right-click to drive · WASD or arrows";
       needle.style.transform="rotate("+(car.angle*180/Math.PI+90)+"deg)";
     }
     const enterable=inSplit && !ship.afloat && drive.nearby(player);
@@ -5331,7 +5665,7 @@
       ? (AirResponse.current().settled?"Hold Climb, then drag the stick to fly.":"Drag to fly, slide to Climb or Descend. Release to hover.")
       : (AirResponse.current().settled?"R to climb. F to get out.":"WASD or arrows to fly. R to climb, C to descend. Green ring: clear to land.")):"";
     const bunkerNote=inSplit && !flight && battle.hp>0 ? (car.occupied && car.tank ? (tankWarn>0?"Fighter jets scrambled! Three strike runs: one hit and you are dead. Keep moving.":
-      tankHint>0?"T or Fire shoots the main gun.":tankKills%HUNT?`Destroyed ${tankKills%HUNT} of ${HUNT}: then the jets come.`:"") :
+      tankHint>0?"WASD or arrows drive. Left-click or right-click to fire.":tankKills%HUNT?`Destroyed ${tankKills%HUNT} of ${HUNT}: then the jets come.`:"") :
       !riding ? Bunker.note(bunker,Math.hypot(player.x-Bunker.console.x,player.y-Bunker.console.y)) : "") : "";
     const riftLine=riftNote && time<riftNote.until ? riftNote.text : "";
     // Only one message shows at a time: the first of these that has words.
@@ -5347,6 +5681,7 @@
       [teleportArmed?"Right-click or tap where to land. Zoom out or open the map for farther.":"","aim","Teleport"],
       [tntArmed?(phoneZoom.matches?"Tap inside the circle to throw. Tap the TNT button again to cancel.":"Click where it should land, left or right. Press T again to cancel."):"","aim","TNT"],
       [defeated?area.encounter.kinds[defeated.kind].name+" defeated.":"","win","Victory"],
+      [waypointNote && time<waypointNote.until?waypointNote.text:"","safe","Waypoint"],
       [holeNote,"danger","Telegrin"],
       [wish,"quest","Request"]
     ].find(entry=>entry[0]) ?? ["","info",""];
@@ -5365,6 +5700,9 @@
   }
 
   function reset() {
+    crashContacts=new WeakMap();
+    terrainContacts=new WeakMap();
+    waypoint=null;
     collapseHistory.clear();
     checkpoint=ashore=null;
     checkpointDue=0;
@@ -5373,6 +5711,7 @@
     // The crater and the black hole go first, so the redraw below is the old Marjan.
     BlackHole.reset(hole); craterOnMap=null; mapCache=null;
     if(garage.open) garage.close();
+    if(dealership.open) dealership.close();
     closeBossIntro();
     setInventoryOpen(false);
     newsDesk.setOpen(false,false);
@@ -5460,7 +5799,7 @@
       mapCenter=null;
       mapScale=defaultChartScale;
       document.querySelector("#map-title").textContent=area.mapName;
-      minimap.setAttribute("aria-label",area.mapName+". Left-click to move the camera and right-click to travel.");
+      minimap.setAttribute("aria-label",area.mapName+". Open the map to set a waypoint. Right-click to travel.");
       labelWalkingCanvas();
     }
     fight.enterArea(area,area.encounter);
@@ -6516,7 +6855,7 @@
     canvas.focus({preventScroll:true});
   });
   garageEntrance.addEventListener("click",()=>{
-    if(garageEntrance.hidden) return;
+    if(garageEntrance.hidden || car.occupied && car.tank) return;
     const point=siteTarget(CityPlan.garage);
     if(car.occupied) {
       if(!drive.driveTo(point,true,parkedObstacles())) return;
@@ -6627,7 +6966,7 @@
     // Keep the key cinematic on time even when a busy frame exceeds 50 ms.
     const dt = lastTime ? Math.min(reveal ? .2 : orbitalSequence ? .12 : .05, (stamp - lastTime) / 1000) : 0;
     lastTime = stamp;
-    if (wardrobe.open || garage.open || introEnemy || newsDesk.open || salvageUI.modal || marketUI.modal || orbitalUI.modal) { requestAnimationFrame(tick); return; }
+    if (wardrobe.open || garage.open || dealership.open || introEnemy || newsDesk.open || salvageUI.modal || marketUI.modal || orbitalUI.modal) { requestAnimationFrame(tick); return; }
     if(orbitalSequence) {
       stepOrbitalSequence(stamp,dt);
       requestAnimationFrame(tick);
@@ -6860,6 +7199,13 @@
     boarding=false;sailAfterBoard=null;path=[];marker=null;battle.target=null;battle.beam=null;
     setCameraLocked(true);mapStamp=-Infinity;canvas.focus({preventScroll:true});
   }
+  function recoverVehicle() {
+    if(car.tank || finished || expandedMap || flight || !drive.recover(player,roadObstacles())) return false;
+    marker=null; clearDriveInput(); setCameraLocked(true); mapStamp=-Infinity; lastDraw=-Infinity;
+    canvas.focus({preventScroll:true});
+    return true;
+  }
+  recoverAction.addEventListener("click",recoverVehicle);
   // ---------------------------------------------------------------------------
   // The Škver yard (works.js, yard-view.js).
   const hallIndex=Split.objects.findIndex(object=>object.type==="greatHall");
@@ -7628,6 +7974,7 @@
   function moveTo(destination, chasing=false) {
     if (hole.dead || AirResponse.piloted) return false;
     if(car.occupied) {
+      if(car.tank) return false;
       const ok=drive.driveTo(destination,false,parkedObstacles());
       if(ok) {marker={...car.route.at(-1) || destination,time};mapStamp=-Infinity;}
       return ok;
@@ -7638,23 +7985,10 @@
     if (!destination) return false;
     destination=area.standingPoint(destination);
     if (!destination) return false;
-    const tx=Math.floor(destination.x), ty=Math.floor(destination.y);
     if (battle.beam) return false;
-    if (area.canTravel(player,destination)) {
-      path=[destination];
-    } else {
-      const route=area.route(player,tx,ty);
-      if (!route) return false;
-      if (!route.length || !area.canTravel(player,route[0])) {
-        route.unshift({x:Math.floor(player.x)+.5,y:Math.floor(player.y)+.5});
-      }
-      // Keep the last safe tile center when the requested point lies around a corner.
-      const approach=route.length>1 ? route[route.length-2] : player;
-      if (route.length && area.canTravel(approach,destination)) route.pop();
-      const last=route[route.length-1];
-      if (!last || last.x!==destination.x || last.y!==destination.y) route.push(destination);
-      path=route;
-    }
+    const route=MapWaypoint.landRoute(area,player,destination);
+    if(!route) return false;
+    path=route;
     if (!chasing) battle.target=null;
     marker={...destination,time};
     hovered=null;
@@ -7746,6 +8080,13 @@
   }
   function issuePointerOrder(event) {
     canvas.focus({ preventScroll: true });
+    if(car.occupied && car.tank) {
+      const bounds=canvas.getBoundingClientRect();
+      aimMouse={x:event.clientX-bounds.left,y:event.clientY-bounds.top};
+      const point=unproject(aimMouse.x,aimMouse.y);
+      fireCannon(Math.atan2(point.y-car.y,point.x-car.x));
+      return;
+    }
     if (tntArmed) {
       const bounds=canvas.getBoundingClientRect();
       let point=aimAt(event.clientX-bounds.left,event.clientY-bounds.top);
@@ -7863,7 +8204,7 @@
       return;
     }
     // An armed stick takes the left click too, instead of moving the camera.
-    if(event.button===0 && event.pointerType!=="pen" && !tntArmed) {
+    if(event.button===0 && event.pointerType!=="pen" && !tntArmed && !(car.occupied && car.tank)) {
       const bounds=canvas.getBoundingClientRect();
       const point=groundHit(event.clientX-bounds.left,event.clientY-bounds.top);
       if(onMap(point.x,point.y,area)) scoutPoint(point);
@@ -7974,8 +8315,9 @@
 
   function updateMapHelp() {
     const hint=AirResponse.piloted?"Left-click to scout · Fly manually":
-      phoneZoom.matches?(expandedMap?"Drag to pan · Tap to move camera":"Drag to pan · Tap to travel"):
-      "Left-click to scout · Right-click to travel";
+      car.occupied && car.tank?"Click to set a waypoint · WASD or arrows drive":
+      phoneZoom.matches?"Drag to pan · Tap to set a waypoint":
+      "Click to set a waypoint · Shift-click to scout · Right-click to travel";
     if(mapHelp.textContent!==hint) mapHelp.textContent=hint;
   }
 
@@ -8041,7 +8383,7 @@
     const site=sites[destinations.selectedIndex];
     const submit=document.querySelector("#city-directions button");
     submit.disabled=!site;
-    if(!site || AirResponse.piloted || site.scoutOnly || site.vehicle?.wrecked ||
+    if(!site || AirResponse.piloted || car.occupied && car.tank || site.scoutOnly || site.vehicle?.wrecked ||
         car.occupied && (site.sea || site.berth || site.vessel)) {
       submit.textContent="Show on map";
       return;
@@ -8063,7 +8405,7 @@
     if(finished || salvage.phase!=="deck") return;
     const site=sites[destinations.selectedIndex];
     if(!site) return;
-    if(AirResponse.piloted || site.scoutOnly || site.vehicle?.wrecked || car.occupied && (site.sea || site.berth || site.vessel)) {
+    if(AirResponse.piloted || car.occupied && car.tank || site.scoutOnly || site.vehicle?.wrecked || car.occupied && (site.sea || site.berth || site.vessel)) {
       mapCenter={...sitePoint(site)};
       drawMinimap();
       return;
@@ -8113,13 +8455,18 @@
       y:(event.clientY-rect.top)*minimap.height/rect.height};
   }
 
-  function chooseMapPoint(pixel,scout) {
+  function chooseMapPoint(pixel,scout,pin=false) {
     const layout=mapLayout();
     const {size,left,top}=layout;
     const worldX=(pixel.x-left)/size, worldY=(pixel.y-top)/size;
     if(!onMap(worldX,worldY,layout) || !onMap(worldX,worldY,area)) return;
     if (teleportArmed && !scout) { riftTo({x:worldX,y:worldY}); return; }
     const point={x:worldX,y:worldY};
+    if(pin || car.occupied && car.tank && !scout) {
+      waypoint={area,point};
+      drawMinimap();
+      return;
+    }
     if(scout) {
       scoutPoint(point);
       return;
@@ -8167,15 +8514,21 @@
     changeMapZoom(event.deltaY<0?1:-1,mapPixel(event));
   },{passive:false});
   mapToggle.addEventListener("click",()=>setMapExpanded(!expandedMap));
+  document.querySelector("#waypoint-clear").addEventListener("click",()=>{
+    waypoint=null;
+    drawMinimap();
+    mapToggle.focus();
+  });
   minimap.addEventListener("pointerdown",event=>{
     if(finished || mapGesture || ![0,2].includes(event.button)) return;
     event.preventDefault();
     const pixel=mapPixel(event);
     if(event.button===2) { chooseMapPoint(pixel,false); return; }
     const touch=event.pointerType==="touch" || event.pointerType==="pen";
-    const scout=!touch || event.shiftKey || expandedMap && !teleportArmed;
+    const pin=expandedMap && !event.shiftKey && !teleportArmed && !AirResponse.piloted;
+    const scout=!pin && (!touch || event.shiftKey || AirResponse.piloted);
     const {west,north,width,height,size}=mapLayout();
-    mapGesture={id:event.pointerId,start:pixel,x:west+width/2,y:north+height/2,size,scout,dragging:false};
+    mapGesture={id:event.pointerId,start:pixel,x:west+width/2,y:north+height/2,size,scout,pin,dragging:false};
     if(event.isTrusted) minimap.setPointerCapture(event.pointerId);
   });
   minimap.addEventListener("pointermove",event=>{
@@ -8184,15 +8537,16 @@
     const dx=pixel.x-mapGesture.start.x, dy=pixel.y-mapGesture.start.y;
     if(!mapGesture.dragging && Math.hypot(dx,dy)<5) return;
     mapGesture.dragging=true;
+    if(!expandedMap) return;
     minimap.setAttribute("data-dragging","");
     mapCenter={x:mapGesture.x-dx/mapGesture.size,y:mapGesture.y-dy/mapGesture.size};
     drawMinimap();
   });
   minimap.addEventListener("pointerup",event=>{
     if(mapGesture?.id!==event.pointerId) return;
-    const {dragging,scout}=mapGesture;
+    const {dragging,scout,pin}=mapGesture;
     endMapGesture();
-    if(!dragging) chooseMapPoint(mapPixel(event),scout);
+    if(!dragging) chooseMapPoint(mapPixel(event),scout,pin);
   });
   minimap.addEventListener("pointercancel",endMapGesture);
   minimap.addEventListener("lostpointercapture",endMapGesture);
@@ -8259,8 +8613,9 @@
       button.addEventListener(type,event=>pilotInputs.delete(pointerKey(event)));
   }
 
-  const drivingKeys={ArrowUp:"gas",KeyW:"gas",ArrowDown:"reverse",KeyS:"reverse",
-    ArrowLeft:"left",KeyA:"left",ArrowRight:"right",KeyD:"right"};
+  const tankKeys={KeyW:"gas",KeyS:"reverse",KeyA:"left",KeyD:"right",ArrowUp:"gas",
+    ArrowDown:"reverse",ArrowLeft:"left",ArrowRight:"right"};
+  const drivingKeys={...tankKeys,ShiftLeft:"boost",ShiftRight:"boost"};
   document.addEventListener("keyup",event=>driveInputs.delete(event.code));
   function holdDriveInput(key,control) {
     if(driveInputs.get(key)===control) return;
@@ -8285,7 +8640,10 @@
       marker=null;
       mapStamp=-Infinity;
     }
-    drive.step(dt,player,throttle,steer,roadObstacles(),touch);
+    const before={x:car.x,y:car.y};
+    drive.step(dt,player,throttle,steer,roadObstacles(),touch,held.has("boost") || pressed.has("boost"));
+    const moved=Math.hypot(car.x-before.x,car.y-before.y);
+    if(area===Split && moved>0 && moved<=.85) breakRoadProps(before);
     if(dt>0) {
       pressedDriveInputs.clear();
       pressedDriveStick=null;
@@ -8294,16 +8652,16 @@
   // The stick steers the car itself: up drives forward, down reverses, left
   // and right turn, and anywhere between does both.
   function readDriveStick(event) {
-    const rect=driveJoystick.getBoundingClientRect();
-    const radius=(rect.width-joystickKnob.offsetWidth)/2;
-    const dx=event.clientX-rect.left-rect.width/2, dy=event.clientY-rect.top-rect.height/2;
+    const {originX,originY,radius}=driveStick;
+    const dx=event.clientX-originX, dy=event.clientY-originY;
     const range=Math.max(radius,Math.hypot(dx,dy));
     const x=dx/range, y=dy/range;
-    // A little slack on each axis, so straight up is straight ahead.
-    const axis=v=>Math.sign(v)*Math.max(0,Math.min(1,(Math.abs(v)-.14)/.55));
-    driveStick.steer=axis(x);
+    // Axis dead zones keep a slightly crooked thumb aimed straight.
+    const axis=(v,dead,power)=>Math.sign(v)*(Math.max(0,(Math.abs(v)-dead)/(1-dead))**power);
+    const steer=axis(x,.23,1.55), throttle=axis(-y,.17,1.2);
+    driveStick.steer=steer;
     // A car cannot turn on the spot: pushed straight sideways it creeps round.
-    driveStick.throttle=axis(-y) || Math.abs(driveStick.steer)*.44;
+    driveStick.throttle=throttle<0?throttle:Math.max(throttle,Math.abs(steer)*.36);
     pressedDriveStick=driveStick.throttle || driveStick.steer?
       {throttle:driveStick.throttle,steer:driveStick.steer}:null;
     driveJoystick.style.setProperty("--stick-x",`${x*radius}px`);
@@ -8328,10 +8686,11 @@
   }
   window.addEventListener("blur",clearDriveInput);
   driveJoystick.addEventListener("pointerdown",event=>{
-    if(!car.occupied || expandedMap || finished || event.button!==0 || driveStick.id!==null) return;
+    if(!car.occupied || car.tank || expandedMap || finished || event.button!==0 || driveStick.id!==null) return;
     event.preventDefault();
     driveJoystick.setPointerCapture(event.pointerId);
-    driveStick.id=event.pointerId;
+    Object.assign(driveStick,{id:event.pointerId,originX:event.clientX,originY:event.clientY,
+      radius:Math.max(24,(driveJoystick.clientWidth-joystickKnob.offsetWidth)/2)});
     driveJoystick.setAttribute("data-active","");
     setCameraLocked(true);
     readDriveStick(event);
@@ -8358,14 +8717,14 @@
     else armThrow(canThrow());
   });
   const pointerDriveKey=event=>event.pointerType+":"+event.pointerId;
-  for (const pad of driveControls.querySelectorAll(".drive-pad")) {
+  for (const pad of driveControls.querySelectorAll(".drive-pad,.drive-boost")) {
     function readPointer(event) {
       const button=document.elementFromPoint(event.clientX,event.clientY)?.closest("[data-drive]");
       if (car.occupied && !expandedMap && !finished && button?.parentElement===pad) holdDriveInput(pointerDriveKey(event),button.dataset.drive);
       else driveInputs.delete(pointerDriveKey(event));
     }
     pad.addEventListener("pointerdown",event=>{
-      if (!car.occupied || expandedMap || finished || event.button!==0 || !event.target.closest("[data-drive]")) return;
+      if (!car.occupied || car.tank || expandedMap || finished || event.button!==0 || !event.target.closest("[data-drive]")) return;
       event.preventDefault();
       pad.setPointerCapture(event.pointerId);
       readPointer(event);
@@ -8405,7 +8764,7 @@
       if ([" ","Enter","Escape"].includes(event.key)) { event.preventDefault(); if(!event.repeat) journey.skip(); }
       return;
     }
-    if (wardrobe.open || garage.open || flight || rift) return;
+    if (wardrobe.open || garage.open || dealership.open || flight || rift) return;
     if (expandedMap && event.key === "Escape") {
       setMapExpanded(false);
       mapToggle.focus();
@@ -8417,7 +8776,7 @@
       const control=pilotKeys[event.code];
       if(control) { event.preventDefault(); pilotInputs.set(event.code,control); return; }
     }
-    if (!finished && event.code==="Space" && !event.target.closest(".map-panel button,#edit-character,#departure-sign,#flight-action,#door-action,#challenge-action,#garage-action,#garage-entrance,#orbital-action,#salvage-orbital") &&
+    if (!finished && event.code==="Space" && !event.target.closest(".map-panel button,#edit-character,#departure-sign,#flight-action,#door-action,#challenge-action,#garage-action,#garage-entrance,#dealer-action,#recover-car,#orbital-action,#salvage-orbital") &&
       !event.altKey && !event.ctrlKey && !event.metaKey) {
       event.preventDefault();
       cancelGesture();
@@ -8432,6 +8791,11 @@
       return;
     }
     if (!finished && !expandedMap && !event.altKey && !event.ctrlKey && !event.metaKey) {
+      if(car.occupied && event.code==="KeyR") {
+        event.preventDefault();
+        if(!event.repeat && !car.tank) recoverVehicle();
+        return;
+      }
       if(event.code==="KeyG" && inGarage()) {
         event.preventDefault();
         if(!event.repeat) openGarage();
@@ -8441,7 +8805,10 @@
         event.preventDefault(); if(!event.repeat) fireCannon(); return;
       }
       if(car.occupied && drivingKeys[event.code]) {
-        event.preventDefault(); holdDriveInput(event.code,drivingKeys[event.code]); return;
+        event.preventDefault();
+        const control=(car.tank?tankKeys:drivingKeys)[event.code];
+        if(control) holdDriveInput(event.code,control);
+        return;
       }
       const id=Object.keys(Combat.abilities).find(k=>Combat.abilities[k].key===event.key.toUpperCase());
       if (id) {
@@ -8463,6 +8830,7 @@
       if (useHelicopter()) return;
       if (useOrbitalPad()) return;
       if (useDoor()) return;
+      if (openCarDealer()) return;
       if (talkToDealer()) return;
       if (useKeyhole()) return;
       if (journey.turnCrank()) return;
@@ -8862,7 +9230,7 @@
   const saveSites=[...Salvage.surveySites,Salvage.practice];
   const economyFields=["euros","debt","clock","lost","sold","mirko","deal","paid","radar","radarOff","dives","boarded","realmEntered"];
   const wreckFields=["x","y","angle","condition","wrecked","replaceAt"];
-  const vehicleFields=[...wreckFields,"finish","stowed"];
+  const vehicleFields=[...wreckFields,"finish","stowed","tune"];
   const pickFields=(source,fields)=>Object.fromEntries(fields.map(key=>[key,source[key]]));
   const pointOf=({x,y,angle})=>({x:Math.round(x*100)/100,y:Math.round(y*100)/100,
     angle:Number.isFinite(angle)?Math.round(angle*100)/100:0});
@@ -8922,7 +9290,7 @@
     const bag={...battle.items,tnt:Math.min(Demolition.bagSize,battle.items.tnt+Demolition.charges.length)};
     return {checkpoint:checkpoint ?? {area:"split",point:pointOf(Split.start)},ashore,
       hp:battle.hp>0?Math.ceil(battle.hp):100,bag,economy,yard,boss,damage,cracks,cement:cement.save(),boats,
-      vehicles:Object.fromEntries(drive.vehicles.map(v=>[v.vehicle,pickFields(v,vehicleFields)])),
+      vehicles:Object.fromEntries(drive.vehicles.map(v=>[v.saveKey ?? v.vehicle,pickFields(v,vehicleFields)])),
       roadWrecks:traffic.vehicles.filter(v=>v.wrecked).map(v=>({id:v.routeIndex,...pickFields(v,wreckFields)})),
       emergencyWrecks:Emergency.units.filter(v=>v.wrecked).map(v=>({id:v.id,...pickFields(v,wreckFields)})),
       crater:hole.phase==="after"?hole.seed:null,
@@ -8987,6 +9355,9 @@
 
   function restoreProgress(saved) {
     const {bag,economy,yard,boats,boss,damage,encounters,vehicles}=saved;
+    for(const id of Object.keys(SolinMotors.catalog)) {
+      if(validPoint(vehicles?.[SolinMotors.stockKey(id)])) drive.acquire(id);
+    }
     restoreDamage(damage,saved.cracks);
     if(Number.isSafeInteger(saved.crater)) {
       enterArea(Split,Split.start);
@@ -9030,7 +9401,7 @@
     cement.restore(saved.cement,time);
     Object.assign(bunker,saved.bunker);
     for(const v of drive.vehicles) {
-      const data=vehicles?.[v.vehicle];
+      const data=vehicles?.[v.saveKey ?? v.vehicle];
       if(validPoint(data)) Object.assign(v,pickFields(data,vehicleFields));
     }
     for(const [fleet,wrecks] of [[traffic.vehicles,saved.roadWrecks],[Emergency.units,saved.emergencyWrecks]]) {

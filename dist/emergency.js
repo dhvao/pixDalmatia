@@ -892,7 +892,13 @@ const Emergency=(()=>{
       }
     }
     patrol(area);
-    for(const unit of units) stepUnit(unit,dt,area,player,eye);
+    for(const unit of units) {
+      const {x,y,angle,roadSpeed}=unit;
+      stepUnit(unit,dt,area,player,eye);
+      const distance=(unit.x-x)*Math.cos(angle)+(unit.y-y)*Math.sin(angle);
+      if(Math.abs(distance)<2) unit.wheelRoll=((unit.wheelRoll ?? 0)+distance/.23)%(Math.PI*2);
+      unit.braking=unit.state!=="parked" && (unit.roadSpeed<.25 || unit.roadSpeed<roadSpeed-.08);
+    }
     for(let i=fires.length-1;i>=0;i--) {
       const fire=fires[i];
       if(fire.delay>0) { fire.delay-=dt; continue; }
@@ -958,9 +964,9 @@ const Emergency=(()=>{
   const mat=(color,texture="fine")=>({color,texture,sculpture:true});
   const red=mat([196,52,44]), steel=mat([150,158,164]), brass=mat([198,160,82]), black=mat([40,42,44]);
 
-  function model(actor,now) {
-    const mesh=Traffic.model(actor,now);
-    if(actor.vehicle==="fire") {
+  function model(actor,now,calm=false) {
+    const mesh=Traffic.model(actor,now,calm);
+    if(actor.vehicle==="fire" && !actor.wrecked) {
       // The water cannon on the cab roof, turned toward the fire.
       const c=Math.cos(actor.angle), s=Math.sin(actor.angle), u=actor.length*.33;
       const x=actor.x+c*u, y=actor.y+s*u, aim=actor.state==="scene"?actor.aim:actor.angle;

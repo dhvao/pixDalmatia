@@ -58,7 +58,9 @@ def scout(page, tx, ty):
       return [b.left+((m.width-Split.width*s)/2+(x+.5-Split.west)*s)/m.width*b.width,
               b.top+((m.height-Split.height*s)/2+(y+.5-Split.north)*s)/m.height*b.height];
     }""",[tx,ty])
+    page.keyboard.down("Shift")
     page.mouse.click(*pixel)
+    page.keyboard.up("Shift")
 
 
 def start_in_court(page):
@@ -90,7 +92,11 @@ def mouse_controls(page):
           return [box.left+(left+(x-Split.west)*scale)*box.width/m.width,
             box.top+(top+(y-Split.north)*scale)*box.height/m.height];
         }""", target)
+        if expanded:
+            page.keyboard.down("Shift")
         page.mouse.click(*pixel)
+        if expanded:
+            page.keyboard.up("Shift")
         assert lock.get_attribute("aria-pressed") == "false"
         assert page.evaluate("Math.hypot(pula.view.camera.x-19.5,pula.view.camera.y-25.5)") < .4
         assert page.evaluate("pula.hero.x===18.5 && pula.hero.y===24.5")
@@ -140,7 +146,7 @@ def chart_checks(page, start, move_x, move_y):
     assert page.evaluate("chartView.scale")==expanded["scale"]
     toggle.click()
     assert page.evaluate("chartView.scale")==start["scale"]
-    assert abs(page.evaluate("chartView.x")-start["x"]+move_x*start["scale"]-35)<1
+    assert abs(page.evaluate("chartView.x")-start["x"]+move_x*start["scale"])<1
     assert page.locator(".map-header button").count()==1
     page.get_by_role("button",name="Expand split map").click()
     page.get_by_role("button",name="Close split map").click()

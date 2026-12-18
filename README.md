@@ -1,6 +1,6 @@
 # pixDalmatia
 
-Explore Split in an isometric world drawn with coloured characters. New players start on the Pjaca. The Split region spans **1475 × 630 tiles**, with **354,615 connected walkable tiles**. A separate **47 × 52** map covers Kaptol, Dolac and Ban Jelačić Square in Zagreb.
+Explore Split in an isometric world drawn with coloured characters. New players start on the Pjaca. The Split region spans **1475 × 630 tiles**, with **337,556 connected walkable tiles**. A separate **47 × 52** map covers Kaptol, Dolac and Ban Jelačić Square in Zagreb.
 
 On your first visit, choose a Wanderer and enter a name. The game autosaves your character, inventory, quest progress and last safe checkpoint for this browser profile and address. After death, select **Respawn** to recover your health and continue in the same world. Building damage and rubble carry over.
 

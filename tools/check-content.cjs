@@ -13,7 +13,7 @@ for (const file of fs.readdirSync(path.join(root, "dist")).filter(f=>f.endsWith(
   assert.ok(!/getContext\(\s*["']2d["']\s*\)/.test(read(file)), `${file}: 2D contexts need {willReadFrequently:true}`);
 const context = vm.createContext({ Math });
 for (const name of ["world.js","hero.js","wanderer.js","stretch.js","items.js","starting-kit.js","combat.js","dalmatia.js","statue-fx.js","grgur.js","sphinx.js","kerum.js","works.js","sailing.js","orbital.js","kastela.js","kastela-art.js",
-  "regional-art.js","details.js","east-split.js","koteks.js","bacvice.js","brodarica.js","gaje-bulata.js","marmontova.js","port.js","cementara.js","solin.js","trenerka.js","bunker.js","traffic.js","marjan-data.js","marjan-art.js","marjan.js","lucac.js","city-plan.js","poljud.js","neighbourhoods.js","priko.js","graffiti.js","stations.js","roadway.js","ciovo.js","trogir-plan.js","trogir-art.js","trogir-sights.js","trogir-heritage.js","trogir-sea.js","trogir-farm.js","ciovo-art.js","brodotrogir.js","trogir.js","trogir-land.js","ciovo-towns.js","solin-more.js","rebuild.js","site-art.js","construction.js","split.js","air-response.js","emergency.js","jelacic.js","zagreb.js","house.js","roman-split.js","rift.js","devourer.js","devourer-fight.js","boss.js","encounter.js","pula-kit.js","pula-plan.js","pula-clouds.js","pula-arena.js","pula-city.js","pula.js","pula-life.js","split-life.js","trogir-life.js","crossing.js","star-machine.js","pula-stage.js","scenery.js","aviation.js","demolition.js","blackhole.js","news.js","air-patrol.js","canadair.js","terrain.js","scene.js","market.js","salvage.js"])
+  "regional-art.js","details.js","east-split.js","koteks.js","bacvice.js","brodarica.js","gaje-bulata.js","marmontova.js","port.js","cementara.js","solin-motors.js","solin.js","trenerka.js","bunker.js","regional-traffic.js","traffic.js","marjan-data.js","marjan-art.js","marjan.js","lucac.js","city-plan.js","poljud.js","neighbourhoods.js","priko.js","graffiti.js","stations.js","roadway.js","ciovo.js","trogir-plan.js","trogir-art.js","trogir-sights.js","trogir-heritage.js","trogir-sea.js","trogir-farm.js","ciovo-art.js","brodotrogir.js","trogir.js","trogir-land.js","ciovo-towns.js","solin-more.js","rebuild.js","site-art.js","construction.js","split.js","air-response.js","emergency.js","jelacic.js","zagreb.js","house.js","roman-split.js","rift.js","devourer.js","devourer-fight.js","boss.js","encounter.js","pula-kit.js","pula-plan.js","pula-clouds.js","pula-arena.js","pula-city.js","pula.js","pula-life.js","split-life.js","trogir-life.js","crossing.js","star-machine.js","pula-stage.js","scenery.js","aviation.js","demolition.js","blackhole.js","news.js","air-patrol.js","canadair.js","terrain.js","scene.js","market.js","salvage.js"])
   vm.runInContext(read(name), context, {filename:name});
 const [c,world,city,sailing] = vm.runInContext("[Combat, World, Split, Sailing]",context);
 // A legal diagonal requires two open side cells, so cardinal flood fill suffices.
@@ -73,6 +73,46 @@ for(const points of districts.streets) {
         if(Math.hypot(x+.5-a-t*dx,y+.5-b-t*dy)<=halfWidth)
           assert.equal(city.tile(x,y),"r","Blocked carriageway at "+x+","+y);
       }
+  }
+}
+{
+  // Compare the whole smooth road mesh with collision tiles, including the
+  // blended junctions outside the original street centre lines.
+  const traffic=vm.runInContext("Traffic",context);
+  const key=(x,y)=>(y-city.north)*city.width+x-city.west;
+  const scenery=new Set(), checked=new Set(), offsets=[.125,.375,.625,.875];
+  for(const object of city.objects) {
+    if(object.helper || ["roadway","roadDash","crossing"].includes(object.type)) continue;
+    if(object.cells) {
+      for(const [x,y] of object.cells) scenery.add(key(x,y));
+      continue;
+    }
+    for(let y=Math.floor(object.y);y<object.y+object.d;y++)
+      for(let x=Math.floor(object.x);x<object.x+object.w;x++) scenery.add(key(x,y));
+  }
+  const inside=(points,x,y)=>{
+    let hit=false;
+    for(let i=0,j=points.length-1;i<points.length;j=i++) {
+      const [ax,ay]=points[i],[bx,by]=points[j];
+      if((ay>y)!==(by>y) && x<(bx-ax)*(y-ay)/(by-ay)+ax) hit=!hit;
+    }
+    return hit;
+  };
+  for(const object of city.objects) {
+    if(object.type!=="roadway") continue;
+    for(const {kind,points} of object.variant) {
+      if(!["asphalt","kerb","pavement"].includes(kind)) continue;
+      const xs=points.map(p=>p[0]),ys=points.map(p=>p[1]);
+      for(let y=Math.floor(Math.min(...ys));y<Math.ceil(Math.max(...ys));y++)
+        for(let x=Math.floor(Math.min(...xs));x<Math.ceil(Math.max(...xs));x++) {
+          const id=key(x,y);
+          if(checked.has(id) || scenery.has(id)) continue;
+          if(offsets.some(dx=>offsets.some(dy=>inside(points,x+dx,y+dy)))) {
+            assert(traffic.groundOpen(city,x,y),`Invisible collision on rendered ${kind} at ${x},${y}`);
+            checked.add(id);
+          }
+        }
+    }
   }
 }
 // Include eaves, balconies and canopies in the setback check. Capture the
@@ -405,6 +445,25 @@ for (const [j,row] of city.rows.entries()) {
 }
 // Civilians can be boarded. Emergency vehicles stay in the traffic fleet.
 {
+  const traffic=vm.runInContext("Traffic",context);
+  const fleet=traffic.create(city), regional=fleet.vehicles.filter(v=>v.region);
+  assert.equal(regional.length,16,"Civilian traffic reaches all sixteen regional loops");
+  const driven=regional.map(v=>({v,x:v.x,y:v.y,travel:0}));
+  for(let frame=0;frame<450;frame++) {
+    fleet.step(.05,null,{x:270,y:160});
+    for(const record of driven) {
+      const {v,x,y}=record, distance=Math.hypot(v.x-x,v.y-y);
+      if(distance<1) record.travel+=distance;
+      Object.assign(record,{x:v.x,y:v.y});
+    }
+  }
+  for(const {v,travel} of driven) {
+    assert(travel>10,v.region+" should have active civilian traffic");
+    assert(!traffic.blockedBody(v,(x,y)=>traffic.groundOpen(city,x,y)),v.region+" traffic stays on clear ground");
+    checkMesh(traffic.model(v),v.region+" civilian vehicle");
+  }
+}
+{
   const traffic=vm.runInContext("Traffic",context), drive=traffic.driving(city);
   const garage=vm.runInContext("CityPlan.garage",context);
   const goal={x:garage.approach[0]+.5,y:garage.approach[1]+.5};
@@ -638,6 +697,81 @@ for (const [j,row] of city.rows.entries()) {
     }
     assert(!car.route.length && Math.hypot(car.x-target.x,car.y-target.y)<3,"Driving order failed at "+x+","+y);
   }
+}
+// The showroom must be able to deliver all three cars at once, with room to
+// get into each one and leave the lot.
+{
+  const [traffic,motors]=vm.runInContext("[Traffic,SolinMotors]",context);
+  const drive=traffic.driving(city);
+  const site=city.sites.find(site=>site.dealership);
+  const customer={x:site.approach[0]+.5,y:site.approach[1]+.5};
+  const claimed=Object.keys(motors.catalog).map(id=>{
+    const car=drive.acquire(id,drive.vehicles,customer);
+    assert.ok(car,id+" has a clear delivery bay");
+    assert.equal(drive.acquire(id),null,id+" may be collected only once");
+    checkMesh(traffic.model(car),car.name);
+    return car;
+  });
+  for(const car of claimed) {
+    const parked=drive.vehicles.filter(other=>other!==car);
+    const driver=drive.doors(parked,car)[0];
+    assert.ok(driver && drive.enter(driver,car),car.name+" has an accessible door");
+    assert(drive.driveTo({x:201.5,y:-178.5},true,parked),car.name+" can leave the forecourt");
+    for(let frame=0;frame<300 && car.route.length;frame++) drive.step(.04,driver,0,0,parked);
+    assert(!car.route.length,car.name+" reaches the road");
+    assert(drive.leave(driver,parked),car.name+" can be parked");
+    // Clear the road for the next delivery.
+    Object.assign(car,motors.home(car.vehicle));
+  }
+  const car=claimed[1], driver={x:car.x,y:car.y};
+  assert(drive.enter(driver,car));
+  Object.assign(car,{x:33.5,y:-50,angle:Math.PI/2});
+  car.tune={armour:true,boost:true};
+  traffic.damage(car,20,1);
+  assert.equal(car.condition,87);
+  const wheel=car.wheelRoll;
+  drive.step(.04,driver,1,0,[],false,true);
+  assert(car.boosting && car.boost<1 && car.wheelRoll!==wheel);
+}
+// A brief key press can change lanes at speed. The touch stick stays gentler,
+// and releasing the steering holds the new heading.
+{
+  const traffic=vm.runInContext("Traffic",context);
+  const drive=traffic.driving({width:40,walkable:()=>true});
+  const driver={x:10,y:10}, car=drive.car;
+  function turn(touch,speed) {
+    Object.assign(car,{x:10,y:10,angle:0,speed,steering:0,occupied:true});
+    for(let i=0;i<9;i++) drive.step(1/60,driver,1,1,[],touch);
+    const heading=car.angle;
+    drive.step(1/60,driver,1,0,[],touch);
+    assert.equal(car.angle,heading);
+    return heading;
+  }
+  const cruising=turn(false,8.5);
+  assert(cruising>.20 && cruising<.36 && cruising>2*turn(true,8.5),"Desktop steering responds with a short press at speed");
+  assert(turn(false,2)>.10,"Desktop steering responds while manoeuvring");
+}
+// Contact at both bumpers can wedge a stationary car. A wall at one end
+// must still allow ordinary reversing without moving the car automatically.
+{
+  const traffic=vm.runInContext("Traffic",context);
+  const drive=traffic.driving({width:40,walkable:(x,y)=>x<12 && x>=0 && y>=0 && y<40});
+  const car=drive.car,driver={};
+  Object.assign(car,{x:10.64,y:10.5,angle:0,speed:0,occupied:true});
+  for(let i=0;i<40;i++) drive.step(.02,driver,1,0,[]);
+  assert(Math.abs(car.x-10.64)<.01 && car.angle===0,"A nose against a wall does not trigger recovery");
+  for(let i=0;i<20;i++) drive.step(.02,driver,-1,0,[]);
+  assert(car.x<10.3 && drive.fits(car,[]),"Reverse clears the wall");
+
+  Object.assign(car,{x:10.75,y:10.5,angle:1.08,speed:5});
+  for(let i=0;i<15;i++) drive.step(.02,driver,1,0,[]);
+  assert(car.y>11.5 && car.speed>3 && drive.fits(car,[]),"A glancing corner hit retains forward motion");
+
+  Object.assign(car,{x:10.64,y:10.5,angle:0,speed:0});
+  const blocker={x:8.83,y:10.5,angle:0,length:.9,width:1.5};
+  for(let i=0;i<40;i++) drive.step(.02,driver,1,0,[blocker]);
+  assert(drive.fits(car,[blocker]) && (Math.abs(car.y-10.5)>.2 || Math.abs(car.angle)>.2),
+    "A car pinned at both ends reaches a clear pose");
 }
 // A two-tile passage fits the car facing down it, but leaves no turning room.
 {
@@ -1300,15 +1434,22 @@ for (const {label,look} of Object.values(world.presets)) {
   assert(emergency.units.every(unit=>!traffic.blockedBody(unit,open)),"Service vehicles must start in open bays");
   const incident=emergency.report(city,{...eye,level:2,fire:true,rand:()=>1});
   const seen=new Set();
+  let sprayed=false;
   for(let i=0;i<2400;i++) {
     emergency.step(.05,city,null,true,{eye});
     for(const unit of emergency.units) {
       assert(!traffic.blockedBody(unit,open),unit.vehicle+" clipped scenery on a Palace call-out");
-      if(unit.vehicle==="fire") seen.add(unit.state);
+      if(unit.vehicle==="fire") {
+        seen.add(unit.state);
+        if(!sprayed && emergency.spraying(unit)) {
+          checkMesh(emergency.model(unit,1),"Fire engine with its water cannon aimed");
+          sprayed=true;
+        }
+      }
     }
     if(incident.over && emergency.units.every(unit=>unit.state==="parked" || unit.beat)) break;
   }
-  assert(seen.has("scene") && seen.has("return"),"A Palace fire needs an engine that arrives and leaves");
+  assert(seen.has("scene") && seen.has("return") && sprayed,"A Palace fire needs an engine that arrives, sprays and leaves");
   assert(incident.over && emergency.units.every(unit=>unit.state==="parked" || unit.beat),"Cleared crews must get back to their bays");
   assert(![...incident.units].some(unit=>unit.vehicle==="police"),"The police answer no call-outs");
   emergency.reset();

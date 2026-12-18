@@ -64,7 +64,7 @@ def exercise(page):
 
     page.get_by_role("button",name="Park and get out").click()
     page.wait_for_function("!parked.rover.occupied")
-    chart(page,"Parked Coupé","Walk here")
+    chart(page,"Parked Coupé","Walk to vehicle")
     page.locator("#boat-action").filter(has_text="Drive Coupé").click()
     page.wait_for_function("parked.coupe?.occupied")
     assert page.evaluate("parked.coupe.finish.paint")=="oxblood"

@@ -43,6 +43,8 @@ def exercise(page):
     page.evaluate("at=>window.vehicleTestTime=at-1", deadline)
     page.wait_for_timeout(1200)
     assert page.evaluate("rover.wrecked && rover.x===27.5")
+    # Keep the player clear of the delivery bay before expecting the home spot.
+    page.evaluate("pula.place(26.5,-13.5)")
     page.evaluate("at=>window.vehicleTestTime=at", deadline)
     page.wait_for_function("!rover.wrecked && rover.condition===100 && rover.x===24.5 && rover.y===-15.3")
     wait_saved(page, "!record.progress.vehicles.rover.wrecked")

@@ -479,7 +479,9 @@ const Construction=(()=>{
   const goHome=(env,v)=>{ if(!send(env,v,"home",v.bay,0)) park(v); };
   function arrived(env,v) {
     v.roadSpeed=0; v.path=null; v.legs=null;
-    if(v.errand==="home") Object.assign(v,{state:"parked",errand:null,shift:0,stuck:0,load:0,tip:0,arm:rest(),script:[]});
+    // Home is home: nothing still on its way into the bed, or the crew would
+    // wait for ever for a truck that never empties.
+    if(v.errand==="home") Object.assign(v,{state:"parked",errand:null,shift:0,stuck:0,load:0,pending:0,tip:0,arm:rest(),script:[]});
     else if(v.errand==="dump") { v.state="tipping"; v.t=0; }
     else v.state="working";
   }
@@ -493,7 +495,9 @@ const Construction=(()=>{
     const from={x:ex.x,y:ex.y};
     const both=bed && stand(env,job,truck,pit,from,1.9,3.3,bed);
     const dig=both || stand(env,job,bed?truck:null,pit,from,1.9,3.2) || from;
-    let unload=!bed?dig:both || stand(env,job,truck,bed,dig,2.5,3.2) || dig;
+    // No truck to load: the skip beside the site, never the bare ground.
+    const skip=bed?null:job.skips?.reduce((a,b)=>!a || dist(b,dig)<dist(a,dig)?b:a,null) ?? null;
+    let unload=!bed?(skip && stand(env,job,null,skip,dig,2,3.1)) || dig:both || stand(env,job,truck,bed,dig,2.5,3.2) || dig;
     const s=ex.script;
     const way=dist(ex,dig)>.3?walkWay(env,job,from,dig):null;
     if(way) s.push({op:"walk",way});
@@ -507,10 +511,11 @@ const Construction=(()=>{
       pose(.5,{r:reach-.55,h:at+.1,curl:3.15}),
       pose(.55,{r:reach-.55,h:2.55,curl:3.1}));
     if(carry) s.push(pose(.3,{r:2,h:2.55}),{op:"walk",way:carry,loaded:true});
-    const to=bed || {x:unload.x+1,y:unload.y+2};
+    const into=skip && dist(unload,skip)<=3.4?skip:null;
+    const to=bed || into || {x:unload.x+1,y:unload.y+2};
     s.push(pose(.85,{face:to,r:clamp(dist(unload,to),1.7,3.3),h:2.55,curl:3.1}),
       pose(.35,{curl:4.85}),
-      {op:"drop",to,bed:Boolean(bed)},
+      {op:"drop",to,bed:Boolean(bed),skip:into},
       {op:"wait",dur:.45},
       pose(.25,{curl:3.6}));
   }
@@ -585,9 +590,10 @@ const Construction=(()=>{
       env.puff(op.pit.x,op.pit.y);
       v.script.shift();
     } else if(op.op==="drop") {
-      spill(mouth(v),{x:op.to.x,y:op.to.y,z:op.bed?.95:.05},14,.45);
+      spill(mouth(v),{x:op.to.x,y:op.to.y,z:op.bed?.95:op.skip?.62:.05},14,.45);
       v.bucket=0;
       if(op.bed) crews[v.crew].truck.pending+=1/job.pits.length;
+      else if(op.skip) op.skip.load++;
       else env.puff(op.to.x,op.to.y);
       v.script.shift();
     } else if((op.dur-=dt)<=0) v.script.shift();
@@ -680,8 +686,9 @@ const Construction=(()=>{
     if(job.grabs) {
       job.dropped ??= 0;
       while(job.dropped<job.grabs.length && job.clock>job.grabs[job.dropped].t+1.6) {
-        job.dropped++;
-        if(truck.state==="working") truck.pending+=.7/job.grabs.length;
+        const {drop}=job.grabs[job.dropped++];
+        if(drop?.skip) drop.skip.load++;
+        else if(truck.state==="working") truck.pending+=.7/job.grabs.length;
       }
     }
     const next=phase=>{ job.phase=phase; job.t=0; };
@@ -749,7 +756,7 @@ const Construction=(()=>{
         next("setup");
       }
     } else if(job.phase==="setup") {
-      if(!truck.line) next("load");
+      if(!truck.line) { env.retarget?.(job); next("load"); }
     } else if(job.phase==="load") {
       if(ex.state!=="working") {
         // No way in at all (an islet, a courtyard): it goes in clouds of dust.
@@ -786,13 +793,16 @@ const Construction=(()=>{
         next("fence");
       }
     } else if(job.phase==="fence") {
-      if(job.helper) { job.team.crews--; crew.job=null; }
+      if(job.helper) { for(const s of job.skips ?? []) env.puff(s.x,s.y); job.team.crews--; crew.job=null; }
       // Nothing is closed off with somebody still standing in it, nor while
       // another crew is still digging.
       // Say what the hold-up is, or it looks as if the crew has stalled.
       else if((job.blocked=job.sites.some(env.occupied)) ) return;
       else if(!job.team || job.team.crews<=1) {
         for(const site of job.sites) { env.close(site); site.t=0; }
+        // The skips go with the fence going up.
+        for(const s of job.skips ?? []) env.puff(s.x,s.y);
+        job.skips=null;
         next("build");
       }
     } else if(!job.sites.some(site=>sites.has(site.index))) { sendOff(env,crew); crew.job=null; }
@@ -925,6 +935,8 @@ const Construction=(()=>{
         if(crew.job?.phase==="build") for(const site of crew.job.sites) if(sites.has(site.index)) stepBuild(env,site,dt);
         continue;
       }
+      // A truck standing in its bay is empty, whatever was still landing in it.
+      if(crew.truck.state==="parked") { crew.truck.load=0; crew.truck.pending=0; }
       // The truck tips its load before it sets out again.
       if(crew.truck.state==="tipping" || crew.truck.load>0) continue;
       // Ordinary jobs take one crew each, and never more than two at once from a yard.
@@ -1479,7 +1491,8 @@ const Construction=(()=>{
     if(i<0) return grabs.at(-1).mast;
     const to=grabs[i].mast, from=i?grabs[i-1].mast:to;
     if(from===to) return to;
-    const start=grabs[i-1].t, k=smooth(clamp(((t-start)/(grabs[i].t-start || 1)-.1)/.8,0,1));
+    // It rolls on only once the last grab has been let go over its truck or skip.
+    const start=grabs[i-1].t, k=smooth(clamp(((t-start)/(grabs[i].t-start || 1)-.55)/.4,0,1));
     return {x:from.x+(to.x-from.x)*k,y:from.y+(to.y-from.y)*k,
       moving:k>0 && k<1,heading:Math.atan2(to.y-from.y,to.x-from.x)};
   }
@@ -1489,25 +1502,33 @@ const Construction=(()=>{
     const {grabs}=job, mast=craneAt(job), truck=crew.truck;
     // While it is being put together it stands as it will a moment after.
     const t=job.erecting?(job.from ?? job.clock)+ERECT:job.clock;
-    // The bed if the jib reaches it; otherwise a heap beside the crane, on the truck's side.
-    let bed=truck.state==="working"?bedOf(truck):null;
-    if(!bed || dist(bed,mast)>JIB-.5) {
-      const a=Math.atan2(truck.y-mast.y,truck.x-mast.x);
-      bed={x:mast.x+Math.cos(a)*3,y:mast.y+Math.sin(a)*3};
-    }
+    // Each grab is let go where it was planned to go: the truck's bed, or a
+    // skip beside the crane. An old plan without that goes to the bed.
+    const fallback=()=>{
+      let bed=truck.state==="working"?bedOf(truck):null;
+      if(!bed || dist(bed,mast)>JIB-.5) {
+        const a=Math.atan2(truck.y-mast.y,truck.x-mast.x);
+        bed={x:mast.x+Math.cos(a)*3,y:mast.y+Math.sin(a)*3};
+      }
+      return {x:bed.x,y:bed.y,z:1.9};
+    };
+    // A bed drop follows the truck as it actually stands, if the jib reaches it.
+    const live=truck.state==="working"?bedOf(truck):null;
+    const overOf=g=>!g?.drop?fallback():g.drop.skip?{x:g.drop.x,y:g.drop.y,z:1.5}
+      :live && dist(live,mast)<=JIB-.5?{x:live.x,y:live.y,z:1.9}:{x:g.drop.x,y:g.drop.y,z:1.9};
     let i=grabs.findIndex(g=>g.t>t);
     if(i<0) i=grabs.length;
     const last=grabs[i-1], next=grabs[i], start=last?last.t:0, stop=next?next.t:start+4;
     const k=clamp((t-start)/(stop-start || 1),0,1);
-    const patch=g=>({x:g.x,y:g.y,z:.75}), over={x:bed.x,y:bed.y,z:1.9};
+    const patch=g=>({x:g.x,y:g.y,z:.75});
     let hook, laden=false;
-    if(!last) hook=swing(mast,over,patch(next),8.5,calm?.5:.27+.45*smooth(k));
+    if(!last) hook=swing(mast,overOf(next),patch(next),8.5,calm?.5:.27+.45*smooth(k));
     else if(k<.55) {
-      // From the patch up and over to the truck.
-      hook=swing(mast,patch(last),over,8.5,.12+.6*(k/.55));
+      // From the patch up and over to the truck or the skip.
+      hook=swing(mast,patch(last),overOf(last),8.5,.12+.6*(k/.55));
       laden=true;
-    } else if(next) hook=swing(mast,over,patch(next),8.5,.14+.58*((k-.55)/.45));
-    else hook=swing(mast,over,over,8.5,.5);
+    } else if(next) hook=swing(mast,overOf(last),patch(next),8.5,.14+.58*((k-.55)/.45));
+    else hook=swing(mast,overOf(last),overOf(last),8.5,.5);
     const done=t-grabs[grabs.length-1].t;
     const up=Math.min(job.built?1:clamp(t/5,0,1),1-clamp((done-1)/2.5,0,1));
     if(up<=0) return mesh;
@@ -1638,6 +1659,22 @@ const Construction=(()=>{
     else SiteArt.sparkle(mesh,f.x,f.y,f.z0,f.H,f.r,f.age,f.life);
     return mesh;
   }
+  // An open steel skip with sloped ends, filling as loads go in.
+  function skipModel(s) {
+    const mesh=[], a=s.angle ?? 0, c=Math.cos(a), n=Math.sin(a);
+    const at=(u,v)=>[s.x+c*u-n*v,s.y+n*u+c*v];
+    box(mesh,...at(0,0),0,1.62,1,.14,dark,1,a);
+    for(const v of [-.46,.46]) box(mesh,...at(0,v),.14,1.62,.08,.5,orange,1,a);
+    for(const u of [-.77,.77]) box(mesh,...at(u,0),.14,.08,1,.42,deep,1,a);
+    // Lifting lugs and a rim.
+    for(const u of [-.55,.55]) for(const v of [-.52,.52]) box(mesh,...at(u,v),.42,.1,.06,.12,steel,1,a);
+    const fill=clamp(s.load/Math.max(1,s.cap ?? 6),0,1);
+    if(fill>0) {
+      box(mesh,...at(0,0),.14,1.44,.82,.06+.34*fill,rubble[0],1,a);
+      for(let k=0;k<6;k++) box(mesh,...at((noise(k,1,71)-.5)*1.1,(noise(k,2,71)-.5)*.6),.2+.34*fill,.2,.18,.12,rubble[k%3],1,a+k);
+    }
+    return mesh;
+  }
   // What has been tipped so far, heaped on top of the mound.
   function heapModel() {
     const mesh=[], n=Math.min(40,tip.loads);
@@ -1734,7 +1771,10 @@ const Construction=(()=>{
     for(const rig of clusters()) out.push(rig);
     for(const crew of crews) {
       const {job}=crew;
-      if(job?.grabs && (job.phase==="load" || job.phase==="pack" || job.erecting) && !(job.erecting && crew.lorry?.way)) {
+      // Skips stand until the fence goes up.
+      for(const s of job?.skips ?? []) out.push(s.actor ??= {build:true,skipBin:s,x:s.x,y:s.y,extent:{r:2,h:2}});
+      // The crane folds away before it goes, even if the crew is already leaving.
+      if(job?.grabs && (job.phase==="load" || job.phase==="pack" || job.phase==="leave" || job.erecting) && !(job.erecting && crew.lorry?.way)) {
         const at=craneAt(job);
         erectActor(out,crew,at.x,at.y,JIB+3,18).mast=null;
       } else if(job?.phase==="build" && job.sites[0].erect!==undefined && crew.lorry) {
@@ -1754,6 +1794,7 @@ const Construction=(()=>{
     if(actor.finale) return flourishModel(actor,calm);
     if(actor.barge!==undefined) return bargeModel(actor,now,calm);
     if(actor===heapActor) return heapModel();
+    if(actor.skipBin) return skipModel(actor.skipBin);
     const mesh=[];
     if(actor.rig) {
       for(const v of actor.rig) vehicleModel(mesh,v,now,calm);

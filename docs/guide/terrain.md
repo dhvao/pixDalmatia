@@ -69,6 +69,8 @@ Each printed line starts with its y. The first character is the tile at `west`.
 - **Beyond the east edge** `Dalmatia.hinterland` draws hills (mesh only, no tiles) along every row whose last column is land.
 - **Beyond the other edges** the sea continues, and `MapClouds` draws a cloud layer where the camera looks past the grid. `Split.cloudBanks` also feathers clouds over the closed approaches west of Trogir and behind Klis.
 
+Holes in the ground are filled once the map is laid out (`split.js`, just before `Sailing.swimBoundaries`): a single tile of sea cut into a quay, pavement or road, or shut in by land all round, and a pocket of up to 30 tiles shut off from the open water with a pebble edge (as once between Škver and Brodarica). Each takes the ground beside it, in both `grid` and `surfaces` (`surfaces` decides what is drawn; a tile changed only in `grid` is walkable but still looks like water). Rivers crossed by roads, sandy lagoons, walled basins, hulls and bridge decks keep their water.
+
 The shoreline is rounded automatically. Where a land tile of `e`, `g`, `a` or `b` meets water, `Dalmatia.ground` moves the shared corners towards the contour and adds a shallow rim. Paving (`k`, `q`, `p`) meets water as a straight quay edge.
 
 ## Roads

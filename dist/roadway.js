@@ -211,7 +211,7 @@ const Roadway=(()=>{
   }
 
   // The part of a chunk where `value` is below zero, as flat quads.
-  function march(x0,y0,value,allow,kind,z,quads) {
+  function march(x0,y0,value,allow,kind,z,quads,painted=null) {
     const cells=CHUNK/STEP, grid=[];
     for(let j=0;j<=cells;j++) for(let i=0;i<=cells;i++) grid.push(value(x0+i*STEP,y0+j*STEP,i,j));
     const at=(i,j)=>grid[j*(cells+1)+i];
@@ -231,7 +231,11 @@ const Roadway=(()=>{
         const x=x0+i*STEP, y=y0+j*STEP;
         const inside=v.filter(d=>d<0).length;
         if(!inside || !allow(Math.floor(x+.01),Math.floor(y+.01))) { flush(i); continue; }
-        if(inside===4) { run??=i; continue; }
+        if(inside===4) {
+          painted?.(Math.floor(x),Math.floor(y));
+          run??=i;
+          continue;
+        }
         flush(i);
         const corners=[[x,y],[x+STEP,y],[x+STEP,y+STEP],[x,y+STEP]], shape=[];
         for(let k=0;k<4;k++) {
@@ -245,7 +249,10 @@ const Roadway=(()=>{
         // Slivers thinner than a pixel only add faces.
         let area=0;
         for(let k=0;k<shape.length;k++) { const p=shape[k], q=shape[(k+1)%shape.length]; area+=p[0]*q[1]-q[0]*p[1]; }
-        if(Math.abs(area)>.008) push(shape);
+        if(Math.abs(area)>.008) {
+          painted?.(Math.floor(x),Math.floor(y));
+          push(shape);
+        }
       }
       flush(cells);
     }
@@ -321,13 +328,17 @@ const Roadway=(()=>{
       {kind:"kerb",z:.061,value:f=>f[1]-KERB,allow:soft},
       {kind:"asphalt",z:.064,value:f=>f[0],allow:dry}
     ];
-    const cells=CHUNK/STEP;
+    const cells=CHUNK/STEP, pavedTiles=new Map();
+    const record=(kind,x,y)=>{
+      const k=key(x,y);
+      if(kind==="asphalt" || !pavedTiles.has(k)) pavedTiles.set(k,{x,y,asphalt:kind==="asphalt"});
+    };
     for(const part of chunks.values()) {
       const {cx,cy,near,quads}=part, x0=cx*CHUNK, y0=cy*CHUNK;
       const samples=[];
       for(let j=0;j<=cells;j++) for(let i=0;i<=cells;i++) samples.push(field(x0+i*STEP,y0+j*STEP,near));
       for(const {kind,z,value,allow} of layers)
-        march(x0,y0,(x,y,i,j)=>value(samples[j*(cells+1)+i]),allow,kind,z,quads);
+        march(x0,y0,(x,y,i,j)=>value(samples[j*(cells+1)+i]),allow,kind,z,quads,(x,y)=>record(kind,x,y));
     }
     // Dirt lanes, a shade under the paving so a road always crosses over them.
     const dirt=new Map();
@@ -390,6 +401,7 @@ const Roadway=(()=>{
       }
     });
     for(const {cx,cy,quads} of chunks.values()) if(quads.length) place("roadway",cx*CHUNK,cy*CHUNK,CHUNK,CHUNK,null,quads);
+    return pavedTiles.values();
   }
   return {ease,lay,town,track,erase,beneath,finish,roads,lanes};
 })();

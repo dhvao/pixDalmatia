@@ -1,6 +1,6 @@
 """Drive from the Spinut supermarket with the street view, chart, keys and pedals."""
 from playwright.sync_api import sync_playwright
-from browser_input import ENTRY, PROBE
+from browser_input import ENTRY, PROBE, observe_chart
 from sailing import chart, chart_point
 
 
@@ -24,6 +24,8 @@ def exercise(page):
     chart(page,"Parked 4×4","Walk to vehicle")
     page.get_by_role("button",name="Drive 4×4").click()
     page.wait_for_function("rover.occupied")
+    if page.viewport_size["width"]>680:
+        waypoint_checks(page)
     # The touch controls resize the scene on entry. Aim from the next painted frame.
     page.evaluate("()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))")
     page.mouse.click(*page.evaluate("()=>floorPixel(20.5,-15.5)"), button="right")
@@ -63,11 +65,101 @@ def exercise(page):
     page.wait_for_function("document.querySelector('#character-status').textContent==='On foot'")
     page.keyboard.press("f")
     page.wait_for_function("rover.occupied")
+    if page.viewport_size["width"]>680:
+        hydrant_checks(page)
     page.evaluate("resetTestRun()")
     page.wait_for_function("!rover.occupied && rover.x===24.5 && rover.y===-15.3")
     if page.viewport_size["width"]<680:
         joystick_checks(page)
     assert not errors,errors
+
+
+def hydrant_checks(page):
+    hydrant=page.evaluate("""()=>{
+      const drive=Traffic.driving(Split);
+      const hydrant=Split.hydrants.find(h=>[0,.3].every(dx=>
+        drive.fits({...rover,x:h.x+dx,y:h.y,angle:0},[])));
+      const begin=Demolition.begin;
+      Demolition.begin=collapse=>{
+        const count=Demolition.particles.length+Demolition.clouds.length;
+        const result=begin(collapse);
+        if(collapse.index===hydrant.index) {
+          window.hydrantDebris=Demolition.particles.length+Demolition.clouds.length-count;
+        }
+        return result;
+      };
+      Object.assign(rover,{x:hydrant.x,y:hydrant.y,angle:0,speed:2.6,route:[]});
+      return {...hydrant,hp:pula.hero.hp,condition:rover.condition};
+    }""")
+    page.wait_for_function("""h=>demolition.info(h.index).status==="ruined" &&
+      Demolition.particles.some(p=>p.kind==="spray" && Math.hypot(p.x-h.x,p.y-h.y)<1)""",arg=hydrant)
+    assert page.evaluate("""h=>window.hydrantDebris===0 && pula.hero.hp===h.hp &&
+      rover.condition===h.condition && !Demolition.blocksVehicles(Split,Math.floor(h.x),Math.floor(h.y))""",hydrant)
+    page.wait_for_function("rover.speed===0")
+    pose=page.evaluate("[rover.x,rover.y,rover.angle]")
+    page.keyboard.press("r")
+    page.wait_for_function("""([x,y,a])=>rover.occupied && (rover.x!==x || rover.y!==y || rover.angle!==a)
+      && Traffic.driving(Split).fits(rover,[])""",arg=pose)
+    page.keyboard.down("w")
+    lamp=page.evaluate("""()=>{
+      const probe=Traffic.driving(Split);
+      const index=Split.objects.findIndex((o,index)=>o.type==="streetLamp" &&
+        Demolition.breakawayAt(Split,o.x,o.y).includes(index) &&
+        [0,.45].every(dx=>probe.fits({...rover,x:o.x+.5+dx,y:o.y+.5,angle:0},[])));
+      const o=Split.objects[index], condition=rover.condition;
+      const begin=Demolition.begin;
+      Demolition.begin=c=>{
+        if(c.index===index) window.lampImpactSpeed=rover.speed;
+        return begin(c);
+      };
+      Object.assign(rover,{x:o.x+.5,y:o.y+.5,angle:0,speed:4,route:[]});
+      return {index,condition};
+    }""")
+    page.wait_for_function("() => window.lampImpactSpeed>=4")
+    page.keyboard.up("w")
+    assert page.evaluate("lamp=>rover.condition===lamp.condition && demolition.info(lamp.index).status!=='standing'",lamp)
+
+
+def waypoint_checks(page):
+    observe_chart(page)
+    toggle=page.locator("#map-toggle")
+    toggle.click()
+    pixel=page.evaluate("""()=>{
+      const map=document.querySelector("#minimap"), box=map.getBoundingClientRect();
+      const {x,y,scale}=chartView;
+      for(let tx=20;tx<36;tx++) for(let ty=-22;ty<-9;ty++) {
+        if(Split.tile(tx,ty)!=="r" || Math.hypot(tx+.5-rover.x,ty+.5-rover.y)<6) continue;
+        const px=x+(tx+.5-Split.west)*scale,py=y+(ty+.5-Split.north)*scale;
+        if(px<10 || py<10 || px>map.width-50 || py>map.height-10) continue;
+        if(MapWaypoint.driving(Split,rover,{x:tx+.5,y:ty+.5})) {
+          return [box.left+px*box.width/map.width,box.top+py*box.height/map.height];
+        }
+      }
+    }""")
+    page.mouse.click(*pixel)
+    page.wait_for_function("document.querySelector('#waypoint-status').value.startsWith('Road route · ')")
+    assert page.evaluate("rover.route.length===0")
+    # Panning the full map while a tag is active cannot offset the corner map.
+    box=page.locator("#minimap").bounding_box()
+    page.mouse.move(box["x"]+box["width"]*.5,box["y"]+box["height"]*.5)
+    page.mouse.down()
+    page.mouse.move(box["x"]+box["width"]*.5+65,box["y"]+box["height"]*.5+35,steps=4)
+    page.mouse.up()
+    toggle.click()
+    assert page.evaluate("""()=>{
+      const map=document.querySelector("#minimap"),{x,y,scale}=chartView;
+      return Math.abs(x+(rover.x-Split.west)*scale-map.width/2)<.15 &&
+        Math.abs(y+(rover.y-Split.north)*scale-map.height/2)<.15;
+    }""")
+    page.keyboard.press("f")
+    page.wait_for_function("!rover.occupied")
+    toggle.click()
+    page.wait_for_function("document.querySelector('#waypoint-status').value.startsWith('Walking route · ')")
+    page.get_by_role("button",name="Clear waypoint").click()
+    assert page.locator("#map-waypoint").is_hidden()
+    toggle.click()
+    page.keyboard.press("f")
+    page.wait_for_function("rover.occupied")
 
 
 def joystick_checks(page):

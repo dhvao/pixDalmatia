@@ -55,7 +55,9 @@ def exercise(page):
 
     page.locator("#map-toggle").click()
     box = page.locator("#minimap").bounding_box()
+    page.keyboard.down("Shift")
     page.mouse.click(box["x"] + box["width"]/2 + 38, box["y"] + box["height"]/2 + 12)
+    page.keyboard.up("Shift")
     assert page.locator("#map-toggle").get_attribute("aria-expanded") == "false"
     assert page.locator("#camera-lock").get_attribute("aria-pressed") == "false"
     assert page.evaluate("Math.hypot(pula.view.camera.x-pula.hero.x,pula.view.camera.y-pula.hero.y)>3")

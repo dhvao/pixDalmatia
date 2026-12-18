@@ -34,6 +34,9 @@
 const Demolition=(()=>{
   const {box,surface,noise,axisX:AX,axisY:AY}=World;
   const BREAK_SPEED=3;  // tiles/s at which a car snaps a lamp post or a thin tree
+  const breakawayTypes=new Set("fireHydrant kerbLamp streetLamp lanternPost squareLamp marmontLamp harbourLight".split(" "));
+  const breakawayType=type=>breakawayTypes.has(type);
+  const noBreakaways=Object.freeze([]);
   const fuseTime=5, radius=3.5, maxCharges=24, maxParticles=2600, bagSize=30;
   const kinds={
     pancake:"school schoolWing schoolGym vrzovHouse kapetanija dominicanChurch dominicanCloister dalmacijavino portTerminal splitBakery radunicaHouse radunicaTall turistPalace pazarKiosk karstWall stoneHouse villa obalaRow insula workshopHouse villa bathHouse horreum boatShed rampart houseWall rostra tomb aqueductArch basilica ludus forge kiln oven glassFurnace arenaWall arenaSeats theatreSeats theatreStage "+
@@ -2374,19 +2377,38 @@ const Demolition=(()=>{
   function occupancyOf(s) {
     if (s.occupancy) return s.occupancy;
     const map=new Map();
+    const props=new Map();
     s.objects.forEach((o,index)=>{
       if (decals.has(o.type) || o.helper) return;
+      const breakaway=breakawayType(o.type);
       const add=(x,y)=>{
         const key=y*100003+x;
         let list=map.get(key);
         if (!list) map.set(key,list=[]);
         list.push(index);
+        if(breakaway) {
+          let entries=props.get(key);
+          if(!entries) props.set(key,entries=[]);
+          entries.push(index);
+        }
       };
       // `cells`: the tiles of a turned or odd-shaped thing.
       if (o.cells) for (const [x,y] of o.cells) add(x,y);
       else for (let y=o.y;y<o.y+o.d;y++) for (let x=o.x;x<o.x+o.w;x++) add(x,y);
     });
+    s.breakawayCells=props;
     return s.occupancy=map;
+  }
+  function breakawayAt(area,x,y) {
+    if(!area.objects?.length) return noBreakaways;
+    const s=stateOf(area), occupancy=occupancyOf(s), key=y*100003+x;
+    const props=s.breakawayCells.get(key);
+    if(!props || occupancy.get(key).some(index=>{
+      if(breakawayType(s.objects[index].type)) return false;
+      const info=infoOf(s,index);
+      return info.kind!=="none" && info.status!=="ruined";
+    })) return noBreakaways;
+    return props;
   }
   // The top of the scenery straight above x,y, for setting an aircraft down.
   // Undefined where nothing stands on the tile, null where the point is clear
@@ -2570,12 +2592,21 @@ const Demolition=(()=>{
     let own=state.driveBy.get(index);
     if(!own) state.driveBy.set(index,own=new Set());
     for(const face of mesh) {
-      const vertices=face.vertices.filter(vertex=>vertex[2]>=.62);
+      // Use the actual face at car height. A bounding box around upper
+      // vertices can make empty asphalt solid under an overhang or diagonal.
+      if(!face.vertices.some(p=>p[2]>=.62) || !face.vertices.some(p=>p[2]<=1.55)) continue;
+      const vertices=clip(clip(polygon(face),p=>.62-p[2]),p=>p[2]-1.55);
       if(!vertices.length) continue;
       const xs=vertices.map(p=>p[0]), ys=vertices.map(p=>p[1]);
       for(let y=Math.floor(Math.min(...ys));y<=Math.floor(Math.max(...ys));y++)
-        for(let x=Math.floor(Math.min(...xs));x<=Math.floor(Math.max(...xs));x++)
-          { state.driveRubble.add(y*100003+x); own.add(y*100003+x); }
+        for(let x=Math.floor(Math.min(...xs));x<=Math.floor(Math.max(...xs));x++) {
+          const key=y*100003+x;
+          if(own.has(key)) continue;
+          const column=clip(clip(vertices,p=>x+.12-p[0]),p=>p[0]-x-.88);
+          if(!clip(clip(column,p=>y+.12-p[1]),p=>p[1]-y-.88).length) continue;
+          state.driveRubble.add(key);
+          own.add(key);
+        }
     }
   }
   const blocksVehicles=(area,x,y)=>Boolean(areas.get(area)?.driveRubble.has(y*100003+x));
@@ -3099,7 +3130,7 @@ const Demolition=(()=>{
     collapses.push(collapse);
     const s=stateOf(collapse.area), info=infoOf(s,collapse.index);
     if (!collapse.bays) info.status="falling";
-    if (calm) return collapse;
+    if (calm || collapse.type==="fireHydrant") return collapse;
     if (collapse.frame) return carry(collapse.frame,()=>burst(collapse));
     return burst(collapse);
   }
@@ -3386,7 +3417,7 @@ const Demolition=(()=>{
       // Bubbles rise where she lies for a while, and fuel oil spreads.
       const G=collapse.groups[0], rx=G.half*Math.abs(G.along.x)+G.beam*Math.abs(G.across.x), ry=G.half*Math.abs(G.along.y)+G.beam*Math.abs(G.across.y);
       sunkAt(collapse.area,G.cx,G.cy,rx,ry,G.big,collapse.index);
-    } else markDriveRubble(s,mesh,collapse.index);
+    } else if(!breakawayType(collapse.type)) markDriveRubble(s,mesh,collapse.index);
     s.version++;
     return mesh;
   }
@@ -3622,7 +3653,7 @@ const Demolition=(()=>{
   }
 
   const known=type=>kindOfType.has(type);
-  return {hold,release,rebuild,unblock,chip,clear,soft,crushable,kinds,kindOf,known,fuseTime,floatFuse,wetAt,radius,bagSize,attach,stateOf,infoOf,statsOf,plan,pose,posed,sinkPoint,splash,hydrantSpray,sunkAt,rumble,ruinRise,riseOf,blast,crash,rubbleTiles,blocksVehicles,parkedVehicle,strikeTop,ruinShape,groundHeight,
+  return {hold,release,rebuild,unblock,chip,clear,soft,crushable,breakawayAt,breakawayType,kinds,kindOf,known,fuseTime,floatFuse,wetAt,radius,bagSize,attach,stateOf,infoOf,statsOf,plan,pose,posed,sinkPoint,splash,hydrantSpray,sunkAt,rumble,ruinRise,riseOf,blast,crash,rubbleTiles,blocksVehicles,parkedVehicle,strikeTop,ruinShape,groundHeight,
     airContact,surfaceAt,bayState,hitByHelicopter,crush,inZone,scorchBox,shader,place,toss,charges,particles,clouds,collapses,begin,step,finish,flush,reset,damaged,explode,puff,vehicleSmoke,glyphs,
     model,depots,get calm(){return calm;},set calm(v){calm=v;}};
 })();
