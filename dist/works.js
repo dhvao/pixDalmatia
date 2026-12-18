@@ -42,7 +42,19 @@ const Works=(()=>{
     {x:51.5,y:-117.5,deck:[6.8,2.94,2.6]}
   ];
   const gangway={x:44.5,y:-117.5};
-  const anchorage={x:44,y:-132};              // where the launched ship lies
+  // Where the launched ship lies: far enough out and along that neither the
+  // gantry's high rails nor its posts cross her on screen.
+  const anchorage={x:35,y:-142};
+  // She leaves the berth straight out between the rails, and only then bears
+  // away to the anchorage. `k` 0 at the anchorage, 1 in the berth.
+  const fairway=[anchorage,{x:berth.x,y:-138},berth];
+  function between(k) {
+    const legs=fairway.slice(1).map((p,i)=>Math.hypot(p.x-fairway[i].x,p.y-fairway[i].y));
+    let d=Math.max(0,Math.min(1,k))*legs.reduce((a,b)=>a+b), i=0;
+    while(i<legs.length-1 && d>legs[i]) d-=legs[i++];
+    const a=fairway[i], b=fairway[i+1], t=d/legs[i];
+    return {x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t};
+  }
   const boardingGate=[3.05,3.13,2.6];
   function shipPoint(ship,[u,v,z]) {
     const c=Math.cos(ship.a), s=Math.sin(ship.a);
@@ -50,7 +62,8 @@ const Works=(()=>{
   }
   const mooringEnds=(ship,line)=>[[line.x,line.y-.15,.71],shipPoint(ship,[line.deck[0],line.deck[1],line.deck[2]+.27])];
   function gangwayRoute() {
-    return [[gangway.x,gangway.y-.2,.22],[46.5,-125.5,.63],
+    // A pontoon walk out from the quay, then the ramp up her side.
+    return [[gangway.x,gangway.y-.2,.22],[44.5,-129,.3],[39.5,-136.2,.5],
       shipPoint({...anchorage,a:0},[boardingGate[0],boardingGate[1]-.07,boardingGate[2]-.3])];
   }
   const rails={west:32.5,east:55.5,north:-129.5,south:-101.5,height:12.4,posts:[-101.5,-112.5,-117.5,-129.5]};
@@ -307,6 +320,150 @@ const Works=(()=>{
     return out;
   }
 
+  // ---- damage and repair -----------------------------------------------------
+  // Five places on each side of the hull where she shows what she has been
+  // through, worst first. Each is [u along the hull, z up from the keel].
+  const scarSpots=[[-2.4,1.05],[2.3,.95],[-.2,1.2],[5.3,.9],[-4.6,1.1]];
+  const hullStations=[[-8,.02],[-6.6,1.3],[-4.4,2.8],[-1.2,3.2],[4.4,3.2],[6.9,3.05],[8,2.65]];
+  // Half the hull's width at u and height z, from the same loft as the model.
+  function halfBeamAt(u,z) {
+    let w=hullStations[0][1];
+    for(let i=1;i<hullStations.length;i++) {
+      const [u0,w0]=hullStations[i-1], [u1,w1]=hullStations[i];
+      if(u>=u0 && u<=u1) { w=w0+(w1-w0)*(u-u0)/(u1-u0); break; }
+      if(u>u1) w=w1;
+    }
+    const k=z<.55?.55+.27*z/.55:z<.75?.82+.06*(z-.55)/.2:.88+.12*Math.min(1,(z-.75)/1.67);
+    return w*k;
+  }
+  // How badly each spot is marked for a hull at `hull` percent: 0 clean, 1
+  // soot and a dent, 2 rust running from it, 3 holed.
+  function scarLevels(hull) {
+    const d=100-Math.max(0,Math.min(100,hull));
+    return scarSpots.map((_,k)=>d<=k*18+6?0:1+(d>k*18+30)+(d>k*18+55));
+  }
+  const soot=mat([38,34,32]), char=mat([22,20,20]), torn=mat([168,174,178]), rustStreak=mat([150,74,44]);
+  // The marks on a ship lying at x,y with heading a (0 = bow west).
+  function scars(out,x,y,a,levels,design=0) {
+    if(!levels?.some(Boolean)) return out;
+    const c=Math.cos(a), s=Math.sin(a), dent=mat(designs[design].color.map(v=>v*.55));
+    const at=(u,v)=>[x+u*c-v*s,y+u*s+v*c];
+    const piece=(u,v,z,l,w,h,k)=>{ const [px,py]=at(u,v); World.box(out,px,py,z,l,w,h,k,1,a); };
+    levels.forEach((level,k)=>{
+      if(!level) return;
+      const [u,z]=scarSpots[k];
+      for(const side of [-1,1]) {
+        const v=side*(halfBeamAt(u,z)+.045), n=(i,j)=>noise(k*7+i,side+3,j+60);
+        piece(u+.05,v,z-.28,.95,.05,.56,dent);
+        for(let i=0;i<4;i++) piece(u+(n(i,1)-.5)*1.1,v+side*.012,z-.3+n(i,2)*.55,.18+n(i,3)*.42,.05,.08+n(i,4)*.22,i%2?soot:char);
+        if(level>=2) for(let i=0;i<2;i++) {
+          const du=(i-.5)*.42+(n(i,5)-.5)*.12, top=z-.12;
+          piece(u+du,v+side*.02,.62,.07,.05,Math.max(.1,top-.62),rustStreak);
+        }
+        if(level>=3) {
+          piece(u-.1,v+side*.03,z-.1,.48,.05,.32,char);
+          for(const [du,dz,l,h] of [[-.34,.06,.08,.2],[.16,.22,.22,.07],[.18,-.1,.1,.14],[-.2,-.12,.2,.06]])
+            piece(u-.1+du,v+side*.06,z-.1+dz,l,.06,h,torn);
+          // Scorched deck above the hole.
+          piece(u,side*(halfBeamAt(u,2.5)-.35),2.62,1.1,.7,.03,soot);
+        }
+      }
+    });
+    return out;
+  }
+  // Where a repair plate sits on the south side of the ship in the berth.
+  function plateSeat(k) {
+    const [u,z]=scarSpots[k];
+    return {x:berth.x+u,y:berth.y+halfBeamAt(u,z)+.09,z:z-.45,u,length:1.5,height:.9};
+  }
+  const primer=[158,168,176], glowing=[255,156,64], rivet=mat([70,74,80]);
+  // A new plate: bare grey steel, glowing orange just after welding, then the
+  // hull's own colour once the painters have passed (`paint` 0 to 1).
+  function plateColor(heat,paint,design) {
+    const base=primer.map((v,i)=>v+(designs[design].color[i]-v)*paint);
+    return base.map((v,i)=>Math.round(v+(glowing[i]-v)*heat*.85));
+  }
+  function plateMesh(out,x,y,z,a,length,height,color) {
+    const c=Math.cos(a), s=Math.sin(a);
+    World.box(out,x,y,z,length,.07,height,mat(color),1,a);
+    for(const du of [-length/2+.1,length/2-.1]) for(const dz of [.1,height-.12])
+      World.box(out,x+du*c-.045*s,y+du*s+.045*c,z+dz,.07,.03,.06,rivet,1,a);
+    return out;
+  }
+  // Plates on the ship lying at x,y with heading a: [{k, heat, paint}].
+  function patches(out,x,y,a,list,design=0) {
+    const c=Math.cos(a), s=Math.sin(a);
+    for(const {k,heat=0,paint=0} of list ?? []) {
+      const [u,z]=scarSpots[k], v=halfBeamAt(u,z)+.09;
+      plateMesh(out,x+u*c-v*s,y+u*s+v*c,z-.45,a,1.5,.9,plateColor(heat,paint,design));
+    }
+    return out;
+  }
+
+  // The repair, start to finish: tugs bring her in from the anchorage, the
+  // lines go on, the hall sends out a plate for every mark and the crane hangs
+  // each on the hull for the welders, the painters go over her, she sounds her
+  // horn, and the tugs take her back out. Times in seconds.
+  const REPAIR={tow:5.5,moor:1.4,plate:5.4,paint:2.8,test:2.4,cast:1.2,back:5};
+  const repairLength=plates=>REPAIR.tow+REPAIR.moor+plates*REPAIR.plate+REPAIR.paint+REPAIR.test+REPAIR.cast+REPAIR.back;
+  // Everything the view and the game need at time t of a repair.
+  function repairPose(r) {
+    let t=r.t;
+    const pose={phase:"tow",ship:{x:anchorage.x,y:anchorage.y},seated:r.plates,hot:null,carry:null,cart:null,hook:null,
+      paint:null,horn:null,lines:0,tugs:null,spray:null,welding:null};
+    const lerp=(a,b,k)=>a+(b-a)*k;
+    // Two harbour tugs, one off each end and outside the gantry's rails, on short lines.
+    const tugsAt=(sx,sy,pull)=>[{x:sx-14.6,y:sy+.5,angle:.1*pull,pull,end:-8},{x:sx+14.4,y:sy-.4,angle:Math.PI-.08*pull,pull,end:8}];
+    if(t<REPAIR.tow) {
+      const k=ease(clamp(t/REPAIR.tow));
+      pose.ship=between(k);
+      pose.tugs=tugsAt(pose.ship.x,pose.ship.y,1-Math.abs(k-.5)*2);
+      pose.seated=0; return pose;
+    }
+    t-=REPAIR.tow;
+    pose.ship={x:berth.x,y:berth.y}; pose.tugs=tugsAt(berth.x,berth.y,0);
+    if(t<REPAIR.moor) { pose.phase="moor"; pose.lines=clamp(t/REPAIR.moor); pose.seated=0; return pose; }
+    t-=REPAIR.moor; pose.lines=1; pose.tugs=null;
+    if(t<r.plates*REPAIR.plate) {
+      const k=Math.floor(t/REPAIR.plate), p=t-k*REPAIR.plate, seat=plateSeat(k);
+      pose.phase="plates"; pose.plate=k; pose.seated=k+(p>=4.4?1:0);
+      // The cart brings the plate out of the hall to the pad.
+      const cartX=lerp(door.x-1,pad.x,ease(clamp(p/1.6)));
+      if(p<2.3) pose.cart={x:cartX,y:pad.y,plate:true};
+      else if(p<3.6) pose.cart={x:lerp(pad.x,door.x-1,ease(clamp((p-2.3)/1.3))),y:pad.y,plate:false};
+      const travel=9.6, onCart={x:pad.x,y:pad.y,z:.52+.3+seat.height+.95}, over={x:seat.x,y:seat.y+.9,z:travel};
+      const prev=k?plateSeat(k-1):{x:parkedCrane.x,y:parkedCrane.y};
+      if(p<1.6) pose.hook={x:lerp(prev.x,pad.x,ease(p/1.6)),y:lerp(prev.y+(k?.9:0),pad.y,ease(p/1.6)),z:travel};
+      else if(p<2.2) pose.hook={x:pad.x,y:pad.y,z:lerp(travel,onCart.z,ease((p-1.6)/.6))};
+      else if(p<2.6) pose.hook={x:pad.x,y:pad.y,z:lerp(onCart.z,travel,ease((p-2.2)/.4)*.35)};
+      else if(p<3.9) { const q=ease((p-2.6)/1.3); pose.hook={x:lerp(pad.x,over.x,q),y:lerp(pad.y,over.y,q),z:lerp(lerp(onCart.z,travel,.35),travel,Math.min(1,q*2))}; }
+      else if(p<4.4) { const q=ease((p-3.9)/.5); pose.hook={x:over.x,y:lerp(over.y,seat.y,q),z:lerp(travel,seat.z+seat.height+.95,q)}; }
+      else pose.hook={x:seat.x,y:seat.y+.2*ease(clamp((p-4.4)/.6)),z:lerp(seat.z+seat.height+.95,travel,ease(clamp((p-4.6)/.8)))};
+      if(p>=2.2 && p<4.4) pose.carry={x:pose.hook.x,y:pose.hook.y,z:pose.hook.z-.95-seat.height,k};
+      if(p>=4.4) { pose.hot={k,heat:1-clamp((p-4.4)/1)}; pose.welding={x:seat.x,y:seat.y+.06,z:seat.z,length:seat.length,height:seat.height,t:p-4.4}; }
+      return pose;
+    }
+    t-=r.plates*REPAIR.plate; pose.seated=r.plates;
+    if(t<REPAIR.paint) {
+      // A spray bar on the hook runs from bow to stern down the side.
+      const k=t/REPAIR.paint, u=-7+k*14;
+      pose.phase="paint"; pose.paint=k;
+      pose.hook={x:berth.x+u,y:berth.y+halfBeamAt(u,1.4)+1.1,z:3.6+Math.sin(k*Math.PI*3)*.25};
+      pose.spray={x:pose.hook.x,y:pose.hook.y-.7,z:1.3,u};
+      return pose;
+    }
+    t-=REPAIR.paint; pose.paint=1;
+    pose.hook={x:lerp(berth.x+7,parkedCrane.x,ease(clamp(t/1.6))),y:lerp(berth.y+4.3,parkedCrane.y,ease(clamp(t/1.6))),z:lerp(3.6,parkedCrane.z,ease(clamp(t/1.6)))};
+    if(t<REPAIR.test) { pose.phase="test"; pose.horn=t/REPAIR.test; return pose; }
+    t-=REPAIR.test; pose.hook=null;
+    if(t<REPAIR.cast) { pose.phase="cast"; pose.lines=1-clamp(t/REPAIR.cast); pose.tugs=tugsAt(berth.x,berth.y,clamp(t/REPAIR.cast)); return pose; }
+    t-=REPAIR.cast; pose.lines=0;
+    const k=ease(clamp(t/REPAIR.back));
+    pose.phase="back"; pose.ship=between(1-k);
+    pose.tugs=tugsAt(pose.ship.x,pose.ship.y,1-Math.abs(k-.5)*2);
+    return pose;
+  }
+
   // ---- rules -----------------------------------------------------------------
   const SINKT=4, MAKE=1.8, ROLL=2.2, WELD=1.1, SET=.45, LAUNCH=7;
   function create() {
@@ -316,8 +473,59 @@ const Works=(()=>{
         placed:0, phase:"quiet", t:0, operating:false, design:0, outfit:0,
         crane:{x:booth.x+3,y:-112,z:8,vx:0,vy:0,swing:[0,0],spin:[0,0],target:null},
         sink:null, wreck:null, craneHp:100, debris:[], falling:[], load:null, auto:{dwell:0,down:false,hold:0}, lines:[false,false], note:"", noteAge:0,
-        ship:{x:berth.x,y:berth.y,a:0}, fireworks:[], sparks:[], splashes:[], smoke:[], launched:false
+        ship:{x:berth.x,y:berth.y,a:0}, fireworks:[], sparks:[], splashes:[], smoke:[], launched:false,
+        repair:null, repaired:null, autopilot:false, autoCast:0
       });
+    }
+    // A repair for `plates` marks, bringing the hull from `from` to `to` percent.
+    // With reduced motion it runs at double speed.
+    function startRepair({plates,from,to,cost=0,calm=false}) {
+      if(w.repair || !w.launched || w.operating) return false;
+      plates=Math.max(1,Math.min(scarSpots.length,plates));
+      w.repair={t:0,plates,from,to,cost,speed:calm?2:1,length:repairLength(plates),crane:!w.wreck,horned:false,flashes:[]};
+      say(cost?`Repairs under way · €${cost}`:"The yard patches her up on the house.");
+      return true;
+    }
+    function skipRepair() { if(w.repair) w.repair.t=w.repair.length; }
+    function stepRepair(dt) {
+      const r=w.repair;
+      const before=repairPose(r);
+      r.t=Math.min(r.length,r.t+dt*r.speed);
+      const pose=repairPose(r);
+      r.pose=pose;
+      if(r.crane && !w.wreck && pose.hook) {
+        // The crane follows the scripted hook; its swing settles on its own.
+        Object.assign(w.crane,{x:pose.hook.x,y:pose.hook.y,z:pose.hook.z,vx:0,vy:0,target:null});
+        for(let n=0;n<2;n++) { w.crane.swing[n]*=1-Math.min(1,dt*3); w.crane.spin[n]*=1-Math.min(1,dt*3); }
+      }
+      // A splash as she settles in the berth, sparks as each plate is struck on.
+      if(before.phase==="tow" && pose.phase!=="tow") w.splashes.push({x:berth.x,y:berth.y,age:0});
+      if(pose.seated>before.seated) {
+        const s=plateSeat(pose.seated-1);
+        for(let n=0;n<22;n++) w.sparks.push({x:s.x+(noise(n,pose.seated)-.5)*s.length,y:s.y+.05,z:s.z+noise(n,pose.seated,9)*s.height,age:-n*.02});
+        say(`Plate ${pose.seated} of ${r.plates} welded on.`);
+      }
+      if(before.phase!=="paint" && pose.phase==="paint") say("Painters on. Mind the overspray.");
+      if(pose.phase==="test" && !r.horned) {
+        r.horned=true; say("She sounds her horn. Hull tight.");
+        for(let n=0;n<3;n++) burst(berth.x-6+n*6,berth.y-1+n,10+n*1.2,(n*2+1)%5);
+      }
+      if(r.t>=r.length) { w.repaired={to:r.to,from:r.from,cost:r.cost}; w.repair=null; say("Repairs complete. Board her from the gangway."); }
+    }
+    // A replacement explorer builds itself: the crane picks each section off the
+    // pad and sets it on its outline, and the lines are cast off at the end. Only
+    // the input the driver would give is invented here; the rules are the same.
+    function autoInput(dt) {
+      const c=w.crane;
+      if(w.load) { const s=seat(w.load.i); c.target={x:s.x,y:s.y}; }
+      else if(w.phase==="ready" && w.waiting) c.target={x:w.waiting.x,y:w.waiting.y};
+      else if(["making","rolling","welding","setting"].includes(w.phase)) c.target={x:pad.x,y:pad.y-2.2};
+      if(w.phase==="complete") {
+        w.autoCast+=dt;
+        if(w.autoCast>1.2 && !w.lines[0]) release(0);
+        if(w.autoCast>2.4 && !w.lines[1]) release(1);
+      }
+      return {x:0,y:0};
     }
     reset();
     const say=text=>{ w.note=text; w.noteAge=0; };
@@ -563,6 +771,8 @@ const Works=(()=>{
       w.noteAge+=dt;
       if(w.phase!=="quiet") w.t+=dt;
       if(w.operating && !w.wreck) drive(dt,input);
+      else if(w.autopilot && !w.wreck && !w.launched) drive(dt,autoInput(dt));
+      if(w.repair) stepRepair(dt);
       if(w.wreck) {
         w.wreck.age+=dt;
         if(w.wreck.age>1.3 && !w.wreck.splashed) {
@@ -612,17 +822,16 @@ const Works=(()=>{
         } else { w.phase="making"; w.t=0; }
       } else if(w.phase==="launching") {
         const k=ease(clamp((w.t-1.6)/(LAUNCH-2.4)));
-        w.ship.x=berth.x+(anchorage.x-berth.x)*k;
-        w.ship.y=berth.y+(anchorage.y-berth.y)*k;
+        Object.assign(w.ship,between(1-k));
         // She leaves the ways and meets the water: a heave of spray and rings.
         if(w.t-dt<1.7 && w.t>=1.7) w.splashes.push({x:w.ship.x,y:w.ship.y,age:0,size:2.1},{x:w.ship.x-6,y:w.ship.y-1,age:-.25,size:1.5},{x:w.ship.x+6,y:w.ship.y-1,age:-.4,size:1.5});
         const before=Math.floor((w.t-dt)/.7), now=Math.floor(w.t/.7);
         if(now!==before && w.t<LAUNCH-1.5 && now>0)
           burst(w.ship.x-9+noise(now,5)*18,w.ship.y-3+noise(now,6)*6,9+noise(now,7)*4,now%5);
-        if(w.t>=LAUNCH) { w.phase="afloat"; w.t=0; w.launched=true; say("Board her from the gangway."); }
+        if(w.t>=LAUNCH) { w.phase="afloat"; w.t=0; w.launched=true; w.autopilot=false; say("Board her from the gangway."); }
       }
       // Once she is built the crane rolls clear of the berth by itself.
-      if(["complete","launching","afloat"].includes(w.phase)) {
+      if(["complete","launching","afloat"].includes(w.phase) && !w.repair) {
         const c=w.crane, k=Math.min(1,dt*1.2);
         c.target=null;
         for(const axis of ["x","y","z"]) {
@@ -640,7 +849,7 @@ const Works=(()=>{
 
     // The section being made, carried or waiting.
     Object.defineProperty(w,"section",{get:()=>sections[Math.min(w.placed,sections.length-1)]});
-    return Object.assign(w,{reset,wake,order,step,hook,canHook,fit,release,hookAt,loadBase,say,seat,blast,smash});
+    return Object.assign(w,{reset,wake,order,step,hook,canHook,fit,release,hookAt,loadBase,say,seat,blast,smash,startRepair,skipRepair});
   }
 
   // ---- fixed scenery, baked with the city -----------------------------------
@@ -721,5 +930,6 @@ const Works=(()=>{
   }
 
   return {create,designs,appearance,sections,posed,ship,subModel,radarHead,seat,cradle,hall,yardFloor,railMesh,berth,pad,door,booth,lines,gangway,mooringEnds,gangwayRoute,anchorage,rails,reach,parkedCrane,
-    SLING,SINKT,MAKE,ROLL,WELD,SET,LAUNCH,mat,clamp,ease,deckCrane,craneJoints,craneMount,craneStowed};
+    SLING,SINKT,MAKE,ROLL,WELD,SET,LAUNCH,mat,clamp,ease,deckCrane,craneJoints,craneMount,craneStowed,
+    scarSpots,scarLevels,scars,halfBeamAt,plateSeat,plateColor,plateMesh,patches,REPAIR,repairLength,repairPose};
 })();

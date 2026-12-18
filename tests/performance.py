@@ -79,7 +79,7 @@ def run(browser, root, width, height, dpr, seconds):
     worker = Thread(target=memory, args=(stop, peaks), daemon=True)
     worker.start()
     try:
-        page.goto((root/"dist/index.html").as_uri())
+        page.goto((root/"dist/index.html").as_uri() + "#playtest")
         page.wait_for_function("samples.some(f=>f[2])")
         first = page.evaluate("samples.find(f=>f[2])[3]")
         page.wait_for_function("samples.length>=211")

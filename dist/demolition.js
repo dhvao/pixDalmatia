@@ -63,7 +63,7 @@ const Demolition=(()=>{
     sink:"buoys mooredBoat yacht researchShip portLiner portCatamaran ferry boat",
     bastion:"gripeFortress",
     landmark:"starMachine sealWall skverHull klisRock banPlinth hotelMarjan plinth bishopPlinth sphinxDais palaceKeyhole mandusevac footbridge cementBench bunkerPost",
-    none:"swimLine troutFarm vineRows hotelParkPool coastRocks vegBeds bocceCourt portCarPark marmontPaving bacviceBathers bacvicePicigin bacviceSunbathers bacviceWalkers bacviceShore bacviceQuay gardenBeds lavender beachTowels rosette crossing roadDash railBed karst ridgeFace mosorRidge mosorBackdrop seaRock wreck cat "+
+    none:"swimLine troutFarm vineRows hotelParkPool coastRocks vegBeds bocceCourt portCarPark marmontPaving bacviceBathers bacvicePicigin shoreBathers bacviceSunbathers bacviceWalkers bacviceShore bacviceQuay gardenBeds lavender beachTowels rosette crossing roadDash roadway railBed karst ridgeFace mosorRidge mosorBackdrop seaRock wreck cat "+
       "gull parkingLot apronGuides divuljeRamp runway airportServiceTrack airportBusBays parkingBays skverSlipway yardWorks resnikField portLane portQuayEdge portRamp bunkerPad"
   };
   // These buildings share structural damage across the footprint. Cap the
@@ -77,12 +77,12 @@ const Demolition=(()=>{
   };
   const regionalBays=new Set(["salonaMall","airportTerminal","airportFootbridge","skverHall"]);
   for (const art of [typeof KastelaArt!=="undefined" && KastelaArt, typeof TrogirArt!=="undefined" && TrogirArt,
-      typeof TrogirSights!=="undefined" && TrogirSights, typeof TrogirHeritage!=="undefined" && TrogirHeritage, typeof TrogirSea!=="undefined" && TrogirSea, typeof TrogirFarm!=="undefined" && TrogirFarm, typeof CiovoArt!=="undefined" && CiovoArt]) if (art)
+      typeof TrogirSights!=="undefined" && TrogirSights, typeof TrogirHeritage!=="undefined" && TrogirHeritage, typeof TrogirSea!=="undefined" && TrogirSea, typeof TrogirFarm!=="undefined" && TrogirFarm, typeof CiovoArt!=="undefined" && CiovoArt, typeof Brodotrogir!=="undefined" && Brodotrogir]) if (art)
     for (const [kind,list] of Object.entries(art.kinds)) kinds[kind]+=" "+list;
   const kindOfType=new Map();
   for (const [kind,list] of Object.entries(kinds)) for (const type of list.split(" ")) kindOfType.set(type,kind);
   // Ground paint and animals never hold a tile against rubble.
-  const decals=new Set(("swimLine troutFarm vineRows vegBeds bocceCourt bacviceBathers bacvicePicigin bacviceSunbathers bacviceWalkers bacviceShore bacviceQuay gardenBeds lavender beachTowels rosette crossing roadDash railBed cat gull parkingLot apronGuides divuljeRamp runway airportBusBays airportServiceTrack "+
+  const decals=new Set(("swimLine troutFarm vineRows vegBeds bocceCourt bacviceBathers bacvicePicigin shoreBathers bacviceSunbathers bacviceWalkers bacviceShore bacviceQuay gardenBeds lavender beachTowels rosette crossing roadDash roadway railBed cat gull parkingLot apronGuides divuljeRamp runway airportBusBays airportServiceTrack "+
     "parkingBays skverSlipway yardWorks resnikField portLane portQuayEdge portRamp portCarPark").split(" "));
   const parkedVehicle=type=>["parkedCar","portParkedCar","portParkedCoach"].includes(type);
   function craneFoundation(o,x,y) {
@@ -123,7 +123,7 @@ const Demolition=(()=>{
     let s=areas.get(area);
     if (!s) {
       s={area,objects:area.objects || [],info:new Map(),scorches:[],scorchGrid:new Map(),cracked:new Map(),
-        ruined:new Set(),driveRubble:new Set(),facesOf:hooks.get(area) ?? null,occupancy:null,version:0};
+        ruined:new Set(),driveRubble:new Set(),driveBy:new Map(),facesOf:hooks.get(area) ?? null,occupancy:null,version:0};
       areas.set(area,s);
     }
     return s;
@@ -1058,15 +1058,8 @@ const Demolition=(()=>{
     collapse.groups.push({type:"implode",cut,H,cx,cy,hw,hd,dir,hinge,impact,lean:H>25?.55:.4,
       px:cx+dir.x*reach,py:cy+dir.y*reach});
     for (const f of faces) split(collapse,f,cut,0);
-    // Floors and a dark core, hidden inside the walls until the shaft breaks.
-    const inner=[], w=hw*.82, d=hd*.82;
-    for (let z=cut+storeyHeight*2;z<H-3.5;z+=storeyHeight*2) {
-      surface(inner,[[cx-w,cy-d,z],[cx+w,cy-d,z],[cx+w,cy+d,z],[cx-w,cy+d,z]],towerCore,1.1);
-      const top=z+storeyHeight*2;
-      surface(inner,[[cx-w*.4,cy+d*.4,z],[cx+w*.4,cy+d*.4,z],[cx+w*.4,cy+d*.4,top],[cx-w*.4,cy+d*.4,top]],towerCore,.9);
-      surface(inner,[[cx+w*.4,cy+d*.4,z],[cx+w*.4,cy-d*.4,z],[cx+w*.4,cy-d*.4,top],[cx+w*.4,cy+d*.4,top]],towerCore,.9);
-    }
-    for (const f of inner) { f.owner=collapse.index; collapse.moving.push({face:f,group:0}); }
+    // Use the real shaft faces. The footprint includes the wider podium and
+    // would put synthetic floor slabs outside the glass as the tower bends.
     collapse.moving=collapse.moving.flatMap(m=>{
       const poly=polygon(m.face);
       const low=Math.min(...poly.map(v=>v[2])), high=Math.max(...poly.map(v=>v[2]));
@@ -1141,7 +1134,6 @@ const Demolition=(()=>{
     return collapse.delay+collapse.duration*(towerStart+(towerEnd-towerStart)*p);
   }
   function poseImplode(collapse,G,m,t) {
-    const p=clamp((t-towerStart)/(towerEnd-towerStart),0,1);
     const angle=G.lean*smooth(G.impact?.08:towerStart+.03,.62,t), cs=Math.cos(angle), sn=Math.sin(angle);
     // The charges make the whole shaft jump before it goes.
     const jolt=t<towerStart+.06?Math.sin(t*410)*.07*smooth(0,towerStart,t):0;
@@ -1174,9 +1166,6 @@ const Demolition=(()=>{
         x+=dx/l*push+r0*Math.min(1.6,over*.4); y+=dy/l*push+r1*Math.min(1.6,over*.4);
         // Lumps are flung up and out of the crush before they settle.
         zz=Math.max(.05,line*(.3+r2*.6)+Math.sin(Math.PI*Math.min(1,over/3.2))*r2*2.6-over*.1);
-      } else if (p>0) {
-        // Storeys work loose from each other as the shaft comes down.
-        x+=r0*p*.35; y+=r1*p*.35; zz+=(r2-.5)*p*.3;
       }
       moved[i]=[x+jolt,y,Math.max(.04,zz)];
     }
@@ -2576,14 +2565,17 @@ const Demolition=(()=>{
   }
 
   // Store the footprint of raised wreckage separately from walkable rubble.
-  function markDriveRubble(state,mesh) {
+  function markDriveRubble(state,mesh,index) {
+    // Whose wreckage it is, so that clearing it opens the way again.
+    let own=state.driveBy.get(index);
+    if(!own) state.driveBy.set(index,own=new Set());
     for(const face of mesh) {
       const vertices=face.vertices.filter(vertex=>vertex[2]>=.62);
       if(!vertices.length) continue;
       const xs=vertices.map(p=>p[0]), ys=vertices.map(p=>p[1]);
       for(let y=Math.floor(Math.min(...ys));y<=Math.floor(Math.max(...ys));y++)
         for(let x=Math.floor(Math.min(...xs));x<=Math.floor(Math.max(...xs));x++)
-          state.driveRubble.add(y*100003+x);
+          { state.driveRubble.add(y*100003+x); own.add(y*100003+x); }
     }
   }
   const blocksVehicles=(area,x,y)=>Boolean(areas.get(area)?.driveRubble.has(y*100003+x));
@@ -3394,7 +3386,7 @@ const Demolition=(()=>{
       // Bubbles rise where she lies for a while, and fuel oil spreads.
       const G=collapse.groups[0], rx=G.half*Math.abs(G.along.x)+G.beam*Math.abs(G.across.x), ry=G.half*Math.abs(G.along.y)+G.beam*Math.abs(G.across.y);
       sunkAt(collapse.area,G.cx,G.cy,rx,ry,G.big,collapse.index);
-    } else markDriveRubble(s,mesh);
+    } else markDriveRubble(s,mesh,collapse.index);
     s.version++;
     return mesh;
   }
@@ -3424,6 +3416,40 @@ const Demolition=(()=>{
     for (let i=emitters.length-1;i>=0;i--) if (emitters[i].area===area) emitters.splice(i,1);
     for (let i=clouds.length-1;i>=0;i--) if (clouds[i].area===area) clouds.splice(i,1);
     return {finished:results,refunded};
+  }
+  // A site the builders have taken: nothing more can be done to it.
+  function hold(area,index) {
+    const s=stateOf(area);
+    infoOf(s,index).status="building";
+    s.version++;
+  }
+  // Hand it back as they found it (the job was dropped).
+  function release(area,index) {
+    const s=stateOf(area), info=infoOf(s,index);
+    info.status=info.bays?.list.some(b=>!b.fallen) ? "standing" : "ruined";
+    s.version++;
+  }
+  // As good as new: no damage, cracks, scorch or wreckage.
+  // The wreckage of one object has been carted off: vehicles may pass again
+  // wherever no other wreck lies, however far it had been thrown.
+  function unblock(area,index) {
+    const s=stateOf(area), own=s.driveBy.get(index);
+    if(!own) return;
+    s.driveBy.delete(index);
+    for(const key of own) if(![...s.driveBy.values()].some(other=>other.has(key))) s.driveRubble.delete(key);
+  }
+  function rebuild(area,index) {
+    unblock(area,index);
+    const s=stateOf(area), info=infoOf(s,index), o=info.o;
+    Object.assign(info,{status:"standing",damage:0,level:0,impacts:[]});
+    for(const bay of info.bays?.list ?? []) Object.assign(bay,{fallen:false,damage:0});
+    for(const half of info.bays?.halves ?? []) half.fallen=false;
+    s.ruined.delete(index); s.cracked.delete(index);
+    s.scorches=s.scorches.filter(m=>rectDistance(m.x,m.y,o.x,o.y,o.x+o.w,o.y+o.d)>1);
+    s.scorchGrid.clear();
+    for(const mark of s.scorches) register(s,mark);
+    for(let y=Math.floor(o.y)-1;y<=o.y+o.d+1;y++) for(let x=Math.floor(o.x)-1;x<=o.x+o.w+1;x++) s.driveRubble.delete(y*100003+x);
+    s.version++;
   }
   function reset() {
     areas.clear(); charges.length=0; particles.length=0; emitters.length=0; collapses.length=0; clouds.length=0;
@@ -3596,7 +3622,7 @@ const Demolition=(()=>{
   }
 
   const known=type=>kindOfType.has(type);
-  return {chip,clear,soft,crushable,kinds,kindOf,known,fuseTime,floatFuse,wetAt,radius,bagSize,attach,stateOf,infoOf,statsOf,plan,pose,posed,sinkPoint,splash,hydrantSpray,sunkAt,rumble,ruinRise,riseOf,blast,crash,rubbleTiles,blocksVehicles,parkedVehicle,strikeTop,ruinShape,groundHeight,
+  return {hold,release,rebuild,unblock,chip,clear,soft,crushable,kinds,kindOf,known,fuseTime,floatFuse,wetAt,radius,bagSize,attach,stateOf,infoOf,statsOf,plan,pose,posed,sinkPoint,splash,hydrantSpray,sunkAt,rumble,ruinRise,riseOf,blast,crash,rubbleTiles,blocksVehicles,parkedVehicle,strikeTop,ruinShape,groundHeight,
     airContact,surfaceAt,bayState,hitByHelicopter,crush,inZone,scorchBox,shader,place,toss,charges,particles,clouds,collapses,begin,step,finish,flush,reset,damaged,explode,puff,vehicleSmoke,glyphs,
     model,depots,get calm(){return calm;},set calm(v){calm=v;}};
 })();

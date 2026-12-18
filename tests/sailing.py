@@ -1,12 +1,34 @@
 """Walk to the harbour, sail by chart and helm, go ashore, and lose the ship at the wreck."""
 from playwright.sync_api import sync_playwright
-from browser_input import ENTRY, PROBE
+from browser_input import ENTRY, PROBE, observe_chart
 
 
 def chart(page,name,action):
     page.locator("#map-toggle").click()
     page.get_by_label("City destination").select_option(label=name)
     page.get_by_role("button",name=action,exact=True).click()
+
+
+def chart_point(page,x,y):
+    if not page.evaluate("Boolean(window.chartView)"):
+        observe_chart(page)
+    page.evaluate("""([x,y])=>{
+      const map=document.querySelector("#minimap"), box=map.getBoundingClientRect();
+      for(let attempt=0;attempt<14;attempt++) {
+        const {scale,x:left,y:top}=chartView;
+        const px=left+(x+.5-Split.west)*scale, py=top+(y+.5-Split.north)*scale;
+        if(px>0 && px<map.width && py>0 && py<map.height) {
+          const clientX=box.left+px*box.width/map.width, clientY=box.top+py*box.height/map.height;
+          for(const type of ["pointerdown","pointerup"]) {
+            map.dispatchEvent(new PointerEvent(type,{clientX,clientY,button:2,pointerType:"mouse"}));
+          }
+          return;
+        }
+        map.dispatchEvent(new WheelEvent("wheel",{deltaY:100,
+          clientX:box.left+box.width/2,clientY:box.top+box.height/2,cancelable:true}));
+      }
+      throw new Error("Chart point is outside the map");
+    }""", [x,y])
 
 
 def exercise(page):
@@ -26,7 +48,7 @@ def exercise(page):
     page.wait_for_function("!vessel.course.length")
     point=page.evaluate("""()=>{window.paintedPlayer={x:vessel.x,y:vessel.y};
         return floorPixel(20.5,58.5)}""")
-    page.mouse.click(*point)
+    page.mouse.click(*point, button="right")
     page.wait_for_function("Math.hypot(vessel.x-20.5,vessel.y-58.5)<.12 && !vessel.course.length")
     chart(page,"Split cruise berth","Sail here")
     page.wait_for_function("Sailing.distance(vessel,Sailing.berths[0].tender)<.05 && !vessel.course.length")
@@ -54,9 +76,9 @@ def exercise(page):
     assert page.locator("#hp-bar").evaluate("e=>e.value")==0
     assert page.locator("#complete-title").text_content()=="Dead"
     assert page.locator("#complete").get_attribute("data-cause")=="octopus"
-    page.get_by_role("button",name="Try again").click()
-    page.wait_for_function("!vessel.afloat && vessel.attack===0")
-    assert page.locator("#room-name").inner_text()=="Pjaca"
+    page.get_by_role("button",name="Respawn").click()
+    page.wait_for_function("!vessel.afloat && vessel.sink>0 && runover.player().hp===100")
+    assert page.evaluate("Split.canTravel(hero,hero)")
     assert not errors,errors
 
 

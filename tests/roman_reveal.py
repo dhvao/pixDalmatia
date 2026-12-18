@@ -139,22 +139,22 @@ def desktop(browser, errors):
     time.sleep(1.5)
     before = view(page)["items"]["tnt"]
     page.keyboard.press("t")
-    page.mouse.click(*screen_point(page, 22.6, 38.5))
+    page.mouse.click(*screen_point(page, 22.6, 38.5), button="right")
     page.wait_for_function("()=>realm.objects().some(o=>realm.status(o.index).status!=='standing' || realm.status(o.index).level>0)",
                            timeout=30000)
     assert view(page)["items"]["tnt"] == before - 1
     time.sleep(4)
     shot(page, "tnt")
 
-    # Each key turn summons the cats and restores the palace.
+    # Each key turn summons the cats again and keeps damage in the palace.
     leave(page)
     assert page.evaluate("demolition.rubble()") == 0, "Modern Split must be untouched"
     enter(page)
     assert reveal(page)
     settled(page)
     assert reveal(page) is None and page.evaluate("realm.risen")
-    assert not damaged(page) and page.evaluate("demolition.rubble()") == 0
-    assert not page.evaluate("realm.open(41,30)")
+    assert damaged(page) and page.evaluate("demolition.rubble()") > 0
+    assert page.evaluate("realm.open(41,30)")
 
     # Then bolts: the pointer on a house wall.
     hero(page, 20.5, 37.5)
@@ -184,7 +184,7 @@ def desktop(browser, errors):
     shot(page, "breach")
 
     # Restart forgets everything, so the next visit plays the entrance again.
-    page.locator("#reset").click()
+    page.evaluate("resetTestRun()")
     time.sleep(.6)
     assert not page.evaluate("realm.risen")
     enter(page)
@@ -269,14 +269,13 @@ def fight(browser, errors):
     shot(page, "vortex")
     assert page.evaluate(far) < before - 1, (before, page.evaluate(far))
 
-    # Left alone it wins, and Try again puts the palace back.
+    # Left alone it wins, and a respawn leaves the battle and damage in place.
     page.wait_for_function("()=>!document.querySelector('#complete').hidden", timeout=120000)
     shot(page, "dead")
     page.locator("#replay").click()
     time.sleep(1)
-    assert page.evaluate("rift.area") == "Split" and not page.evaluate("realm.risen")
-    enter(page)
-    assert page.evaluate("realm.duel.state.meteors.length") == 0 and not damaged(page)
+    assert page.evaluate("rift.area") == "RomanSplit" and page.evaluate("realm.risen")
+    assert damaged(page)
     page.close()
 
 

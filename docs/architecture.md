@@ -56,19 +56,21 @@ The streets in `neighbourhoods.js` stamp the road loops used by `traffic.js`, in
 
 The parked 4×4 shares the traffic renderer. Manual controls integrate acceleration and heading. All flat walking surfaces can support the 4×4 where its body fits. Click routes check the oriented body along straight legs and look for clearance at turn points. Each driven step checks the same footprint against scenery and moving vehicles. The parked-car map pin resolves to a walkable door position.
 
-The expanded map and character editor pause simulation. The editor keeps a separate draft and returns focus when closed. A saved appearance lives on the player and in browser storage. Restart resets the encounter and position while keeping the appearance.
+The expanded map and character editor pause movement. The editor keeps a separate draft and returns focus when closed. On both the scene and map, left-click moves the camera and right-click sends a travel order. Touch still uses taps and drags.
+
+`player-save.js` stores the character and a versioned gameplay checkpoint in IndexedDB. A browser-storage recovery record covers interrupted writes during reload. Respawn restores health and moves the player to a safe checkpoint while keeping their inventory, quest flags and world damage. Land vehicle wrecks have a saved wall-clock replacement deadline, so reopening the game does not restart their 90-second timer.
 
 ## Sailing and the wreck
 
-`Sailing.stamp` lays down the island shores, jetties and Hvar harbour before Split freezes its tile rows. Each port has a walking point on the pier and a mooring in clear water. `Sailing.create` builds a navigation grid with clearance around land and moored hulls. It first tries a straight passage, then uses the existing tile pathfinder to sail around obstacles.
+`Sailing.stamp` adds sailing geometry before Split freezes its tile rows. Each port has a walking point on the pier and a mooring in clear water. `Sailing.create` builds a navigation grid with clearance around land and moored hulls. It first tries a straight passage, then uses the existing tile pathfinder to sail around obstacles.
 
-A walkable shore tile facing clear water can serve as a temporary landing. The hull stays within boarding distance and the same transfer is available on return. Aboard, the player position follows the hull. The ship and the emerging octopus share a depth buffer so individual arms can pass in front of the sail and behind the stern. Red Shoal has a 17-tile weather radius. Taking the small sailboat within six tiles of the wreck starts the 5.4-second sinking sequence. The cruise ship uses a wider navigation clearance and checks the length of the frontage and the water alongside before docking. Both vessels retain their own moorings. Restart returns them to Split.
+A walkable shore tile facing clear water can serve as a temporary landing. The hull stays within boarding distance and the same transfer is available on return. Aboard, the player position follows the hull. The ship and the emerging octopus share a depth buffer so individual arms can pass in front of the sail and behind the stern. Red Shoal has a 17-tile weather radius. Taking the small sailboat within six tiles of the wreck starts the 5.4-second sinking sequence. The cruise ship uses a wider navigation clearance and checks the length of the frontage and the water alongside before docking. Both vessels retain their own moorings.
 
 ## Cruise docking and vessel transfers
 
 `Sailing.create` keeps separate objects for the small boat and the liner. Boarding changes the active vessel and clears the small boat’s course. The renderer draws each visible hull at its own world position. Returning to the offshore transfer berth puts the hero back at the waiting sailboat’s coordinates.
 
-The shoreline survey tries eight orientations at each walkable coastal tile. It samples an eleven-tile frontage, checks the water beside it and requires turning room at the outer approach. A successful docking moves the liner to the inner, shore-parallel position and the hero to the walking tile. Hvar’s quay and Split’s Outer Mole use this same geometry check.
+The shoreline survey tries eight orientations at each walkable coastal tile. It samples an eleven-tile frontage, checks the water beside it and requires turning room at the outer approach. A successful docking moves the liner to the inner, shore-parallel position and the hero to the walking tile. Split’s Outer Mole and the berths along Marjan use this same geometry check.
 
 ## Hotel Marjan crane
 

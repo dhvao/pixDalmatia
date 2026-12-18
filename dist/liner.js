@@ -525,7 +525,7 @@ const Liner=(()=>{
 
   function create(kit) {
     const {project,raster,buffer,unit,world,glyphStamp,copyStamp,stampW,stampH,sign,blob,rgbOf,visible}=kit;
-    const state={hits:0,scars:[],sinking:0,gone:false};
+    const state={hits:0,scars:[],sinking:0,gone:false,rising:false,lost:0};
     const images=[null,null], pending=[null,null];
     let clock=0, waveAt=0, boomAt=0;
 
@@ -598,7 +598,7 @@ const Liner=(()=>{
       return depth;
     }
 
-    const codeAt=(x,y)=>state.gone?undefined:deckCodes.get(Math.floor(x)+","+Math.floor(y));
+    const codeAt=(x,y)=>state.gone || state.rising?undefined:deckCodes.get(Math.floor(x)+","+Math.floor(y));
     const aboard=p=>codeAt(p.x,p.y)==="z";
     const height=(x,y)=>state.sinking || state.gone || y>=Y+BEAM || !deckCodes.has(Math.floor(x)+","+Math.floor(y))?0:level(x-X);
     // What a screen point is over. `unproject(z)` gives the tile under it at
@@ -641,13 +641,29 @@ const Liner=(()=>{
       return "sinking";
     }
     function reset() {
-      Object.assign(state,{hits:0,scars:[],sinking:0,gone:false});
+      Object.assign(state,{hits:0,scars:[],sinking:0,gone:false,rising:false,lost:0});
       discard(0); discard(1);
+    }
+    // Salvage: a while after she is lost the barges come and lift her, the
+    // sinking run backwards. Returns "rising" as it starts, "afloat" at the end.
+    function salvage(dt,clear) {
+      if(state.gone) {
+        state.lost+=dt;
+        if(state.lost<60 || !clear()) return null;
+        Object.assign(state,{gone:false,rising:true,lost:0,sinking:SINK,hits:0,scars:[]});
+        discard(0); discard(1);
+        return "rising";
+      }
+      state.sinking=Math.max(0,state.sinking-dt*.7);
+      if(state.sinking || !clear()) return null;
+      state.rising=false;
+      return "afloat";
     }
     // Returns "gone" on the step she disappears under. `boom` and `ripple` are
     // game.js effects.
-    function step(dt,{boom,ripple}) {
-      if(!state.sinking || state.gone) return null;
+    function step(dt,{boom,ripple,clear=()=>true}) {
+      if(state.gone || state.rising) return salvage(dt,clear);
+      if(!state.sinking) return null;
       const t=state.sinking+=dt;
       boomAt-=dt; waveAt-=dt;
       if(t<13 && boomAt<=0) {

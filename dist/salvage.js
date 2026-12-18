@@ -1,31 +1,41 @@
 "use strict";
 
 const Salvage=(()=>{
-  const fisherman={x:130.5,y:81.5,name:"Mate · Split fisherman"};
+  const fisherman={x:-295.5,y:32.5,name:"Mate · Rt Marjan"};
   const range=24, depthLimit=95, bounds={width:1100,height:820};
   const tiers={Common:"#a5e0c4",Rare:"#f5d481",Mythic:"#db9dff",Legendary:"#ffb36e"};
+  // A site's loot is listed in the order its items lie on the seabed. New finds
+  // go on the end of a list, never in the middle, so that what a save records
+  // as recovered (site name + index) still means the same piece.
   const sites=[
-    {name:"Kaštela Bay Cache",x:27.5,y:-134.5,depth:16,theme:"reef",loot:["romanCoin","romanLamp","romanBrooch","glassBeads","boneHook","majolicaBowl"]},
-    {name:"Marjan Cargo Scatter",x:-120.5,y:100.5,depth:23,theme:"wreck",loot:["romanCoin","romanLamp","romanCameo","inkwell","bronzeMirror","doubloon"]},
-    {name:"Outer Mole Moorings",x:151.5,y:104.5,depth:21,theme:"cistern",loot:["romanCoin","romanBrooch","romanGold","hourglass","stiletto","boneHook"]},
-    {name:"Amphora Shoal",x:-56.5,y:154.5,depth:18,theme:"reef",loot:["romanCoin","romanLamp","romanBrooch","majolicaBowl","lionRing","glassBeads"]},
-    {name:"The Sunken Merchant",x:-19.5,y:145.5,depth:32,theme:"wreck",loot:["romanLamp","romanGold","romanCameo","doubloon","jadeSeal","inkwell"]},
-    {name:"Emperor’s Anchorage",x:20.5,y:142.5,depth:44,theme:"temple",loot:["romanCoin","romanMask","palaceKey","crystalCross","lionRing","bronzeMirror"]},
-    {name:"Cistern of the Eels",x:-88.5,y:145.5,depth:38,theme:"cistern",loot:["romanLamp","romanBrooch","romanMask","stiletto","hourglass","glassBeads"]},
-    {name:"Resnik Wine Barge",x:-628.5,y:-186.5,depth:24,theme:"wreck",loot:["amphoraSeal","seaGlassFlask","romanCoin","romanLamp","majolicaBowl","doubloon","boneHook"]},
-    {name:"Bay Pilot’s Mooring",x:-76.5,y:-155.5,depth:27,theme:"cistern",loot:["leadSounder","pilotCompass","romanBrooch","hourglass","inkwell","doubloon"]},
-    {name:"Saint George’s Cargo",x:-182.5,y:121.5,depth:34,theme:"wreck",loot:["chapelBell","glazedTile","silverCup","crystalCross","glassBeads","bronzeMirror"]},
-    {name:"Split Roadstead Lighter",x:110.5,y:133.5,depth:28,theme:"wreck",loot:["shipLantern","ivoryGamePiece","leadSounder","jadeSeal","stiletto","majolicaBowl"]},
-    {name:"Split Channel Pearl Bank",x:-130.5,y:165.5,depth:31,theme:"reef",loot:["coralComb","pearlEarring","seaGlassFlask","lionRing","doubloon","boneHook"]}
+    {name:"Kaštela Bay Cache",x:27.5,y:-134.5,depth:16,theme:"reef",loot:["romanCoin","romanLamp","romanBrooch","glassBeads","boneHook","majolicaBowl","urchinFossil"]},
+    {name:"Marjan Cargo Scatter",x:-120.5,y:100.5,depth:23,theme:"wreck",loot:["romanCoin","romanLamp","romanCameo","inkwell","bronzeMirror","doubloon","cannonball","messageBottle"]},
+    {name:"Outer Mole Moorings",x:151.5,y:104.5,depth:21,theme:"cistern",loot:["romanCoin","romanBrooch","romanGold","hourglass","stiletto","boneHook","navyButton"]},
+    {name:"Amphora Shoal",x:-56.5,y:154.5,depth:18,theme:"reef",loot:["romanCoin","romanLamp","romanBrooch","majolicaBowl","lionRing","glassBeads","clayPipe"]},
+    {name:"The Sunken Merchant",x:-19.5,y:145.5,depth:32,theme:"wreck",loot:["romanLamp","romanGold","romanCameo","doubloon","jadeSeal","inkwell","filigreeButton","muranoFish"]},
+    {name:"Emperor’s Anchorage",x:20.5,y:142.5,depth:44,theme:"temple",loot:["romanCoin","romanMask","palaceKey","crystalCross","lionRing","bronzeMirror","issaDrachma"]},
+    {name:"Cistern of the Eels",x:-88.5,y:145.5,depth:38,theme:"cistern",loot:["romanLamp","romanBrooch","romanMask","stiletto","hourglass","glassBeads","urchinFossil"]},
+    {name:"Resnik Wine Barge",x:-628.5,y:-186.5,depth:24,theme:"wreck",loot:["amphoraSeal","seaGlassFlask","romanCoin","romanLamp","majolicaBowl","doubloon","boneHook","clayPipe"]},
+    {name:"Bay Pilot’s Mooring",x:-76.5,y:-155.5,depth:27,theme:"cistern",loot:["leadSounder","pilotCompass","romanBrooch","hourglass","inkwell","doubloon","spyglass"]},
+    {name:"Saint George’s Cargo",x:-182.5,y:121.5,depth:34,theme:"wreck",loot:["chapelBell","glazedTile","silverCup","crystalCross","glassBeads","bronzeMirror","glagoliticTablet","cannonball"]},
+    {name:"Split Roadstead Lighter",x:110.5,y:133.5,depth:28,theme:"wreck",loot:["shipLantern","ivoryGamePiece","leadSounder","jadeSeal","stiletto","majolicaBowl","navyButton","messageBottle"]},
+    {name:"Split Channel Pearl Bank",x:-130.5,y:165.5,depth:31,theme:"reef",loot:["coralComb","pearlEarring","seaGlassFlask","lionRing","doubloon","boneHook","filigreeButton"]},
+    {name:"Issa Trader’s Wreck",x:85.5,y:150.5,depth:35,theme:"wreck",loot:["issaDrachma","amphoraSeal","bronzeHand","glassBeads","clayPipe","muranoFish","majolicaBowl","cannonball"]},
+    {name:"Austro-Hungarian Picket",x:30.5,y:170.5,depth:29,theme:"wreck",loot:["navyButton","cannonball","spyglass","messageBottle","shipLantern","leadSounder","pilotCompass","hourglass"]},
+    {name:"Kaštela Chapel Cistern",x:-20.5,y:-168.5,depth:22,theme:"cistern",loot:["glagoliticTablet","filigreeButton","chapelBell","urchinFossil","clayPipe","glazedTile","illyrianHelmet"]},
+    {name:"Sponge Divers’ Ledge",x:180.5,y:120.5,depth:26,theme:"reef",loot:["spongeHelmet","urchinFossil","coralComb","messageBottle","boneHook","muranoFish","navyButton"]}
   ];
   const surveySites=[...sites,
-    {name:"Resnik Cable Trench",x:-588.5,y:-196.5,depth:36,theme:"cistern",orbital:true,loot:["romanCoin","romanBrooch","romanCameo","inkwell","glassBeads"]},
-    {name:"Marjan Deep Shelf",x:-148.5,y:118.5,depth:49,theme:"wreck",orbital:true,loot:["romanLamp","romanGold","romanMask","jadeSeal","hourglass"]},
-    {name:"Split Channel Survey Wreck",x:4.5,y:135.5,depth:53,theme:"wreck",orbital:true,loot:["romanGold","romanCameo","romanMask","stiletto","doubloon"]},
-    {name:"The Astronomer’s Galley",x:60.5,y:132.5,depth:52,theme:"wreck",orbital:true,loot:["bronzeAstrolabe","romanCameo","pilotCompass","hourglass","lionRing"]},
-    {name:"Drowned Chapel Steps",x:-195.5,y:147.5,depth:48,theme:"temple",orbital:true,loot:["enamelReliquary","chapelBell","glazedTile","crystalCross","bronzeMirror"]},
-    {name:"Red Seal Basin",x:-108.5,y:-170.5,depth:43,theme:"cistern",orbital:true,loot:["rubySignet","amphoraSeal","silverCup","doubloon","jadeSeal"]}
+    {name:"Resnik Cable Trench",x:-588.5,y:-196.5,depth:36,theme:"cistern",orbital:true,loot:["romanCoin","romanBrooch","romanCameo","inkwell","glassBeads","navyButton","spyglass"]},
+    {name:"Marjan Deep Shelf",x:-148.5,y:118.5,depth:49,theme:"wreck",orbital:true,loot:["romanLamp","romanGold","romanMask","jadeSeal","hourglass","illyrianHelmet","cannonball"]},
+    {name:"Split Channel Survey Wreck",x:4.5,y:135.5,depth:53,theme:"wreck",orbital:true,loot:["romanGold","romanCameo","romanMask","stiletto","doubloon","spongeHelmet","issaDrachma"]},
+    {name:"The Astronomer’s Galley",x:60.5,y:132.5,depth:52,theme:"wreck",orbital:true,loot:["bronzeAstrolabe","romanCameo","pilotCompass","hourglass","lionRing","spyglass","messageBottle"]},
+    {name:"Drowned Chapel Steps",x:-195.5,y:147.5,depth:48,theme:"temple",orbital:true,loot:["enamelReliquary","chapelBell","glazedTile","crystalCross","bronzeMirror","glagoliticTablet","filigreeButton"]},
+    {name:"Red Seal Basin",x:-108.5,y:-170.5,depth:43,theme:"cistern",orbital:true,loot:["rubySignet","amphoraSeal","silverCup","doubloon","jadeSeal","bronzeHand","muranoFish"]}
   ];
+  // A cleared site fills again: the winter swell turns the sand over and the
+  // everyday and rare pieces come back. The great pieces and the key do not.
+  const restockAfter=300, restocks=new Set(["Common","Rare"]);
   const practice={name:"Škver Practice Salvage",x:Works.anchorage.x+.5,y:Works.anchorage.y-12.5,
     depth:12,theme:"yard",loot:["salvageWasher"]};
   const layout={
@@ -40,7 +50,8 @@ const Salvage=(()=>{
   const ease=Works.ease;
   const gap=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
   const initial=()=>({
-    euros:0,orbital:Orbital.initial(),upgrades:{},sold:0,mirko:false,deal:false,paid:false,radar:false,radarOff:false,found:new Set(),recovered:new Set(),dives:0,
+    euros:0,debt:0,orbital:Orbital.initial(),upgrades:{},sold:0,mirko:false,deal:false,paid:false,radar:false,radarOff:false,found:new Set(),recovered:new Set(),dives:0,
+    clock:0,restock:{},lost:0,
     phase:"deck",age:0,site:null,dive:null,boarded:false,realmEntered:false,notice:"",noticeTime:0
   });
   const isOpenWater=phase=>["lowering","floating","descending","rising","hoisting"].includes(phase);
@@ -69,6 +80,25 @@ const Salvage=(()=>{
     return closest;
   }
   const remaining=(state,site)=>site.loot.filter((_,i)=>!state.recovered.has(site.name+i)).length;
+  // Game time passes on deck and at sea alike. A site the captain has emptied
+  // is marked, and once `restockAfter` seconds have gone by its everyday and
+  // rare pieces lie on the bottom again. Returns the sites that filled.
+  function tick(state,dt) {
+    state.clock=(state.clock ?? 0)+dt;
+    state.restock??={};
+    const filled=[];
+    for(const site of surveySites) {
+      if(state.site===site) continue;
+      const due=state.restock[site.name];
+      const empty=site.loot.every((id,i)=>state.recovered.has(site.name+i) || !restocks.has(Items.catalog[id]?.rarity));
+      if(due===undefined) { if(empty && site.loot.some((_,i)=>state.recovered.has(site.name+i))) state.restock[site.name]=state.clock+restockAfter; continue; }
+      if(state.clock<due) continue;
+      delete state.restock[site.name];
+      site.loot.forEach((id,i)=>{ if(restocks.has(Items.catalog[id]?.rarity)) state.recovered.delete(site.name+i); });
+      filled.push(site);
+    }
+    return filled;
+  }
   function field(site,state) {
     const scene=layout[site.theme], [wx,wy]=scene.wreck, [rx,ry]=scene.ruins;
     const hazard=(x,y,r,kind,style)=>({x,y,r,kind,style,broken:false});
@@ -225,5 +255,5 @@ const Salvage=(()=>{
       sub:[cu+Math.cos(slew)*radius,cv+Math.sin(slew)*radius,subZ],splash:lower};
   }
   return {fisherman,range,sites,surveySites,practice,tiers,bounds,depthLimit,duration,gap,initial,radarActive,isOpenWater,underwater,recoverable,tell,
-    scan,nearest,remaining,launch,action,itemNear,surface,stepDive,rig,reach,buy,upgradesUnlocked};
+    scan,nearest,remaining,launch,action,itemNear,surface,stepDive,rig,reach,buy,upgradesUnlocked,tick,restockAfter};
 })();

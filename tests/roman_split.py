@@ -36,6 +36,11 @@ def inside(point):
 def hero(page, x, y):
     page.evaluate("([x,y])=>works.hero(x,y)", [x, y])
     time.sleep(.35)
+    # The Peristil sphinx wakes for anyone at the keyhole; take up its challenge.
+    fight = page.locator('button:has-text("Fight!")')
+    if fight.is_visible():
+        page.keyboard.press("Space")
+        fight.wait_for(state="hidden")
 
 
 def settled(page, skip=True):
@@ -50,7 +55,7 @@ def open_game(browser, errors, debug=False, **options):
     page = browser.new_page(**options)
     page.on("pageerror", lambda error: errors.append(str(error)))
     page.on("console", lambda message: message.type == "error" and errors.append(message.text))
-    page.goto(ENTRY + ("?debug" if debug else ""))
+    page.goto(ENTRY + ("?debug#playtest" if debug else "#playtest"))
     page.wait_for_function("()=>!!window.rift && !!window.works")
     # The salvage suite earns the key through gameplay. Seed it here to exercise the realm.
     page.evaluate("rift.giveKey()")
@@ -103,7 +108,7 @@ def desktop(browser, errors):
 
     # Restart clears recovered quest items.
     for _ in range(3):
-        page.locator("#reset").click()
+        page.evaluate("resetTestRun()")
         time.sleep(.3)
         assert view(page)["items"]["palaceKey"] == 0
     page.evaluate("rift.giveKey()")
@@ -161,7 +166,7 @@ def desktop(browser, errors):
         hero(page, 16.5, 8.5)
         page.wait_for_selector("#skill-teleport:not([disabled])", timeout=20000)
         page.keyboard.press("w")
-        page.mouse.click(*screen_point(page, *target))
+        page.mouse.click(*screen_point(page, *target), button="right")
         time.sleep(.6)
         assert inside(view(page)["player"]), (target, view(page)["player"])
     assert view(page)["player"]["x"] > 18, "Teleport should still work inside the realm"
@@ -192,12 +197,12 @@ def desktop(browser, errors):
     for key in ("q", "e", "t"):
         page.keyboard.press(key)
         time.sleep(.3)
-    page.mouse.click(*screen_point(page, 47.5, 30.5))
+    page.mouse.click(*screen_point(page, 47.5, 30.5), button="right")
     time.sleep(2.5)
     assert area(page) == "RomanSplit" and inside(view(page)["player"])
 
     # Restart from inside the realm, and in the middle of a change.
-    page.locator("#reset").click()
+    page.evaluate("resetTestRun()")
     time.sleep(.5)
     assert area(page) == "Split"
     assert view(page)["items"]["palaceKey"] == 0
@@ -205,7 +210,7 @@ def desktop(browser, errors):
     hero(page, *BY_KEYHOLE)
     page.keyboard.press("f")
     page.locator("#dungeon").focus()
-    page.evaluate("document.querySelector('#reset').click()")
+    page.evaluate("resetTestRun()")
     time.sleep(3.5)
     assert area(page) == "Split" and page.evaluate("rift.state") is None
     assert page.evaluate("!document.querySelector('#dungeon').closest('[inert]')"), "Controls stayed locked"

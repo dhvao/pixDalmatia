@@ -18,6 +18,7 @@ const Dalmatia = (() => {
   const roofs=[mat([199,108,72],"pantile"),mat([188,105,79],"pantile"),
     mat([206,127,83],"pantile"),mat([177,93,66],"pantile")];
   const shutters=[mat([79,117,94]),mat([81,120,129]),mat([111,134,99])];
+  const kerbStone=mat([224,219,200],"pavers");
   const paving={p:mat([172,175,164],"pavers"),s:mat([207,199,181],"pavers"),
     e:mat([204,201,181],"earth"),r:mat([82,90,91],"earth"),v:mat([190,189,176],"pavers"),
     a:mat([228,204,153],"earth"),b:mat([182,160,126],"earth"),
@@ -1881,11 +1882,21 @@ const Dalmatia = (() => {
       block(.38,-.12,top+.18,1.39,1.52,.74,skin);
       return;
     }
+    // A road ribbon (roadway.js): flat strips a hair above the ground tiles.
+    if(type==="roadway") {
+      for(const {points,z,kind} of v) {
+        let area=0;
+        for(let i=0;i<4;i++) area+=points[i][0]*points[(i+1)%4][1]-points[(i+1)%4][0]*points[i][1];
+        World.surface(mesh,(area<0?[...points].reverse():points).map(([px,py])=>[px,py,z]),
+          kind==="asphalt"?paving.r:kind==="pavement"?paving.v:kind==="kerb"?kerbStone:kind==="dirt"?paving.b:chalk);
+      }
+      return;
+    }
     if(type==="roadDash" || type==="crossing") {
-      if(type==="roadDash") box(mesh,cx,cy,.058,1.16,.09,.009,chalk,1,v);
+      if(type==="roadDash") box(mesh,cx,cy,.066,1.16,.09,.009,chalk,1,v);
       else for(let i=-2;i<=2;i++) {
         const shift=i*.37;
-        box(mesh,cx+shift*Math.cos(v),cy+shift*Math.sin(v),.058,.21,3.22,.009,chalk,1,v);
+        box(mesh,cx+shift*Math.cos(v),cy+shift*Math.sin(v),.066,.21,3.22,.009,chalk,1,v);
       }
       return;
     }

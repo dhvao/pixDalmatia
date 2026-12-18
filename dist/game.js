@@ -15,12 +15,13 @@
   const mapContext = minimap.getContext("2d",{willReadFrequently:true});
   const objective = document.querySelector("#objective-text");
   const status = document.querySelector("#character-status");
+  const progressNote=document.querySelector("#progress-note");
   const coordinates = document.querySelector("#coordinates");
   const zoomLabel = document.querySelector("#zoom-value");
   const cameraZoomOut=document.querySelector("#camera-zoom-out"), cameraZoomIn=document.querySelector("#camera-zoom-in");
   const cameraZoomValue=document.querySelector("#camera-zoom-value");
   const phoneZoom=window.matchMedia("(max-width: 680px), (pointer: coarse)");
-  const minimumZoom=.2;
+  const minimumZoom=.4;
   const maximumZoom=1.1;
   const startingZoom=1;
   const fullscreen = document.querySelector("#fullscreen");
@@ -44,10 +45,14 @@
   const roomName = document.querySelector("#room-name");
   const playerLabel = document.querySelector("#player-label");
   const player = { ...area.start, angle: -.25, appearance:Wardrobe.read() };
+  const simulation=Simulation.create(player,camera,onScreenAt);
   const voyage=Sailing.create(Split);
   const works=Works.create();
   // Testing only: index.html?debug (or #debug) adds debug buttons and starts with €10,000.
   const debugTools=/[?#&]debug\b/.test(location.search+location.hash);
+  const playtest=/[?#&]playtest\b/.test(location.search+location.hash);
+  // Tests can hold the clock and step the rebuilding by hand (window.rebuilding).
+  let simHeld=false;
   const freshSalvage=()=>Object.assign(Salvage.initial(),debugTools && {euros:10000});
   let salvage=freshSalvage();
   const launchPad={...Kastela.orbitalPad,orbitalPad:true};
@@ -75,7 +80,7 @@
   const cementStanding=()=>Demolition.infoOf(Demolition.stateOf(Split),cementWorksIndex).status==="standing";
   let ship=voyage.active;
   const traffic=Traffic.create(Split), drive=Traffic.driving(Split);
-  let car=drive.car, vehicleDeathAt=Infinity;
+  let car=drive.car, vehicleDeathAt=Infinity, nextVehicleCheck=0;
   const carSites=drive.vehicles.filter(vehicle=>!vehicle.tank).map(vehicle=>({name:"Parked "+vehicle.name,vehicle,approach:[]}));
   // The bunker in the meadow and the tank it keeps (bunker.js).
   const bunker=Bunker.create(), tank=drive.vehicles.find(vehicle=>vehicle.tank);
@@ -84,14 +89,16 @@
   const bunkerAction=document.querySelector("#bunker-action");
   let sites=[];
   const driveInputs=new Map();
+  const pressedDriveInputs=new Map();
   const driveControls=document.querySelector("#drive-controls");
   const driveButtons=driveControls.querySelectorAll("[data-drive]");
   const driveJoystick=document.querySelector("#drive-joystick");
   const joystickKnob=driveJoystick.querySelector(".joystick-knob");
   const driveStick={id:null,throttle:0,steer:0};
+  let pressedDriveStick=null;
   const driveTnt=document.querySelector("#drive-tnt"), driveTntCount=document.querySelector("#drive-tnt-count");
   const vehicleCondition=document.querySelector("#vehicle-condition");
-  const roadObstacles=()=>[...traffic.vehicles,...drive.vehicles,...(area===Split?Emergency.units:[])];
+  const roadObstacles=()=>[...traffic.vehicles,...drive.vehicles,...(area===Split?[...Emergency.units,...Construction.vehicles]:[])];
   const parkedObstacles=()=>drive.vehicles.filter(v=>v!==car);
   function markCars() {
     for (const site of carSites) {
@@ -151,6 +158,12 @@
   let flight=null;
   const helm=document.querySelector("#helm"), skillbar=document.querySelector(".skillbar");
   const needle=helm.querySelector("i"), helmHeading=document.querySelector("#helm-heading"), helmCourse=document.querySelector("#helm-course");
+  const helmHull=document.querySelector("#helm-hull"), hullWarning=document.querySelector("#hull-warning"), hullVignette=document.querySelector("#hull-vignette");
+  const hullWarningTitle=document.querySelector("#hull-warning-title"), hullWarningText=document.querySelector("#hull-warning-text");
+  const hullWarningFill=document.querySelector("#hull-warning-fill"), hullWarningRoute=document.querySelector("#hull-warning-route");
+  // The explorer's hull bands: a warning at 40%, the alarm at 15%.
+  const hullWarn=40, hullCritical=15;
+  let hullBand=0;
   const compassPoints=["N","NE","E","SE","S","SW","W","NW"];
   let boarding=false, sailAfterBoard=null, walkAfterLanding=null;
   const shipGrid={columns:84,rows:77,cellX:2.65,cellY:3.25};
@@ -217,6 +230,8 @@
   const actorBuffers=new Map();
   const orbitalGrid={columns:190,rows:268,cellX:3.15,cellY:3.35};
   const monumentGrid={...hero,columns:104,rows:152,cellX:1.8,cellY:2.45};
+  // The sphinx is long and leaps: a wider, shallower canvas of its own.
+  const sphinxGrid={...monumentGrid,columns:190,rows:150};
   let restingFigures=new WeakMap();
   const keptFigures=new WeakMap();
   let left, top;
@@ -459,13 +474,16 @@
     for (let row = minY; row <= maxY; row++) {
       const y = (row + .5) * cellY - ay;
       const rowY = y + ay;
-      span.left = Infinity; span.right = -Infinity;
-      edgeSpan(rowY, ax, ay, bx, by);
-      edgeSpan(rowY, bx, by, cx, cy);
-      edgeSpan(rowY, cx, cy, ax, ay);
-      const left = span.left, right = span.right;
-      const from = left === Infinity ? minX : Math.max(minX, Math.floor(left / cellX - .5) - 1);
-      const to = right === -Infinity ? maxX : Math.min(maxX, Math.ceil(right / cellX - .5) + 1);
+      let from=minX, to=maxX;
+      // Most small faces fit in the span's existing one-cell padding.
+      if(maxX-minX>2) {
+        span.left = Infinity; span.right = -Infinity;
+        edgeSpan(rowY, ax, ay, bx, by);
+        edgeSpan(rowY, bx, by, cx, cy);
+        edgeSpan(rowY, cx, cy, ax, ay);
+        if(span.left!==Infinity) from=Math.max(minX,Math.floor(span.left/cellX-.5)-1);
+        if(span.right!==-Infinity) to=Math.min(maxX,Math.ceil(span.right/cellX-.5)+1);
+      }
       const rowStart = (row - clip.r0) * width - clip.c0;
       for (let col = from; col <= to; col++) {
         const x = (col + .5) * cellX - ax;
@@ -484,17 +502,24 @@
       }
     }
   }
-  function rasterRegion(target, mesh, grid, projection, clip) {
-    const width = clip.c1 - clip.c0 + 1, height = clip.r1 - clip.r0 + 1;
-    if (width <= 0 || height <= 0) return;
-    regionRoom(width * height);
-    region.face.fill(-1, 0, width * height);
+  // Terrain and actors share the same scratch buffer. Each pass resolves
+  // its visible cells before the next mesh reuses the buffer.
+  function rasterFaces(mesh,grid,projection,clip) {
+    const count=(clip.c1-clip.c0+1)*(clip.r1-clip.r0+1);
+    regionRoom(count);
+    region.face.fill(-1,0,count);
     for (let k = 0; k < mesh.length; k++) {
       const [va, vb, vc, vd] = mesh[k].vertices;
       const a = projection(...va), b = projection(...vb), c = projection(...vc), d = projection(...vd);
       windowTriangle(k, a, b, c, va, vb, vc, grid, clip);
       windowTriangle(k, a, c, d, va, vc, vd, grid, clip);
     }
+  }
+
+  function rasterRegion(target, mesh, grid, projection, clip) {
+    const width = clip.c1 - clip.c0 + 1, height = clip.r1 - clip.r0 + 1;
+    if (width <= 0 || height <= 0) return;
+    rasterFaces(mesh,grid,projection,clip);
     const { depth: depths, face: faces, x: xs, y: ys, z: zs } = region;
     const td=target.depth, ink=target.ink;
     for (let row = 0; row < height; row++) {
@@ -550,6 +575,7 @@
     } else bakeWorld();
     overlay.clear();
     restingFigures=new WeakMap();
+    parkedPictures=new WeakMap();
     paintedActors.length=0;
     terrainPages.clear();
     forgetGround();
@@ -610,11 +636,23 @@
     still.ensure(c0,r0,c1,r1);
   }
 
-  function terrainPage(col0,row0,cols,rows) {
-    const page=document.createElement("canvas");
-    page.width=cols*stampW; page.height=rows*stampH;
-    const g=page.getContext("2d",{willReadFrequently:true}), image=g.createImageData(page.width,page.height);
-    const rgba=new Uint32Array(image.data.buffer);
+  // putImageData copies the pixels. Only the canvas has to live for the
+  // lifetime of a page, so all full-size pages can share one staging buffer.
+  let pagePixels;
+  function terrainPage(col0,row0,cols,rows,page=null) {
+    if(!page) page=document.createElement("canvas");
+    if(page.width!==cols*stampW) page.width=cols*stampW;
+    if(page.height!==rows*stampH) page.height=rows*stampH;
+    const g=page.getContext("2d",{willReadFrequently:true});
+    const regular=cols===pageColumns && rows===pageRows;
+    let pixels=regular && pagePixels;
+    if(pixels) pixels.rgba.fill(0);
+    else {
+      const image=g.createImageData(page.width,page.height);
+      pixels={image,rgba:new Uint32Array(image.data.buffer)};
+      if(regular) pagePixels=pixels;
+    }
+    const {image,rgba}=pixels;
     for (let row=0;row<rows;row++) for (let col=0;col<cols;col++) {
       const word=still.ink(col0+col,row0+row);
       if(!word) continue;
@@ -722,33 +760,49 @@
   function prepareGround(view) {
     const pagesAcross=Math.ceil(world.columns/pageColumns), pagesDown=Math.ceil(world.rows/pageRows);
     const x0=Math.max(0,view.x0), y0=Math.max(0,view.y0), x1=Math.min(pagesAcross,view.x1), y1=Math.min(pagesDown,view.y1);
-    // The pages in view, and one page around them for figures at the edge, must be baked.
     const sx=world.cellX*view.k, sy=world.cellY*view.k, m=ground.margin;
-    still.view(Math.floor((view.x-m)/sx)-pageColumns,Math.floor((view.y-m)/sy)-pageRows,
-      Math.ceil((view.x+view.width+m)/sx)+pageColumns-1,Math.ceil((view.y+view.height+m)/sy)+pageRows-1);
+    // The overview reads individual cells and its screen margin already covers
+    // the edge figures. Detailed views also need complete outer glyph pages.
+    const padX=view.overview ? m : m+view.w, padY=view.overview ? m : m+view.h;
+    still.view(Math.floor((view.x-padX)/sx),Math.floor((view.y-padY)/sy),
+      Math.ceil((view.x+view.width+padX)/sx)-1,Math.ceil((view.y+view.height+padY)/sy)-1);
     warmBorder();
     if(view.overview) return;
     const missing=[], cx=view.x+view.width/2, cy=view.y+view.height/2;
     for (let py=y0;py<y1;py++) for (let px=x0;px<x1;px++) {
       const key=py*pagesAcross+px, page=terrainPages.get(key);
-      if (!page) { missing.push([px,py,Math.hypot((px+.5)*view.w-cx,(py+.5)*view.h-cy)]); continue; }
+      if(page===undefined) {
+        // A page lies wholly inside one terrain tile. Open sea can be
+        // remembered without allocating a blank 240 x 256 canvas.
+        if(!still.hasPixels(px*pageColumns,py*pageRows)) terrainPages.set(key,null);
+        else missing.push([px,py,Math.hypot((px+.5)*view.w-cx,(py+.5)*view.h-cy)]);
+        continue;
+      }
       // Re-insert so the least recently drawn pages are the ones evicted.
       terrainPages.delete(key); terrainPages.set(key,page);
     }
     // A rapid drag, zoom or map jump can expose hundreds of pages in a single
     // frame. A stand-in is hard to tell from the real page, so the budget is small.
     missing.sort((a,b)=>a[2]-b[2]);
+    const limit=Math.max(160,(x1-x0+4)*(y1-y0+4));
     let spent=0;
     for (const [px,py] of missing) {
       if (spent>=2 && !hurry) break;
       const began=performance.now(), col=px*pageColumns, row=py*pageRows;
       const cols=Math.min(pageColumns,world.columns-col), rows=Math.min(pageRows,world.rows-row);
-      terrainPages.set(py*pagesAcross+px,terrainPage(col,row,cols,rows));
+      // All visible pages were moved to the back above. Recycle the
+      // oldest offscreen canvas as the camera moves through the city.
+      let spare=null;
+      if(terrainPages.size>=limit) {
+        const oldest=terrainPages.keys().next().value;
+        spare=terrainPages.get(oldest);
+        terrainPages.delete(oldest);
+      }
+      terrainPages.set(py*pagesAcross+px,terrainPage(col,row,cols,rows,spare));
       groundChanged({c0:col,r0:row,c1:col+cols-1,r1:row+rows-1});
       spent+=performance.now()-began;
     }
     if(area!==Pula) hurry=false;
-    const limit=Math.max(160,(x1-x0+4)*(y1-y0+4));
     while (terrainPages.size>limit) terrainPages.delete(terrainPages.keys().next().value);
   }
   // Does the sea show anywhere on this page? Beneath solid cloud it does not.
@@ -809,6 +863,7 @@
       const ax=Math.round(px*w), ay=Math.round(py*h);
       const bx=Math.round((col+cols)*world.cellX*k), by=Math.round((row+rows)*world.cellY*k);
       const page=terrainPages.get(py*pagesAcross+px);
+      if(page===null) continue;
       if (page) { g.imageSmoothingEnabled=true; g.drawImage(page,ax-gx,ay-gy,bx-ax,by-ay); }
       else { g.imageSmoothingEnabled=false; drawOverview(g,col,row,cols,rows,ax-gx,ay-gy,bx-ax,by-ay); }
     }
@@ -967,9 +1022,10 @@
         const visible=view && col<=view.c1 && col+pageColumns>=view.c0 && row<=view.r1 && row+pageRows>=view.r0;
         if (!visible) { terrainPages.delete(key); continue; }
         ensureBaked(col,row,col+pageColumns-1,row+pageRows-1);
-        terrainPages.set(key,terrainPage(col,row,Math.min(pageColumns,world.columns-col),Math.min(pageRows,world.rows-row)));
+        terrainPages.set(key,terrainPage(col,row,Math.min(pageColumns,world.columns-col),Math.min(pageRows,world.rows-row),terrainPages.get(key)));
       }
     restingFigures=new WeakMap();
+    parkedPictures=new WeakMap();
     lastDraw=-Infinity;
     demolitionStats.split=[rastered-started,performance.now()-rastered].map(Math.round);
     scene.dirty=true;
@@ -1042,6 +1098,12 @@
     if (receivers) grow(dirty,receivers.c0,receivers.r0,receivers.c1,receivers.r1);
     // Under reduced motion the building is replaced by its ruin next frame.
     if (motionPreference.matches) collapse.duration=.05;
+    if(restoringProgress) {
+      if(area===Split) AirResponse.losePad(collapse.type);
+      commitRuin(collapse,Demolition.finish(collapse));
+      return dirty;
+    }
+    if(progressStore) rememberCollapse(order);
     Demolition.begin(collapse);
     reportCollapse(collapse,order.index,order.from);
     const size=Math.min(1,(collapse.H+Math.sqrt((collapse.base.x1-collapse.base.x0)*(collapse.base.y1-collapse.base.y0)))/14);
@@ -1051,8 +1113,9 @@
   // The collapse has landed: bake the ruin (and settled bricks) in for good.
   function commitRuin(collapse,ruin) {
     ruin=ruin.filter(f=>!f.torn?.fallen);
-    for (const f of ruin) { f.unlit=true; measure(f); }
+    for (const f of ruin) { f.unlit=true; f.site=collapse.index; measure(f); }
     scene.extras.push(...ruin);
+    if(area===Split) addSite(collapse.index,collapse.kind,collapse.H);
     const receivers=updateShadows(ruin);
     const rect=facesRect(ruin);
     if (receivers) grow(rect,receivers.c0,receivers.r0,receivers.c1,receivers.r1);
@@ -1060,8 +1123,463 @@
     if(area.pieces) staleScenery=staleScenery ? grow(staleScenery,rect.c0,rect.r0,rect.c1,rect.r1) : {...rect};
     setRubble(Demolition.rubbleTiles(collapse));
     if (collapse.kind==="sink") freeHull(collapse);
-    recordRuin(collapse);
+    if(!restoringProgress) recordRuin(collapse);
   }
+  // --- Clearing up and building again (dist/construction.js) -------------------
+  function addSite(index,kind,H) {
+    const o=Split.objects[index];
+    if(o.helper || /^karepovac/.test(o.type) || kind==="none") return;
+    Construction.add(index,o,H ?? objectHeight(index),kind);
+  }
+  // Redraw after a site's faces changed.
+  function redrawSite(faces) {
+    if(!faces.length) return;
+    const receivers=updateShadows(faces), rect=facesRect(faces);
+    if(receivers) grow(rect,receivers.c0,receivers.r0,receivers.c1,receivers.r1);
+    queueRepaint(rect);
+    flushRepaints();
+  }
+  const middle=face=>{
+    let x=0,y=0,z=0;
+    for(const p of face.vertices) { x+=p[0]; y+=p[1]; z+=p[2]; }
+    const n=face.vertices.length;
+    return {x:x/n,y:y/n,z:z/n};
+  };
+  // Everything a ruin left standing or lying: the wreckage and any stumps.
+  function remains(index) {
+    const out=scene.extras.filter(f=>f.site===index).map(face=>({face}));
+    for(const f of scene.objectFaces(index))
+      for(const face of scene.pieces.get(f.index) ?? []) out.push({face,key:f.index});
+    return out;
+  }
+  function removeRemains(list) {
+    const gone=new Set(list.map(e=>e.face));
+    let kept=0;
+    for(const face of scene.extras) if(!gone.has(face)) scene.extras[kept++]=face;
+    scene.extras.length=kept;
+    for(const key of new Set(list.map(e=>e.key))) {
+      if(key===undefined || !scene.pieces.has(key)) continue;
+      scene.pieces.set(key,scene.pieces.get(key).filter(f=>!gone.has(f)));
+    }
+    return list.map(e=>e.face.box?e.face:measure(e.face));
+  }
+  // Hide whatever of the object is still in the picture.
+  function blank(index) {
+    const faces=removeRemains(remains(index));
+    for(const f of scene.objectFaces(index)) {
+      if(!scene.pieces.has(f.index)) faces.push(measure(f));
+      scene.pieces.set(f.index,[]);
+    }
+    return faces;
+  }
+  // --- Rubble goes a little at a time, never in a slab -------------------------
+  // A big face cut into small quads, which look the same until they are taken.
+  function crumble(face) {
+    const [a,b,c,d]=face.vertices, span=(p,q)=>Math.hypot(p[0]-q[0],p[1]-q[1],p[2]-q[2]);
+    let nu=Math.ceil(Math.max(span(a,b),span(d,c))) || 1, nv=Math.ceil(Math.max(span(b,c),span(a,d))) || 1;
+    while(nu*nv>64) { if(nu>nv) nu--; else nv--; }
+    if(nu*nv<2) return [face];
+    const mix=(p,q,t)=>p.map((v,i)=>v+(q[i]-v)*t), at=(s,t)=>mix(mix(a,b,s),mix(d,c,s),t);
+    const out=[];
+    for(let i=0;i<nu;i++) for(let j=0;j<nv;j++)
+      out.push(measure({...face,vertices:[at(i/nu,j/nv),at((i+1)/nu,j/nv),at((i+1)/nu,(j+1)/nv),at(i/nu,(j+1)/nv)]}));
+    return out;
+  }
+  // All that is left of a site, stumps included, as loose chunks. Looks no
+  // different until they start to go.
+  function loosen(index) {
+    loosened.add(index);
+    // Paint on the ground (a pitch, a track, a forecourt) is not rubble.
+    const flat=groundOf(index);
+    for(const f of scene.objectFaces(index)) {
+      if(flat.has(f.index)) { if(scene.pieces.has(f.index)) { scene.pieces.delete(f.index); scene.dirtyGround.push(measure(f)); } }
+      else if(!scene.pieces.has(f.index)) scene.pieces.set(f.index,[measure({...f})]);
+    }
+    const extras=[];
+    for(const face of scene.extras) {
+      if(face.site!==index) extras.push(face);
+      else for(const part of crumble(face)) extras.push(part);
+    }
+    scene.extras.length=0;
+    for(const face of extras) scene.extras.push(face);
+    for(const f of scene.objectFaces(index)) if(!flat.has(f.index)) scene.pieces.set(f.index,scene.pieces.get(f.index).flatMap(crumble));
+    if(scene.dirtyGround.length) redrawSite(scene.dirtyGround.splice(0));
+    return remains(index).map(e=>({...e,at:middle(e.face),due:Infinity}));
+  }
+  // Which tiles of a half-cleared wreck still have rubble on them, and putting
+  // a freshly restored wreck back to that.
+  const loosened=new Set();
+  const cellOf=face=>{ const p=middle(face); return Math.floor(p.x)+","+Math.floor(p.y); };
+  function leftover(index) {
+    return loosened.has(index)?[...new Set(remains(index).map(e=>cellOf(e.face)))]:null;
+  }
+  function trim(index,cells) {
+    const keep=new Set(cells), all=loosen(index);
+    redrawSite(removeRemains(all.filter(e=>!keep.has(cellOf(e.face)))));
+  }
+  function groundOf(index) {
+    const out=new Set(), o=Split.objects[index], faces=scene.objectFaces(index);
+    const base=o.z ?? 0;
+    for(const f of faces) {
+      let lo=Infinity, hi=-Infinity;
+      for(const p of f.vertices) { lo=Math.min(lo,p[2]); hi=Math.max(hi,p[2]); }
+      if(Rebuild.isGround(lo,hi,base)) out.add(f.index);
+    }
+    return out;
+  }
+  const grain=(p,seed)=>World.noise(Math.floor(p.x*1.6),Math.floor(p.y*1.6),seed);
+  // Where a clean-up crane stands beside its truck, and the patches it lifts
+  // away: each a few tiles of wreckage, taken in no tidy order and at no
+  // steady beat. Its jib is a fixed length: wreckage beyond it is crawled to.
+  function grabPlan(job,rest,truck,centre) {
+    // Part of the way from the truck out to its wreckage, so that the jib
+    // reaches both where it can.
+    const mid={x:rest.reduce((n,e)=>n+e.at.x,0)/rest.length,y:rest.reduce((n,e)=>n+e.at.y,0)/rest.length};
+    const far=Math.hypot(mid.x-truck.x,mid.y-truck.y) || 1;
+    const reach=Construction.JIB-1;
+    const inward=Math.atan2(mid.y-truck.y,mid.x-truck.x), out=Math.max(3.6,Math.min(reach-1,far*.55));
+    const clearOf=p=>Construction.vehicles.every(v=>v.state==="parked" || Math.hypot(v.x-p.x,v.y-p.y)>3) &&
+      Construction.crews.every(c=>!c.job?.crane || c.job===job || Math.hypot(c.job.crane.x-p.x,c.job.crane.y-p.y)>5);
+    const stands=p=>(siteHooks.open(Math.floor(p.x),Math.floor(p.y)) || job.sites.some(({o})=>p.x>o.x && p.x<o.x+o.w && p.y>o.y && p.y<o.y+o.d)) && clearOf(p);
+    let crane=null;
+    for(const radius of [out,out*.75,out*1.25,4]) for(const turn of [0,.35,-.35,.7,-.7,1.2,-1.2,1.9,-1.9]) {
+      if(crane) break;
+      const p={x:truck.x+Math.cos(inward+turn)*radius,y:truck.y+Math.sin(inward+turn)*radius};
+      if(stands(p)) crane=p;
+    }
+    job.crane=crane ?? {x:truck.x+Math.cos(inward)*4,y:truck.y+Math.sin(inward)*4};
+    // Patches of about ten square tiles, on a grid nudged off square.
+    const patches=new Map();
+    for(const e of rest) {
+      const x=e.at.x+grain(e.at,11)*1.6, y=e.at.y+grain(e.at,12)*1.6;
+      const key=Math.floor((x+y*.35)/3.4)+","+Math.floor((y-x*.35)/3.4);
+      let patch=patches.get(key);
+      if(!patch) patches.set(key,patch=[]);
+      patch.push(e);
+    }
+    const left=[...patches.values()].map(list=>({list,
+      x:list.reduce((n,e)=>n+e.at.x,0)/list.length,y:list.reduce((n,e)=>n+e.at.y,0)/list.length}));
+    const beat=Math.max(2.3,Math.min(4.6,75/Math.max(1,left.length)));
+    // A crane that comes on the lorry is put together before it lifts.
+    const lorry=Construction.crews.find(c=>c.job===job)?.lorry;
+    let from=job.crane, at=(lorry?.state==="working"?11:6)+Math.random()*3, mast=job.crane;
+    job.grabs=[];
+    while(left.length) {
+      // One of the handful nearest the last: it wanders, but not to and fro.
+      left.sort((a,b)=>Math.hypot(a.x-from.x,a.y-from.y)-Math.hypot(b.x-from.x,b.y-from.y));
+      const [patch]=left.splice(Math.floor(Math.random()*Math.min(5,left.length)),1);
+      // Mostly steady work, now and then a snag that holds it up.
+      at+=beat*(.6+Math.random()*.7)+(Math.random()<.12?2.5+Math.random()*3:0);
+      // Out of the jib's reach (or right under the mast): it moves up first,
+      // the shortest way that brings the patch well inside its swing.
+      const gap=Math.hypot(patch.x-mast.x,patch.y-mast.y);
+      if(gap>reach || gap<1.6) {
+        const back=Math.atan2(mast.y-patch.y,mast.x-patch.x);
+        let spot=null;
+        for(const r of [reach-1.5,reach-3,4]) for(const turn of [0,.4,-.4,.9,-.9,1.6,-1.6,2.4,-2.4,Math.PI]) {
+          const p={x:patch.x+Math.cos(back+turn)*r,y:patch.y+Math.sin(back+turn)*r};
+          if(!spot && stands(p)) spot=p;
+        }
+        spot ??= {x:patch.x+Math.cos(back)*(reach-1.5),y:patch.y+Math.sin(back)*(reach-1.5)};
+        at+=Math.hypot(spot.x-mast.x,spot.y-mast.y)/3;
+        mast=spot;
+      }
+      for(const e of patch.list) e.due=at+Math.random()*.3;
+      job.grabs.push({x:patch.x,y:patch.y,z:.2,t:at,mast});
+      from=patch;
+    }
+  }
+  // Send `list` on its way, spreading out from `centre` over `seconds`.
+  function release(job,list,centre,seconds) {
+    const far=Math.max(1,...list.map(e=>Math.hypot(e.at.x-centre.x,e.at.y-centre.y)));
+    for(const e of list)
+      e.due=Math.min(e.due,job.clock+Math.hypot(e.at.x-centre.x,e.at.y-centre.y)/far*seconds+grain(e.at,3)*seconds*.3);
+  }
+  const floorInk=[[150,146,136],[138,134,126]].map(color=>({color,texture:"fine",sculpture:true}));
+  const clearing=new Set();
+  let peelWait=0;
+  // Finishing, revealing and loosening each redraw part of the town. However
+  // many sites are busy, they are done in turn, about one a frame.
+  const chores=[];
+  function stepChores() {
+    const started=performance.now();
+    while(chores.length && performance.now()-started<4) chores.shift()();
+  }
+  function stepRubble(dt) {
+    if(!clearing.size) return;
+    for(const job of clearing) job.clock+=dt;
+    if((peelWait-=dt)>0) return;
+    const started=performance.now(), changed=[];
+    for(const job of clearing) {
+      // The excavator crushes its own way through instead of wading.
+      const digger=Construction.vehicles.find(v=>v.vehicle==="excavator" && v.state==="working" && Construction.crews[v.crew].job===job);
+      const gone=[], kept=[];
+      for(const e of job.loose) {
+        if(digger && e.at.z<2.6 && Math.hypot(e.at.x-digger.x,e.at.y-digger.y)<1.45) e.due=0;
+        (e.due<=job.clock?gone:kept).push(e);
+      }
+      job.loose=kept;
+      if(gone.length) {
+        changed.push(...removeRemains(gone));
+        // A few of them are seen to go: they hop, and leave dust behind.
+        const step=Math.max(1,Math.floor(gone.length/5));
+        for(let i=0;i<gone.length;i+=step) {
+          const {at}=gone[i], bed=job.truck?.state==="working"?job.truck:null;
+          const near=digger && Math.hypot(at.x-digger.x,at.y-digger.y)<4;
+          Construction.toss(at,near && bed?{x:(at.x+digger.x)/2,y:(at.y+digger.y)/2,z:at.z}:
+            {x:at.x+(grain(at,7)-.5)*1.4,y:at.y+(grain(at,8)-.5)*1.4,z:.05});
+          if(i%(step*2)===0) Demolition.puff(Split,at.x,at.y,Math.max(.2,at.z),3,[190,178,158]);
+        }
+      }
+      // Its clock runs on until the crane has made its last swing.
+      if(!job.loose.length && !siteHooks.craning(job)) clearing.delete(job);
+    }
+    redrawSite(changed);
+    // Slow machines get fewer, larger steps.
+    peelWait=Math.max(.11,(performance.now()-started)/1000*4);
+  }
+  function raiseHulls(index) {
+    const o=Split.objects[index];
+    let any=false;
+    for(let i=freedHulls.length-1;i>=0;i--) {
+      const [place,key,added]=freedHulls[i], x=key%place.width, y=Math.floor(key/place.width);
+      if(place!==Split || x<o.x || x>=o.x+o.w || y<o.y || y>=o.y+o.d) continue;
+      if(added) place.mooredHulls.delete(key); else place.mooredHulls.add(key);
+      freedHulls.splice(i,1); any=true;
+    }
+    if(any) voyage.refresh();
+  }
+  const retile=o=>{
+    Split.restoreTiles(o.x,o.y,o.w,o.d);
+    drive.forgetTiles(); path=[]; marker=null; mapCache=null; mapStamp=-Infinity;
+  };
+  let crackScan=0;
+  const siteHooks={
+    get area() { return Split; },
+    get eye() { return ship.afloat || AirResponse.piloted?null:car.occupied?car:player; },
+    onScreen:p=>onScreenAt(p.x,p.y,6),
+    burning:site=>Emergency.fires.some(f=>Math.hypot(f.x-site.x,f.y-site.y)<site.r+5),
+    busy:index=>Demolition.collapses.some(c=>c.area===Split && c.index===index && !c.done),
+    // A stadium is an oval: the corners of its lot are clear of it, but the
+    // pitch is not, as closing the stands would shut a person in.
+    occupied:({o,style})=>!ship.afloat && [car.occupied?car:player,...drive.vehicles].some(style==="ring"
+      ?p=>Math.hypot((p.x-o.x-o.w/2)/(o.w/2),(p.y-o.y-o.d/2)/(o.d/2))<1.04
+      :p=>p.x>o.x-.6 && p.x<o.x+o.w+.6 && p.y>o.y-.6 && p.y<o.y+o.d+.6),
+    open:(x,y)=>Split.walkable(x,y) || "r".includes(Split.tile(x,y) || "-"),
+    fits:body=>!Traffic.blockedBody(body,(x,y)=>Split.walkable(x,y) || Split.tile(x,y)==="r"),
+    puff:(x,y)=>Demolition.puff(Split,x,y,.4,22,[190,178,158]),
+    hold:index=>Demolition.hold(Split,index),
+    unblock(index) { Demolition.unblock(Split,index); drive.forgetTiles(); },
+    // Divide the wreckage of a job into bucketfuls, nearest first.
+    pits(job,from) {
+      let all;
+      if(job.team) {
+        // Several crews on one great wreck: each takes the part nearest it.
+        const {team}=job;
+        team.all ??= job.sites.flatMap(site=>loosen(site.index)).map(e=>{
+          const far=k=>Math.hypot(e.at.x-team.spots[k].x,e.at.y-team.spots[k].y);
+          return Object.assign(e,{slot:team.slots.reduce((a,b)=>far(b)<far(a)?b:a)});
+        });
+        all=team.all.filter(e=>e.slot===job.slot);
+      } else all=job.sites.flatMap(site=>loosen(site.index));
+      job.loose=all.slice(); job.clock=0; clearing.add(job);
+      // On a site too big to dig from one stand, the excavator works the end by
+      // its truck, and grab cranes take the rest, going round.
+      const truck=job.truck?.state==="working"?job.truck:from, centre=job.sites[0];
+      let dig=all.filter(e=>Math.hypot(e.at.x-truck.x,e.at.y-truck.y)<=8);
+      if(dig.length<60) dig=all.slice().sort((a,b)=>Math.hypot(a.at.x-truck.x,a.at.y-truck.y)-Math.hypot(b.at.x-truck.x,b.at.y-truck.y)).slice(0,300);
+      const near=new Set(dig);
+      // What is too far for the excavator goes by this crew's own crane, in
+      // ragged grabs at uneven moments.
+      job.swept=all.length-near.size>200;
+      job.grabs=null;
+      if(!job.swept) dig=all;
+      else grabPlan(job,all.filter(e=>!near.has(e)),truck,centre);
+      const area=job.sites.reduce((n,s)=>n+s.o.w*s.o.d,0);
+      const count=Math.max(5,Math.min(job.swept?8:14,Math.round(area/8)+3));
+      const gapTo=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+      const seeds=[];
+      if(dig.length) seeds.push(dig.reduce((a,b)=>gapTo(a.at,from)<gapTo(b.at,from)?a:b).at);
+      else seeds.push({x:job.sites[0].x,y:job.sites[0].y,z:0});
+      const best=dig.map(e=>gapTo(e.at,seeds[0]));
+      while(seeds.length<count && dig.length) {
+        let k=0;
+        for(let i=1;i<dig.length;i++) if(best[i]>best[k]) k=i;
+        if(best[k]<1) break;
+        seeds.push(dig[k].at);
+        dig.forEach((e,i)=>{ best[i]=Math.min(best[i],gapTo(e.at,dig[k].at)); });
+      }
+      seeds.sort((a,b)=>gapTo(a,from)-gapTo(b,from));
+      job.lumps=seeds.map(()=>[]);
+      for(const e of dig) {
+        let k=0;
+        // Ragged borders between one bucketful and the next.
+        const reach=i=>gapTo(e.at,seeds[i])+grain(e.at,i)*2.2;
+        for(let i=1;i<seeds.length;i++) if(reach(i)<reach(k)) k=i;
+        job.lumps[k].push(e);
+      }
+      return seeds.map(({x,y,z})=>({x,y,z:Math.min(1.2,z)}));
+    },
+    scoop(job,k) {
+      const lump=job.lumps?.[k];
+      if(lump?.length) release(job,lump,lump.reduce((a,b)=>a.at.z<b.at.z?a:b).at,3.2);
+    },
+    sweep(job) {
+      for(const site of job.sites) Demolition.unblock(Split,site.index);
+      drive.forgetTiles();
+      // Whatever a crew that never got through was to take.
+      if(job.team?.all && !job.helper)
+        job.loose=job.loose.concat(job.team.all.filter(e=>e.due===Infinity && !job.team.slots.includes(e.slot)));
+      release(job,job.loose.filter(e=>e.due===Infinity),job.gate ?? job.sites[0],3.5);
+      clearing.add(job);
+    },
+    peeling:job=>Boolean(job.loose?.length),
+    craning:job=>Boolean(job.grabs?.length && job.clock<job.grabs[job.grabs.length-1].t+1.5),
+    // A small wreck with no crew is cleared behind its scaffolding.
+    tidy(site) {
+      chores.push(()=>{
+        Demolition.unblock(Split,site.index);
+        const job={clock:0,loose:loosen(site.index),sites:[site]};
+        release(job,job.loose,site,8); clearing.add(job);
+      });
+    },
+    // The tallest roof near a site, for the crane to clear.
+    skyline(site) {
+      let top=0;
+      for(let i=0;i<Split.objects.length;i++) {
+        const o=Split.objects[i];
+        if(i===site.index || o.helper || o.w*o.d<4) continue;
+        if(Math.max(o.x-site.x,site.x-o.x-o.w,o.y-site.y,site.y-o.y-o.d)<site.r+7) top=Math.max(top,objectHeight(i));
+      }
+      return top;
+    },
+    // Small things, masts, trees and ships are animated with their own faces.
+    hide(site) {
+      site.faces=scene.objectFaces(site.index);
+      redrawSite(blank(site.index));
+    },
+    close(site) { retile(site.o); },
+    // The ground is clear: take away whatever is left of the old building, but
+    // not the paint under it, and work out the order it goes back up in.
+    trim,
+    begin(site) {
+      loosened.delete(site.index);
+      const faces=scene.objectFaces(site.index);
+      const plan=Rebuild.plan(faces,site.o,site.style==="ring");
+      const changed=removeRemains(remains(site.index));
+      plan.seen=new Map();
+      for(const f of faces) {
+        if(plan.parts.has(f.index)) { scene.pieces.set(f.index,[]); plan.seen.set(f.index,0); changed.push(measure(f)); }
+        else if(scene.pieces.has(f.index)) { scene.pieces.delete(f.index); changed.push(measure(f)); }
+      }
+      redrawSite(changed);
+      return plan;
+    },
+    cleared(site) {
+      if(site.solo && !site.tidied) return false;
+      for(const job of clearing) if(job.sites.includes(site) && job.loose.length) return false;
+      return !chores.length;
+    },
+    // Show the building as far as `u` of the way up.
+    reveal(site,u) { chores.push(()=>this.raise(site,u)); },
+    raise(site,u) {
+      const {plan}=site;
+      if(!plan || !Construction.sites.has(site.index)) return;
+      // The two halves are redrawn apart, so that bays going up at opposite
+      // ends of a stadium do not repaint everything between them.
+      const changed=[[],[],[],[]];
+      for(const f of scene.objectFaces(site.index)) {
+        const part=plan.parts.get(f.index);
+        if(!part) continue;
+        const show=Rebuild.showing(part,u), was=plan.seen.get(f.index);
+        const state=show===0?0:show===1?1:Math.round(show.top*8)/8+2;
+        if(state===was) continue;
+        plan.seen.set(f.index,state);
+        const half=plan.ring?(part.x<site.x?0:1)+(part.y<site.y?0:2):0;
+        if(state===1) { scene.pieces.delete(f.index); changed[half].push(measure(f)); }
+        else if(state===0) scene.pieces.set(f.index,[]);
+        else {
+          const cut=measure({...f,vertices:f.vertices.map(([x,y,z])=>[x,y,Math.min(z,show.top)])});
+          scene.pieces.set(f.index,[cut]); changed[half].push(cut);
+        }
+      }
+      // The floor climbs with the walls.
+      const level=Math.floor((plan.base+plan.H*Math.min(1,u/plan.walls))*4)/4;
+      if(!plan.ring && level!==plan.floor) {
+        plan.floor=level;
+        const old=scene.extras.filter(f=>f.site===site.index && f.deck);
+        if(old.length) changed[0].push(...removeRemains(old.map(face=>({face}))));
+        const mesh=[];
+        for(const [x0,y0,x1,y1,z,shade] of Rebuild.deck(plan,level))
+          World.surface(mesh,[[x0,y0,z],[x1,y0,z],[x1,y1,z],[x0,y1,z]],floorInk[shade]);
+        for(const f of mesh) {
+          Object.assign(f,{unlit:true,site:site.index,deck:true});
+          scene.extras.push(measure(f));
+          changed[0].push(f);
+        }
+      }
+      for(const group of changed) redrawSite(group);
+    },
+    // The save forgets the wreck at once: a reload between this and the redraw
+    // must not bring a finished building down again.
+    finish(site) {
+      const orders=collapseHistory.get(Split);
+      if(orders) collapseHistory.set(Split,orders.filter(order=>order.index!==site.index));
+      loosened.delete(site.index);
+      chores.push(()=>this.restore(site));
+    },
+    restore(site) {
+      const {index}=site;
+      // A cracked building only needs its cracks painted out: no new shadows,
+      // and nobody's walk is interrupted.
+      if(site.style==="repair" && !remains(index).length && !scene.objectFaces(index).some(f=>scene.pieces.has(f.index))) {
+        Demolition.rebuild(Split,index);
+        queueRepaint(objectRect(index)); flushRepaints(); queueProgress();
+        return;
+      }
+      const faces=removeRemains(remains(index));
+      for(const f of scene.objectFaces(index)) {
+        if(scene.pieces.has(f.index)) faces.push(measure(f));
+        scene.pieces.delete(f.index);
+      }
+      if(!faces.length) faces.push(...scene.objectFaces(index).map(measure));
+      Demolition.rebuild(Split,index);
+      retile(site.o);
+      raiseHulls(index);
+      brokenHydrants.delete(index);
+      redrawSite(faces);
+      queueProgress();
+    }
+  };
+  // Buildings cracked but still standing are sheeted and repaired.
+  function findCracks() {
+    const state=Demolition.stateOf(Split);
+    for(const index of state.cracked.keys()) {
+      const info=Demolition.infoOf(state,index);
+      if(info.status==="standing" && info.level>=2 && !Construction.sites.has(index) && !info.bays?.list.some(b=>b.fallen) &&
+        !["tree","prop","light","sink","topple","bastion"].includes(info.kind)) addSite(index,"repair");
+    }
+  }
+  function stepConstruction(dt) {
+    if(area!==Split || !scene || !emergencyOpen()) return;
+    if((crackScan-=dt)<=0) { crackScan=6; findCracks(); }
+    Construction.step(dt,siteHooks);
+    stepRubble(dt);
+    stepChores();
+  }
+  // The scenery of a site or a tall heap needs a picture of its own size.
+  function siteGrid(actor) {
+    if(actor.grid) return actor.grid;
+    const {r,h}=actor.extent, cellX=2.65, cellY=3.05, [u,v]=project(actor.x,actor.y,0);
+    let x0=0,y0=0,x1=0,y1=0;
+    for(const x of [-r,r]) for(const y of [-r,r]) for(const z of [0,h]) {
+      const [px,py]=project(actor.x+x,actor.y+y,z);
+      x0=Math.min(x0,px-u); x1=Math.max(x1,px-u); y0=Math.min(y0,py-v); y1=Math.max(y1,py-v);
+    }
+    const columns=Math.ceil((x1-x0)/cellX)+2, rows=Math.ceil((y1-y0)/cellY)+2;
+    return actor.grid={columns,rows,cellX,cellY,anchorX:cellX-x0,anchorY:cellY-y0};
+  }
+
   // A sunk hull no longer blocks the water it lay on, except under the stub
   // that still stands out of it. Restart puts the hulls back (restoreHulls).
   const freedHulls=[];
@@ -1109,7 +1627,7 @@
     if(!stadium && !tower && !building) return;
     const name=stadium?"Stadion Poljud":o.type==="dalmatiaTower"?"Dalmatia Tower"
       :o.type==="westgateTower"?"A Westgate Tower":tower?"A high-rise":"A building";
-    const headline=stadium?"Poljud Is Down":tower?`${name} Comes Down`:null;
+    const headline=stadium?"Poljud Is Down":tower?`${name==="A high-rise"?"A High-Rise":name} Comes Down`:null;
     const site=area.roomAt(o.x+o.w/2,o.y+o.d/2)?.name ?? area.regionName;
     NewsDesk.record(area,{index,source,name,headline,x:o.x+o.w/2,y:o.y+o.d/2,
       z:stadium?2.5:1.25,span:Math.max(16,(o.w+o.d)*.83),
@@ -1120,14 +1638,14 @@
     const editions=NewsDesk.flush(area,newsPhoto);
     if(!editions.length) return;
     if(editions.some(edition=>edition.response)) AirPatrol.dispatch(area);
-    newsDesk.refresh();
+    newsDesk.announce(editions);
   }
   // Restart: put every damaged area back as it was baked. The loaded area is
   // redrawn now; others when they are next loaded.
   function restoreScene() {
     if (!scene?.restorePending) return;
     scene.restorePending=false;
-    scene.pieces.clear(); scene.extras.length=0; scene.dirty=false;
+    scene.pieces.clear(); scene.extras.length=0; scene.dirty=false; clearing.clear(); chores.length=0;
     scene.shadows?.clear();
     still.trim(0);
     terrainPages.clear();
@@ -1260,18 +1778,26 @@
   const thrower=()=>car.occupied ? car : player;
   // On a phone the whole reach is wider than the screen, so an armed throw
   // steps the view back until the circle fits. The player's zoom is untouched.
+  // The yard takes the view while the hero works the crane, while she is
+  // launched, and while the hero stands in the yard to watch a repair or the
+  // crew building a replacement.
+  function yardFocus() {
+    if(works.operating || works.phase==="launching") return true;
+    const watching=!ship.afloat && !car.occupied && !AirResponse.piloted && player.x>=19 && player.x<64 && player.y>=-119 && player.y<-93;
+    return watching && (Boolean(works.repair) || works.autopilot && !works.launched);
+  }
   function viewZoomNow() {
     let view=explorerView()?explorerCameraZoom():zoom;
     if(heliCrashView) {
       const fit=viewport.height*.73/(viewport.base*(heliCrashView.height+4)*rise);
-      return Math.max(.29,Math.min(view,fit));
+      return Math.max(minimumZoom,Math.min(view,fit));
     }
     if(AirResponse.piloted && !AirResponse.current().settled) view=Math.min(view,.86);
     if(tntArmed && phoneZoom.matches) {
       const reach=throwRange*viewport.base;
       view=Math.min(view,(viewport.width*.5-10)/reach,viewport.height*.36/(reach*slope));
     }
-    if(area===Split && (works.operating || works.phase==="launching")) view=Math.min(view,phoneZoom.matches?.4:.65);
+    if(area===Split && yardFocus()) view=Math.min(view,phoneZoom.matches?.4:.65);
     const padFocus=orbitalFraming();
     if(padFocus) {
       const fit=Math.min(viewport.width*.86/(viewport.base*12),viewport.height*.72/(viewport.base*13));
@@ -1288,7 +1814,7 @@
       view+= (Math.min(view,wide)-view)*ease*ease*(3-2*ease);
     }
     const held=journey.framing(view);
-    if(held) return held.zoom;
+    if(held) return Math.max(minimumZoom,held.zoom);
     return Math.max(minimumZoom,view);
   }
   // The reach of an armed throw, drawn on the ground round the thrower.
@@ -1570,9 +2096,12 @@
   function stepLiner(dt) {
     const gone=liner.step(dt,{
       boom:(x,y,z)=>{ blastEffect(x,y,1.5,z); Sailing.waves.ring(area===Split?area:Split,x,y,{rx:1,speed:3,life:3,crests:2,foam:1,strength:1}); },
-      ripple:(x,y,r)=>Sailing.waves.ring(Split,x,y,{rx:r,ry:r*.5,speed:3,life:5,crests:3,foam:2,strength:1.1})
+      ripple:(x,y,r)=>Sailing.waves.ring(Split,x,y,{rx:r,ry:r*.5,speed:3,life:5,crests:3,foam:2,strength:1.1}),
+      // She does not come up under anybody.
+      clear:()=>!liner.covers(player.x,player.y) && !liner.covers(ship.x,ship.y)
     });
-    if (gone!=="gone") return;
+    Construction.salvage(liner.state.rising?[22,70].map(u=>({x:Liner.X+u,y:Liner.Y+Liner.BEAM+7})):null);
+    if (gone!=="gone" && gone!=="afloat") return;
     liner.stamp(Split); voyage.refresh(Liner.X,Liner.Y); mapCache=null; mapStamp=-Infinity;
     Sailing.waves.slick(Split,Liner.X+Liner.LENGTH/2,Liner.Y+Liner.BEAM/2,24,6,2);
   }
@@ -1699,6 +2228,7 @@
   }
   let vehicleHitUntil=0;
   function wreckVehicle(vehicle) {
+    queueProgress();
     blastEffect(vehicle.x,vehicle.y,1.18);
     // Spilled fuel burns under the engine, along the body.
     const nose=vehicle.length*.3;
@@ -2028,7 +2558,7 @@
         if (heat>1.2 && Math.random()<.6) put(groups[at],between(-1.6,1.6),between(1.2,2.4),heat*between(.45,.7));
         at+=Math.floor(between(4,13));
       }
-      callOut({x,y,level:3,wide:Math.max(o.w,o.d)/2,spots,engines:8,
+      callOut({x,y,level:3,wide:Math.max(o.w,o.d)/2,spots,engines:4,
         fuel:(a,b)=>groups.some(g=>Math.hypot(g.x-a,g.y-b)<3.2)});
       return;
     }
@@ -2047,7 +2577,7 @@
       const spots=[{...seat,z:.8,heat:2.1,delay:fall*.7,reach}];
       const more=Math.floor(between(2,5));
       for (let i=0;i<more;i++) spots.push({...loose(),z:.8,heat:between(.7,1.6),delay:fall*between(.8,1.6),reach});
-      callOut({x,y,level:3,wide:Math.max(o.w,o.d)/2,spots,engines:Math.min(5,spots.length+1),fuel});
+      callOut({x,y,level:3,wide:Math.max(o.w,o.d)/2,spots,engines:Math.min(3,Math.ceil(spots.length/2)),fuel});
       return;
     }
     // A house: the fire starts by the charge and may catch the far end later.
@@ -2072,16 +2602,27 @@
       Canadair.step(dt,area,{calm:motionPreference.matches,avoid:seaTraffic,hold:Boolean(flight),heightOf:objectHeight});
     }
     const onFoot=!car.occupied && !ship.afloat && !flight && !AirResponse.piloted;
+    // The clean-up vehicles are as solid as any other, to each other too.
     const burn=Emergency.step(dt,area,onFoot?player:null,motionPreference.matches,
-      {vehicles:area===Split?[...traffic.vehicles,...drive.vehicles]:[],eye:player,wildfires:emergencyOpen(),visible:onScreen});
+      {vehicles:area===Split?[...traffic.vehicles,...drive.vehicles,...Construction.vehicles.filter(v=>v.state!=="parked")]:[],
+        eye:player,wildfires:emergencyOpen(),visible:onScreen,signals:area===Split?traffic.signals:[]});
     if (burn && battle.hp>0) fight.hurtPlayer(burn,"tnt");
   }
   // Traffic lights stand on the kerb, off the tile grid. The 4×4 snaps one
   // off its base if it hits it at pace; it falls away from the car and the
-  // light stops working. A felled signal stays down until Restart.
+  // light stops working until it is stood up again.
   function breakSignals(dt) {
     for (const signal of traffic.signals) {
-      if (signal.broken) { signal.tilt=Math.min(1.5,(signal.tilt ?? 0)+dt*3.2); continue; }
+      if (signal.broken) {
+        // Some while later it is stood up again.
+        signal.down=(signal.down ?? 0)+dt;
+        if(signal.down<45 || (car.occupied && Traffic.bodyDistanceSquared(car,signal)<9)) signal.tilt=Math.min(1.5,(signal.tilt ?? 0)+dt*3.2);
+        else if((signal.tilt-=dt*.7)<=0) {
+          Object.assign(signal,{broken:false,tilt:0,down:0});
+          Demolition.puff(area,signal.x,signal.y,.2,6,[210,210,200]);
+        }
+        continue;
+      }
       if (!car.occupied || Math.abs(car.speed)<(car.tank?.3:2.2) || Traffic.bodyDistanceSquared(car,signal)>(car.tank?.5*.5:.3*.3)) continue;
       const dx=signal.x-car.x, dy=signal.y-car.y, d=Math.hypot(dx,dy) || 1;
       Object.assign(signal,{broken:true,tilt:0,fallX:dx/d,fallY:dy/d});
@@ -2116,6 +2657,19 @@
       Demolition.vehicleSmoke(area,vehicle);
     }
   }
+  function replaceWreckedVehicles(now) {
+    const obstacles=[...traffic.vehicles,...drive.vehicles,...Emergency.units,...Construction.vehicles];
+    const nearbyPlayer=area===Split && !ship.afloat && !AirResponse.piloted?player:null;
+    for(const vehicle of obstacles) {
+      if(!vehicle.wrecked) continue;
+      const fleet=vehicle.drivable?drive:vehicle.unit?Emergency:traffic;
+      if(!fleet.replace(vehicle,now,obstacles,nearbyPlayer)) continue;
+      if(vehicle===tank) Bunker.reset(bunker);
+      if(vehicle.drivable) markCars();
+      lastDraw=mapStamp=-Infinity;
+      queueProgress();
+    }
+  }
   function stepDemolition(dt) {
     Demolition.calm=motionPreference.matches;
     const {detonated,finished:landed}=Demolition.step(dt,area,chargeStrikes);
@@ -2143,7 +2697,7 @@
     Sailing.waves.step(dt);
     if (area!==Split) return;
     voyage.drift(dt);
-    voyage.locals.step(dt,onScreen);
+    voyage.locals.step(dt,onScreen,simulation);
     if (ship.afloat && !ship.sink && !ship.attack) Sailing.waves.wake(area,ship,dt,wakeSize(ship));
     if (ship.afloat && ship.sink && !ship.rung) {
       ship.rung=true;
@@ -2495,6 +3049,7 @@
   // the crater blocks are redrawn under the void. No falling buildings: a
   // hundred collapses in three seconds is what made this stutter.
   function hideTargets() {
+    Construction.abort(index=>Demolition.release(Split,index),new Set(hole.targets.map(t=>t.index)));
     const s=Demolition.stateOf(Split), changed=[];
     for (const target of hole.targets) {
       if(Demolition.infoOf(s,target.index).status!=="standing") continue;
@@ -2511,7 +3066,7 @@
   function consume(order) {
     const s=Demolition.stateOf(Split), info=Demolition.infoOf(s,order.index);
     if (info.status!=="standing") return;
-    BlackHole.burst(hole,order,order.kind==="none"?1:3);
+    if(!restoringProgress) BlackHole.burst(hole,order,order.kind==="none"?1:3);
     if (info.kind==="none" || info.kind==="landmark") return;
     info.status="ruined"; s.ruined.add(order.index);
     const o=area.objects[order.index];
@@ -2560,9 +3115,9 @@
         }
         repaintCrater(true);
         craterFires();
-        NewsDesk.alien([saucerPhoto,newsPhoto({...c,span:41,caption:"The crater left on Marjan after the shockwave."})].filter(Boolean));
+        const extra=NewsDesk.alien([saucerPhoto,newsPhoto({...c,span:41,caption:"The crater left on Marjan after the shockwave."})].filter(Boolean));
         saucerPhoto=null;
-        newsDesk.refresh();
+        newsDesk.announce([extra]);
         holeShake(28);
         mapStamp=-Infinity;
         break;
@@ -2693,6 +3248,15 @@
     hovered=null;
   }
 
+  function scoutPoint(point) {
+    if(flight || rift || reveal || orbitalSequence || journey.holding()) return;
+    setCameraLocked(false);
+    camera.x=point.x; camera.y=point.y;
+    hovered=null;
+    if(expandedMap) setMapExpanded(false);
+    canvas.focus({preventScroll:true});
+  }
+
   let viewRise=0, riseArea=null;
   function follow() {
     const flying=flight?.animate && !flight.swapped;
@@ -2710,9 +3274,11 @@
       const look=area===Split && !motionPreference.matches ? BlackHole.look(hole) : null;
       if (look) { camera.x+=(look.x-camera.x)*look.k; camera.y+=(look.y-camera.y)*look.k; }
       // At the crane and during a launch the view leaves the hero.
-      if (area===Split && (works.operating || works.phase==="launching")) {
-        const launch=works.phase==="launching", c=works.crane;
-        const tx=launch ? works.ship.x-3 : (c.x+Works.berth.x)/2-2.5, ty=launch ? works.ship.y+1 : (c.y-117)/2-2.5;
+      if (area===Split && yardFocus()) {
+        const launch=works.phase==="launching", c=works.crane, mend=works.repair?.pose;
+        // A repair is watched from the quay: the ship, the crane and the hook in one view.
+        const tx=mend ? mend.ship.x-1.5+((mend.hook?.x ?? mend.ship.x)-mend.ship.x)*.25 : launch ? works.ship.x-3 : (c.x+Works.berth.x)/2-2.5;
+        const ty=mend ? mend.ship.y+3.5+((mend.hook?.y ?? mend.ship.y)-mend.ship.y)*.2 : launch ? works.ship.y+1 : (c.y-117)/2-2.5;
         craneView.x+=(tx-craneView.x)*.07; craneView.y+=(ty-craneView.y)*.07;
         camera.x=craneView.x; camera.y=craneView.y;
       } else {
@@ -2819,6 +3385,18 @@
   // never step back up in this session, so the picture does not flicker
   // between sharpnesses. Screens at 1× are never touched.
   let renderDensity=Infinity;
+  // The free camera can show a whole district. One pixel per CSS pixel
+  // keeps the large ground copies cheap without changing world coordinates.
+  function fitCanvas() {
+    viewport.scouting=area===Split && !camera.locked && !flight && !reveal && !rift && !orbitalSequence &&
+      viewport.scale*unit/viewport.base<=.405;
+    const dpr=viewport.scouting ? Math.min(1,viewport.density) : viewport.density;
+    if(viewport.dpr===dpr) return;
+    viewport.dpr=dpr;
+    canvas.width=Math.round(viewport.width*dpr);
+    canvas.height=Math.round(viewport.height*dpr);
+    paintGaps.length=0;
+  }
   const paintGaps=[];
   function watchFrameRate(stamp,previous) {
     const gap=stamp-previous;
@@ -2838,12 +3416,11 @@
     if (!width || !height) return;
     zoom=Math.max(zoom,minimumZoom);
     updateCameraZoom();
-    const dpr = Math.min(window.devicePixelRatio || 1,2,renderDensity);
     const base = Math.min(76, Math.max(31, Math.min(width/(width<750 ? 9.6 : 18),height/10.9)));
-    viewport = {width,height,dpr,base,scale:base*(explorerView()?explorerCameraZoom():zoom)/unit};
+    const density=Math.min(window.devicePixelRatio || 1,2,renderDensity);
+    viewport = {width,height,density,base,scale:base*(explorerView()?explorerCameraZoom():zoom)/unit};
     mapStamp=-Infinity;
-    canvas.width = Math.round(width*dpr);
-    canvas.height = Math.round(height*dpr);
+    fitCanvas();
     follow();
     sizeMap();
     lastDraw = -Infinity;
@@ -2883,22 +3460,84 @@
     }
   }
 
+  // These actors already own a separate bitmap. Replay its exact crop and
+  // outline while the pose and the scenery hiding it are both unchanged.
+  // The bridges boats pass under (trogir.js places them across open water).
+  const bridgeDecks=Split.objects.filter(o=>/Bridge$/.test(o.type));
+  let parkedPictures=new WeakMap();
+  function parkedPose(actor,now) {
+    if(layers.length || actor.hurt || actor.impact || actor.impactTime>0 || actor.sink || actor.aground || actor.lights || actor.occupied) return null;
+    const helicopter=actor.response && (actor.state==="parked" || actor.state==="grounded");
+    const stopped=actor.vehicle && !actor.tank && !actor.unit && !actor.drivable && !actor.roadSpeed && !actor.wrecked;
+    const moored=actor.maritime && !actor.afloat && !actor.attack &&
+      (actor.cruise || actor.marina || actor===voyage.boat || actor.local && actor.state==="moored");
+    if(!helicopter && !stopped && !moored) return null;
+    // At wide zoom the bobbing of a moored boat moves a fraction of a
+    // pixel. Sample that pose at 15 Hz, keeping the camera at full rate.
+    if(moored && viewport.scale*unit/viewport.base>.405) return null;
+    const phase=moored ? Math.floor(now*15) : 0;
+    return [phase,actor.x,actor.y,actor.z,actor.angle,actor.pitch,actor.bank,actor.condition,
+      actor.paint,actor.state,motionPreference.matches].join();
+  }
+
+  // Cache a distant actor's local pose, before occlusion. It still moves,
+  // sorts, and passes behind scenery at the camera's full frame rate.
+  const ambientPoses=new WeakMap();
+  function drawAmbient(pose,pixels,grid,ox,oy,footDepth,small) {
+    // When scouting, each cell covers about one pixel. Draw its shaded
+    // ink directly instead of expanding it into a 6 by 8 letter first.
+    if(small && !pixels.preview) {
+      const sheet=document.createElement("canvas");
+      sheet.width=grid.columns; sheet.height=grid.rows;
+      const brush=sheet.getContext("2d",{willReadFrequently:true});
+      const image=brush.createImageData(sheet.width,sheet.height);
+      pixels.preview={sheet,brush,image};
+    }
+    const rgba=small && pixels.preview.image.data;
+    if(small) rgba.fill(0);
+    else pixels.glyphs.fill(0);
+    const shift=footDepth-pose.footDepth;
+    for(let j=0;j<pose.count;j++) {
+      const i=pose.indices[j];
+      const u=ox+(i%grid.columns+.5)*grid.cellX;
+      const v=oy+(Math.floor(i/grid.columns)+.5)*grid.cellY;
+      const scenery=sceneDepth(Math.floor(u/world.cellX),Math.floor(v/world.cellY));
+      if(Math.max(scenery,yardView.craneDepth(u,v))>pose.depth[j]+shift+.14) continue;
+      const ink=pose.ink[j];
+      if(small) {
+        rgba[i*4]=ink>>>24;
+        rgba[i*4+1]=ink>>>16&255;
+        rgba[i*4+2]=ink>>>8&255;
+        rgba[i*4+3]=255;
+      } else {
+        pixels.glyphs[i]=ink&255;
+        pixels.colors[i]=ink>>>8;
+      }
+    }
+    if(small) {
+      const {brush,image,sheet}=pixels.preview;
+      brush.putImageData(image,0,0);
+      ctx.drawImage(sheet,ox,oy,grid.columns*grid.cellX,grid.rows*grid.cellY);
+    } else paintFigure(ctx,grid,pixels,ox,oy,undefined,true,false);
+  }
+
   // Compare fine actor glyphs with scenery at the same projected position.
+  let redrawsAt=-1, redraws=0;
   function drawActor(actor, now, cementElapsed) {
     const isPlayer = actor === player;
     const isProjectile = Boolean(actor.type);
     const crane=actor===area.crane;
-    const scenery=crane || actor.orbitalRocket || actor.orbitalPad || actor.local || actor.bunker || actor.aircraft || actor.tram || actor.signal || actor.shoal || actor.cementPart || actor.cementMachine;
-    const grid=actor.orbitalPad || actor.orbitalRocket ? orbitalGrid : actor.summoned ? catGrid : actor.bunker ? bunkerGrid : actor.tank ? tankGrid : actor.tram ? tramGrid : actor.canadair ? canadairGrid : actor.response ? responseGrid : actor.aircraft ? planeGrid : crane || actor.cruise || actor.cementMachine ? cruiseGrid : actor.vehicle ? trafficGrid :
-      actor.maritime ? (actor.attack?octopusGrid:shipGrid) : actor.large ? monumentGrid : hero;
-    if(!actorBuffers.has(grid)) actorBuffers.set(grid,buffer(grid));
-    const pixels=actorBuffers.get(grid);
+    // A crew's machines, one alone or several standing close and drawn as one.
+    const machine=Boolean(actor.vehicle || actor.works);
+    const scenery=crane || actor.orbitalRocket || actor.orbitalPad || actor.local || actor.bunker || actor.aircraft || actor.tram || actor.signal || actor.shoal || actor.cementPart || actor.cementMachine || actor.build && !actor.works;
+    const grid=actor.extent ? siteGrid(actor) : actor.orbitalPad || actor.orbitalRocket ? orbitalGrid : actor.summoned ? catGrid : actor.bunker ? bunkerGrid : actor.tank ? tankGrid : actor.tram ? tramGrid : actor.canadair ? canadairGrid : actor.response ? responseGrid : actor.aircraft ? planeGrid : crane || actor.cruise || actor.cementMachine ? cruiseGrid : actor.vehicle ? trafficGrid :
+      actor.maritime ? (actor.attack?octopusGrid:shipGrid) : actor.kind==="sphinx" ? sphinxGrid : actor.large ? monumentGrid : hero;
     // Figures stand on top of heaped earth (a fallen half of Gripe, a breach).
-    const afoot=!scenery && !actor.aircraft && !actor.vehicle && !actor.maritime;
+    const afoot=!scenery && !actor.aircraft && !machine && !actor.maritime;
     const lift=actor.summoned ? actor.lift : !afoot ? 0 : isPlayer || actor.hp!==undefined || actor.type==="pickup" || actor.citizen ?
       groundAt(area,actor.x,actor.y)+(isPlayer?beamLift():0) : floorAt(area,actor.x,actor.y);
-    const [footX,footY] = project(actor.x,actor.y,scenery ? actor.z ?? 0 : lift);
-    const anchorX = grid.columns*grid.cellX/2, anchorY = grid.rows*grid.cellY*((actor.orbitalPad || actor.orbitalRocket) ? .84 : scenery || actor.maritime || actor.vehicle ? .56 : .82);
+    const [footX,footY,footDepth] = project(actor.x,actor.y,scenery ? actor.z ?? 0 : lift);
+    const anchorX = grid.anchorX ?? grid.columns*grid.cellX/2, anchorY = grid.anchorY ?? grid.rows*grid.cellY*((actor.orbitalPad || actor.orbitalRocket) ? .84 : scenery || actor.maritime || actor.vehicle ? .56 : .82);
     const statue=actor.statue ?? (actor.kind==="grgur" || actor.kind==="sphinx" ? actor.kind : null);
     const waking=Boolean(statue) && !actor.dormant, k=viewport.dpr*viewport.scale;
     const parked=actor.vehicle && actor.drivable && !actor.tank && !actor.unit && !actor.occupied &&
@@ -2909,17 +3548,53 @@
     const poseKey=actor.orbitalPad?[salvage.orbital.phase,demolitionStats.repaints].join():actor.signal?[actor.color,actor.broken,actor.tilt,demolitionStats.repaints].join():
       parked?[actor.x,actor.y,actor.angle,actor.finish?.paint ?? actor.paint,actor.finish?.wheels,demolitionStats.repaints].join():
       idlePlane?[actor.x,actor.y,actor.angle,actor.doors,actor.probe,Math.sin(now*9)>.2,motionPreference.matches,demolitionStats.repaints].join():null;
-    const kept=(waking || fixed) && keptFigures.get(actor);
+    // Scaffolding and cranes are big and slow: redrawn a few times a second.
+    const building=Boolean(actor.build && !actor.works);
+    const kept=(waking || fixed || building) && keptFigures.get(actor);
+    if(redrawsAt!==time) { redrawsAt=time; redraws=0; }
     const figureRate=statue==="grgur" && actor.pace>.05?18:12;
-    if(kept && kept.k===k && (fixed?kept.poseKey===poseKey:time-kept.time<1/figureRate && time>=kept.time)) {
+    if(kept && kept.k===k && (fixed?kept.poseKey===poseKey:time>=kept.time && (time-kept.time<1/(actor.live?30:building?(grid.columns*grid.rows>60000?8:12):figureRate) ||
+        // Only so many site pictures a frame, but none waits long for its turn.
+        building && !actor.live && redraws>=3 && time-kept.time<.5))) {
       const ox=footX-anchorX, oy=footY-anchorY;
       if(kept.glyphs) paintedActors.push({actor,ox,oy,grid,glyphs:kept.glyphs});
       copyKept(kept.image,ox,oy,k);
       return;
     }
+    if(building) redraws++;
+    const ox=footX-anchorX, oy=footY-anchorY;
+    const parkedKey=parkedPose(actor,now);
+    const picture=parkedPictures.get(actor);
+    if(picture && picture.key===parkedKey) {
+      if(picture.glyphs) paintedActors.push({actor,ox,oy,grid,glyphs:picture.glyphs});
+      ctx.fillStyle="#08121c";
+      for(const rect of picture.outline) ctx.fillRect(...rect);
+      drawFigureCrop(ctx,picture,grid,ox,oy);
+      return;
+    }
+    if(picture) parkedPictures.delete(actor);
+    let pixels=actorBuffers.get(grid);
+    if(!pixels) {
+      const size=grid.columns*grid.rows;
+      pixels={glyphs:new Uint8Array(size),colors:new Uint32Array(size),
+        clip:{c0:0,r0:0,c1:grid.columns-1,r1:grid.rows-1}};
+      actorBuffers.set(grid,pixels);
+    }
+    const small=viewport.scouting;
+    const trafficPose=small && actor.routeIndex!==undefined &&
+      actor.roadSpeed>0 && !actor.wrecked && !actor.lights && !actor.impactTime && !actor.hurt;
+    const rate=trafficPose ? 12 : area===Split && actor.citizen ? simulation.poseRate(actor,viewport.scale*unit/viewport.base) : 0;
+    const phase=Math.floor(now*rate+(trafficPose ? actor.routeIndex : actor.n ?? actor.id ?? 0)*.618);
+    let ambient=rate && ambientPoses.get(actor);
+    if(ambient && ambient.phase===phase && ambient.rate===rate && ambient.calm===motionPreference.matches &&
+        (trafficPose ? Math.abs(actor.angle-ambient.angle)<.04 && Math.hypot(ox-ambient.ox,oy-ambient.oy)<unit :
+          Math.hypot(ox-ambient.ox,oy-ambient.oy)<unit*.15)) {
+      drawAmbient(ambient,pixels,grid,ox,oy,footDepth,small);
+      return;
+    }
     function localProject(x,y,z) {
       const [px,py,depth] = project(x,y,z+lift);
-      const collapse=scenery || isPlayer || isProjectile || actor.vehicle || actor.hp ? 0 : 1-actor.fall/.46;
+      const collapse=scenery || isPlayer || isProjectile || machine || actor.hp ? 0 : 1-actor.fall/.46 || 0;
       return [px-footX+anchorX+(footY-py)*collapse*.24,
         (py-footY)*(1-collapse*.92)+anchorY,depth];
     }
@@ -2936,12 +3611,11 @@
       plane=[];
       RegionalArt.plane(plane,actor.x,actor.y,actor.angle,actor.z,actor.pitch||0);
     }
-    const model = plane || (actor.salvageNpc ? MarketArt.sign(actor,now) : actor.summoned ? PulaLife.actorModel(actor) : actor.cementPart ? Cementara.partModel(actor) :
+    const model = plane || (actor.build ? Construction.model(actor,now,motionPreference.matches) : actor.salvageNpc ? MarketArt.sign(actor,now) : actor.summoned ? PulaLife.actorModel(actor) : actor.cementPart ? Cementara.partModel(actor) :
       actor.cementMachine ? Cementara.machineModel(cement.installed,cementElapsed) :
-      actor.tram ? area.tramModel(actor) : crane ? Dalmatia.craneJib(actor,now) : actor.signal ? Traffic.signalModel(actor) : actor.unit ? Emergency.model(actor,now) : actor.vehicle ? Traffic.model(actor,now,motionPreference.matches) : actor.shoal ? Sailing.shoalModel(actor) : actor.maritime ? Sailing.boatModel(actor,now,motionPreference.matches) : isPlayer ? World.avatar(player,now,path.length>0,pose) :
+      actor.tram ? area.tramModel(actor) : crane ? Dalmatia.craneJib(actor,now) : actor.signal ? Traffic.signalModel(actor) : actor.unit ? Emergency.model(actor,now) : actor.vehicle ? Traffic.model(actor,now,motionPreference.matches) : actor.shoal ? Sailing.shoalModel(actor) : actor.maritime ? Sailing.underDecks(Sailing.boatModel(actor,now,motionPreference.matches),actor,area===Split?bridgeDecks:[]) : isPlayer ? World.avatar(player,now,path.length>0,pose) :
       isProjectile ? (actor.prop ? Demolition.model(actor,now) : area.projectileModel(actor)) :
       statue ? (statue==="grgur"?Grgur:Sphinx).model(actor,now,motionPreference.matches) : actor.citizen ? area.actorModel(actor,now) : area.enemyModel(actor,now));
-    const ox = footX-anchorX, oy = footY-anchorY;
     const vehicleSurface=actor.tram ? tramSurfaces[actor.id] : actor.vehicle ? actor : null;
     // A resting monument has a fixed pose, position and scenery depth.
     const resting=actor.dormant && restingFigures.get(model);
@@ -2950,27 +3624,44 @@
       ctx.drawImage(resting.image,ox,oy,grid.columns*grid.cellX,grid.rows*grid.cellY);
       return;
     }
-    pixels.depth.fill(-Infinity);
-    pixels.glyphs.fill(0);
-    raster(pixels,model,grid,localProject);
+    rasterFaces(model,grid,localProject,pixels.clip);
+    const {face,depth}=region;
+    if(rate) {
+      if(!ambient) {
+        const size=grid.columns*grid.rows;
+        ambient={indices:new Uint16Array(size),depth:new Float32Array(size),ink:new Uint32Array(size)};
+        ambientPoses.set(actor,ambient);
+      }
+      Object.assign(ambient,{phase,rate,ox,oy,footDepth,angle:actor.angle,calm:motionPreference.matches,count:0});
+      for(let i=0;i<pixels.glyphs.length;i++) {
+        if(face[i]<0) continue;
+        const j=ambient.count++;
+        ambient.indices[j]=i;
+        ambient.depth[j]=depth[i];
+        ambient.ink[j]=shade(region.x[i],region.y[i],region.z[i],model[face[i]]);
+      }
+      drawAmbient(ambient,pixels,grid,ox,oy,footDepth,small);
+      return;
+    }
     let hiddenEdge=null;
-    // Patrol jets use an arcade flyover layer and stay visible through scenery.
-    if(!actor.patrol) for (let i=0;i<pixels.glyphs.length;i++) {
-      if (!pixels.glyphs[i]) continue;
-      const col=Math.floor((ox+(i%grid.columns+.5)*grid.cellX)/world.cellX);
-      const row=Math.floor((oy+(Math.floor(i/grid.columns)+.5)*grid.cellY)/world.cellY);
-      const u=ox+(i%grid.columns+.5)*grid.cellX, v=oy+(Math.floor(i/grid.columns)+.5)*grid.cellY;
-      const sceneryDepth=Math.max(sceneDepth(col,row),yardView.craneDepth(u,v));
-      if (sceneryDepth<=pixels.depth[i]+.14) continue;
-      // The open shaft: the ground baked over it is not really there.
-      if (actor.bunker && Bunker.isOpen(bunker) && overHole(col,row)) continue;
-      pixels.glyphs[i]=0;
-      if (!isPlayer) continue;
-      // Depth retains the complete pose after hidden glyphs leave the pick mask.
+    pixels.glyphs.fill(0);
+    for(let i=0;i<pixels.glyphs.length;i++) {
+      if(face[i]<0) continue;
       const x=i%grid.columns, y=Math.floor(i/grid.columns);
+      const u=ox+(x+.5)*grid.cellX, v=oy+(y+.5)*grid.cellY;
+      const col=Math.floor(u/world.cellX), row=Math.floor(v/world.cellY);
+      // Flyovers ignore scenery. The open bunker removes the ground over its shaft.
+      if(actor.patrol || Math.max(sceneDepth(col,row),yardView.craneDepth(u,v))<=depth[i]+.14 ||
+          actor.bunker && Bunker.isOpen(bunker) && overHole(col,row)) {
+        const packed=shade(region.x[i],region.y[i],region.z[i],model[face[i]]);
+        pixels.glyphs[i]=packed&255;
+        pixels.colors[i]=packed>>>8;
+        continue;
+      }
+      if(!isPlayer) continue;
+      // Use the complete silhouette, including neighbours hidden by scenery.
       if (x===0 || x===grid.columns-1 || y===0 || y===grid.rows-1 ||
-          pixels.depth[i-1]===-Infinity || pixels.depth[i+1]===-Infinity ||
-          pixels.depth[i-grid.columns]===-Infinity || pixels.depth[i+grid.columns]===-Infinity) {
+          face[i-1]<0 || face[i+1]<0 || face[i-grid.columns]<0 || face[i+grid.columns]<0) {
         hiddenEdge ??= new Path2D();
         hiddenEdge.rect(ox+x*grid.cellX,oy+y*grid.cellY,grid.cellX,grid.cellY);
       }
@@ -2983,7 +3674,8 @@
       ctx.restore();
     }
     let glyphs=null;
-    if (!scenery && !isProjectile && (!actor.vehicle || (actor.drivable && !actor.wrecked))) {
+    if (!scenery && !isProjectile && (isPlayer || actor.dormant || actor.hp || actor.salvageNpc || actor.drivable) &&
+        (!actor.vehicle || (actor.drivable && !actor.wrecked))) {
       glyphs=pixels.glyphs.slice();
       paintedActors.push({actor,ox,oy,grid,glyphs});
       if (actor.dormant) {
@@ -2998,13 +3690,15 @@
         return;
       }
     }
-    if(waking || fixed) {
+    if(waking || fixed || building) {
       const image=kept?.image ?? document.createElement("canvas");
       const width=Math.ceil(grid.columns*grid.cellX*k), height=Math.ceil(grid.rows*grid.cellY*k);
       if(image.width!==width || image.height!==height) { image.width=width; image.height=height; }
       const g=image.getContext("2d",{willReadFrequently:true});
       g.setTransform(1,0,0,1,0,0); g.clearRect(0,0,width,height); g.setTransform(k,0,0,k,0,0);
-      paintFigure(g,grid,pixels,0,0,undefined,true);
+      // Scaffolding, fences and cranes are fine lines: a dark edge round each
+      // would turn them into a black cage over the building.
+      paintFigure(g,grid,pixels,0,0,undefined,true,!building);
       keptFigures.set(actor,{image,k,time,glyphs,poseKey});
       copyKept(image,ox,oy,k);
       return;
@@ -3015,8 +3709,10 @@
     // the frame, even when two actors use the same glyph grid.
     const surface=actor.patrol?patrolSurfaces[actor.id]:
       actor.aircraft || actor.maritime || grid===cruiseGrid?actor:vehicleSurface ?? grid;
-    paintFigure(ctx,grid,pixels,ox,oy,flashInk,scenery || actor.large || actor.maritime || actor.vehicle || actor.citizen,
-      !scenery && !vehicleSurface && !actor.sink && !actor.citizen,surface);
+    const save=parkedKey===null ? null : {key:parkedKey,glyphs,outline:[]};
+    paintFigure(ctx,grid,pixels,ox,oy,flashInk,scenery || actor.large || actor.maritime || machine || actor.citizen,
+      !scenery && !vehicleSurface && !actor.sink && !actor.citizen,surface,save);
+    if(save?.sheet) parkedPictures.set(actor,save);
   }
 
   // Compose the fine ASCII body into one small bitmap per actor. Letters are
@@ -3026,15 +3722,21 @@
   letterCanvas.width=stampW; letterCanvas.height=stampH;
   const letterBrush=letterCanvas.getContext("2d",{willReadFrequently:true});
   textStyle(letterBrush,stampW*1.59);
-  const letters=new Map(), stamps={figure:new Map(),sculpture:new Map(),terrain:new Map()};
+  // A miss replaces a single stamp. Keep its storage for the next colour
+  // instead of discarding thousands of hot glyphs when a cache fills up.
+  function stampCache(bits) {
+    return {shift:32-bits,keys:new Uint32Array(1<<bits),slots:new Array(1<<bits)};
+  }
+  const letters=new Map(), stamps={figure:stampCache(13),sculpture:stampCache(13),terrain:stampCache(15)};
   const figureLayers=new WeakMap();
   const tramSurfaces=[{},{}];
   const patrolSurfaces=[{},{}];
 
   function glyphStamp(glyph,ink,kind) {
-    const key=ink*256+glyph, cache=stamps[kind];
-    let stamp=cache.get(key);
-    if (stamp) return stamp;
+    const key=(ink<<8|glyph)>>>0, cache=stamps[kind];
+    const slot=Math.imul(key,0x9e3779b1)>>>cache.shift;
+    let stamp=cache.slots[slot];
+    if(stamp && cache.keys[slot]===key) return stamp.words;
     let mask=letters.get(glyph);
     if (!mask) {
       letterBrush.clearRect(0,0,stampW,stampH);
@@ -3044,27 +3746,36 @@
     }
     const terrain=kind==="terrain", sculpture=kind==="sculpture";
     const paper=sculpture?.86:.66, letter=sculpture?1.20:1.40;
-    const rgba=new Uint8ClampedArray(mask.length);
+    if(!stamp) {
+      const bytes=new Uint8ClampedArray(mask.length);
+      for(let i=3;i<bytes.length;i+=4) bytes[i]=255;
+      stamp=cache.slots[slot]={bytes,words:new Uint32Array(bytes.buffer)};
+    }
+    const rgba=stamp.bytes;
     for (let channel=0;channel<3;channel++) {
       const value=ink>>(16-channel*8)&255;
       const dark=terrain ? value*area.paperTone[channel]+area.paperTone[channel+3] : value*paper;
       const bright=terrain ? value : Math.min(255,value*letter+12);
       for (let i=0;i<rgba.length;i+=4) rgba[i+channel]=dark+(bright-dark)*mask[i+3]/255;
     }
-    for (let i=3;i<rgba.length;i+=4) rgba[i]=255;
-    stamp=new Uint32Array(rgba.buffer);
-    if (cache.size>=(kind==="terrain"?32768:8192)) cache.clear();
-    cache.set(key,stamp);
-    return stamp;
+    cache.keys[slot]=key;
+    return stamp.words;
   }
 
   function copyStamp(rgba,dest,stride,stamp) {
-    for (let sy=0;sy<stampH;sy++,dest+=stride) {
-      for (let sx=0;sx<stampW;sx++) rgba[dest+sx]=stamp[sy*stampW+sx];
+    // The six pixels of one font row, copied as packed RGBA words.
+    for(let i=0;i<stampW*stampH;i+=stampW,dest+=stride) {
+      rgba[dest]=stamp[i]; rgba[dest+1]=stamp[i+1]; rgba[dest+2]=stamp[i+2];
+      rgba[dest+3]=stamp[i+3]; rgba[dest+4]=stamp[i+4]; rgba[dest+5]=stamp[i+5];
     }
   }
 
-  function paintFigure(target,grid,pixels,ox,oy,flashInk,sculpture=false,outline=true,surface=grid) {
+  function drawFigureCrop(target,{sheet,left,top,w,h},grid,ox,oy) {
+    target.drawImage(sheet,left*stampW,top*stampH,w*stampW,h*stampH,
+      ox+left*grid.cellX,oy+top*grid.cellY,w*grid.cellX,h*grid.cellY);
+  }
+
+  function paintFigure(target,grid,pixels,ox,oy,flashInk,sculpture=false,outline=true,surface=grid,save=null) {
     let layer=figureLayers.get(surface);
     if (!layer || layer.sheet.width!==grid.columns*stampW || layer.sheet.height!==grid.rows*stampH) {
       const sheet=document.createElement("canvas");
@@ -3084,8 +3795,12 @@
         const i=row*grid.columns+col, glyph=col<grid.columns && pixels.glyphs[i];
         if (!glyph) {
           if (runStart>=0) {
-            if(outline) target.fillRect(ox+(runStart-1)*grid.cellX,oy+(row-1)*grid.cellY,
-              (col-runStart+2)*grid.cellX,3*grid.cellY);
+            if(outline) {
+              const x=ox+(runStart-1)*grid.cellX, y=oy+(row-1)*grid.cellY;
+              const w=(col-runStart+2)*grid.cellX, h=3*grid.cellY;
+              target.fillRect(x,y,w,h);
+              if(save) save.outline.push([x,y,w,h]);
+            }
             left=Math.min(left,runStart); right=Math.max(right,col);
             top=Math.min(top,row); bottom=row+1;
             runStart=-1;
@@ -3106,8 +3821,9 @@
     }
     const w=right-left, h=bottom-top;
     brush.putImageData(image,0,0,left*stampW,top*stampH,w*stampW,h*stampH);
-    target.drawImage(sheet,left*stampW,top*stampH,w*stampW,h*stampH,
-      ox+left*grid.cellX,oy+top*grid.cellY,w*grid.cellX,h*grid.cellY);
+    const crop={sheet,left,top,w,h};
+    if(save) Object.assign(save,crop);
+    drawFigureCrop(target,crop,grid,ox,oy);
   }
 
   // The wardrobe can frame the head, full figure or studio stage.
@@ -3273,7 +3989,7 @@
   function bossPortrait(canvas,enemy) {
     const grid=monumentGrid, pixels=buffer(grid);
     const pose={...enemy,x:0,y:0,angle:-.62,leave:1,wind:null,release:0,pounce:null,charge:null,
-      dormant:false,awakening:0,rise:1,phase:"hunt",stun:0,hurt:0,pace:0};
+      dormant:false,awakening:0,rise:1,phase:"hunt",stun:0,hurt:0,pace:0,home:null,hazards:[]};
     const model=area.enemyModel(pose,1.3);
     const flat=(x,y,z)=>{const forward=x*axisY+y*axisX;return [x*axisX-y*axisY,forward*slope-z*rise,forward*rise+z*slope];};
     let minU=Infinity,maxU=-Infinity,minV=Infinity,maxV=-Infinity;
@@ -3447,7 +4163,8 @@
       if (!e.hp || !onScreen(e)) continue;
       if (e===battle.target && !(e.boss && e.inert)) circle(e.x,e.y,e.boss?e.hitRadius:.73,0xffa177,"+");
       if (e.stun>0) sign(e.x,e.y,2.05,"*",0xffce7e);
-      if (!e.wind) continue;
+      // The statues draw their own warnings (statue-fx.js).
+      if (!e.wind || e.wind.own) continue;
       const progress=1-e.wind.left/e.wind.duration;
       const attack=e.wind.attack ?? area.encounter.kinds[e.kind].attack;
       if (attack==="slam" || attack==="stomp") {
@@ -3632,6 +4349,17 @@
       const [x,y]=project(depot.x,depot.y,1.45);
       plate("supply","TNT · refill",x,y);
     }
+    if(area===Split && liner.state.rising) {
+      const [x,y]=project(Liner.X+Liner.LENGTH/2,Liner.Y+Liner.BEAM/2,16);
+      plate("name","Salvaging "+Math.round(100-liner.state.sinking/24*100)+"%",x,y);
+    }
+    // What the builders are up to.
+    // Only the nearest few, so that a busy street is not papered with them.
+    if(area===Split) for(const sign of Construction.labels().filter(s=>onScreenAt(s.x,s.y,4))
+        .sort((a,b)=>Math.hypot(a.x-player.x,a.y-player.y)-Math.hypot(b.x-player.x,b.y-player.y)).slice(0,3)) {
+      const [x,y]=project(sign.x,sign.y,sign.z);
+      plate("name",sign.text,x,y);
+    }
     if(area===Split && Cementara.inYard(player) && cementStanding()) {
       for(const part of cement.looseParts()) {
         if(!onScreen(part)) continue;
@@ -3713,6 +4441,7 @@
 
   function paint(bare=false) {
     if(orbitalSequence?.shot?.space===1) { paintOrbitalOverlay(); return; }
+    fitCanvas();
     const view=groundView();
     prepareGround(view);
     paintedActors.length = 0;
@@ -3810,9 +4539,16 @@
     yardView.clearCraneDepth();
     if(yardShown) look.cranePose=works.wreck?Math.min(3.2,works.wreck.age).toFixed(2):
       [works.crane.x,works.crane.y,works.crane.z].map(v=>Math.round(v*16)).join(",");
+    const explorerShown=area===Split && voyage.great.launched && onScreenAt(voyage.great.x,voyage.great.y,16);
+    // In for repairs she lies under the gantry, so the crane, its hook and the
+    // plate on it are drawn over her, as over a hull being built; nothing of the
+    // crane is cut out of her picture, so its moving does not repaint her.
+    const underCrane=explorerShown && Boolean(works.repair);
+    const paintExplorer=()=>yardView.atSea(ctx,voyage.great,underCrane?{...look,cranePose:"",nearLand:false}:look,
+      boat=>Sailing.boatModel(boat,animationTime,motionPreference.matches));
+    if (underCrane) paintExplorer();
     if (yardShown) { yardView.hull(ctx,works,look); yardView.ground(ctx,works,look); yardView.crane(ctx,works,look); }
-    if (area===Split && voyage.great.launched && onScreenAt(voyage.great.x,voyage.great.y,16))
-      yardView.atSea(ctx,voyage.great,look,boat=>Sailing.boatModel(boat,animationTime,motionPreference.matches));
+    if (explorerShown && !underCrane) paintExplorer();
     if(yardShown && explorerAtYard()) yardView.gangway(ctx,motionPreference.matches,animationTime);
     if(reveal && area===Split) realmGloom();
     if(bare && reveal) return;
@@ -3829,8 +4565,9 @@
     actors.push(...patrolJets);
     if(area===Auction && onScreen(Auction.mirko)) actors.push(Auction.mirko);
     if(area===Split) {
-      for(const vehicle of roadObstacles()) if(onScreen(vehicle) && !vehicle.stowed) actors.push(vehicle);
+      for(const vehicle of roadObstacles()) if(!vehicle.works && !vehicle.stowed && onScreen(vehicle)) actors.push(vehicle);
       for(const signal of traffic.signals) if(onScreen(signal)) actors.push(signal);
+      for(const work of Construction.actors()) if(onScreenAt(work.x,work.y,work.extent.r+6)) actors.push(work);
       if(onScreenAt(launchPad.x,launchPad.y,14)) actors.push(launchPad);
       if(orbitalSequence?.kind==="launch") actors.push(launchVehicle);
       if(onScreen(mate)) actors.push(mate);
@@ -3858,7 +4595,14 @@
     if (monsterHere() && onScreenAt(duel.state.x,duel.state.y,14)) actors.push(colossusActor);
     if (area===Split) {
       if(reveal && !motionPreference.matches) actors.push(...Boss.art.runners(reveal.pack,reveal.t));
-      else for (const thing of [...SplitLife.actors(time,motionPreference.matches),...TrogirLife.actors(time,motionPreference.matches)]) if (onScreen(thing)) actors.push(thing);
+      else {
+        const bounds=Simulation.view(viewport,unit,unproject);
+        for(const life of [SplitLife,TrogirLife]) {
+          for(const actor of life.actors(time,motionPreference.matches,bounds)) {
+            if(onScreen(actor)) actors.push(actor);
+          }
+        }
+      }
     }
     if (area===Pula) {
       for (const walker of PulaLife.walk(motionPreference.matches?0:time)) if (onScreen(walker)) actors.push(walker);
@@ -3888,6 +4632,9 @@
       ctx.restore();
     }
     actors.sort((a,b)=>((a.sx??a.x)-(b.sx??b.x))*axisY+((a.sy??a.y)-(b.sy??b.y))*axisX);
+    // The statues' marks lie under the figures, their light and dust over them.
+    const statues=battle.enemies.filter(e=>(e.kind==="grgur" || e.kind==="sphinx") && !e.inert);
+    for (const statue of statues) StatueFx.ground(ctx,{project},statue);
     // The bunker lies in the ground: everything on it is drawn over it.
     if (area===Split && onScreenAt(bunkerSite.x,bunkerSite.y,4)) drawActor(bunkerSite,animationTime,cementElapsed);
     for (const actor of actors) {
@@ -3902,6 +4649,7 @@
       }
       else drawActor(actor,animationTime,cementElapsed);
     }
+    for (const statue of statues) StatueFx.air(ctx,{project},statue,animationTime,motionPreference.matches);
     if(orbitalSequence?.kind==="build" && !orbitalSequence.calm) assemblySparks(orbitalSequence.t);
     if (monsterHere() || area===RomanSplit) {
       const hero=actors.indexOf(player), giant=actors.indexOf(colossusActor);
@@ -4266,6 +5014,7 @@
     const pinColor=site=>activityType(site)==="danger"?"#ff9a86":activityType(site)?"#ffd187":"#725748";
     if (area===Split) {
       // Where something is burning, and who is on the way.
+      for (const unit of Construction.vehicles) if (unit.state!=="parked") diamond(unit,"#ffc43d",2.6);
       for (const unit of Emergency.units) if (unit.state!=="parked" && !unit.wrecked) diamond(unit,unit.vehicle==="fire"?"#ff8d6a":"#7fb8ff",2.6);
       for (const unit of AirResponse.aircraft) if (unit.state!=="parked" && unit.state!=="disabled")
         diamond(unit,"#b1e5ff",3);
@@ -4463,17 +5212,17 @@
       const left=car.tank?"Fire":battle.items.tnt>0?battle.items.tnt:0, off=car.tank?(car.reload>0 || finished || expandedMap):!left || battle.cooldown.tnt>0 || finished || expandedMap;
       if(driveTnt.disabled!==off) driveTnt.disabled=off;
       if(driveTntCount.textContent!==String(left)) driveTntCount.textContent=String(left);
-      const chargeLabel=car.tank?"Fire the main gun (T or right-click)":`Throw TNT from the ${car.name}, ${left} left`;
+      const chargeLabel=car.tank?"Fire the main gun (T)":`Throw TNT from the ${car.name}, ${left} left`;
       if(driveTnt.getAttribute("aria-label")!==chargeLabel) driveTnt.setAttribute("aria-label",chargeLabel);
     }
     helm.hidden=!riding || flyingHrt;
     const hideSkills=riding || works.operating;
     if(skillbar.hidden!==hideSkills) {
       skillbar.hidden=hideSkills;
-      canvas.title=flyingHrt?"Fly with WASD or arrows. R climbs, C descends. Land and press F to get out.":car.occupied?(car.tank?"Drive with WASD or arrows or click open ground. Right-click or T fires the gun. Press F to climb out.":"Click open ground or drive with WASD or arrows. Press F to park."):ship.afloat?"Tap or click to steer":"Select the ground to walk or a foe to attack";
+      canvas.title=flyingHrt?"Fly with WASD or arrows. R climbs, C descends. Land and press F to get out.":car.occupied?(car.tank?"Right-click or use WASD to drive. T fires the gun. F gets out.":"Right-click or use WASD to drive. F parks."):ship.afloat?"Right-click or tap to steer":"Right-click to walk or attack. Left-click to move the camera.";
       if(flyingHrt) canvas.setAttribute("aria-label",canvas.title);
       else if(car.occupied) canvas.setAttribute("aria-label",canvas.title);
-      else if(ship.afloat) canvas.setAttribute("aria-label","Sail the Adriatic. Tap or click to steer. Press F to board, dock or go ashore when an action appears.");
+      else if(ship.afloat) canvas.setAttribute("aria-label","Sail the Adriatic. Right-click or tap to steer. Press F to board, dock or go ashore when an action appears.");
       else labelWalkingCanvas();
     }
     if(ship.afloat) {
@@ -4486,16 +5235,17 @@
         ship.aground?(ship.aground.pulling?"Working her off the shoal…":"Stuck fast · steer away from the shore"):
         goal?Math.ceil(Sailing.distance(ship,goal))+" tiles to your mark":
         ship.cruise?(nearby?"Berth within reach":"Select a shore to find a berth"):
-        transfer?"Cruise ship alongside":nearby?"Shore within reach":"Tap or click to steer";
+        transfer?"Cruise ship alongside":nearby?"Shore within reach":"Right-click or tap to steer";
       if(helmHeading.textContent!==title) helmHeading.textContent=title;
-      const courseText=ship.sink || ship.attack ? hint : "Hull "+ship.hull+"% · "+hint;
+      const courseText=ship.sink || ship.attack ? hint : "Hull "+Math.ceil(ship.hull)+"% · "+hint;
       if(helmCourse.textContent!==courseText) helmCourse.textContent=courseText;
       const rotation="rotate("+degrees+"deg)";
       if(needle.style.transform!==rotation) needle.style.transform=rotation;
     }
+    updateHullWarning();
     if(car.occupied) {
       helmHeading.textContent=car.tank?"In the tank":"At the wheel";
-      helmCourse.textContent=car.tank?"WASD to drive · right-click or T fires":"Click open ground · WASD or arrows";
+      helmCourse.textContent=car.tank?"WASD to drive · T fires":"Right-click to drive · WASD or arrows";
       needle.style.transform="rotate("+(car.angle*180/Math.PI+90)+"deg)";
     }
     const enterable=inSplit && !ship.afloat && drive.nearby(player);
@@ -4505,7 +5255,7 @@
     if(boatAction.hidden!==hideBoatAction) boatAction.hidden=hideBoatAction;
     const atLiner=linerAction();
     const action=atLiner==="board"?"Board the liner":atLiner==="leave"?"Back to your boat":car.occupied?"Park and get out":enterable?"Drive "+enterable.name:
-      ship.afloat && ship.cruise?(nearby && !nearby.land?"Return to small boat":"Dock cruise ship"):(transfer || cruiseBoardable)?"Board cruise ship":ship.afloat?"Go ashore":boardable?.great?(explorerAtYard()?"Board via gangway":"Board the explorer"):boardable?.marina?"Board "+boardable.title:"Board ship";
+      ship.afloat && ship.cruise?(nearby && !nearby.land?"Return to small boat":"Dock cruise ship"):(transfer || cruiseBoardable)?"Board cruise ship":ship.afloat?(ship.great?"Dock and go ashore":"Go ashore"):boardable?.great?(explorerAtYard()?"Board via gangway":"Board the explorer"):boardable?.marina?"Board "+boardable.title:"Board ship";
     if(boatAction.textContent!==action)boatAction.textContent=action;
     boatAction.title=action+" (F)";
     const dealer=nearDealer(), hideMarket=!dealer;
@@ -4581,7 +5331,7 @@
       ? (AirResponse.current().settled?"Hold Climb, then drag the stick to fly.":"Drag to fly, slide to Climb or Descend. Release to hover.")
       : (AirResponse.current().settled?"R to climb. F to get out.":"WASD or arrows to fly. R to climb, C to descend. Green ring: clear to land.")):"";
     const bunkerNote=inSplit && !flight && battle.hp>0 ? (car.occupied && car.tank ? (tankWarn>0?"Fighter jets scrambled! Three strike runs: one hit and you are dead. Keep moving.":
-      tankHint>0?"Right-click or T fires the main gun.":tankKills%HUNT?`Destroyed ${tankKills%HUNT} of ${HUNT}: then the jets come.`:"") :
+      tankHint>0?"T or Fire shoots the main gun.":tankKills%HUNT?`Destroyed ${tankKills%HUNT} of ${HUNT}: then the jets come.`:"") :
       !riding ? Bunker.note(bunker,Math.hypot(player.x-Bunker.console.x,player.y-Bunker.console.y)) : "") : "";
     const riftLine=riftNote && time<riftNote.until ? riftNote.text : "";
     // Only one message shows at a time: the first of these that has words.
@@ -4594,8 +5344,8 @@
       [ship.attack?"Something’s got hold of the keel.":"","danger","Danger"],
       [storm?"Broken mast ahead. Give the wreck a wide berth.":"","warn","Storm"],
       [ship.afloat && ship.aground ? (ship.aground.pulling?"Full astern… hold on while she slides off.":"Aground in the shallows! Tap or steer back towards open water."):"","warn","Aground"],
-      [teleportArmed?"Tap where to land. Zoom out or open the map for farther.":"","aim","Teleport"],
-      [tntArmed?(phoneZoom.matches?"Tap inside the circle to throw. Tap the TNT button again to cancel.":"Click where it should land. Press T again to cancel."):"","aim","TNT"],
+      [teleportArmed?"Right-click or tap where to land. Zoom out or open the map for farther.":"","aim","Teleport"],
+      [tntArmed?(phoneZoom.matches?"Tap inside the circle to throw. Tap the TNT button again to cancel.":"Click where it should land, left or right. Press T again to cancel."):"","aim","TNT"],
       [defeated?area.encounter.kinds[defeated.kind].name+" defeated.":"","win","Victory"],
       [holeNote,"danger","Telegrin"],
       [wish,"quest","Request"]
@@ -4615,6 +5365,9 @@
   }
 
   function reset() {
+    collapseHistory.clear();
+    checkpoint=ashore=null;
+    checkpointDue=0;
     mapCenter=null;
     mapScale=defaultChartScale;
     // The crater and the black hole go first, so the redraw below is the old Marjan.
@@ -4637,6 +5390,8 @@
     Demolition.reset();
     Pula.restoreTiles(); SplitLife.settle(); TrogirLife.settle(); scenery.forget(Pula); staleScenery=null;
     Emergency.reset();
+    Construction.reset();
+    simulation.reset();
     AirResponse.reset(); brokenHydrants.clear();
     Canadair.reset();
     heliCrashView=null;
@@ -4648,7 +5403,7 @@
     Bunker.reset(bunker); shells.length=0; tankKills=0; tankWarn=0;
     traffic.reset();
     leaveCrane(); works.reset(); yardView.reset();
-    clearOrbitalSequence(); salvageUI.reset(); orbitalUI.reset(); marketUI.close(); salvage=freshSalvage(); explorerZoom=null;
+    clearOrbitalSequence(); salvageUI.reset(); orbitalUI.reset(); marketUI.close(); salvage=freshSalvage(); explorerZoom=null; hullBand=0;
     voyage.reset();ship=voyage.active;boarding=false;sailAfterBoard=null;walkAfterLanding=null;
     liner.reset();
     cancelRift();
@@ -4664,6 +5419,7 @@
     restoreScene();
     liner.stamp(Split); voyage.refresh(Liner.X,Liner.Y); mapCache=null;
     drive.forgetTiles();
+    queueProgress();
   }
 
   function move(dt) {
@@ -4704,7 +5460,7 @@
       mapCenter=null;
       mapScale=defaultChartScale;
       document.querySelector("#map-title").textContent=area.mapName;
-      minimap.setAttribute("aria-label",area.mapName+". Select a point to travel.");
+      minimap.setAttribute("aria-label",area.mapName+". Left-click to move the camera and right-click to travel.");
       labelWalkingCanvas();
     }
     fight.enterArea(area,area.encounter);
@@ -4733,7 +5489,7 @@
 
   function labelWalkingCanvas() {
     canvas.setAttribute("aria-label",area.mapName.replace(/ map$/,"")+
-      ". Select the ground to walk. Q attacks, W teleports, E fires a beam, and T throws TNT.");
+      ". Right-click or tap the ground to walk. Left-click to move the camera. Q attacks, W teleports, E fires a beam, and T throws TNT.");
   }
 
   // Doors into the two interiors, from either side. A cracked or fallen building stays shut.
@@ -4916,30 +5672,9 @@
   // The view that keeps him whole while the hero is near, until the player zooms.
   let vista=0, vistaOn=true;
 
-  // Pula, whole again: a new fight begins in an unbroken city.
-  function rebuildPula() {
-    const saved=bakedAreas.get(Pula);
-    const marked=Demolition.damaged(Pula) || saved?.scene.dirty || saved?.scene.extras.length;
-    Demolition.clear(Pula);
-    Pula.restoreTiles();
-    scenery.forget(Pula);
-    staleScenery=null;
-    if(marked) {
-      bakedAreas.delete(Pula);
-      if(area===Pula) { still=null; loadWorld(); layers.length=0; }
-    }
-  }
   function freshRealm() {
     bout.reset(); journey.reset();
-    rebuildPula();
-    const saved=bakedAreas.get(RomanSplit);
-    const marked=Demolition.damaged(RomanSplit) || saved?.scene.dirty || saved?.scene.extras.length;
-    Demolition.clear(RomanSplit);
-    RomanSplit.restoreTiles(); RomanSplit.block([]);
-    if(marked) {
-      bakedAreas.delete(RomanSplit);
-      if(area===RomanSplit) { still=null; loadWorld(); layers.length=0; }
-    }
+    RomanSplit.block([]);
     blasts.length=0; battle.shots=[];
     reveal=null; risen=false; colossusLayer=colossusNext=null;
     duel.reset(); duelTiles="";
@@ -5799,11 +6534,54 @@
     setMapExpanded(false);
     stage.inert=true; controls.inert=true;
     const cause=ship.attack?"octopus":battle.fatalHit;
+    if(car.occupied && car.wrecked) car.occupied=false;
+    if(ship.afloat && (ship.attack || ship.sink)) {
+      voyage.abandon();
+      ship=voyage.active;
+      checkpoint=ashore;
+    }
     complete.dataset.cause=cause || "street";
     // However you died, the card says the same thing: Dead.
     complete.hidden=false;
     completeNews.hidden=!NewsDesk.issues.length;
     replay.focus();
+    queueProgress();
+  }
+
+  function respawn() {
+    if(!finished) return;
+    const aboard=area===Split && ship.afloat;
+    if(aboard) Object.assign(ship,{course:[],moving:false,direct:false,speed:0});
+    if(car.occupied) Object.assign(car,{occupied:false,route:[],speed:0,bump:null});
+    if(AirResponse.piloted && !AirResponse.leave(stepDown)) AirResponse.destroy();
+    if(works.operating) leaveCrane();
+    if(salvage.phase!=="deck") {
+      Object.assign(salvage,{phase:"deck",age:0,site:null,dive:null});
+      salvageUI.reset();
+    }
+    if(hole.dead) { hole.dead=false; hole.absorbed=false; }
+    heliCrashView=null;
+    vehicleDeathAt=Infinity;
+    vehicleHitUntil=time+1.5;
+    if(flight) finishFlight();
+    cancelOrders();
+    const inArena=area===Pula && journey.state.mode==="fight";
+    const savedArea=ashore && saveAreas[ashore.area];
+    const validShore=savedArea && (!inArena || savedArea===Pula) && walkable(savedArea,ashore.point);
+    const destination=aboard?Split:validShore?savedArea:area;
+    const start=inArena?PulaPlan.arena.heroStart:destination.start;
+    const point=aboard?pointOf(ship):validShore?ashore.point:pointOf(start);
+    const previousZoom=zoom;
+    Object.assign(battle,{hp:100,fatalHit:null,hurt:0,quiet:0,blink:1.5,intro:null});
+    finished=false;
+    complete.hidden=true;
+    stage.inert=false;
+    controls.inert=false;
+    enterArea(destination,point);
+    zoom=previousZoom;
+    updateCameraZoom();
+    recordCheckpoint();
+    queueProgress();
   }
 
   function useAbility(id) {
@@ -5842,6 +6620,10 @@
   let lastPaintAt=null;
   function tick(stamp) {
     const frameStarted=performance.now();
+    if(stamp>=nextVehicleCheck) {
+      nextVehicleCheck=stamp+1000;
+      replaceWreckedVehicles(Date.now());
+    }
     // Keep the key cinematic on time even when a busy frame exceeds 50 ms.
     const dt = lastTime ? Math.min(reveal ? .2 : orbitalSequence ? .12 : .05, (stamp - lastTime) / 1000) : 0;
     lastTime = stamp;
@@ -5851,7 +6633,15 @@
       requestAnimationFrame(tick);
       return;
     }
+    if(simHeld) {
+      if(viewport && stamp-lastDraw>=frameInterval) { viewport.scale=viewport.base*viewZoomNow()/unit; follow(); paint(); lastDraw=stamp; }
+      requestAnimationFrame(tick); return;
+    }
     time += dt;
+    if(time>=checkpointDue) {
+      checkpointDue=time+2;
+      recordCheckpoint();
+    }
     if (marker && time - marker.time > (marker.blocked ? .45 : 2.4)) marker = null;
     const diving=salvage.phase!=="deck";
     if(diving) {
@@ -5888,6 +6678,14 @@
           if (ship.sink) battle.fatalHit="sunk";
           battle.hp=0;
         }
+        // The explorer does not take her captain down with her: the crew get
+        // them into a boat and ashore while she goes under.
+        if(ship===voyage.great && ship.sink && ship.afloat) {
+          sinkingBoatEffects(ship);
+          Sailing.waves.ring(area,ship.x,ship.y,{rx:3,ry:1.4,speed:2,life:6,crests:3,foam:2.2,strength:1.2,delay:.3});
+          shakeAt(ship.x,ship.y,8);
+          abandonShip();
+        }
         if(ship===voyage.great) {
           salvage.boarded=true;
           const count=salvage.found.size;
@@ -5905,12 +6703,7 @@
           const next=walkAfterLanding;walkAfterLanding=null;moveTo(next);
         }
       } else if(car.occupied && battle.hp>0) {
-        const held=new Set(driveInputs.values());
-        for (const button of driveButtons) button.classList.toggle("held",held.has(button.dataset.drive));
-        const touch=driveStick.id!==null || [...driveInputs.keys()].some(key=>key.startsWith("touch:"));
-        const throttle=Number(held.has("gas"))-Number(held.has("reverse"));
-        const steer=Number(held.has("right"))-Number(held.has("left"));
-        drive.step(dt,player,throttle || driveStick.throttle,steer || driveStick.steer,roadObstacles(),touch);
+        stepDriving(dt);
       } else if (battle.hp>0) pursue(dt);
       if(car.occupied && car.bump) { handleCrash(car.bump); car.bump=null; }
       if (area===Split) stepTank(dt);
@@ -5923,6 +6716,7 @@
       stepWater(dt);
       if (area===Split) stepLiner(dt);
       stepEmergency(dt);
+      stepConstruction(dt);
       stepBlackHole(dt);
       if(area!==Split || !hole.started || hole.phase==="after") {
         const target=car.occupied?car:player;
@@ -5936,7 +6730,7 @@
         if (!impactStillFalling && (time>=vehicleDeathAt || vehicleDeathAt===Infinity)) endRun();
       } else {
         if(!ship.afloat && !car.occupied && !AirResponse.piloted) move(dt);
-        const hit=area===Split && traffic.step(dt,walkingFrom,player,[...drive.vehicles,...Emergency.units]);
+        const hit=area===Split && traffic.step(dt,walkingFrom,player,[...drive.vehicles,...Emergency.units,...Construction.vehicles],simulation);
         if (area===Split) for (const impact of traffic.impacts) handleCrash(impact);
         if(hit && battle.hp>0) {
           // Being clipped by a vehicle hurts but is not fatal on its own; a short
@@ -6027,6 +6821,15 @@
     walkAfterLanding=null;
     marker=null;mapStamp=-Infinity;return true;
   }
+  function berthExplorer(at) {
+    if(ship!==voyage.great || salvage.phase!=="deck" || area!==Split) return false;
+    if(Split.tile(Math.floor(at.x),Math.floor(at.y))==="~") return false;
+    // With no berth to make for she stays where she is, rather than ram the shore.
+    const ok=voyage.berthNear(at);
+    walkAfterLanding=null; mapStamp=-Infinity; marker=ok?null:{...at,time,blocked:true};
+    Salvage.tell(salvage,ok?"Making for the nearest berth.":"No clear course to a berth there. Right-click the water to steer.");
+    return true;
+  }
   function goAshore(preferred=null) {
     if(!voyage.land(player,preferred)) return false;
     ship=voyage.active;
@@ -6114,8 +6917,19 @@
   }
   // The one thing F does here, if anything: it depends where the hero stands.
   function worksChoice() {
-    if(!onFoot() || works.operating || works.wreck || works.sink) return null;
-    if(Math.hypot(player.x-Works.booth.x,player.y-Works.booth.y)<2.2) {
+    if(!onFoot() || works.operating) return null;
+    const atBooth=Math.hypot(player.x-Works.booth.x,player.y-Works.booth.y)<2.2, great=voyage.great;
+    if(atBooth) {
+      // A lost explorer is bought again here, a broken one mended, a repair hurried along.
+      if(works.launched && great.launched && great.sink)
+        return {label:`Rebuy the explorer · €${MarketUI.num(Market.rebuildPrice)}`,run:()=>salvageUI.openCatalogue("rebuild")};
+      if(works.repair) return {label:"Hurry the repairs along",run:()=>works.skipRepair()};
+      const quote=works.launched && explorerAtYard()?repairQuote():null;
+      if(quote) return {label:quote.free?`Patch the hull to ${quote.to}% · free`:
+        `Repair the hull${quote.full?"":` to ${quote.to}%`} · €${MarketUI.num(quote.cost)}`,run:startRepair};
+    }
+    if(works.wreck || works.sink) return null;
+    if(atBooth) {
       if(works.phase==="quiet") return {label:"Open explorer catalogue",run:()=>salvageUI.openCatalogue()};
       if(["making","rolling","ready","carried","setting","welding"].includes(works.phase))
         return {label:"Take the crane",run:takeCrane};
@@ -6133,29 +6947,175 @@
     choice.run(); updateHud();
     return true;
   }
+  // ---------------------------------------------------------------------------
+  // The explorer's hull: armour from the catalogue, the marks she shows, a repair
+  // in the berth, and what happens when she is lost.
+  // What the hull reads now: during a repair it climbs plate by plate.
+  function shownHull() {
+    const great=voyage.great, r=works.repair;
+    if(!r?.pose) return great.hull;
+    const k=r.pose.phase==="tow" || r.pose.phase==="moor"?0:r.pose.seated/r.plates;
+    return r.from+(r.to-r.from)*(r.pose.paint===1 || r.pose.phase==="back"?1:k*.92);
+  }
+  function stepExplorer(dt) {
+    const great=voyage.great;
+    great.armour=Market.value(salvage,"armour")/100;
+    for(const site of Salvage.tick(salvage,dt)) if(salvage.found.has(site)) {
+      Salvage.tell(salvage,"Fresh returns at "+site.name+": the swell has turned the sand over.");
+      mapStamp=-Infinity;
+    }
+    if(works.repaired) {
+      const done=works.repaired;
+      works.repaired=null;
+      Object.assign(great,Works.anchorage,{hull:done.to,repairing:false,shownHull:null,patches:null,angle:Math.PI/2,port:Sailing.greatPort,afloat:false,impact:0});
+      hullBand=0; mapStamp=-Infinity;
+      Salvage.tell(salvage,`Hull ${Math.round(done.to)}% · ${done.to>=100?"good as new":"patched"}. Board her from the gangway.`);
+      queueProgress();
+    }
+    const r=works.repair;
+    if(r?.pose) {
+      const pose=r.pose, seated=pose.seated;
+      Object.assign(great,{x:pose.ship.x,y:pose.ship.y,angle:Math.PI/2,repairing:true,afloat:false,moving:pose.phase==="tow" || pose.phase==="back"});
+      great.shownHull=shownHull();
+      const levels=Works.scarLevels(r.from).map((level,k)=>k<seated?0:level);
+      great.scars=levels.some(Boolean)?levels:null;
+      const sweep=pose.paint===null?-99:pose.paint*14-7;
+      // Bare steel until the spray bar has passed a plate, then the hull's colour
+      // (two states, so that her picture is redrawn twice a plate, not every frame).
+      great.patches=pose.paint===1 && pose.phase!=="paint"?null:Array.from({length:seated},(_,k)=>({k,
+        paint:sweep>Works.scarSpots[k][0]+.7?1:0}));
+      if(great.patches && !great.patches.length) great.patches=null;
+    } else if(great.launched && !great.sink) {
+      const levels=Works.scarLevels(great.hull);
+      great.scars=levels.some(Boolean)?levels:null;
+    } else great.scars=null;
+    // Lost with all her fittings. Škver can build another.
+    if(great.launched && great.sink && !great.lostHandled) {
+      great.lostHandled=true;
+      salvage.upgrades={}; salvage.lost=(salvage.lost ?? 0)+1;
+      if(salvage.phase!=="deck") Object.assign(salvage,{phase:"deck",site:null,dive:null,age:0});
+      great.scars=null; great.patches=null; hullBand=0;
+      Salvage.tell(salvage,`Your explorer is on the bottom, and her fittings with her. Škver will build another for €${MarketUI.num(Market.rebuildPrice)}.`);
+      salvage.noticeTime=7;
+      mapStamp=-Infinity; queueProgress();
+    }
+    // Warnings as the hull drops past each mark, aboard or not.
+    if(great.launched && !great.sink && !great.repairing) {
+      const band=great.hull<=hullCritical?2:great.hull<=hullWarn?1:0;
+      if(band>hullBand) {
+        Salvage.tell(salvage,band===2?`Hull ${Math.ceil(great.hull)}% · she is going down. Make for Škver now.`:
+          `Hull ${Math.ceil(great.hull)}% · taking on water. Škver can repair her.`);
+        if(ship===great && ship.afloat) shakeAt(great.x,great.y,4);
+      }
+      hullBand=band;
+    }
+  }
   function stepWorks(dt) {
     if(works.wreck && works.operating) leaveCrane();
     if(works.operating && (!onFoot() || battle.hp<=0 || Math.hypot(player.x-Works.booth.x,player.y-Works.booth.y)>3)) leaveCrane();
-    if(works.phase==="making" && !hallStands()) works.t=0;
+    // A replacement is built by the yard's own crew, hall or no hall.
+    if(works.phase==="making" && !hallStands() && !works.autopilot) works.t=0;
     const held=new Set(craneHeld.values()), on=name=>held.has(name)?1:0;
     const bound=v=>Math.max(-1,Math.min(1,v));
     works.step(dt,{x:bound(on("east")-on("west")+craneStick.x),y:bound(on("south")-on("north")+craneStick.y)});
     if(stage.classList.contains("craning") && !works.operating) leaveCrane();
     const great=voyage.great;
     if(works.launched && !great.launched) {
-      Object.assign(great,Works.anchorage,{launched:true,port:Sailing.greatPort,angle:Math.PI/2,design:works.design,outfit:works.outfit});
+      Object.assign(great,Works.anchorage,{launched:true,port:Sailing.greatPort,angle:Math.PI/2,design:works.design,outfit:works.outfit,
+        hull:100,sink:0,scuttled:false,lostHandled:false,repairing:false,shownHull:null,scars:null,patches:null,impact:0,aground:null,attack:0,course:[],moving:false});
       mapStamp=-Infinity;
     }
+    stepExplorer(dt);
+  }
+  // The gauge at the helm, and the warning plaque once she is holed: at 40% it
+  // asks for the yard, at 15% it pulses red round the screen.
+  function updateHullWarning() {
+    const great=voyage.great, aboard=ship===great && great.afloat && !great.sink && area===Split && salvage.phase==="deck";
+    const hull=Math.ceil(great.hull), level=hull<=hullCritical?"critical":hull<=hullWarn?"warn":"";
+    if(helmHull.hidden===aboard) helmHull.hidden=!aboard;
+    if(aboard) {
+      if(helmHull.dataset.level!==level) helmHull.dataset.level=level;
+      if(helmHull.style.getPropertyValue("--hull")!==hull+"%") helmHull.style.setProperty("--hull",hull+"%");
+    }
+    const show=aboard && Boolean(level) && !finished && !expandedMap && !flight;
+    if(hullWarning.hidden===show) hullWarning.hidden=!show;
+    const pulse=show && level==="critical";
+    if(hullVignette.hidden===pulse) hullVignette.hidden=!pulse;
+    if(!show) return;
+    if(hullWarning.dataset.level!==level) hullWarning.dataset.level=level;
+    const quote=Market.repairQuote(great.hull,salvage.euros);
+    const yardText=quote?.free?"Škver will patch her for free.":quote?`Škver can mend her${quote.full?"":` to ${quote.to}%`} for €${MarketUI.num(quote.cost)}.`:"Škver mends hulls at €"+Market.repairRate+" a percent.";
+    const title=level==="critical"?"Hull critical":"Hull damaged";
+    const text=level==="critical"?`Hull ${hull}% · She is close to going down, and her fittings with her. ${yardText}`:
+      `Hull ${hull}% · Taking on water. ${yardText}`;
+    if(hullWarningTitle.textContent!==title) hullWarningTitle.textContent=title;
+    if(hullWarningText.textContent!==text) hullWarningText.textContent=text;
+    if(hullWarningFill.style.getPropertyValue("--hull")!==hull+"%") hullWarningFill.style.setProperty("--hull",hull+"%");
+    const heading=great.course.length && Sailing.distance(great.course[great.course.length-1],Sailing.greatPort.water)<2;
+    const noRoute=Boolean(heading) || Sailing.distance(great,Sailing.greatPort.water)<7;
+    if(hullWarningRoute.hidden!==noRoute) hullWarningRoute.hidden=noRoute;
+  }
+  hullWarningRoute.addEventListener("click",()=>{ routeSalvage("yard"); canvas.focus({preventScroll:true}); });
+  // Bring a damaged explorer in, or patch her for nothing if the captain is broke.
+  function repairQuote() {
+    const great=voyage.great;
+    if(!great.launched || great.sink || great.repairing || great.hull>=100) return null;
+    return Market.repairQuote(great.hull,salvage.euros);
+  }
+  function startRepair() {
+    const great=voyage.great, quote=repairQuote();
+    if(!quote || !explorerAtYard() || !onFoot()) return false;
+    const plates=Math.max(1,Works.scarLevels(great.hull).filter(Boolean).length);
+    if(!works.startRepair({plates,from:great.hull,to:quote.to,cost:quote.cost,calm:motionPreference.matches})) return false;
+    salvage.euros-=quote.cost;
+    path=[]; marker=null; battle.target=null; cancelGesture(); armThrow(false); armTeleport(false);
+    Object.assign(great,{repairing:true,afloat:false,course:[],moving:false,speed:0});
+    craneView.x=camera.x; craneView.y=camera.y;
+    setCameraLocked(true);
+    Salvage.tell(salvage,quote.free?`The foreman patches her to ${quote.to}% for nothing. Bring money next time.`:
+      `€${MarketUI.num(quote.cost)} paid · repairing to ${quote.to}%`);
+    queueProgress();
+    return true;
+  }
+  // A new explorer for a lost one: her fittings are gone, the price is paid as
+  // far as the wallet goes and the rest is owed to the yard.
+  function rebuildExplorer(design,outfit) {
+    const great=voyage.great;
+    if(!onFoot() || !great.launched || !great.sink || !Works.designs[design] || !Works.designs[outfit]) return false;
+    const quote=Market.rebuildQuote(salvage.euros);
+    salvage.euros-=quote.paid; salvage.debt=(salvage.debt ?? 0)+quote.owed;
+    leaveCrane();
+    works.reset();
+    works.order(design,outfit);
+    works.autopilot=true;
+    Object.assign(great,{launched:false,sink:0,scuttled:false,lostHandled:false,hull:100,repairing:false,shownHull:null,scars:null,patches:null,
+      afloat:false,port:null,course:[],moving:false,speed:0,impact:0,aground:null,attack:0,design,outfit});
+    Object.assign(great,Works.berth,{angle:Math.PI/2});
+    yardView.reset();
+    Salvage.tell(salvage,quote.owed?`€${MarketUI.num(quote.paid)} down, €${MarketUI.num(quote.owed)} owed from your next sales. The yard is building her.`:
+      `€${MarketUI.num(quote.paid)} paid. The yard is building her.`);
+    mapStamp=lastDraw=-Infinity;
+    queueProgress();
+    return true;
   }
   const put=(node,text)=>{ if(node.textContent!==text) node.textContent=text; };
   function updateYard(visible) {
     const nearPost=Math.hypot(player.x-Works.booth.x,player.y-Works.booth.y)<4;
     const near=works.phase==="quiet"?nearPost:inYard();
     const choice=visible && near?worksChoice():null;
-    const hint=works.sink?"Hull sinking":works.wreck && !works.launched?"Crane damaged":
+    const great=voyage.great, r=works.repair, quote=!r && works.launched?repairQuote():null;
+    const repairStep=r?.pose && ({tow:"Tugs bringing her in",moor:"Making fast",plates:`Plating · ${Math.min(r.plates,r.pose.seated+1)}/${r.plates}`,
+      paint:"Painting",test:"Testing the hull",cast:"Casting off",back:"Tugs taking her out"})[r.pose.phase];
+    const hint=r?`Repairs · ${repairStep} · hull ${Math.floor(shownHull())}%`:
+      works.launched && great.sink?`Explorer lost · rebuy €${MarketUI.num(Market.rebuildPrice)}`:
+      works.autopilot && !works.launched?`Building your replacement · ${Math.min(works.placed+1,Works.sections.length)}/${Works.sections.length}`:
+      works.sink?"Hull sinking":works.wreck && !works.launched?"Crane damaged":
       !hallStands() && works.phase==="making"?"Hall damaged":
       works.phase==="complete"?`Cast off · ${Number(works.lines[0])+Number(works.lines[1])}/2`:
-      works.phase==="launching"?"Launching…":"";
+      works.phase==="launching"?"Launching…":
+      quote && explorerAtYard()?`Hull ${Math.ceil(great.hull)}% · ${quote.free?`free patch to ${quote.to}%`:`repairs €${MarketUI.num(quote.cost)}`}`:
+      works.launched && great.launched && great.hull<100 && !great.afloat?`Hull ${Math.ceil(great.hull)}% · moor her at the Škver berth for repairs`:
+      works.launched && great.launched && great.hull<100 && Market.repairQuote(great.hull,salvage.euros)===null?`Hull ${Math.ceil(great.hull)}% · €${Market.repairRate} per percent`:"";
     const hideTask=!visible || !near || works.operating || !hint;
     if(yardTask.hidden!==hideTask) yardTask.hidden=hideTask;
     put(yardHint,hint);
@@ -6180,7 +7140,7 @@
   });
   function explorerAtYard() {
     const great=voyage.great;
-    return great.launched && !great.sink && !great.afloat && great.port===Sailing.greatPort;
+    return great.launched && !great.sink && !great.afloat && !great.repairing && great.port===Sailing.greatPort;
   }
   function gangwayAt(x,y) {
     if(!explorerAtYard()) return false;
@@ -6201,7 +7161,9 @@
       Object.assign(works.crane,Works.parkedCrane);
       const great=voyage.great;
       Object.assign(great,Works.anchorage,{launched:true,port:Sailing.greatPort,angle:Math.PI/2,design,outfit,
-        afloat:false,hull:100,sink:0,scuttled:false,aground:null,attack:0,impact:0,course:[],wake:[],moving:false,speed:0});
+        afloat:false,hull:100,sink:0,scuttled:false,aground:null,attack:0,impact:0,course:[],wake:[],moving:false,speed:0,
+        repairing:false,lostHandled:false,shownHull:null,scars:null,patches:null});
+      hullBand=0;
       Object.assign(player,Works.gangway);
       if(!voyage.board(player,great)) return;
       ship=voyage.active;
@@ -6228,10 +7190,10 @@
   },true);
   window.addEventListener("keyup",event=>{ craneHeld.delete(event.code); },true);
   window.addEventListener("blur",()=>craneHeld.clear());
-  // A click or tap sends the trolley to the point under the pointer, taken at
+  // A right-click or tap sends the trolley to the point under the pointer, taken at
   // the height the load has to come down to.
   canvas.addEventListener("pointerdown",event=>{
-    if(!works.operating || event.button>0) return;
+    if(!works.operating || !(event.button===2 || event.button===0 && ["touch","pen"].includes(event.pointerType))) return;
     event.preventDefault(); event.stopImmediatePropagation();
     const bounds=canvas.getBoundingClientRect();
     const ground=unproject(event.clientX-bounds.left,event.clientY-bounds.top);
@@ -6509,7 +7471,7 @@
     }
     // Freeze simulation during the shot. The meshes and terrain are the same
     // scene the player walks through, only the timeline and camera are driven.
-    viewport.scale=viewport.base*Math.round(seq.shot.zoom*40)/40/unit;
+    viewport.scale=viewport.base*Math.max(minimumZoom,Math.round(seq.shot.zoom*40)/40)/unit;
     follow(); paint();
   }
   function assemblySparks(t) {
@@ -6607,6 +7569,7 @@
     state:()=>salvage, works:()=>works, boat:()=>voyage.great, bag:()=>battle.items,
     realm:()=>Boolean(salvage.realmEntered), route:routeSalvage, surface:salvageSurface, trade:tradeWithMate,
     order:(design,outfit)=>{ if(onFoot() && works.order(design,outfit)) takeCrane(); },
+    rebuild:(design,outfit)=>{ if(Salvage.gap(player,Works.booth)<3) rebuildExplorer(design,outfit); updateHud(); },
     collect:()=>Salvage.action(salvage,battle.items), ascend:()=>Salvage.surface(salvage),
     buyUpgrade:id=>onFoot() && Salvage.gap(player,Works.booth)<2.2 && Salvage.buy(salvage,id,voyage.great),
     buyOrbital:()=>{
@@ -6848,7 +7811,8 @@
     if(ship.afloat){
       const bounds=canvas.getBoundingClientRect(), x=event.clientX-bounds.left, y=event.clientY-bounds.top;
       if(area===Split && liner.under(z=>unproject(x,y,z)) && voyage.setCourse({x:Liner.pontoon.x,y:Liner.pontoon.y+1})) { marker=null; mapStamp=-Infinity; }
-      else steer(pointerTarget(event));
+      // Too big to nose in by hand: a click ashore sends her round to the berth there.
+      else if(!berthExplorer(groundHit(x,y))) steer(pointerTarget(event));
       return;
     }
     if(enemy?.maritime){requestBoard(null,enemy);return;}
@@ -6884,12 +7848,6 @@
   canvas.addEventListener("pointerdown",event=>{
     if (!viewport || finished || drag || event.button>2 || salvage.phase!=="deck") return;
     event.preventDefault();
-    if (event.button===2 && car.occupied && car.tank) {
-      const bounds=canvas.getBoundingClientRect();
-      aimMouse={x:event.clientX-bounds.left,y:event.clientY-bounds.top};
-      fireCannon();
-      return;
-    }
     if (event.button===1 || event.pointerType==="touch") {
       canvas.focus({preventScroll:true});
       const panning=event.button===1;
@@ -6904,7 +7862,12 @@
       if (panning) { setCameraLocked(false); canvas.style.cursor="grabbing"; }
       return;
     }
-    issuePointerOrder(event);
+    // An armed stick takes the left click too, instead of moving the camera.
+    if(event.button===0 && event.pointerType!=="pen" && !tntArmed) {
+      const bounds=canvas.getBoundingClientRect();
+      const point=groundHit(event.clientX-bounds.left,event.clientY-bounds.top);
+      if(onMap(point.x,point.y,area)) scoutPoint(point);
+    } else issuePointerOrder(event);
   });
 
   canvas.addEventListener("pointerup",event=>{
@@ -7010,7 +7973,9 @@
   }
 
   function updateMapHelp() {
-    const hint=AirResponse.piloted?"Drag to pan · Fly manually":"Drag to pan · Tap to travel";
+    const hint=AirResponse.piloted?"Left-click to scout · Fly manually":
+      phoneZoom.matches?(expandedMap?"Drag to pan · Tap to move camera":"Drag to pan · Tap to travel"):
+      "Left-click to scout · Right-click to travel";
     if(mapHelp.textContent!==hint) mapHelp.textContent=hint;
   }
 
@@ -7044,6 +8009,7 @@
     drawMinimap();
     if(!open) endMapGesture();
     edge={x:0,y:0};
+    updateMapHelp();
     updateMapAction();
     mapToggle.setAttribute("aria-expanded",String(open));
     mapToggle.setAttribute("aria-label",(open?"Close ":"Expand ")+area.mapName.toLowerCase());
@@ -7155,9 +8121,8 @@
     if (teleportArmed && !scout) { riftTo({x:worldX,y:worldY}); return; }
     const point={x:worldX,y:worldY};
     if(scout) {
-      setCameraLocked(false);
-      camera.x=point.x; camera.y=point.y;
-      setMapExpanded(false);
+      scoutPoint(point);
+      return;
     } else {
       if(flight || AirResponse.piloted || works.operating || salvage.phase!=="deck") return;
       setMapExpanded(false);
@@ -7205,10 +8170,12 @@
   minimap.addEventListener("pointerdown",event=>{
     if(finished || mapGesture || ![0,2].includes(event.button)) return;
     event.preventDefault();
-    const pixel=mapPixel(event), scout=event.button===2 || event.shiftKey;
-    if(scout) { chooseMapPoint(pixel,scout); return; }
+    const pixel=mapPixel(event);
+    if(event.button===2) { chooseMapPoint(pixel,false); return; }
+    const touch=event.pointerType==="touch" || event.pointerType==="pen";
+    const scout=!touch || event.shiftKey || expandedMap && !teleportArmed;
     const {west,north,width,height,size}=mapLayout();
-    mapGesture={id:event.pointerId,start:pixel,x:west+width/2,y:north+height/2,size,dragging:false};
+    mapGesture={id:event.pointerId,start:pixel,x:west+width/2,y:north+height/2,size,scout,dragging:false};
     if(event.isTrusted) minimap.setPointerCapture(event.pointerId);
   });
   minimap.addEventListener("pointermove",event=>{
@@ -7223,9 +8190,9 @@
   });
   minimap.addEventListener("pointerup",event=>{
     if(mapGesture?.id!==event.pointerId) return;
-    const {dragging}=mapGesture;
+    const {dragging,scout}=mapGesture;
     endMapGesture();
-    if(!dragging) chooseMapPoint(mapPixel(event),false);
+    if(!dragging) chooseMapPoint(mapPixel(event),scout);
   });
   minimap.addEventListener("pointercancel",endMapGesture);
   minimap.addEventListener("lostpointercapture",endMapGesture);
@@ -7295,6 +8262,35 @@
   const drivingKeys={ArrowUp:"gas",KeyW:"gas",ArrowDown:"reverse",KeyS:"reverse",
     ArrowLeft:"left",KeyA:"left",ArrowRight:"right",KeyD:"right"};
   document.addEventListener("keyup",event=>driveInputs.delete(event.code));
+  function holdDriveInput(key,control) {
+    if(driveInputs.get(key)===control) return;
+    driveInputs.set(key,control);
+    // Retain quick taps that start and end between simulation frames.
+    pressedDriveInputs.set(key,control);
+    lastDraw=-Infinity;
+  }
+  function stepDriving(dt) {
+    const held=new Set(driveInputs.values()), pressed=new Set(pressedDriveInputs.values());
+    const stick=driveStick.id!==null && (driveStick.throttle || driveStick.steer) ? driveStick : pressedDriveStick;
+    const touch=driveStick.id!==null || Boolean(stick) ||
+      [...driveInputs.keys(),...pressedDriveInputs.keys()].some(key=>key.startsWith("touch:"));
+    const axis=(positive,negative)=>{
+      const input=held.has(positive) || held.has(negative)?held:pressed;
+      return Number(input.has(positive))-Number(input.has(negative));
+    };
+    const throttle=axis("gas","reverse") || stick?.throttle || 0;
+    const steer=axis("right","left") || stick?.steer || 0;
+    for(const button of driveButtons) button.classList.toggle("held",held.has(button.dataset.drive));
+    if((throttle || steer) && car.route.length) {
+      marker=null;
+      mapStamp=-Infinity;
+    }
+    drive.step(dt,player,throttle,steer,roadObstacles(),touch);
+    if(dt>0) {
+      pressedDriveInputs.clear();
+      pressedDriveStick=null;
+    }
+  }
   // The stick steers the car itself: up drives forward, down reverses, left
   // and right turn, and anywhere between does both.
   function readDriveStick(event) {
@@ -7308,6 +8304,8 @@
     driveStick.steer=axis(x);
     // A car cannot turn on the spot: pushed straight sideways it creeps round.
     driveStick.throttle=axis(-y) || Math.abs(driveStick.steer)*.44;
+    pressedDriveStick=driveStick.throttle || driveStick.steer?
+      {throttle:driveStick.throttle,steer:driveStick.steer}:null;
     driveJoystick.style.setProperty("--stick-x",`${x*radius}px`);
     driveJoystick.style.setProperty("--stick-y",`${y*radius}px`);
   }
@@ -7324,6 +8322,8 @@
     pilotInputs.clear();
     clearPilotStick();
     driveInputs.clear();
+    pressedDriveInputs.clear();
+    pressedDriveStick=null;
     releaseDriveStick();
   }
   window.addEventListener("blur",clearDriveInput);
@@ -7341,7 +8341,9 @@
   });
   for(const type of ["pointerup","pointercancel","lostpointercapture"]) {
     driveJoystick.addEventListener(type,event=>{
-      if(driveStick.id===event.pointerId) releaseDriveStick();
+      if(driveStick.id!==event.pointerId) return;
+      if(type!=="pointerup") pressedDriveStick=null;
+      releaseDriveStick();
     });
   }
   // The skill bar is hidden in the 4×4. A touch on its TNT button arms a throw
@@ -7359,7 +8361,7 @@
   for (const pad of driveControls.querySelectorAll(".drive-pad")) {
     function readPointer(event) {
       const button=document.elementFromPoint(event.clientX,event.clientY)?.closest("[data-drive]");
-      if (car.occupied && !expandedMap && !finished && button?.parentElement===pad) driveInputs.set(pointerDriveKey(event),button.dataset.drive);
+      if (car.occupied && !expandedMap && !finished && button?.parentElement===pad) holdDriveInput(pointerDriveKey(event),button.dataset.drive);
       else driveInputs.delete(pointerDriveKey(event));
     }
     pad.addEventListener("pointerdown",event=>{
@@ -7372,7 +8374,11 @@
       if (pad.hasPointerCapture(event.pointerId)) readPointer(event);
     });
     for (const type of ["pointerup","pointercancel","lostpointercapture"]) {
-      pad.addEventListener(type,event=>driveInputs.delete(pointerDriveKey(event)));
+      pad.addEventListener(type,event=>{
+        const key=pointerDriveKey(event);
+        if(type==="pointercancel") pressedDriveInputs.delete(key);
+        driveInputs.delete(key);
+      });
     }
   }
   document.addEventListener("visibilitychange",()=>{
@@ -7435,7 +8441,7 @@
         event.preventDefault(); if(!event.repeat) fireCannon(); return;
       }
       if(car.occupied && drivingKeys[event.code]) {
-        event.preventDefault(); driveInputs.set(event.code,drivingKeys[event.code]); return;
+        event.preventDefault(); holdDriveInput(event.code,drivingKeys[event.code]); return;
       }
       const id=Object.keys(Combat.abilities).find(k=>Combat.abilities[k].key===event.key.toUpperCase());
       if (id) {
@@ -7511,7 +8517,7 @@
   document.addEventListener("fullscreenchange", () => {
     fullscreen.setAttribute("aria-pressed", String(Boolean(document.fullscreenElement)));
   });
-  document.querySelector("#reset").addEventListener("click", reset);
+  if(playtest) window.resetTestRun=reset;
   bossIntroSkip.addEventListener("click",closeBossIntro);
   bossIntro.addEventListener("keydown",event=>{
     if([" ","Enter","Escape"].includes(event.key)) { event.preventDefault(); event.stopPropagation(); closeBossIntro(); }
@@ -7528,9 +8534,13 @@
     canvas.focus({preventScroll:true});
     updateHud();
   });
-  replay.addEventListener("click", reset);
+  replay.addEventListener("click", respawn);
   completeNews.addEventListener("click",()=>newsDesk.setOpen(true));
-  const wardrobe=Wardrobe.mount(player,portrait,showIdentity,()=>{
+  const wardrobe=Wardrobe.mount(player,portrait,()=>{
+    showIdentity();
+    profileId ||= progressStore && PlayerSave.id();
+    queueProgress();
+  },()=>{
     if (finished || flight) return false;
     if (expandedMap) setMapExpanded(false);
     clearDriveInput(); cancelGesture(); ignoreEdge=true;
@@ -7548,6 +8558,44 @@
     hero:(x,y)=>{ Object.assign(player,{x,y}); path=[]; },
     blast:(x,y)=>detonate({x,y,id:0}),
     get great() { const g=voyage.great; return {x:g.x,y:g.y,angle:g.angle,launched:g.launched,afloat:g.afloat,hull:g.hull}; }};
+  // Test hooks for the explorer's hull, her repairs and her replacement (tests/explorer.py).
+  if(debugTools) window.explorer={
+    get state() {
+      const g=voyage.great, r=works.repair;
+      return {hull:g.hull,shown:g.shownHull ?? null,sink:g.sink,launched:g.launched,afloat:g.afloat,repairing:Boolean(g.repairing),
+        scars:g.scars ? [...g.scars] : null,patches:g.patches ? g.patches.map(p=>({...p})) : null,x:g.x,y:g.y,armour:g.armour,
+        euros:salvage.euros,debt:salvage.debt,upgrades:{...salvage.upgrades},aboard:ship===g && g.afloat,
+        repair:r && {t:r.t,length:r.length,plates:r.plates,phase:r.pose?.phase ?? null,seated:r.pose?.seated ?? 0},
+        autopilot:works.autopilot,phase:works.phase,placed:works.placed,worksLaunched:works.launched,
+        warning:!hullWarning.hidden,level:hullWarning.dataset.level,vignette:!hullVignette.hidden,helmHull:!helmHull.hidden,
+        yardHint:yardTask.hidden?null:yardHint.textContent,yardAction:yardAction.hidden?null:yardAction.textContent,notice:salvage.notice};
+    },
+    hull(value) { voyage.great.hull=value; hullBand=0; updateHud(); },
+    // Put the hero aboard her where she lies, or moor her at Škver.
+    board() {
+      const g=voyage.great;
+      if(g.afloat) return true;
+      Object.assign(player,g.port?.land ?? Works.gangway); path=[];
+      if(!voyage.board(player,g)) return false;
+      ship=voyage.active; setCameraLocked(true); updateHud(); return true;
+    },
+    moor() {
+      const g=voyage.great;
+      if(ship===g && g.afloat) { Object.assign(g,Works.anchorage); voyage.land(player,Works.gangway); ship=voyage.active; }
+      Object.assign(g,Works.anchorage,{afloat:false,port:Sailing.greatPort,angle:Math.PI/2,course:[],moving:false});
+      Object.assign(player,{x:Works.booth.x,y:Works.booth.y}); path=[]; setCameraLocked(true); updateHud();
+    },
+    sail(x,y) { const g=voyage.great; Object.assign(g,{x,y}); Object.assign(player,{x,y}); updateHud(); },
+    blast(dx=0,dy=3) { const g=voyage.great; detonate({x:g.x+dx,y:g.y+dy,id:0}); updateHud(); },
+    repair:()=>startRepair(),
+    // Jump the running repair to `seconds` into its timeline.
+    repairAt(seconds) { if(works.repair) { works.repair.t=Math.max(0,seconds-.001); stepWorks(.001); updateHud(); } },
+    advance(seconds) { for(let left=seconds;left>0;left-=.04) stepWorks(.04); mapStamp=lastDraw=-Infinity; updateHud(); },
+    rebuild:(design=1,outfit=design)=>rebuildExplorer(design,outfit),
+    action() { useWorks(); updateHud(); },
+    // Where a world point is drawn on the page, for close-up screenshots.
+    screen(x,y,z=0) { const [u,v]=screenPoint(x,y,z), r=canvas.getBoundingClientRect(); return {x:r.left+u,y:r.top+v}; }
+  };
   if(debugTools) window.salvageTest={
     get state() {
       const d=salvage.dive;
@@ -7582,6 +8630,63 @@
       for(let left=seconds;left>0 && salvage.phase==="bottom";left-=.02) {
         Salvage.stepDive(salvage,.02,{x,y,turn:0,thrust:0},motionPreference.matches);
       }
+    }
+  };
+  if(debugTools || playtest) window.rebuilding={
+    hold(on=true) { simHeld=on; },
+    // Run the town on by hand, in frame-sized steps, without painting.
+    advance(seconds,dt=.05) {
+      for(let left=seconds;left>1e-6;left-=dt) {
+        const d=Math.min(dt,left);
+        time+=d; stepDemolition(d); stepEmergency(d); stepConstruction(d);
+        traffic.step(d,null,player,[...drive.vehicles,...Emergency.units,...Construction.vehicles],simulation);
+      }
+      updateHud();
+    },
+    view(x,y,z=zoom) { camera.locked=false; camera.x=x; camera.y=y; zoom=z; lastDraw=-Infinity; },
+    paint() { viewport.scale=viewport.base*viewZoomNow()/unit; follow(); if(area.pieces) while(!scenery.warm(area,1000)); paint(); },
+    // Bring an object all the way down at once, as a blast would.
+    wreck(index,hit=null) {
+      const s=Demolition.stateOf(Split), i=Demolition.infoOf(s,index);
+      Demolition.statsOf(s,i);
+      if(i.status!=="standing") return false;
+      const bays=i.bays?i.bays.list.map((b,n)=>n):null;
+      if(!i.bays) i.status="falling";
+      const rect=beginCollapse({index,bays,from:hit,source:"player"});
+      if(rect) repaintScene(rect);
+      return i.kind;
+    },
+    kindOf(index) { const s=Demolition.stateOf(Split), i=Demolition.infoOf(s,index); return i.kind; },
+    // What is left of an object in the picture, to check it came back whole.
+    state(index) {
+      const s=Demolition.stateOf(Split), i=Demolition.infoOf(s,index);
+      return {status:i.status,
+        pieces:scene.objectFaces(index).filter(f=>scene.pieces.has(f.index)).length,
+        extras:scene.extras.filter(f=>f.site===index).length,
+        site:Construction.sites.has(index)};
+    },
+    remains:index=>scene.extras.filter(f=>f.site===index).length,
+    zs(index) { const h={}; for(const f of scene.objectFaces(index)) { const z=f.vertices.map(p=>p[2]), k=Math.min(...z).toFixed(1)+"-"+Math.max(...z).toFixed(1); h[k]=(h[k]||0)+1; } return Object.entries(h).sort((a,b)=>b[1]-a[1]).slice(0,25); },
+    // How much of the paint under an object is showing.
+    // Put the small boat at a point, to look at her there.
+    boatAt(x,y) { const b=voyage.boat; Object.assign(b,{x,y,angle:Math.PI/2+.25,afloat:false,course:[]}); mapStamp=lastDraw=-Infinity; return {x:b.x,y:b.y}; },
+    // Where the explorer can be tied up: sample points on the water near Split.
+    dockSurvey() {
+      const g=voyage.great, was={x:g.x,y:g.y,angle:g.angle,afloat:g.afloat}, spots=[];
+      g.afloat=true;
+      for(let x=-60;x<=90;x+=3) for(let y=-150;y<=100;y+=3) {
+        if(Split.tile(x,y)!=="~") continue;
+        Object.assign(g,{x:x+.5,y:y+.5});
+        const port=voyage.nearbyPort();
+        if(port) spots.push([x,y,port.name]);
+      }
+      Object.assign(g,was);
+      const names={}; for(const [,,n] of spots) names[n]=(names[n]||0)+1;
+      return {active:voyage.active===g,spots:spots.length,names};
+    },
+    ground(index) {
+      const flat=groundOf(index), extras=scene.extras.filter(f=>f.site===index && f.vertices.every(p=>p[2]<.2));
+      return {faces:flat.size,hidden:[...flat].filter(i=>scene.pieces.get(i)?.length===0).length,replaced:[...flat].filter(i=>scene.pieces.get(i)?.length).length,flatExtras:extras.length};
     }
   };
   window.demolition={
@@ -7750,9 +8855,270 @@
   };
   // Test hooks for the kept ground (tests/ground.py).
   window.keptGround={read:()=>ground.read(),repaint() { terrainPages.clear(); forgetGround(); lastDraw=-Infinity; }};
-  showIdentity();
-  enterArea(Split,Split.start);
-  new ResizeObserver(resize).observe(canvas);
-  phoneZoom.addEventListener("change",()=>{ clearPilotStick(); resize(); });
-  requestAnimationFrame(tick);
+
+  const saveAreas={split:Split,zagreb:Zagreb,house:House,auction:Auction,roman:RomanSplit,pula:Pula};
+  const areaIds=new Map(Object.entries(saveAreas).map(([id,place])=>[place,id]));
+  const collapseHistory=new Map();
+  const saveSites=[...Salvage.surveySites,Salvage.practice];
+  const economyFields=["euros","debt","clock","lost","sold","mirko","deal","paid","radar","radarOff","dives","boarded","realmEntered"];
+  const wreckFields=["x","y","angle","condition","wrecked","replaceAt"];
+  const vehicleFields=[...wreckFields,"finish","stowed"];
+  const pickFields=(source,fields)=>Object.fromEntries(fields.map(key=>[key,source[key]]));
+  const pointOf=({x,y,angle})=>({x:Math.round(x*100)/100,y:Math.round(y*100)/100,
+    angle:Number.isFinite(angle)?Math.round(angle*100)/100:0});
+  const validPoint=p=>Number.isFinite(p?.x) && Number.isFinite(p?.y);
+  const walkable=(place,p)=>validPoint(p) && place.walkable(Math.floor(p.x),Math.floor(p.y));
+  const objectId=o=>JSON.stringify([o.type,o.x,o.y,o.w,o.d,o.angle ?? 0,o.variant ?? 0]);
+  let progressStore=null, profileId=null, checkpoint=null, ashore=null, checkpointDue=0, saveTimer=0, restoringProgress=false;
+
+  function rememberCollapse({index,from,bays}) {
+    if(!collapseHistory.has(area)) collapseHistory.set(area,[]);
+    collapseHistory.get(area).push({id:objectId(area.objects[index]),index,bays:bays && [...bays],
+      from:from && {x:from.x,y:from.y,airframe:Boolean(from.airframe)}});
+    queueProgress();
+  }
+
+  function recordCheckpoint() {
+    const id=areaIds.get(area);
+    if(id && !finished && battle.hp>0 && !flight && !rift && !reveal && !orbitalSequence &&
+        !AirResponse.piloted && (!journey.holding() || journey.state.mode==="fight") &&
+        !hole.dead && (!hole.started || hole.phase==="after" || area!==Split)) {
+      if(ship.afloat && !ship.sink && !ship.attack && !ship.aground) {
+        checkpoint={area:id,point:pointOf(player),aboard:true};
+      } else if(!ship.afloat) {
+        const landing=car.occupied?drive.doors(parkedObstacles(),car)[0]:player;
+        if(walkable(area,landing) && walkable(area,pointOf(landing))) ashore=checkpoint={area:id,point:pointOf(landing)};
+      }
+    }
+  }
+
+  function captureProgress() {
+    recordCheckpoint();
+    const economy={...pickFields(salvage,economyFields),upgrades:{...salvage.upgrades},restock:{...salvage.restock},
+      found:[...salvage.found].map(site=>site.name),recovered:[...salvage.recovered],orbital:{...salvage.orbital}};
+    if(economy.orbital.phase==="building") economy.orbital.phase="ready";
+    if(economy.orbital.phase==="launching") economy.orbital.phase="orbit";
+    const yard={...pickFields(works,["placed","phase","design","outfit","launched","craneHp","autopilot"]),
+      lines:[...works.lines],ship:{...works.ship},wreck:works.wreck && {...works.wreck}};
+    const boats=voyage.save();
+    // A repair already paid for is saved as done: she lies at her anchorage mended.
+    if(works.repair && boats.vessels.explorer)
+      Object.assign(boats.vessels.explorer,{x:Works.anchorage.x,y:Works.anchorage.y,angle:Math.PI/2,hull:works.repair.to,port:Sailing.greatPort.name});
+    const boss={hp:bout.state.hp,status:bout.state.status,stage:bout.state.stage,risen,
+      point:pointOf({...duel.state,angle:duel.state.facing}),mode:journey.state.mode,back:riftReturn};
+    const damage=Object.fromEntries([...collapseHistory].map(([place,orders])=>[areaIds.get(place),orders.slice()]));
+    const cracks={};
+    for(const [id,place] of Object.entries(saveAreas)) {
+      const {cracked,info}=Demolition.stateOf(place);
+      if(!cracked.size) continue;
+      cracks[id]=Array.from(cracked.keys()).flatMap(index=>{
+        const hit=info.get(index);
+        if(!hit || hit.status==="ruined") return [];
+        return [{id:objectId(hit.o),index,damage:hit.damage,level:hit.level,
+          impacts:hit.impacts.map(impact=>({...impact})),hits:hit.hits,
+          bays:hit.bays?.list.map(bay=>bay.damage)}];
+      });
+    }
+    const bag={...battle.items,tnt:Math.min(Demolition.bagSize,battle.items.tnt+Demolition.charges.length)};
+    return {checkpoint:checkpoint ?? {area:"split",point:pointOf(Split.start)},ashore,
+      hp:battle.hp>0?Math.ceil(battle.hp):100,bag,economy,yard,boss,damage,cracks,cement:cement.save(),boats,
+      vehicles:Object.fromEntries(drive.vehicles.map(v=>[v.vehicle,pickFields(v,vehicleFields)])),
+      roadWrecks:traffic.vehicles.filter(v=>v.wrecked).map(v=>({id:v.routeIndex,...pickFields(v,wreckFields)})),
+      emergencyWrecks:Emergency.units.filter(v=>v.wrecked).map(v=>({id:v.id,...pickFields(v,wreckFields)})),
+      crater:hole.phase==="after"?hole.seed:null,
+      tip:Construction.tip.loads,
+      ...savedWorks(),
+      bunker:{...bunker},encounters:fight.save(areaIds),zoom};
+  }
+
+  // Each site is named by what stands there, in case the map is re-laid.
+  function savedWorks() {
+    const {sites,crews}=Construction.save(leftover);
+    const name=index=>objectId(Split.objects[index]);
+    return {sites:sites.map(record=>({...record,id:name(record.index)})),
+      crews:crews.map(crew=>({...crew,ids:crew.sites.map(name)}))};
+  }
+
+  function saveProgress(leaving=false) {
+    if(!progressStore || !profileId || restoringProgress) return;
+    const progress=captureProgress();
+    const profile={id:profileId,appearance:{...player.appearance}};
+    if(leaving) progressStore.checkpoint(profile,progress);
+    progressStore.write(profile,progress,result=>{
+      progressNote.hidden=result==="saved";
+      if(!progressNote.hidden) progressNote.textContent=result==="conflict"?"Progress is being saved in another tab":"Progress could not be saved";
+    });
+  }
+
+  function queueProgress() {
+    if(!progressStore || !profileId || restoringProgress || saveTimer) return;
+    saveTimer=setTimeout(()=>{ saveTimer=0; saveProgress(); },150);
+  }
+
+  function restoreDamage(damage={},cracks={}) {
+    for(const [id,place] of Object.entries(saveAreas)) {
+      const orders=damage[id] ?? [], hits=cracks[id] ?? [];
+      if(!orders.length && !hits.length) continue;
+      const indices=new Map(place.objects.map((object,index)=>[objectId(object),index]));
+      const indexOf=record=>{
+        const match=place.objects[record.index];
+        return match && objectId(match)===record.id?record.index:indices.get(record.id);
+      };
+      enterArea(place,place.start);
+      for(const order of orders) {
+        const index=indexOf(order);
+        if(index!==undefined) queueRepaint(beginCollapse({...order,index,source:"save"}));
+      }
+      if(orders.length) collapseHistory.set(place,orders);
+      const state=Demolition.stateOf(place);
+      for(const hit of hits) {
+        const index=indexOf(hit);
+        if(index===undefined) continue;
+        const info=Demolition.infoOf(state,index);
+        Demolition.statsOf(state,info);
+        Object.assign(info,pickFields(hit,["damage","level","impacts","hits"]));
+        info.bays?.list.forEach((bay,i)=>{ if(Number.isFinite(hit.bays?.[i])) bay.damage=hit.bays[i]; });
+        state.cracked.set(index,null);
+        queueRepaint(objectRect(index));
+      }
+      flushRepaints();
+    }
+  }
+
+  function restoreProgress(saved) {
+    const {bag,economy,yard,boats,boss,damage,encounters,vehicles}=saved;
+    restoreDamage(damage,saved.cracks);
+    if(Number.isSafeInteger(saved.crater)) {
+      enterArea(Split,Split.start);
+      BlackHole.restoreCrater(hole,saved.crater);
+      hideTargets();
+      for(const target of hole.targets) consume(target);
+      repaintCrater(true);
+    }
+    // After the crater: what the black hole swallowed has no builders.
+    if(saved.sites?.length) {
+      // By what stands there, in case the map has been re-laid since.
+      let indices=null;
+      const find=(index,id)=>{
+        const match=Split.objects[index];
+        if(match && objectId(match)===id) return index;
+        indices??=new Map(Split.objects.map((object,i)=>[objectId(object),i]));
+        return indices.get(id);
+      };
+      const moved=new Map(saved.sites.map(record=>[record.index,find(record.index,record.id)]));
+      enterArea(Split,Split.start);
+      Construction.resume(siteHooks,saved.sites,saved.crews ?? [],index=>moved.get(index));
+    }
+    if(Number.isSafeInteger(saved.tip)) Construction.tip.loads=saved.tip;
+    for(const id of Items.ids) if(Number.isSafeInteger(bag?.[id]) && bag[id]>=0) battle.items[id]=bag[id];
+    if(economy) {
+      Object.assign(salvage,pickFields(economy,economyFields),{upgrades:economy.upgrades ?? {},restock:{...economy.restock}});
+      // Saves from before the yard's credit and the sea's clock.
+      for(const key of ["debt","clock","lost"]) if(!Number.isFinite(salvage[key])) salvage[key]=0;
+      const found=new Set(economy.found ?? []);
+      salvage.found=new Set(saveSites.filter(site=>found.has(site.name)));
+      salvage.recovered=new Set(economy.recovered ?? []);
+      Object.assign(salvage.orbital,economy.orbital);
+      if(salvage.orbital.phase==="orbit" && !salvage.orbital.scanned) Orbital.survey(salvage);
+    }
+    if(yard && Works.designs[yard.design] && Works.designs[yard.outfit]) {
+      const phase=yard.launched?"afloat":yard.phase==="launching"?"launching":
+        yard.placed===Works.sections.length?"complete":yard.phase==="quiet"?"quiet":"making";
+      Object.assign(works,yard,{phase,t:0});
+      if(works.launched) Object.assign(works.crane,Works.parkedCrane);
+    }
+    cement.restore(saved.cement,time);
+    Object.assign(bunker,saved.bunker);
+    for(const v of drive.vehicles) {
+      const data=vehicles?.[v.vehicle];
+      if(validPoint(data)) Object.assign(v,pickFields(data,vehicleFields));
+    }
+    for(const [fleet,wrecks] of [[traffic.vehicles,saved.roadWrecks],[Emergency.units,saved.emergencyWrecks]]) {
+      for(const wreck of wrecks ?? []) {
+        const vehicle=fleet[wreck.id];
+        if(vehicle && validPoint(wreck) && wreck.wrecked) {
+          Object.assign(vehicle,pickFields(wreck,wreckFields),{roadSpeed:0});
+        }
+      }
+    }
+    markCars();
+    checkpoint=saved.checkpoint;
+    ashore=saved.ashore;
+    voyage.restore(boats,checkpoint.aboard && checkpoint.area==="split");
+    ship=voyage.active;
+    Object.assign(voyage.great,pickFields(works,["design","outfit"]));
+    // A ship that was already lost when the game was saved is not lost again.
+    voyage.great.lostHandled=voyage.great.sink>0;
+    works.autopilot=Boolean(yard?.autopilot) && !works.launched;
+    if(checkpoint.aboard && !ship.afloat) checkpoint=ashore ?? {area:"split",point:Split.start};
+    let place=saveAreas[checkpoint.area];
+    if(!areaIds.has(place)) place=Split;
+    const arrival=checkpoint.aboard && ship.afloat?pointOf(ship):
+      walkable(place,checkpoint.point)?checkpoint.point:place.start;
+    enterArea(place,arrival);
+    if(place===RomanSplit || place===Pula) restoreAncientCheckpoint(boss,place);
+    fight.restore(encounters,saveAreas);
+    battle.hp=Number.isFinite(saved.hp)?Math.max(1,Math.min(100,saved.hp)):100;
+    if(Number.isFinite(saved.zoom)) zoom=Math.max(minimumZoom,Math.min(maximumZoom,saved.zoom));
+    updateCameraZoom();
+  }
+
+  function restoreAncientCheckpoint(saved,place) {
+    if(!saved) return;
+    riftReturn=validPoint(saved.back)?saved.back:{x:43.4,y:33.2,angle:0};
+    if(place===Pula) {
+      bout.cross();
+      journey.restore(saved.status==="won");
+    }
+    if(saved.risen && saved.status!=="won") {
+      if(validPoint(saved.point)) duel.place(saved.point,saved.point.angle);
+      standColossus();
+      if(Number.isFinite(saved.hp)) bout.state.hp=Math.max(1,Math.min(bout.state.max,saved.hp));
+    }
+    if(saved.status==="won") { bout.state.hp=0; bout.win(); }
+  }
+
+  function startGame() {
+    showIdentity();
+    if(!viewport) enterArea(Split,Split.start);
+    else updateHud();
+    new ResizeObserver(resize).observe(canvas);
+    phoneZoom.addEventListener("change",()=>{ clearPilotStick(); resize(); });
+    requestAnimationFrame(tick);
+  }
+
+  async function startSavedGame() {
+    let createCharacter=false;
+    try {
+      progressStore=await PlayerSave.open();
+      const saved=progressStore.current;
+      if(saved) {
+        profileId=saved.profile.id;
+        player.appearance=Wardrobe.appearance(saved.profile.appearance);
+        restoringProgress=true;
+        restoreProgress(saved.progress);
+      } else if(Wardrobe.legacy()) {
+        profileId=PlayerSave.id();
+      } else createCharacter=true;
+    } catch {
+      progressStore=null;
+      createCharacter=!Wardrobe.legacy();
+      progressNote.textContent="Game saves are unavailable";
+      progressNote.hidden=false;
+    } finally {
+      restoringProgress=false;
+    }
+    startGame();
+    if(createCharacter) wardrobe.create();
+    if(!progressStore) return;
+    queueProgress();
+    setInterval(saveProgress,3000);
+    document.addEventListener("click",queueProgress);
+    document.addEventListener("keydown",event=>{ if(!event.repeat) queueProgress(); });
+    document.addEventListener("visibilitychange",()=>{ if(document.hidden) saveProgress(true); });
+    window.addEventListener("pagehide",()=>saveProgress(true));
+  }
+
+  if(debugTools || playtest) startGame();
+  else startSavedGame();
 })();

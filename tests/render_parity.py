@@ -78,7 +78,7 @@ def compare_build(browser, root, full):
         page.on("pageerror", lambda error: errors.append(str(error)))
         page.set_default_timeout(180000)
         page.add_init_script(FREEZE)
-        page.goto((dist/"index.html").as_uri())
+        page.goto((dist/"index.html").as_uri() + "#playtest")
 
         def capture(label, x, y, zoom=1, area=""):
             data = page.evaluate("p=>capture(...p)", [x, y, zoom, area])
@@ -86,7 +86,11 @@ def compare_build(browser, root, full):
 
         capture("Pjaca", 18.5, 24.5)
         capture("Riva", 38, 46, .5)
-        capture("Trogir", -695, -215, .7)
+        capture("hinterland", -695, -215, .7)
+        capture("Trogir old town", -852, -67, .4)
+        capture("Čiovo", -740, 25, .4)
+        capture("Trogir overview", -852, -67, .2)
+        capture("Split harbour overview", 42, 52, .2)
         capture("airport", -606.5, -275.5, .5)
         capture("wide", 106, 14, .2)
         page.set_viewport_size(dict(width=390, height=844))

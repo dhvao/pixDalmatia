@@ -2,42 +2,86 @@
 
 // The Golden Gate monument stays on its plinth. Only Split loads this encounter.
 const Grgur = (() => {
-  const kind={name:"Grgur Ninski",attack:"book",hp:110,windup:1.15,recovery:1.9,speed:1.45,turnSpeed:5.2,
+  const kind={name:"Grgur Ninski",attack:"book",hp:340,windup:1.15,recovery:1.45,speed:1.55,turnSpeed:5.2,
     catchphrase:"Everyone rubs my toe for luck. Yours just ran out!"};
   const metal=color=>({color,texture:"fine",sculpture:true});
   // After Meštrović's monument: near-black bronze, and nothing gold on him but
   // the toe everyone rubs.
   const patina=metal([86,76,62]), fold=metal([52,46,39]), rim=metal([124,108,84]);
-  const gold=metal([212,168,77]), leather={color:[139,55,37],texture:"fine"}, paper={color:[249,216,151],texture:"fine"};
+  const gold=metal([212,168,77]);
   const scale=1.28;
   const skin=metal([120,100,76]), curl=metal([96,82,64]), recess=metal([34,28,24]);
   const polished=metal([255,208,80]), shine=metal([255,238,170]);
   const glow=metal([255,202,94]);
+  // What he does, in turn; below half health he adds the judgement from above.
+  const rounds=[["letters","codex","stomp"],["judge","letters","stomp","judge","codex"]];
+  const windups={letters:1.15,codex:.8,stomp:1,judge:.85};
+  const hands=e=>({
+    x:e.x+scale*(.84*Math.cos(e.angle)-.58*Math.sin(e.angle)),
+    y:e.y+scale*(.84*Math.sin(e.angle)+.58*Math.cos(e.angle))
+  });
   function create(area,player,helpers,spawn=area.monument,statue={}) {
     const {x,y,approach,landing}=spawn;
     Object.assign(statue,{id:0,kind:"grgur",model:"grgur",x,y,approach,landing,large:true,angle:-.32,
       hp:kind.hp,maxHp:kind.hp,dormant:true,alert:false,hurt:0,fall:0,stun:0,
-      wind:null,recovery:0,awakening:0,release:0,labelHeight:8.1});
-    return Combat.stationaryThrower(statue,player,helpers,kind,e=>({
-      x:e.x+scale*(.84*Math.cos(e.angle)-.58*Math.sin(e.angle)),
-      y:e.y+scale*(.84*Math.sin(e.angle)+.58*Math.cos(e.angle))
-    }));
+      wind:null,recovery:0,awakening:0,release:0,labelHeight:8.1,
+      hazards:[],count:0,lastMove:null,enraged:false,glow:0,eyeHeight:5.6});
+    const hurt=amount=>helpers.hurtPlayer(amount,"grgur");
+    const moves={
+      tick(e,dt) {
+        e.glow+=dt;
+        if (!e.enraged && e.hp && e.hp<=e.maxHp/2) {
+          e.enraged=true; e.count=0;
+          helpers.effect("quake",e,.7,{radius:3});
+        }
+        StatueFx.step(e,dt,player,{hurt,effect:helpers.effect,sight:helpers.inSight});
+      },
+      choose(e,distance,sight) {
+        if (!sight || distance>7.5) return null;
+        const round=rounds[e.enraged?1:0];
+        let attack=round[e.count%round.length];
+        // The shockwave is no use from across the square.
+        if (attack==="stomp" && distance>5.5) attack=round[++e.count%round.length];
+        e.count++; e.lastMove=attack;
+        const duration=windups[attack];
+        return {own:true,attack,duration,left:duration,aim:{x:player.x,y:player.y}};
+      },
+      release(e,wind) {
+        const turn=e.count*1.9;
+        if (wind.attack==="letters") {
+          const n=e.enraged?8:5;
+          for (let i=0;i<n;i++) {
+            // The first where the hero stands now, the rest closing the ways out.
+            const a=turn+i*2.4, r=i?1.2+(i%3)*.6:0;
+            StatueFx.add(e,{type:"zone",style:"letter",x:player.x+Math.cos(a)*r,y:player.y+Math.sin(a)*r,
+              r:.85,delay:.85+i*.16,life:.55,damage:12,seed:i+e.count});
+          }
+        } else if (wind.attack==="codex") {
+          StatueFx.add(e,{type:"codex",from:hands(e),to:{...wind.aim},duration:1.7,swing:e.count%2?1.7:-1.7,damage:13});
+        } else if (wind.attack==="stomp") {
+          helpers.effect("quake",e,.6,{radius:2.2});
+          for (let i=0;i<(e.enraged?3:2);i++) {
+            const a=turn+i*1.15;
+            StatueFx.add(e,{type:"ring",x:e.x,y:e.y,delay:i*.6,speed:4.2,reach:7,gaps:[a,a+Math.PI],gap:.45,damage:14});
+          }
+        } else {
+          for (let i=0;i<3;i++) {
+            const a=turn+i*Math.PI*2/3;
+            StatueFx.add(e,{type:"track",x:player.x+Math.cos(a)*2,y:player.y+Math.sin(a)*2,
+              r:.95,follow:.65+i*.55,delay:.45,life:.5,damage:15});
+          }
+        }
+      }
+    };
+    // The enraged recovery is shorter than the usual one the walker sets.
+    const walker=Combat.stationaryThrower(statue,player,helpers,kind,hands,moves);
+    return {enemies:walker.enemies,stepEnemy(e,dt) {
+      const winding=e.wind;
+      walker.stepEnemy(e,dt);
+      if (winding && !e.wind && e.enraged && e.release>0) e.recovery=1;
+    }};
   }
 
-  function codex(mesh,x,y,z,angle,w,d,h) {
-    const layer=(dz,width,depth,height,m)=>World.box(mesh,x,y,z+dz,width,depth,height,m,1,angle);
-    layer(0,w,d,.05,leather);
-    layer(.05,w-.06,d-.04,h,paper);
-    layer(h+.05,w,d,.05,leather);
-    layer(h+.105,w*.68,.064,.022,gold); layer(h+.106,.060,d*.56,.022,gold);
-  }
-  function projectile(shot) {
-    const mesh=[],travel=7.4-shot.remaining;
-    const f=Math.min(1,travel/Math.max(.5,shot.aimDistance));
-    const z=(.05+3.1*scale)*(1-f)+1.12*f+.78*Math.sin(Math.PI*f);
-    codex(mesh,shot.x,shot.y,z,Math.atan2(shot.dir.y,shot.dir.x)+travel*2.6,.72,.54,.12);
-    return mesh;
-  }
   let stillPose;
   // u is to his left, v ahead of him, z up, all before scaling.
   function model(e,now,calm=false) {
@@ -49,12 +93,17 @@ const Grgur = (() => {
     const base=1.37-1.32*(e.leave||0), stride=(e.gait ?? 0)*Math.PI/.76;
     const pace=(e.pace ?? 0)*(calm?.35:1);
     const wind=e.wind ? 1-e.wind.left/e.wind.duration : 0;
-    const draw=wind*wind*(3-2*wind), follow=Math.pow((e.release ?? 0)/.45,.8);
+    // Which move he is in, how far he has wound up and how much of the blow is left.
+    const act=e.wind?.attack ?? (e.release ? e.lastMove : null);
+    const ready=wind*wind*(3-2*wind), after=Math.pow((e.release ?? 0)/.45,.8);
+    const during=name=>act===name ? ready : 0, spent=name=>act===name ? after : 0;
+    const draw=during("codex"), follow=spent("codex");
+    const reading=Math.max(during("letters"),spent("letters")), stamp=during("stomp"), point=during("judge");
     const breath=e.dormant || calm?0:Math.sin(now*3)*.035;
     const lift=e.awakening>0?.20*Math.sin(Math.PI*e.awakening/.85):0;
     const sway=Math.sin(stride)*pace*.10, bob=Math.sin(stride)**2*pace*.075;
     const twist=draw*.31-follow*.36+Math.sin(stride)*pace*.09;
-    const lean=.12*pace-.29*draw+.46*follow;
+    const lean=.12*pace-.29*draw+.46*follow-.22*stamp+.34*spent("stomp")-.18*point+.3*spent("judge")-.1*reading;
     const root=(u,v,z)=>[e.x+scale*(u*c-v*s),e.y+scale*(u*s+v*c),base+z*scale];
     const at=(u,v,z)=>{
       const shoulder=Math.min(1,z/2.8), yaw=twist*shoulder;
@@ -102,7 +151,8 @@ const Grgur = (() => {
       const cycle=(stride/(Math.PI*2)+(side<0?.5:0))%1, planted=.58;
       const swing=Math.max(0,(cycle-planted)/(1-planted)), ease=swing*swing*(3-2*swing);
       const step=(cycle<planted?mix(.345,-.345,cycle/planted):mix(-.345,.345,ease))*pace;
-      const lift=Math.sin(Math.PI*swing)*.19*pace;
+      // He stamps with the lucky foot.
+      const lift=Math.sin(Math.PI*swing)*.19*pace+(side>0 ? stamp*1.05 : 0);
       const u=side>0?.47:-.46, v=(side>0?.48:.13)+step;
       const foot=(x,y,z)=>root(u+x,v+y,z+lift);
       const ankle=[u,v-.17,.24+lift], knee=[u*.85,v*.54-.04,.55+lift*.38];
@@ -156,7 +206,11 @@ const Grgur = (() => {
     // ---- right arm: elbow out, hand beside the mitre, forefinger raised ----
     const up=lift+breath*.5;
     const armSwing=Math.sin(stride)*pace*.24+.38*draw-.32*follow;
-    const guard=(u,v,z)=>at(u,v+armSwing*Math.max(0,z-3.02),z-.19*follow*Math.max(0,z-3.02));
+    const guard=(u,v,z)=>{
+      const reach=Math.max(0,z-3.02);
+      return at(u+spent("judge")*.25*reach,v+armSwing*reach+spent("judge")*.85*reach,
+        z-.19*follow*reach+point*.42*reach-spent("judge")*.55*reach+reading*.2*reach);
+    };
     const elbow=[-1.14,.08,3.02+up*.4];
     limb([-.50,-.02,3.04],elbow,.27,.25,patina,guard);
     limb(elbow,[-1.11,.18,3.66+up],.26,.14,patina,guard);
@@ -174,13 +228,13 @@ const Grgur = (() => {
     finger([[-1.04,.30,3.92+up],[-.86,.36,4.02+up],[-.80,.38,4.14+up]],.060,guard);
 
     // ---- left arm and the book, held up before the shoulder -----------------
-    const back=draw*.57-follow*.83, rise=draw*.62-follow*.19+breath;
+    const back=draw*.57-follow*.83-reading*.18, rise=draw*.62-follow*.19+reading*.85+breath;
     const move=(u,v,z)=>[u,v-back,z+rise];
     const low=[.96,.02-back*.4,2.22+rise*.4], hand=move(1.14,.42,2.56);
     limb([.52,-.02,3.04],low,.25,.23,patina);
     limb(low,hand,.21,.13,patina);
     limb([1.04,.14-back*.6,2.32+rise*.6],[1.12,.36-back,2.50+rise],.17,.20,rim);
-    if (!e.release) {
+    if (!e.hazards?.some(h=>h.type==="codex")) {
       const block=(u,v,z,w,d,h,m)=>{
         const [x,y,low]=at(u,v-back,z+rise);
         World.box(mesh,x,y,low,w*scale,d*scale,h*scale,m,1,angle+.10);
@@ -206,12 +260,12 @@ const Grgur = (() => {
     }
 
     // ---- head, turned over the book ----------------------------------------
-    const turn=(e.alert?.49:.78)-draw*.45+follow*.25, ct=Math.cos(turn), st=Math.sin(turn);
+    const turn=(e.alert?.49:.78)-draw*.45+follow*.25-Math.max(point,spent("judge"),stamp)*.45, ct=Math.cos(turn), st=Math.sin(turn);
     const head=(u,v,z)=>at(u*ct+v*st,.08+v*ct-u*st,z+breath);
     loft([[3.26,0,.00,.14,.14],[3.44,0,.05,.20,.21],[3.64,0,.06,.23,.23],[3.84,0,.04,.24,.23],[4.00,0,0,.22,.21]],skin,14,0,head);
     for (const side of [-1,1]) {
       ball(side*.11,.245,3.72,.058,recess,head);
-      if (e.alert) ball(side*.11,.305,3.72,.036,glow,head);
+      if (e.alert) ball(side*.11,.305,3.72,e.enraged?.056:.036,glow,head);
       limb([side*.03,.29,3.80],[side*.22,.20,3.82],.055,.045,rim,head);
       // Long curled hair to the shoulders.
       for (let k=0;k<6;k++) ball(side*(.24+(k%2)*.035),-.02-k*.018,3.86-k*.12,.092-k*.004,k%2?curl:patina,head);
@@ -232,5 +286,5 @@ const Grgur = (() => {
     if (e.dormant && !grip) stillPose={x:e.x,y:e.y,angle:e.angle,mesh};
     return mesh;
   }
-  return {kinds:{grgur:kind},create,model,projectile};
+  return {kinds:{grgur:kind},create,model};
 })();

@@ -183,23 +183,33 @@ const SplitLife=(()=>{
 
   // Everything to be seen at `time`, ready to draw. `calm` leaves the sea still.
   let now=0;
-  function actors(time,calm) {
+  let catRoutes, seaRoutes;
+  function actors(time,calm,view) {
     stock();
     now=calm?0:time;
-    const out=PulaLife.stroll(strays,now).slice();
+    if(view && !catRoutes) {
+      catRoutes=Simulation.routes(strays,cat=>
+        Simulation.pathBounds([cat.legs[0].from,...cat.legs.map(leg=>leg.to)]));
+      seaRoutes=Simulation.routes([...leapers,...fins],animal=>{
+        const {x,y}=animal.pod ?? animal.haunt, radius=animal.pod ? 8 : 3.2;
+        return [x-radius,y-radius,x+radius,y+radius];
+      });
+    }
+    const out=PulaLife.stroll(view ? catRoutes(view) : strays.slice(),now);
     if(!calm) {
-      for(const d of leapers) if(leap(d,time)) out.push(d);
-      for(const f of fins) if(cruise(f,time)) out.push(f);
+      for(const animal of view ? seaRoutes(view) : [...leapers,...fins]) {
+        if(animal.pod ? leap(animal,time) : cruise(animal,time)) out.push(animal);
+      }
     }
     return out;
   }
   const model=actor=>actor.kind==="dolphin" ? dolphin(actor) : actor.kind==="shark" ? sharkFin(actor,now) : PulaLife.actorModel(actor);
   // A blast close by sends the cats running.
   function startle(x,y,reach=8) {
-    for(const w of strays) if(Math.hypot(x-w.x,y-w.y)<reach) w.fled=now;
+    for(const w of PulaLife.stroll(strays,now)) if(Math.hypot(x-w.x,y-w.y)<reach) w.fled=now;
   }
   const settle=()=>{ for(const w of strays) w.fled=null; };
   Split.actorModel=model;
 
-  return {actors,model,startle,settle,offshore,shy,pods,leapers,fins,cats:strays};
+  return {actors,model,startle,settle,offshore,shy,pods,leapers,fins,get cats(){return PulaLife.stroll(strays,now);}};
 })();

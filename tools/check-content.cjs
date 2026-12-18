@@ -12,8 +12,8 @@ const read = name => fs.readFileSync(path.join(root, "dist", name), "utf8");
 for (const file of fs.readdirSync(path.join(root, "dist")).filter(f=>f.endsWith(".js")))
   assert.ok(!/getContext\(\s*["']2d["']\s*\)/.test(read(file)), `${file}: 2D contexts need {willReadFrequently:true}`);
 const context = vm.createContext({ Math });
-for (const name of ["world.js","hero.js","wanderer.js","stretch.js","items.js","starting-kit.js","combat.js","dalmatia.js","grgur.js","sphinx.js","kerum.js","works.js","sailing.js","orbital.js","kastela.js","kastela-art.js",
-  "regional-art.js","details.js","east-split.js","koteks.js","bacvice.js","brodarica.js","gaje-bulata.js","marmontova.js","port.js","cementara.js","solin.js","trenerka.js","bunker.js","traffic.js","marjan-data.js","marjan-art.js","marjan.js","lucac.js","city-plan.js","poljud.js","neighbourhoods.js","priko.js","graffiti.js","stations.js","ciovo.js","trogir-plan.js","trogir-art.js","trogir-sights.js","trogir-heritage.js","trogir-sea.js","trogir-farm.js","ciovo-art.js","trogir.js","trogir-land.js","ciovo-towns.js","solin-more.js","split.js","air-response.js","emergency.js","jelacic.js","zagreb.js","house.js","roman-split.js","rift.js","devourer.js","devourer-fight.js","boss.js","encounter.js","pula-kit.js","pula-plan.js","pula-clouds.js","pula-arena.js","pula-city.js","pula.js","pula-life.js","split-life.js","trogir-life.js","crossing.js","star-machine.js","pula-stage.js","scenery.js","aviation.js","demolition.js","blackhole.js","news.js","air-patrol.js","canadair.js","terrain.js","scene.js","market.js","salvage.js"])
+for (const name of ["world.js","hero.js","wanderer.js","stretch.js","items.js","starting-kit.js","combat.js","dalmatia.js","statue-fx.js","grgur.js","sphinx.js","kerum.js","works.js","sailing.js","orbital.js","kastela.js","kastela-art.js",
+  "regional-art.js","details.js","east-split.js","koteks.js","bacvice.js","brodarica.js","gaje-bulata.js","marmontova.js","port.js","cementara.js","solin.js","trenerka.js","bunker.js","traffic.js","marjan-data.js","marjan-art.js","marjan.js","lucac.js","city-plan.js","poljud.js","neighbourhoods.js","priko.js","graffiti.js","stations.js","roadway.js","ciovo.js","trogir-plan.js","trogir-art.js","trogir-sights.js","trogir-heritage.js","trogir-sea.js","trogir-farm.js","ciovo-art.js","brodotrogir.js","trogir.js","trogir-land.js","ciovo-towns.js","solin-more.js","rebuild.js","site-art.js","construction.js","split.js","air-response.js","emergency.js","jelacic.js","zagreb.js","house.js","roman-split.js","rift.js","devourer.js","devourer-fight.js","boss.js","encounter.js","pula-kit.js","pula-plan.js","pula-clouds.js","pula-arena.js","pula-city.js","pula.js","pula-life.js","split-life.js","trogir-life.js","crossing.js","star-machine.js","pula-stage.js","scenery.js","aviation.js","demolition.js","blackhole.js","news.js","air-patrol.js","canadair.js","terrain.js","scene.js","market.js","salvage.js"])
   vm.runInContext(read(name), context, {filename:name});
 const [c,world,city,sailing] = vm.runInContext("[Combat, World, Split, Sailing]",context);
 // A legal diagonal requires two open side cells, so cardinal flood fill suffices.
@@ -384,7 +384,7 @@ for (const [j,row] of city.rows.entries()) {
 {
   const traffic=vm.runInContext("Traffic",context), fleet=traffic.create();
   assert.deepEqual(Array.from(fleet.vehicles,v=>v.vehicle),["bus","hatch","wagon","delivery","coach","minibus","flatbed","minibus",
-    "police","ambulance","fire","pickup","coupe","rover",...Array(4).fill("bus")]);
+    "police","wagon","fire","pickup","coupe","rover",...Array(4).fill("bus")]);
   for(const v of fleet.vehicles) checkMesh(traffic.model(v),v.vehicle);
   for(let frame=0;frame<2500;frame++) {
     assert.equal(fleet.step(.04,{x:-7.5,y:-41.5},{x:-7.5,y:-41.5}),null,"Bus stop must be safe");
@@ -651,22 +651,6 @@ for (const [j,row] of city.rows.entries()) {
   assert(Math.hypot(driver.x-goal.x,driver.y-goal.y)<.03);
   assert(!drive.fits({...drive.car,angle:Math.PI/2},[]),"The bumper must not swing through a wall");
 }
-// For now the two palace statues stay asleep in modern Split: no wake, no throw.
-{
-  for(const kind of ["grgur","sphinx"]) {
-    assert(city.encounter.inert.has(kind),kind+" must be inert");
-    const at=kind==="grgur"?city.monument:city.sphinx.approach;
-    const visitor={x:at.x,y:at.y+2.5,angle:0}, visit=c.create(visitor,city);
-    visit.enterArea(city,city.encounter);
-    const statue=visit.state.enemies.find(e=>e.kind===kind);
-    for(let i=0;i<600;i++) visit.step(1/60);
-    assert(statue.dormant && statue.inert && !visit.canBolt(statue),kind+" woke");
-    assert(!visit.state.shots.length && visit.state.hp===100 && visit.state.intro!==statue,kind+" attacked");
-  }
-}
-// Their fights are kept for later, so the checks below wake them again.
-const asleep=[...city.encounter.inert];
-city.encounter.inert.clear();
 // The statue wakes only on a visible approach and commits each throw to one aim point.
 {
   const {x,y}=city.monument;
@@ -701,22 +685,27 @@ city.encounter.inert.clear();
   const firstStep=stridePose(0,20), duringStep=stridePose(.23,20.23);
   checkMesh(duringStep,"Grgur's walking pose");
   assert(Math.abs(toe(firstStep)-toe(duringStep))<.02,"Grgur's golden toe should stay planted during the stride");
-  // Sidestep after the arm rises. The original line remains clear to the end.
-  visitor.x+=2.3;
-  until(()=>visit.state.shots.some(s=>s.type==="book"),2,"Grgur did not throw");
-  const book=visit.state.shots.find(s=>s.type==="book");
-  assert(book && book.hostile);
-  checkMesh(city.projectileModel(book),"Thrown book");
-  advance(1.5);
-  assert.equal(visit.state.hp,100);
-  visitor.x=x;
-  until(()=>visit.state.hp<100,6,"A book must damage a stationary visitor");
+  // His first move rains letters on marked circles; standing still costs blood.
+  assert(statue.wind.own && statue.wind.attack==="letters","Grgur opens with the letters");
+  until(()=>statue.hazards.length>=5,2,"No letters fell");
+  assert(statue.hazards.every(h=>h.type==="zone" && h.style==="letter"));
+  until(()=>visit.state.hp<100,3,"A letter must damage a visitor who stands still");
+  // The rest of his moves, each dodged or not, come round in turn.
+  const seen=new Set();
+  for(let i=0;i<60*30;i++) {
+    visit.state.hp=100; visit.step(1/60);
+    if(statue.wind) seen.add(statue.wind.attack);
+    if(i===60*14) statue.hp=statue.maxHp/2;
+  }
+  for(const move of ["letters","codex","stomp","judge"]) assert(seen.has(move),"Grgur never used "+move+", saw "+[...seen]);
+  assert(statue.enraged,"Half his health must rouse him");
   // Walking away does not put him back on the plinth; he follows.
   Object.assign(visitor,{x:45.5,y:24.5});
   const gapBefore=Math.hypot(statue.x-visitor.x,statue.y-visitor.y);
   advance(4);
   assert(!statue.dormant && statue.alert,"Grgur must stay awake");
   assert(Math.hypot(statue.x-visitor.x,statue.y-visitor.y)<gapBefore,"Grgur must follow the hero");
+  visit.state.hp=100;
   visit.enterArea(city,city.encounter); assert.equal(visit.state.enemies[0],statue);
   visit.reset(); visit.enterArea(city,city.encounter);
   assert(visit.state.enemies[0].dormant && visit.state.enemies[0]!==statue);
@@ -811,17 +800,17 @@ city.encounter.inert.clear();
   assert(jure.friendly && visit.state.items.cigarette===0 && !visit.canGive(jure));
   checkMesh(city.enemyModel(jure,1),"Jure smoking");
 }
-// Let a whole pounce play out, then dodge another after the aim is locked.
+// Let a whole pounce play out, then dodge the gaze and the spikes that follow.
 {
   const visitor={...city.start,angle:0}, visit=c.create(visitor,city);
   visit.enterArea(city,city.encounter);
   const cat=visit.state.enemies.find(e=>e.kind==="sphinx");
-  const {x,y,landing,approach}=city.sphinx;
+  const {landing,approach}=city.sphinx;
   const until=(condition,seconds,label)=>{
     for(let i=0;i<seconds*60 && !condition();i++) visit.step(1/60);
     assert(condition(),label);
   };
-  assert(!city.walkable(x|0,y|0) && city.standingPoint(landing));
+  assert(!city.walkable(city.sphinx.x|0,city.sphinx.y|0) && city.standingPoint(landing));
   visit.step(1/60);
   assert(cat.dormant && !visit.canBolt(cat));
   const rest=city.enemyModel(cat,0);
@@ -830,19 +819,25 @@ city.encounter.inert.clear();
   Object.assign(visitor,approach);
   until(()=>cat.phase==="rise",1,"Sphinx did not wake on approach");
   until(()=>cat.wind,4,"Sphinx did not crouch");
-  assert(cat.alert && visit.canBolt(cat) && city.standingPoint(cat));
+  assert(cat.wind.attack==="pounce" && cat.alert && visit.canBolt(cat) && city.standingPoint(cat));
   checkMesh(city.enemyModel(cat,2),"Crouching sphinx");
   until(()=>cat.pounce?.age>.10,2,"Sphinx did not spring");
   checkMesh(city.enemyModel(cat,3),"Leaping sphinx");
   until(()=>!cat.pounce,1,"Leap did not end");
   assert.equal(visit.state.hp,86,"One leap deals damage once");
-  until(()=>cat.wind,4,"Missing second pounce");
-  const aim={...cat.wind.aim};
-  Object.assign(visitor,{x:42.5,y:32.5});
-  assert.equal(cat.wind.aim.x,aim.x);
-  until(()=>cat.pounce,1,"Lost committed leap");
-  until(()=>!cat.pounce,1,"Missed leap did not end");
-  assert.equal(visit.state.hp,86,"Sidestepping a marked landing must avoid the attack");
+  until(()=>cat.wind,4,"Missing the gaze");
+  assert.equal(cat.wind.attack,"gaze");
+  checkMesh(city.enemyModel(cat,4),"Gazing sphinx");
+  until(()=>cat.hazards.some(h=>h.type==="gaze"),2,"No beam");
+  until(()=>visit.state.hp<86,2,"The beam must sweep across a visitor who stands still");
+  assert.equal(visit.state.hp,71,"One sweep burns once");
+  const seen=new Set(["pounce","gaze"]);
+  for(let i=0;i<60*30;i++) {
+    visit.state.hp=100; visit.step(1/60);
+    if(cat.wind) seen.add(cat.wind.attack);
+    if(i===60*10) cat.hp=cat.maxHp/2;
+  }
+  for(const move of ["pounce","gaze","spikes","devils"]) assert(seen.has(move),"The sphinx never used "+move+", saw "+[...seen]);
   // Running away does not send it back to the dais: it follows.
   Object.assign(visitor,city.start);
   const gapBefore=Math.hypot(cat.x-visitor.x,cat.y-visitor.y);
@@ -865,7 +860,6 @@ city.encounter.inert.clear();
   visit.reset(); visit.enterArea(city,city.encounter);
   assert(visit.state.enemies.every(e=>e.dormant && e.hp===e.maxHp));
 }
-for(const kind of asleep) city.encounter.inert.add(kind);
 // Take the same hull to the quay and wild shores, then enter the wreck's kill radius.
 {
   const player={...city.start}, trip=sailing.create(city), boat=trip.boat;
@@ -990,7 +984,7 @@ for (const {label,look} of Object.values(world.presets)) {
   for(let i=0;i<900 && great.course.length;i++) trip.step(1/30,player);
   assert(great.x<26 && great.hull===100,"She gets there unharmed: "+great.x+","+great.y+" hull "+great.hull);
 }
-// The explorer berths at the Outer Mole, reaches the returns, and earns the Palace Key once.
+// The explorer berths near Rt Marjan, reaches the returns, and earns the Palace Key once.
 {
   const [Works,Salvage,Items,Market]=vm.runInContext("[Works,Salvage,Items,Market]",context);
   assert.equal(Works.designs.length,8);
@@ -1001,11 +995,11 @@ for (const {label,look} of Object.values(world.presets)) {
   }
   const voyage=sailing.create(city,{rand:()=>.5}), boat=voyage.great, player={...Works.gangway};
   Object.assign(boat,Works.anchorage,{launched:true,port:sailing.greatPort});
-  assert(voyage.board(player,boat) && voyage.sailToLand(Salvage.fisherman),"The explorer can plot a course to the Outer Mole");
+  assert(voyage.board(player,boat) && voyage.sailToLand(Salvage.fisherman),"The explorer can plot a course to Rt Marjan");
   for(let i=0;i<6000 && boat.course.length;i++) voyage.step(.04,player);
-  assert(!boat.course.length && voyage.land(player,Salvage.fisherman),"The explorer can go ashore at the Outer Mole");
+  assert(!boat.course.length && voyage.land(player,Salvage.fisherman),"The explorer can go ashore near Rt Marjan");
   assert(city.route(player,Math.floor(Salvage.fisherman.x),Math.floor(Salvage.fisherman.y)),"The fisherman is walkable from the berth");
-  assert(voyage.board(player,boat),"The explorer can reboard from the Outer Mole");
+  assert(voyage.board(player,boat),"The explorer can reboard near Rt Marjan");
   for(const site of Salvage.surveySites) assert(voyage.setCourse(site),site.name+" needs a navigable launch point");
   assert(voyage.sailToLand(Works.gangway),"The explorer can return to Škver");
   const state=Salvage.initial(), bag=Items.empty(), site=Salvage.sites.find(p=>p.loot.includes("palaceKey"));
@@ -1081,6 +1075,134 @@ for (const {label,look} of Object.values(world.presets)) {
   state.recovered.add(site.name+first.i);
   assert(Orbital.ping(state) && !state.dive.echoes.some(echo=>echo.item===first),"Recovered artifacts no longer return an echo");
 }
+// The second haul of finds, what the yard charges, and what the explorer can take.
+{
+  const [Works,Salvage,Items,Market,Orbital,Bacvice]=vm.runInContext("[Works,Salvage,Items,Market,Orbital,Bacvice]",context);
+  const best={Common:1,Rare:1.25,Mythic:1.4};
+  const worth=id=>Math.round(Market.prices[id]*(best[Items.catalog[id].rarity] ?? 0));
+  const siteWorth=site=>site.loot.reduce((n,id)=>n+(id==="palaceKey"?0:worth(id)),0);
+  for(const id of new Set(Salvage.surveySites.flatMap(site=>site.loot))) {
+    assert(Items.catalog[id]?.icon?.length===16 && Items.catalog[id].icon.every(row=>row.length===16),id+" needs a 16 × 16 icon");
+    if(id!=="palaceKey") assert(Market.prices[id]>0,id+" needs a price");
+    checkMesh(Items.groundModel({item:id,x:0,y:0}),id);
+  }
+  for(const id of ["clayPipe","navyButton","cannonball","urchinFossil","messageBottle","issaDrachma","filigreeButton","spyglass",
+    "muranoFish","glagoliticTablet","spongeHelmet","illyrianHelmet","bronzeHand"])
+    assert(Salvage.surveySites.some(site=>site.loot.includes(id)),id+" must lie at a dive site");
+  const layouts={reef:7,wreck:8,temple:7,cistern:7};
+  for(const site of Salvage.surveySites) assert(site.loot.length<=layouts[site.theme],site.name+" has more finds than seabed places");
+  // Fittings priced against the sea: a first tier for a decent dive, the last
+  // ones for the great pieces, the whole refit most of what the sea holds.
+  const sonarValue=Salvage.sites.reduce((n,s)=>n+siteWorth(s),0), seaValue=Salvage.surveySites.reduce((n,s)=>n+siteWorth(s),0);
+  const values=Salvage.sites.map(siteWorth).sort((a,b)=>a-b), median=values[values.length>>1];
+  const refit=Market.upgrades.reduce((n,u)=>n+u.prices.reduce((a,b)=>a+b,0),0)+Orbital.price;
+  const commonTop=Math.max(...Object.keys(Market.prices).filter(id=>Items.catalog[id]?.rarity==="Common").map(worth));
+  for(const u of Market.upgrades) {
+    assert(u.prices.every((p,i)=>!i || p>u.prices[i-1]*2),u.name+" tiers should each cost well over the last");
+    assert(u.prices[0]>commonTop && u.prices[0]<median,u.name+": a first tier should cost more than a find and less than a wreck");
+    assert(u.prices[2]>values[values.length>>2]*1.3,u.name+": the last tier should need several wrecks");
+  }
+  assert(refit>seaValue*.5 && refit<seaValue*1.1,`A full refit (€${refit}) should be most of the sea's worth (€${seaValue})`);
+  assert(Orbital.price<seaValue-sonarValue,"The satellite must pay for itself in what it charts");
+  const fix=Market.repairQuote(40,1e6);
+  assert(fix.to===100 && fix.cost<median,"Mending a holed hull costs less than one wreck brings in");
+  assert(Market.rebuildPrice>median && Market.rebuildPrice<refit*.2,"A new explorer costs more than a wreck pays and far less than her fittings");
+  const patched=Market.repairQuote(10,0);
+  assert(patched.to===Market.patch && patched.cost===0 && patched.free,"A broke captain gets a free patch");
+  assert.equal(Market.repairQuote(50,0),null,"A patched hull is only mended for money");
+  assert.equal(Market.repairQuote(50,41).to,60,"Part of a repair is sold at the percent rate");
+  assert.equal(Market.repairQuote(100,500),null,"A sound hull needs nothing");
+  const wallet={euros:0,debt:300};
+  assert(Market.credit(wallet,200)===200 && wallet.euros===0 && wallet.debt===100,"Sales go to the yard first");
+  assert(Market.credit(wallet,250)===100 && wallet.euros===150 && wallet.debt===0,"Then into the wallet");
+  const owed=Market.rebuildQuote(500);
+  assert(owed.paid===500 && owed.owed===Market.rebuildPrice-500,"What a rebuild cannot take from the wallet is owed");
+  // The explorer is an ice-class hull, and the Reinforced hull fitting makes her tougher still.
+  const trip=sailing.create(city,{rand:()=>.5}), great=trip.great, hero={...Works.gangway};
+  Object.assign(great,Works.anchorage,{launched:true,port:sailing.greatPort});
+  let charges=0;
+  while(!great.sink && charges<40) { trip.blast(great.x,great.y+3,3.5); charges++; }
+  assert(charges>=8,"Eight charges against her side before the explorer goes down, not "+charges);
+  trip.reset(); Object.assign(great,Works.anchorage,{launched:true,port:sailing.greatPort,armour:Market.upgradeById.armour.values[3]/100});
+  let armoured=0;
+  while(!great.sink && armoured<60) { trip.blast(great.x,great.y+3,3.5); armoured++; }
+  assert(armoured>=charges*2,"Full armour should more than double what she can take");
+  trip.reset(); Object.assign(great,Works.anchorage,{launched:true,port:sailing.greatPort,repairing:true});
+  trip.blast(great.x,great.y+3,3.5);
+  assert.equal(great.hull,100,"Nothing touches her while she is in for repairs");
+  assert(!trip.canBoard({...Works.gangway},great),"Nobody boards her in the berth");
+  // Marks: none when sound, more and worse as she is hurt, drawable on every design.
+  assert(Works.scarLevels(100).every(v=>v===0) && Works.scarLevels(5).every(v=>v>0),"Marks follow the hull");
+  for(let h=100;h>0;h-=7) {
+    const a=Works.scarLevels(h), b=Works.scarLevels(h-7);
+    assert(b.every((v,i)=>v>=a[i]),"Marks never heal as the hull drops");
+  }
+  for(const [i] of Works.designs.entries()) {
+    checkMesh(Works.scars([],0,0,.4,Works.scarLevels(3),i),"explorer marks "+i);
+    checkMesh(Works.patches([],0,0,.4,[{k:0,heat:1,paint:0},{k:3,heat:0,paint:1}],i),"repair plates "+i);
+  }
+  // The repair runs from the anchorage to the berth and back, every hook
+  // position inside the crane's reach, every plate seated in turn.
+  for(let plates=1;plates<=5;plates++) {
+    const yard=Works.create();
+    Object.assign(yard,{phase:"afloat",placed:Works.sections.length,launched:true,lines:[true,true]});
+    assert(yard.startRepair({plates,from:20,to:100,cost:320}) && !yard.startRepair({plates,from:20,to:100}),"One repair at a time");
+    let seated=0, steps=0;
+    while(yard.repair && steps<20000) {
+      yard.step(.05,{x:0,y:0}); steps++;
+      const pose=yard.repair?.pose;
+      if(!pose) break;
+      assert(pose.seated>=seated && pose.seated<=plates,"Plates go on one at a time");
+      seated=pose.seated;
+      if(pose.hook) {
+        const {x,y}=pose.hook;
+        assert(x>=Works.reach.x0-.01 && x<=Works.reach.x1+.01 && y>=Works.reach.y0-.01 && y<=Works.reach.y1+.01,`The hook leaves the crane's reach at ${x},${y}`);
+      }
+      const {ship}=pose, {anchorage,berth,rails}=Works;
+      assert(ship.x>=anchorage.x-.01 && ship.x<=berth.x+.01 && ship.y<=berth.y+.01 && ship.y>=anchorage.y-.01,"She stays between her anchorage and the berth");
+      // Alongside the rails' ends she is already square between them.
+      assert(ship.y<rails.north-4 || (ship.x-9>rails.west && ship.x+9<rails.east),`She fouls the gantry at ${ship.x},${ship.y}`);
+    }
+    assert(yard.repaired?.to===100 && seated===plates && !yard.repair,"The repair finishes with every plate on");
+    assert(Math.abs(steps*.05-Works.repairLength(plates))<.2,"The repair takes as long as it says");
+  }
+  // A replacement explorer builds and launches herself.
+  for(const design of [0,5]) {
+    const yard=Works.create();
+    assert(yard.order(design),"The yard takes the order");
+    yard.autopilot=true;
+    let t=0;
+    while(!yard.launched && t<400) { yard.step(.04,{x:0,y:0}); t+=.04; }
+    assert(yard.launched && yard.placed===Works.sections.length && !yard.autopilot,"The yard crew builds and launches a replacement on its own (design "+design+", "+t.toFixed(1)+" s)");
+  }
+  // A cleared wreck fills again with everyday and rare pieces, never the great ones or the key.
+  {
+    const state=Salvage.initial(), site=Salvage.sites.find(s=>s.loot.includes("palaceKey"));
+    site.loot.forEach((_,i)=>state.recovered.add(site.name+i));
+    Salvage.tick(state,1);
+    assert(state.restock[site.name]>0,"An emptied site is marked for the swell");
+    Salvage.tick(state,Salvage.restockAfter);
+    site.loot.forEach((id,i)=>{
+      const back=!state.recovered.has(site.name+i), kind=Items.catalog[id].rarity;
+      assert.equal(back,kind==="Common" || kind==="Rare",`${id} (${kind}) ${back?"came back":"stayed gone"}`);
+    });
+  }
+  // Bathers off every other beach, in the water, as at Bačvice.
+  const lines=city.objects.filter(o=>o.type==="swimLine" && o.course);
+  const shores=city.objects.filter(o=>o.type==="shoreBathers");
+  assert(shores.length>=6,"Every beach with a buoy line gets bathers");
+  for(const o of shores) {
+    const mesh=[];
+    Bacvice.draw(mesh,o);
+    assert(o.people.length>=10,`Too few bathers by ${city.roomAt(o.x+o.w/2,o.y+o.d/2).name} (${o.people.length})`);
+    for(const p of o.people) {
+      assert.equal(city.tile(Math.floor(p.x),Math.floor(p.y)),"~","A bather stands in the water");
+      assert(p.to>p.from,"Each bather has faces to hide when run over");
+    }
+  }
+  assert(lines.length===shores.length+2,"Bačvice and Ovčice keep their own bathers");
+}
+
 // Local boats leave the marina, fish or cruise, and turn up at other harbours.
 {
   let seed=29;

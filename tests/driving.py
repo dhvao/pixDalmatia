@@ -21,12 +21,12 @@ def exercise(page):
       };
       Object.assign(hero,{x:24.5,y:-16.5});
     }""")
-    chart(page,"Parked 4×4","Walk here")
+    chart(page,"Parked 4×4","Walk to vehicle")
     page.get_by_role("button",name="Drive 4×4").click()
     page.wait_for_function("rover.occupied")
     # The touch controls resize the scene on entry. Aim from the next painted frame.
     page.evaluate("()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))")
-    page.mouse.click(*page.evaluate("()=>floorPixel(20.5,-15.5)"))
+    page.mouse.click(*page.evaluate("()=>floorPixel(20.5,-15.5)"), button="right")
     page.wait_for_function("Math.abs(rover.x-20.5)<.08 && !rover.route.length")
     chart_point(page,33,-24)
     page.wait_for_function("Math.abs(rover.y+23.5)<.15 && !rover.route.length")
@@ -34,6 +34,16 @@ def exercise(page):
     page.wait_for_function("Math.hypot(rover.x-30.5,rover.y+8.5)<.15 && !rover.route.length")
     assert page.evaluate("Split.tile(30,-9)==='p'")
     # Take over from an active click route with the keyboard.
+    chart_point(page,34,-16)
+    page.wait_for_function("rover.route.length>0")
+    assert page.evaluate("""()=>new Promise(resolve=>{
+      rover.speed=0;
+      for(const type of ["keydown","keyup"]) {
+        document.querySelector("#dungeon").dispatchEvent(
+          new KeyboardEvent(type,{key:"s",code:"KeyS",bubbles:true,cancelable:true}));
+      }
+      requestAnimationFrame(()=>resolve(!rover.route.length && rover.speed<0));
+    })"""), "A tap between frames should take over and apply reverse"
     chart_point(page,34,-16)
     page.wait_for_function("rover.route.length>0")
     page.keyboard.down("s")
@@ -53,7 +63,7 @@ def exercise(page):
     page.wait_for_function("document.querySelector('#character-status').textContent==='On foot'")
     page.keyboard.press("f")
     page.wait_for_function("rover.occupied")
-    page.locator("#reset").click()
+    page.evaluate("resetTestRun()")
     page.wait_for_function("!rover.occupied && rover.x===24.5 && rover.y===-15.3")
     if page.viewport_size["width"]<680:
         joystick_checks(page)

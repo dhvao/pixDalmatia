@@ -414,6 +414,7 @@ const Priko=(()=>{
     [[232,-178],[232,-162],[236,-150],[232,-139],[234,-121]],
     [[247,-164],[250,-149],[246,-134]]
   ];
+  const link=[[196,-112.5],[188,-111],[178,-110.5],[173.5,-105],[173.5,-95],[177,-89.5],[182,-89]];
   const lanes=[
     [[135,-178],[133,-167],[137,-160],[139,-154],[134,-147],[135,-136],[131,-129],[134,-121]],
     [[128,-178],[127,-160],[128,-142],[127,-121]],
@@ -513,7 +514,6 @@ const Priko=(()=>{
         place("roadDash",(across[0]+across[across.length-1])/2,y,1,1,null,Math.PI/2);
     }
     // The Klis road now runs on into the streets north of Gripe.
-    const link=[[196,-112.5],[188,-111],[178,-110.5],[173.5,-105],[173.5,-95],[177,-89.5],[182,-89]];
     const solid=new Set();
     for(const o of objects) if(o.x<202 && o.x+o.w>166 && o.y<-82 && o.y+o.d>-122 && !["roadDash","cat","gull"].includes(o.type))
       for(let j=o.y;j<o.y+o.d;j++) for(let i=o.x;i<o.x+o.w;i++) solid.add(key(i,j));
@@ -650,5 +650,7 @@ const Priko=(()=>{
       {name:"Park Solin",title:"Gradski park · parish church of Solin",approach:[184,-165],bounds:[163,-179,203,-148]});
   }
 
-  return {build,draw,types:Object.keys(art)};
+  // The streets and the road on to Gripe, as roadway.js draws them.
+  const ribbons=()=>[...streets,link].map(points=>({points,half:1.5}));
+  return {build,draw,types:Object.keys(art),ribbons};
 })();

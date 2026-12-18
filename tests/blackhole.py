@@ -101,9 +101,10 @@ def swallowed(page, pristine):
     assert page.locator("#complete-title").text_content() == "Dead"
     assert page.locator("#complete").get_attribute("data-cause") == "blackhole"
     page.locator("#replay").click()
-    page.wait_for_function("!blackhole.state.started")
-    assert hp(page) == 100 and state(page, "phase") == "idle" and not state(page, "dead")
-    assert page.evaluate("demolition.hash()") == pristine, "Restart must bring back the same Marjan"
+    page.wait_for_function("blackhole.state.phase==='after' && !blackhole.state.dead")
+    assert hp(page) == 100
+    assert page.evaluate("demolition.hash()") != pristine, "Respawn must leave the crater"
+    page.evaluate("resetTestRun()")
 
 
 def escape_and_crater(page, pristine):
@@ -147,7 +148,7 @@ def escape_and_crater(page, pristine):
     place(page, -110.5, 44.5)
     page.wait_for_timeout(400)
     assert hp(page) == 100 and state(page, "phase") == "after"
-    page.locator("#reset").click()
+    page.evaluate("resetTestRun()")
     page.wait_for_function("!blackhole.state.started")
     page.wait_for_timeout(300)
     assert page.evaluate("demolition.hash()") == pristine, "Restart must bring back the same Marjan"

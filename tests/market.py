@@ -79,7 +79,8 @@ def run(browser, phone):
     page.locator(".upgrade", has_text="Deep sonar array").locator("button").click()
     assert page.evaluate("salvageTest.salvage.upgrades.sonar") == 1
     assert page.evaluate("Salvage.reach(salvageTest.salvage)") == 30
-    assert page.evaluate("salvageTest.salvage.euros") == 10000 + 36 + 150 + 812 - 60
+    price = page.evaluate("Market.upgradeById.sonar.prices[0]")
+    assert page.evaluate("salvageTest.salvage.euros") == 10000 + 36 + 150 + 812 - price
     assert not errors, errors
     page.close()
 

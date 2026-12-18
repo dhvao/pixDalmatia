@@ -126,9 +126,9 @@ const Marjan=(()=>{
     line(points.at(-1));
     return out;
   }
-  // neighbourhoods.js paints the waterfront road's tiles; it is drawn here too.
+  // The waterfront road's tiles are painted by neighbourhoods.js; what was
+  // under them is remembered here.
   const keep=(x,y,code)=>{ const k=key(x,y); if(!beds.has(k)) beds.set(k,code); };
-  const pave=points=>ways.push({kind:3,run:rounded(points)});
   // The ground as it is drawn: under a street, what was there before it.
   function underRoads(surfaces,west,north,tile) {
     const out=surfaces.slice(), copied=new Set();
@@ -140,49 +140,9 @@ const Marjan=(()=>{
     }
     return out;
   }
-  // The streets themselves: smooth pavement, asphalt over it, then the centre line.
-  function streets(mesh,tile) {
-    const paving={color:[190,189,176],texture:"pavers",coastal:true}, asphalt={color:[82,90,91],texture:"earth",coastal:true},
-      paint={color:[243,226,189],texture:"fine",coastal:true};
-    const flat=(points,z,m)=>{
-      const [a,b,c]=points;
-      const up=(b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]);
-      const list=points.map(([x,y])=>[x,y,z]);
-      World.surface(mesh,up<0?list.reverse():list,m);
-    };
-    const on=([x,y])=>"rv".includes(tile(Math.floor(x),Math.floor(y))||"~");
-    for(const {kind,run} of ways) {
-      const side=run.map((p,i)=>{
-        const a=run[i-1]||p, b=run[i+1]||p, len=Math.hypot(b[0]-a[0],b[1]-a[1])||1;
-        return [-(b[1]-a[1])/len,(b[0]-a[0])/len];
-      });
-      const at=(i,off)=>[run[i][0]+side[i][0]*off,run[i][1]+side[i][1]*off];
-      const {road,kerb}=WIDTH[kind];
-      // How far out from a point the ground is still dry: no paving over the sea.
-      const dry=([x,y],dx,dy,far)=>{
-        while(far>0 && (tile(Math.floor(x+dx*far),Math.floor(y+dy*far))||"~")==="~") far-=.25;
-        return Math.max(0,far);
-      };
-      for(const [half,z,m] of [[kerb,.054,paving],[road,.06,asphalt]]) {
-        for(let i=0;i<run.length-1;i++) {
-          const mid=[(run[i][0]+run[i+1][0])/2,(run[i][1]+run[i+1][1])/2];
-          const reach=(j,s)=>s*dry(run[j],side[j][0]*s,side[j][1]*s,half);
-          if(!cityJunction(...mid) && on(mid)) flat([at(i,reach(i,1)),at(i+1,reach(i+1,1)),at(i+1,reach(i+1,-1)),at(i,reach(i,-1))],z,m);
-        }
-        // Rounded ends, so that one street runs into the next without a notch.
-        for(const [x,y] of [run[0],run.at(-1)]) {
-          if(cityJunction(x,y) || !on([x,y])) continue;
-          const rim=k=>{
-            const dx=Math.cos(k*Math.PI/5), dy=Math.sin(k*Math.PI/5), far=dry([x,y],dx,dy,half);
-            return [x+dx*far,y+dy*far];
-          };
-          for(let k=0;k<10;k++) flat([[x,y],rim(k),rim(k+1),[x,y]],z,m);
-        }
-      }
-      if(kind===2) for(let i=1;i<run.length-2;i+=3)
-        if(!cityJunction(...run[i]) && on(run[i])) flat([at(i,.07),at(i+1,.07),at(i+1,-.07),at(i,-.07)],.066,paint);
-    }
-  }
+  // The streets as roadway.js draws them: along the same curves as their tiles.
+  const ribbons=()=>ways.map(({kind,run})=>({points:run,half:WIDTH[kind].road,pave:WIDTH[kind].kerb-WIDTH[kind].road,
+    dash:kind===2,round:0}));
   // Stamp a line `width` tiles wide on land that is still open.
   function stripe(fill,tile,points,half,code,over="gqeabp") {
     for(let i=1;i<points.length;i++) {
@@ -246,7 +206,8 @@ const Marjan=(()=>{
     beds.clear(); ways.length=0;
     const bed=(x,y,w,d,code)=>{ const k=key(x,y); if(!beds.has(k)) beds.set(k,tile(x,y)); fill(x,y,w,d,code); };
     for(const [kind,...points] of STREETS) ways.push({kind,run:rounded(points,9)});
-    for(const {kind,run} of ways) stripe(bed,tile,run,WIDTH[kind].road,"r","gbqev");
+    // Where a street runs along a beach it is carried on over the sand.
+    for(const {kind,run} of ways) stripe(bed,tile,run,WIDTH[kind].road,"r","gbqeva");
     for(const {kind,run} of ways) stripe(bed,tile,run,WIDTH[kind].kerb,"v","g");
     for(const points of lanes) stripe(fill,tile,points,1.1,"s","gpqbv");
     stripe(fill,tile,ridge,1.2,"s","gbq");
@@ -657,5 +618,5 @@ const Marjan=(()=>{
     if(x>=-70 && y< -4) return "Spinut";
     return "Marjan";
   }
-  return {summit,hotel,sites,promenade,terrain,paths,build,district,underRoads,streets,keep,pave};
+  return {summit,hotel,sites,promenade,terrain,paths,build,district,underRoads,keep,ribbons};
 })();

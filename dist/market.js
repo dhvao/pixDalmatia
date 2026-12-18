@@ -8,7 +8,9 @@ const Market=(()=>{
   const prices={salvageWasher:3,romanCoin:18,romanLamp:28,romanBrooch:120,romanGold:200,romanCameo:580,romanMask:800,
     amphoraSeal:42,seaGlassFlask:135,pilotCompass:165,coralComb:110,chapelBell:185,enamelReliquary:670,
     leadSounder:35,pearlEarring:530,shipLantern:150,glazedTile:46,silverCup:210,bronzeAstrolabe:750,
-    ivoryGamePiece:155,rubySignet:640,glassBeads:60,boneHook:35,lionRing:150,bronzeMirror:170,inkwell:55,stiletto:190,jadeSeal:720,crystalCross:690,hourglass:160,majolicaBowl:48,doubloon:210};
+    ivoryGamePiece:155,rubySignet:640,glassBeads:60,boneHook:35,lionRing:150,bronzeMirror:170,inkwell:55,stiletto:190,jadeSeal:720,crystalCross:690,hourglass:160,majolicaBowl:48,doubloon:210,
+    clayPipe:24,navyButton:38,cannonball:30,urchinFossil:32,messageBottle:45,issaDrachma:190,filigreeButton:145,spyglass:230,muranoFish:140,glagoliticTablet:260,
+    spongeHelmet:560,illyrianHelmet:780,bronzeHand:860};
   const dealers={
     ana:{id:"ana",name:"Baba Ana",place:"Pazar",rate:{Common:1,Rare:.6,Mythic:0,Legendary:0},
       hello:"Come, come, sit by the cabbages. Put down what the sea gave you and I will tell you honestly what it is worth. Old coins, lamps, bits of iron. Anything fine, you take to Mirko.",
@@ -33,26 +35,64 @@ const Market=(()=>{
     for(const value of [...noteValues,...coinValues]) while(amount>=value) { out.push(value); amount-=value; }
     return out;
   }
+  // Priced against what the sea pays. The finds at the sixteen sonar returns are
+  // worth about €24,000 at the best counter (a typical wreck €1,000–2,000) and
+  // the orbital chart €18,000 more; an everyday find fetches €20–60, a rare one
+  // €110–260, a great piece €530–860. Everyday and rare pieces come back to a
+  // cleared site (salvage.js), the great ones never. So the first tier of a
+  // fitting costs part of a dive, the second a wreck or two, and the last
+  // several. A full refit (€27,000 with the satellite) is most of what the sea
+  // holds, which is what makes losing the explorer hurt. tools/check-content.cjs
+  // keeps these proportions when prices change.
   const upgrades=[
-    {id:"sonar",name:"Deep sonar array",short:"Sonar",effect:"Radar reach",unit:" tiles",values:[24,30,38,48],prices:[60,160,380],
+    {id:"armour",name:"Reinforced hull",short:"Hull",effect:"Hull damage taken",unit:"%",values:[100,75,55,40],prices:[400,1400,3600],
+      text:"Doubled frames and an ice belt along the waterline. Blasts, rocks and rammings do less harm."},
+    {id:"sonar",name:"Deep sonar array",short:"Sonar",effect:"Radar reach",unit:" tiles",values:[24,30,38,48],prices:[180,650,1900],
       text:"A bigger transducer on the mast. Sonar returns come in from further out."},
-    {id:"tanks",name:"Reserve air tanks",short:"Air",effect:"Air at the seabed",unit:"s",values:[95,115,140,170],prices:[50,140,320],
+    {id:"tanks",name:"Reserve air tanks",short:"Air",effect:"Air at the seabed",unit:"s",values:[95,115,140,170],prices:[150,550,1600],
       text:"Extra cylinders in the sub’s belly. More time on the bottom before the reserve fires."},
-    {id:"thrusters",name:"Trim thrusters",short:"Thrust",effect:"Sub speed",unit:"%",values:[100,110,122,136],prices:[70,180,420],
+    {id:"thrusters",name:"Trim thrusters",short:"Thrust",effect:"Sub speed",unit:"%",values:[100,110,122,136],prices:[200,700,2000],
       text:"Ducted side thrusters. The sub turns sharper and cruises faster."},
-    {id:"lamps",name:"Floodlight bar",short:"Lights",effect:"Beam reach",unit:"%",values:[100,120,145,175],prices:[45,130,300],
+    {id:"lamps",name:"Floodlight bar",short:"Lights",effect:"Beam reach",unit:"%",values:[100,120,145,175],prices:[120,450,1400],
       text:"A brass lamp bar over the nose. The beam carries further into dark water."},
-    {id:"arm",name:"Recovery arm servos",short:"Arm",effect:"Recovery time",unit:"s",values:[1.5,1.15,.85,.6],prices:[55,150,340],
+    {id:"arm",name:"Recovery arm servos",short:"Arm",effect:"Recovery time",unit:"s",values:[1.5,1.15,.85,.6],prices:[160,600,1700],
       text:"Quicker hydraulics. The arm reaches, grips and stows in less time."},
-    {id:"plating",name:"Skid plating",short:"Plating",effect:"Air lost to a stone fall",unit:"s",values:[3,2,1,0],prices:[65,170,360],
-      text:"Steel plates under the hull. A loose stone costs less air, and finally none."},
-    {id:"loupe",name:"Appraiser’s loupe",short:"Loupe",effect:"Sale prices",unit:"%",values:[100,108,116,124],prices:[90,220,480],
+    {id:"plating",name:"Skid plating",short:"Plating",effect:"Air lost to a stone fall",unit:"s",values:[3,2,1,0],prices:[170,620,1800],
+      text:"Steel plates under the sub. A loose stone costs less air, and finally none."},
+    {id:"loupe",name:"Appraiser’s loupe",short:"Loupe",effect:"Sale prices",unit:"%",values:[100,108,116,124],prices:[300,1000,2800],
       text:"A jeweller’s loupe and a price book. Every dealer pays a little more for what you bring."}
   ];
   const upgradeById=Object.fromEntries(upgrades.map(u=>[u.id,u]));
   const level=(state,id)=>state.upgrades?.[id] ?? 0;
   const value=(state,id)=>upgradeById[id].values[level(state,id)];
   const cost=(state,id)=>upgradeById[id].prices[level(state,id)] ?? null;
+
+  // ---- the yard's bills ------------------------------------------------------------------------
+  // Plating, welding and paint by the percent of hull, a little dearer than an
+  // everyday find. A captain short of money gets what they can pay for, and one
+  // with nothing gets the hull patched to `patch` on the house.
+  const repairRate=4, patch=30, rebuildPrice=2000;
+  function repairQuote(hull,euros) {
+    const now=Math.ceil(hull), missing=100-now;
+    if(missing<=0) return null;
+    if(euros>=missing*repairRate) return {to:100,cost:missing*repairRate,full:true};
+    const afford=Math.floor(euros/repairRate);
+    if(afford>0 && now+afford>patch) return {to:now+afford,cost:afford*repairRate,full:false};
+    return now<patch?{to:patch,cost:0,full:false,free:true}:null;
+  }
+  // A replacement explorer: paid in full if the wallet allows, the rest owed to
+  // Škver and taken from the next sales.
+  function rebuildQuote(euros) {
+    const paid=Math.min(euros,rebuildPrice);
+    return {price:rebuildPrice,paid,owed:rebuildPrice-paid};
+  }
+  // Money from a sale goes to the yard first while anything is owed.
+  function credit(state,amount) {
+    state.euros+=amount;
+    const repaid=Math.min(state.debt ?? 0,state.euros);
+    state.euros-=repaid; state.debt=(state.debt ?? 0)-repaid;
+    return repaid;
+  }
 
   // ---- euro notes and coins, drawn as small textured pictures -------------------------------------
   const notes={
@@ -148,6 +188,7 @@ const Market=(()=>{
   }
   // ---- small pixel pictures for each upgrade, built like the finds' icons (see items.js) ------------
   const upgradeTones={
+    armour:{a:"#f2f5f6",b:"#c3ccd2",c:"#8d99a3",d:"#5d6a76",e:"#323c46",g:"#d8503e",o:"#0e141a"},
     sonar:{a:"#d8fff0",b:"#8fe0c4",c:"#4fae98",d:"#2c7068",e:"#16403f",g:"#ffd86c",o:"#0b1f22"},
     tanks:{a:"#e6f1f6",b:"#a9c4d4",c:"#6f93aa",d:"#46667d",e:"#27384a",g:"#e8b04a",o:"#0b1620"},
     thrusters:{a:"#f4f0e2",b:"#cfc7a8",c:"#9b9374",d:"#6a644e",e:"#38342a",g:"#7fd8f0",o:"#14120c"},
@@ -157,6 +198,16 @@ const Market=(()=>{
     loupe:{a:"#fff7d6",b:"#e6c36a",c:"#b98f3c",d:"#7c5a22",e:"#3e2a0e",g:"#9fe0f0",o:"#1c1206"}
   };
   const upgradeDrawers={
+    armour(g,S) {
+      // A hull in section: the red bottom, a doubled frame and the riveted ice belt.
+      for(let y=2;y<15;y++) {
+        const half=y<9?6:Math.max(2,6-Math.round((y-8)*.8));
+        for(let x=8-half;x<8+half;x++) S.put(x,y,y>=11?"g":x<8-half+2?"b":x>=8+half-2?"d":"c");
+      }
+      S.rect(2,2,12,1,"a"); S.rect(1,5,14,2,"d"); S.rect(1,5,14,1,"b");
+      for(const x of [2,5,8,11,14]) S.put(x,6,"a");
+      S.line(8,3,8,13,"e"); S.rect(4,8,8,1,"e");
+    },
     sonar(g,S) {
       S.rect(7,9,2,6,"c"); S.rect(7,9,1,6,"b"); S.rect(4,14,8,2,"d"); S.rect(4,14,8,1,"c");
       S.blob(7,6,5.8,3.4,"abbcd"); S.blob(7,6.6,4.2,2,"eeed");
@@ -233,5 +284,6 @@ const Market=(()=>{
     }
   }
   function draw(canvas,value,seed) { return value>=5?drawNote(canvas,value,seed):drawCoin(canvas,value,seed); }
-  return {drawUpgradeIcon,prices,dealers,rate,stock,change,upgrades,upgradeById,level,value,cost,notes,drawNote,drawCoin,draw,noteValues};
+  return {drawUpgradeIcon,prices,dealers,rate,stock,change,upgrades,upgradeById,level,value,cost,notes,drawNote,drawCoin,draw,noteValues,
+    repairRate,patch,rebuildPrice,repairQuote,rebuildQuote,credit};
 })();

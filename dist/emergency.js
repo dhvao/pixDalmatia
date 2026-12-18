@@ -6,7 +6,7 @@
 // the water on them, and brings everyone home.
 //
 //   level 1  a crash or a charge in the open: sometimes a fire and an engine
-//   level 2  a wreck or a house: usually a fire engine, an ambulance
+//   level 2  a wreck or a house: usually a fire engine
 //   level 3  a tower, a great block or Poljud: fires for certain, a column of
 //            engines and the ambulances
 //
@@ -23,8 +23,8 @@
 const Emergency=(()=>{
   const {box,lathe}=World;
   const noise=World.noise;
-  const TOP={police:8.5,ambulance:8,fire:7.2};
-  const CANNON=7.5, maxFires=30;
+  const TOP={police:8.5,ambulance:8,fire:11,excavator:7,truck:8,lorry:7.5};
+  const CANNON=7.5, LONG=22, MONITOR=48, maxFires=30;
   const maxWildfires=10;
   const WIND={x:.82,y:-.42};
   const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
@@ -32,12 +32,24 @@ const Emergency=(()=>{
 
   const units=[], incidents=[], fires=[], embers=[];
   // Every other vehicle on the map this step.
-  let road=[];
+  let road=[], signals=[];
   let nextId=1, clock=0, burnWait=0, fitted=null, nextPatrol=0, patrols=0;
 
   let wood=null, nextWildfire=0;
   const woodTree=o=>o.x>=-312 && o.x<-65 && o.y>=-98 && o.y<112 &&
     ["forest","pine","cypress","olive"].includes(o.type);
+
+  const parked=(bay)=>({...bay,...Traffic.healthy(),
+    state:"parked",lights:false,speed:0,roadSpeed:0,path:null,s:0,shift:0,stuck:0,replan:0,
+    incident:null,fire:null,goal:null,beat:null,timer:0,aim:bay.angle});
+
+  function replace(unit,now,obstacles,player) {
+    if(!Traffic.replacementDue(unit,now)) return false;
+    const point=Traffic.nearbySpawn(unit,unit.bay,(x,y)=>open_(Split,x,y),obstacles,player);
+    if(!point) return false;
+    Object.assign(unit,parked(point));
+    return true;
+  }
 
   function reset() {
     nextWildfire=80+Math.random()*70;
@@ -45,14 +57,35 @@ const Emergency=(()=>{
     burnWait=0; fitted=null; nextPatrol=PATROL.first; patrols=0;
     for(const station of Stations.stations) for(const [vehicle,x,y,angle] of station.bays) {
       const size={police:{length:2.24,width:1},ambulance:{length:3.25,width:1.18},fire:{length:3.82,width:1.24}}[vehicle];
-      units.push({unit:true,id:units.length,vehicle,...size,station:station.id,bay:{x,y,angle},x,y,angle,
-        state:"parked",lights:false,speed:0,
-        condition:100,impactTime:0,impactSide:1,smokeClock:0,wreckAge:0,wrecked:false,roadSpeed:0,path:null,s:0,shift:0,stuck:0,replan:0,incident:null,fire:null,timer:0,aim:angle});
+      const bay={x,y,angle};
+      units.push({unit:true,id:units.length,vehicle,...size,station:station.id,bay,...parked(bay)});
     }
   }
 
   // ------------------------------------------------------------- the way there
-  const cost={r:1,v:1.7,p:2.2,q:2.2,s:2.6,k:2.6,a:3,b:3,e:3,o:3.2,g:3.6,x:3.6,j:7,u:1.4,i:1.6,f:4.5};
+  // What a tile costs to cross. The road is far the cheapest, so pavements,
+  // yards and verges are used only where there is no road to be had.
+  const cost={r:1,v:5,p:8,q:8,s:10,k:10,a:11,b:11,e:11,o:11,g:12,x:12,j:20,u:2.5,i:3,f:14};
+  // A petrol station's forecourt is nobody's short cut.
+  const COURT=40;
+  function forecourt(area,x,y) {
+    const lots=fitted.lots ??= (area.sites ?? []).filter(s=>s.bounds && /Petrol station/.test(s.title ?? "")).map(s=>s.bounds);
+    return lots.some(([w,n,e,s])=>x>=w && x<e && y>=n && y<s) && area.tile(x,y)!=="r";
+  }
+  // Vehicles keep to the right: a road tile with more carriageway to the right
+  // of it than to the left, heading `k`, is on the wrong side. Junctions and
+  // open tarmac, where there are no sides to speak of, do not count.
+  function wrongSide(area,x,y,k) {
+    const table=fitted.sides ??= new Uint8Array(area.width*area.height*8);
+    const i=((y-area.north)*area.width+x-area.west)*8+k;
+    if(!table[i]) {
+      const [sx,sy]=STEPS[k];
+      const run=dir=>{ let n=0; while(n<9 && area.tile(x-sy*dir*(n+1),y+sx*dir*(n+1))==="r") n++; return n; };
+      const right=run(1), left=run(-1);
+      table[i]=right+left<=8 && right>left?2:1;
+    }
+    return table[i]===2;
+  }
   // An engine may also cross the airfield, which is closed to people on foot.
   const open_=(area,x,y)=>Traffic.groundOpen(area,x,y) || "iuf".includes(area.tile(x,y) || "-");
   // Route searches read the ground through a table that is remembered until
@@ -129,7 +162,7 @@ const Emergency=(()=>{
   }
   // The eight headings, as tile steps.
   const STEPS=[[1,0],[1,1],[0,1],[-1,1],[-1,0],[-1,-1],[0,-1],[1,-1]];
-  const BACK=2.6;
+  const BACK=4;
   // A* over tile and heading from `from` to the first tile `done` accepts.
   // A vehicle moves a tile at a time forward or, dearer, in reverse, and
   // turns an eighth at most per tile, so wherever it is sent its whole body
@@ -143,7 +176,11 @@ const Emergency=(()=>{
     scratch.best.fill(Infinity); scratch.parent.fill(-1); scratch.seen.fill(0);
     return scratch;
   }
+  // A route across town can take a fifth of a second to find, so units take
+  // turns: after one search in a frame, the others wait for the next.
+  let searched=0;
   function search(area,from,done,guess,limit=120000,avoid=null) {
+    searched++;
     const W=area.width, H=area.height, west=area.west, north=area.north;
     const store=buffers(W*H*8), {best,parent,seen}=store;
     ground(area);
@@ -201,7 +238,7 @@ const Emergency=(()=>{
       for(let k=1;k<=4 && ok;k++) ok=free(from.x+c*k/4,from.y+s*k/4,from.angle);
       if(!ok) break;
       const at={x:from.x+c,y:from.y+s}, next=((Math.floor(at.y)-north)*W+Math.floor(at.x)-west)*8+turn;
-      const g=d*(cost[area.tile(Math.floor(at.x),Math.floor(at.y))] ?? 3)*(back?BACK:1);
+      const g=d*(cost[area.tile(Math.floor(at.x),Math.floor(at.y))] ?? 11)*(back?BACK:1);
       if(next===start || g>=best[next]) continue;
       best[next]=g; parent[next]=start; rolls.set(next,{...at,back});
       push(next,g+guess(at.x,at.y)*1.35);
@@ -239,8 +276,9 @@ const Emergency=(()=>{
           if(dx && dy && (!known(area,x+dx,y) || !known(area,x,y+dy))) continue;
           if(first?!setsOff(nx+west+.5,ny+north+.5,back):!fits(area,from,nx+west,ny+north,o) || !clear(nx+west,ny+north,o)) continue;
           const code=area.tile(nx+west,ny+north);
-          const g=best[id]+(dx && dy?Math.SQRT2:1)*(cost[code] ?? 3)*(back?BACK:1)+(t?.3:0)+
-            (tight(area,nx+west,ny+north)?3.5:0)+(avoid?.has(ny*W+nx)?14:0);
+          const g=best[id]+(dx && dy?Math.SQRT2:1)*(cost[code] ?? 11)*(back?BACK:1)+(t?.6:0)+
+            (tight(area,nx+west,ny+north)?3.5:0)+(avoid?.has(ny*W+nx)?14:0)+
+            (code!=="r"?(forecourt(area,nx+west,ny+north)?COURT:0):!back && wrongSide(area,nx+west,ny+north,k)?1.6:0);
           if(g>=best[next]) continue;
           best[next]=g; parent[next]=id; if(first) rolls.delete(next);
           push(next,g+guess(nx+west+.5,ny+north+.5)*1.35);
@@ -308,6 +346,8 @@ const Emergency=(()=>{
   const speedOf=v=>Math.abs((v.drivable?v.speed:v.roadSpeed ?? v.speed) ?? 0);
   const standing=v=>Boolean(v.wrecked || speedOf(v)<.2);
   const solid=unit=>[...road,...units].filter(o=>o!==unit);
+  // Would the unit, `body`, sit in another if it were put there?
+  const crowded=(unit,body)=>solid(unit).some(o=>Traffic.overlap(body,o));
   // The tiles under (and just round) whatever is standing still.
   function occupied(area,unit,extra=null) {
     const tiles=new Set();
@@ -320,13 +360,21 @@ const Emergency=(()=>{
     return tiles;
   }
   // A parking place within reach of `target`, clear of the other crews.
-  function approach(area,unit,target,reach,near,avoid,limit=120000,mainland=false) {
-    const taken=units.filter(u=>u!==unit && u.goal && u.state!=="return").map(u=>u.goal);
+  function approach(area,unit,target,reach,near,avoid,limit=120000,mainland=false,onRoad=false) {
+    const taken=[...units.filter(u=>u!==unit && u.goal && u.state!=="return").map(u=>u.goal),...(unit.keep ?? [])];
     const parked=solid(unit).filter(standing);
-    const done=(x,y)=>{
+    // On the carriageway from end to end, pointing the way it will stop.
+    const paved=(x,y,h)=>{
+      const c=Math.cos(h*Math.PI/4), s=Math.sin(h*Math.PI/4), a=unit.length/2-.2, b=unit.width/2-.15;
+      for(const u of [-a,0,a]) for(const w of [-b,b])
+        if(area.tile(Math.floor(x+.5+c*u-s*w),Math.floor(y+.5+s*u+c*w))!=="r") return false;
+      return true;
+    };
+    const done=(x,y,h)=>{
       const p={x:x+.5,y:y+.5}, d=dist(p,target);
-      return d<=reach && d>=near && !tight(area,x,y) && taken.every(q=>dist(p,q)>3.6) &&
-        parked.every(v=>Traffic.bodyDistanceSquared(v,p)>1.7*1.7);
+      return d<=reach && d>=near && !tight(area,x,y) && taken.every(q=>dist(p,q)>unit.length+.9) &&
+        parked.every(v=>Traffic.bodyDistanceSquared(v,p)>1.7*1.7) &&
+        (!onRoad || area.tile(x,y)==="r" && (h===undefined || paved(x,y,h)));
     };
     // Nowhere to stand within reach, or none on the ground the unit is on: do
     // not search the whole town for it.
@@ -343,7 +391,7 @@ const Emergency=(()=>{
     unit.legs=legs(area,unit,found,state==="return"?unit.bay:null);
     unit.path=unit.legs.shift();
     unit.goal=state==="alarm" || state==="drive"?found[found.length-1]:null;
-    unit.s=0; unit.shift=0; unit.stuck=0; unit.far=0; unit.state=state;
+    unit.s=0; unit.shift=0; unit.stuck=0; unit.far=0; unit.pick=0; unit.lean=0; unit.state=state;
   }
   function send(area,unit,incident,fire,blocker=null) {
     const target=fire ?? incident, kind=unit.vehicle;
@@ -352,14 +400,22 @@ const Emergency=(()=>{
     // the flames.
     const near=kind==="fire"?3.8:Math.max(5.2,reach-1);
     const avoid=occupied(area,unit,blocker);
-    const found=incident.wildfire
+    // A crew stops on the road wherever one is within reach of the jet; only
+    // failing that does it pull onto open ground.
+    const tarmac=incident.wildfire ? null :
+      approach(area,unit,target,kind==="fire"?reach+1:Math.max(reach+3,near+3.5),near,avoid,30000,false,true) ??
+      approach(area,unit,target,kind==="fire"?reach+16:reach+12,near,avoid,30000,false,true) ??
+      (kind==="fire"?approach(area,unit,target,MONITOR-6,near,avoid,60000,false,true):null);
+    const found=tarmac ?? (incident.wildfire
       ? approach(area,unit,target,reach,near,avoid,16000,true)
       : approach(area,unit,target,kind==="fire"?reach:Math.max(reach+3,near+3.5),near,avoid,40000) ??
-        approach(area,unit,target,reach+12,3,avoid);
+        approach(area,unit,target,reach+12,3,avoid) ??
+        // No road anywhere near, as in an old town: the long jet from the closest one.
+        (kind==="fire"?approach(area,unit,target,MONITOR-6,3,avoid):null));
     if(!found) return false;
     if(unit.incident) unit.incident.units.delete(unit);
-    const wait=blocker?0:unit.state==="parked"?1.1+.7*units.filter(u=>u.station===unit.station && u.state==="alarm").length:.3;
-    unit.incident=incident; unit.fire=fire; unit.lights=true; unit.wait=wait;
+    const wait=blocker?0:unit.state==="parked"?.4+.4*units.filter(u=>u.station===unit.station && u.state==="alarm").length:.3;
+    unit.incident=incident; unit.fire=fire; unit.lights=true; unit.wait=wait; unit.ghost=false; unit.idle=0;
     setOff(area,unit,found,blocker?"drive":"alarm");
     incident.units.add(unit);
     return true;
@@ -369,19 +425,32 @@ const Emergency=(()=>{
   function homeRoute(area,unit,avoid) {
     const {bay}=unit, x0=Math.floor(bay.x), y0=Math.floor(bay.y), facing=((Math.round(bay.angle/(Math.PI/4))%8)+8)%8;
     const guess=(x,y)=>Math.hypot(x-bay.x,y-bay.y);
-    return search(area,unit,(x,y,h)=>x===x0 && y===y0 && h===facing,guess,170000,avoid) ??
-      search(area,unit,(x,y)=>x===x0 && y===y0,guess,170000,avoid);
+    // No road joins the two: do not comb the whole town to find that out.
+    ground(area);
+    const here=zone(area,Math.floor(unit.x),Math.floor(unit.y)), there=zone(area,x0,y0);
+    if(here && there && here!==there) return null;
+    // Failing the neat way in, any way round is tried on a later frame.
+    if(!unit.anyway) {
+      const neat=search(area,unit,(x,y,h)=>x===x0 && y===y0 && h===facing,guess,170000,avoid);
+      unit.anyway=!neat;
+      return neat;
+    }
+    unit.anyway=false;
+    return search(area,unit,(x,y)=>x===x0 && y===y0,guess,170000,avoid);
   }
   function park(unit) {
+    unit.ghost=false; unit.idle=0; unit.docking=0; unit.anyway=false;
     if(unit.beat) nextPatrol=clock+between(unit.id*7,...PATROL.gap);
     Object.assign(unit,{beat:null,state:"parked",path:null,legs:null,roadSpeed:0,shift:0,stuck:0,angle:unit.bay.angle,x:unit.bay.x,y:unit.bay.y,aim:unit.bay.angle});
   }
   function recall(area,unit,blocker=null) {
-    const found=homeRoute(area,unit,occupied(area,unit,blocker));
+    const later=searched>0;
+    const found=later?null:homeRoute(area,unit,occupied(area,unit,blocker));
     if(unit.incident) unit.incident.units.delete(unit);
     unit.incident=null; unit.fire=null; unit.goal=null; unit.lights=false;
     if(!found) {
-      Object.assign(unit,{state:"return",path:null,legs:null,wait:2.5,roadSpeed:0});
+      // No way just now is not asked again straight off.
+      Object.assign(unit,{state:"return",path:null,legs:null,wait:later || unit.anyway?.05+unit.id%5*.03:6,roadSpeed:0});
       return;
     }
     unit.wait=blocker?0:.4;
@@ -547,13 +616,13 @@ const Emergency=(()=>{
     const burns=grass || (fire ?? (level>=3 || (upgraded && rand()<(level===2?.6:.12))));
     if(spots?.length) {
       for(const spot of spots) ignite(area,incident,{heat:1.4,reach:CANNON,...spot});
-      want("fire",engines || Math.min(6,Math.max(2,spots.length)));
-      if(!wildfire) want("ambulance",2);
+      want("fire",Math.min(engines || Math.ceil(spots.length/2),level>=3?4:2));
     } else if(burns && ignite(area,incident,{x,y,z:grass?.08:z,axis,kind:grass?"grass":kind,heat:grass?.7:level>=2?1.15:.7})) {
-      want("fire",level>=3?3:1);
+      want("fire",level>=3?3:incident.wide>=4.5 || incident.fires.length>=4?2:1);
     }
-    if(level>=3) want("ambulance",1);
-    else if(level===2 && !wildfire && upgraded && rand()<.35) want("ambulance",1);
+    // The ambulance is only for the very big ones: a great building or a tower
+    // brought down, the stadium, the black hole. Never for a house or a wreck.
+    if(level>=3 && !wildfire) want("ambulance",spots?.length?2:1);
     return incident;
   }
 
@@ -571,6 +640,7 @@ const Emergency=(()=>{
   function drive(unit,dt,area,player) {
     const {path}=unit, reversing=path.back, facing=unit.angle+(reversing?Math.PI:0);
     if(unit.wait>0) { unit.wait-=dt; return false; }
+    unit.held=null;
     const left=path.length-unit.s;
     const bend=Math.abs(Math.atan2(Math.sin(heading(path,unit.s+2.4)-facing),Math.cos(heading(path,unit.s+2.4)-facing)));
     let target=Math.min(reversing?2.4:unit.state==="patrol"?PATROL.speed:TOP[unit.vehicle],Math.sqrt(2*6*Math.max(0,left))+.6)*clamp(1-bend*.45,.42,1);
@@ -580,6 +650,18 @@ const Emergency=(()=>{
       const ahead=dx*c+dy*s, aside=-dx*s+dy*c;
       if(ahead>0 && ahead<unit.length/2+1.8 && Math.abs(aside)<unit.width/2+.35) target=0;
     }
+    // Without a siren on, a red light is obeyed like by anyone else.
+    if(!unit.lights && !reversing) for(const signal of signals) {
+      if(signal.broken || signal.color==="green" || !signal.stop) continue;
+      // Measured along the lane the light belongs to, not along the nose.
+      const dx=signal.stop.x-unit.x, dy=signal.stop.y-unit.y, c=Math.cos(signal.angle), s=Math.sin(signal.angle);
+      const ahead=dx*c+dy*s-unit.length/2, aside=-dx*s+dy*c;
+      // Too close to pull up on amber: carry on through.
+      if(ahead<-.2 || ahead>6 || Math.abs(aside)>2.4 || Math.cos(signal.angle-facing)<.7) continue;
+      if(signal.color==="amber" && ahead<unit.roadSpeed*unit.roadSpeed/16) continue;
+      target=Math.min(target,Math.sqrt(2*8*Math.max(0,ahead-.4)));
+      unit.held="signal";
+    }
     const near=solid(unit).filter(o=>Math.hypot(o.x-unit.x,o.y-unit.y)<12);
     const here={x:unit.x,y:unit.y,angle:unit.angle,length:unit.length,width:unit.width};
     // Hold the route if it is clear, or find the line past what is in the way.
@@ -588,30 +670,39 @@ const Emergency=(()=>{
         const s=unit.s+a;
         if(s>path.length) break;
         const side=unit.shift+clamp(shift-unit.shift,-a*.8,a*.8), body=posed(unit,s,side);
-        if(!onOpen(area,body)) return a;
-        if(near.some(o=>Traffic.overlap(body,o))) return a;
+        if(!unit.ghost && !onOpen(area,body)) return a;
+        if(!unit.ghost && near.some(o=>Traffic.overlap(body,o))) return a;
       }
       return Infinity;
     };
     let want=0, free=-1;
-    for(const shift of [0,unit.shift,-.8,-1.5,.8,-2.2,1.5]) {
+    // The line it last chose is kept while it stays clear; going back to the
+    // middle of the road waits until that has been clear for a moment, or it
+    // swings to and fro.
+    unit.settle=Math.max(0,(unit.settle ?? 0)-dt);
+    for(const shift of unit.settle?[unit.pick ?? 0,0,unit.shift,-.8,-1.5,.8,-2.2,1.5]:[0,unit.pick ?? 0,unit.shift,-.8,-1.5,.8,-2.2,1.5]) {
       const clear=room(shift);
       if(clear>free) { free=clear; want=shift; }
       if(clear===Infinity) break;
     }
+    if(want!==(unit.pick ?? 0)) { unit.pick=want; unit.settle=1.2; }
     if(free<Infinity) target=Math.min(target,Math.sqrt(2*8*Math.max(0,free-1.1)));
     unit.roadSpeed+=clamp(target-unit.roadSpeed,-18*dt,6*dt);
     const travel=Math.max(0,unit.roadSpeed)*dt, s=Math.min(path.length,unit.s+travel);
     const slide=Math.max(travel*.8,free<2?dt*.9:0), shift=unit.shift+clamp(want-unit.shift,-slide,slide);
     const next=posed(unit,s,shift);
-    next.angle=s<path.length-.2?turnToward(unit.angle,next.angle+(reversing?0:clamp(Math.atan2(shift-unit.shift,travel || 1),-.4,.4)),5*dt):unit.angle;
+    // The nose leans toward a change of line only while really rolling, and
+    // comes to it gently; on the spot it swings slower still.
+    const lean=reversing || travel<dt*.6?0:clamp(Math.atan2(shift-unit.shift,travel),-.35,.35);
+    unit.lean=(unit.lean ?? 0)+clamp(lean-(unit.lean ?? 0),-1.4*dt,1.4*dt);
+    next.angle=s<path.length-.2?turnToward(unit.angle,next.angle+unit.lean,(travel<dt*.6?2.6:4.2)*dt):unit.angle;
     // Never into another body; if two already touch, only apart.
-    const bumps=body=>near.some(o=>Traffic.overlap(body,o) && !(Traffic.overlap(here,o) && dist(body,o)>dist(unit,o)+1e-4));
-    if(!bumps(next) && onOpen(area,next)) Object.assign(unit,{x:next.x,y:next.y,angle:next.angle,s,shift});
+    const bumps=body=>!unit.ghost && near.some(o=>Traffic.overlap(body,o) && !(Traffic.overlap(here,o) && dist(body,o)>dist(unit,o)+1e-4));
+    if(!bumps(next) && (unit.ghost || onOpen(area,next))) Object.assign(unit,{x:next.x,y:next.y,angle:next.angle,s,shift});
     else unit.roadSpeed=0;
     // Only new ground counts: backing off and creeping up again is still stuck.
     if(unit.s>unit.far+.02) { unit.far=unit.s; unit.stuck=0; }
-    else unit.stuck+=dt;
+    else if(!(unit.held==="signal" && target<2)) unit.stuck+=dt;
     // Boxed in behind something: back off to get the room to steer.
     if(unit.stuck>.7 && free<1.6 && unit.s>.6) {
       const back=posed(unit,unit.s-1.4*dt,unit.shift);
@@ -628,6 +719,7 @@ const Emergency=(()=>{
   // hero cannot see it, get on past.
   function unstick(unit,area,eye) {
     const incident=unit.incident, scene=unit.fire ?? incident;
+    if(unit.state==="return" && unit.stuck>5) unit.ghost=true;
     const unseen=!eye || Math.hypot(unit.x-eye.x,unit.y-eye.y)>28;
     if(unit.stuck>14 && unseen) {
       if(unit.state==="return") { park(unit); return; }
@@ -642,7 +734,7 @@ const Emergency=(()=>{
     if(unit.stuck>4 && unit.state!=="return" && scene && dist(unit,scene)<=Math.max(CANNON,incident.reach)+5) {
       unit.path=null; arrive(unit); return;
     }
-    if(unit.stuck>1.4 && clock>=unit.replan) {
+    if(unit.stuck>1.4 && clock>=unit.replan && !searched) {
       unit.replan=clock+2.5+unit.id%4*.4;
       const blocker=solid(unit).sort((a,b)=>dist(a,unit)-dist(b,unit))[0] ?? null;
       const stuck=unit.stuck;
@@ -674,7 +766,9 @@ const Emergency=(()=>{
     } else if(unit.state==="scene") {
       unit.timer+=dt;
       if(unit.vehicle==="fire") {
-        if(!unit.fire || unit.fire.heat<=0 || !incident.fires.includes(unit.fire)) {
+        const smouldering=embers.filter(e=>e.incident===incident && e.heat>0);
+        if(!unit.fire || unit.fire.heat<=0 || !incident.fires.includes(unit.fire) && !smouldering.includes(unit.fire) ||
+          unit.fire.ember && incident.fires.some(f=>f.heat>0)) {
           // The next fire within range; failing that, drive to one nobody has.
           const alive=incident.fires.filter(f=>f.heat>0);
           const near=alive.filter(f=>dist(f,unit)<=Math.max(CANNON,f.reach)+1).sort((a,b)=>dist(a,unit)-dist(b,unit))[0];
@@ -682,11 +776,29 @@ const Emergency=(()=>{
           unit.fire=near ?? null;
           if(!near && lonely && clock>=unit.replan) {
             unit.replan=clock+4+unit.id%3;
-            send(area,unit,incident,lonely);
-            return;
+            // No way any closer: it stays put and reaches from here.
+            if(send(area,unit,incident,lonely)) return;
+          }
+          // With the flames out, what still smokes is damped down.
+          if(!near && !alive.length) unit.fire=smouldering.filter(e=>dist(e,unit)<=LONG)
+            .sort((a,b)=>dist(a,unit)-dist(b,unit))[0] ?? null;
+        }
+        if(unit.fire) { unit.idle=0; unit.aim=turnToward(unit.aim,Math.atan2(unit.fire.y-unit.y,unit.fire.x-unit.x),2.4*dt); }
+        else if(!incident.over) {
+          unit.idle=(unit.idle ?? 0)+dt;
+          if(unit.idle>3) {
+            // Out of reach of the hose: the long jet of the roof monitor. No
+            // engine goes home while something it can see is still alight.
+            const far=incident.fires.filter(f=>f.heat>0 && f.delay<=0 && dist(f,unit)<=MONITOR).sort((a,b)=>dist(a,unit)-dist(b,unit))[0];
+            if(far) unit.fire=far;
+            else if(unit.idle>10 && !incident.fires.some(f=>f.delay>0)) {
+              // Nothing this engine can do from anywhere it can stand.
+              incident.wants.fire=Math.max(0,incident.wants.fire-1);
+              recall(area,unit);
+              return;
+            }
           }
         }
-        if(unit.fire) unit.aim=turnToward(unit.aim,Math.atan2(unit.fire.y-unit.y,unit.fire.x-unit.x),2.4*dt);
       }
       if(incident.over && unit.timer>4) { unit.state="packing"; unit.timer=0; }
     } else if(unit.state==="packing") {
@@ -708,17 +820,19 @@ const Emergency=(()=>{
         unit.wait-=dt;
         unit.stuck+=dt;
         if(unit.wait<=0) {
-          if(unit.stuck>15 && (!eye || dist(unit,eye)>28)) park(unit);
+          if(unit.stuck>15 && (!eye || dist(unit,eye)>28) || unit.stuck>25) park(unit);
           else recall(area,unit);
         }
         return;
       }
-      if(drive(unit,dt,area,player)) park(unit);
+      // Shunting about outside its own bay, or wedged for good: put it away.
+      unit.docking=dist(unit,unit.bay)<5?(unit.docking ?? 0)+dt:0;
+      if(drive(unit,dt,area,player) || unit.docking>8 || unit.stuck>25) park(unit);
       else unstick(unit,area,eye);
     }
   }
 
-  const spraying=u=>u.state==="scene" && u.vehicle==="fire" && u.fire && u.fire.heat>0 && u.fire.delay<=0 && u.timer>.9;
+  const spraying=u=>u.state==="scene" && u.vehicle==="fire" && u.fire && u.fire.heat>0 && u.fire.delay<=0 && u.timer>.4;
 
   // Smoke leans downwind: black and heavy off fuel, thin and pale off grass,
   // white where the water lands.
@@ -749,15 +863,17 @@ const Emergency=(()=>{
   // Returns the damage to the hero from standing in a fire this step.
   // `vehicles` is everything else on the road; `eye` is where the hero is, on
   // foot or not.
-  function step(dt,area,player,calm=false,{vehicles=[],eye=player,wildfires=true,visible=()=>true}={}) {
+  function step(dt,area,player,calm=false,{vehicles=[],eye=player,wildfires=true,visible=()=>true,signals:lit=[]}={}) {
     if(area!==Split) return 0;
-    road=vehicles;
+    road=vehicles; signals=lit;
     clock+=dt;
+    searched=0;
     if(wildfires) randomWildfire(area);
     for(const incident of incidents) incident.age+=dt;
     // One route search a frame keeps a big call-out from stalling the game.
     dispatch: for(const incident of incidents) {
       incident.retry-=dt;
+      if(searched) break;
       if(incident.over || incident.retry>0) continue;
       for(const kind of ["fire","ambulance"]) {
         if(wanting(incident,kind)<=0) continue;
@@ -782,7 +898,7 @@ const Emergency=(()=>{
       if(fire.delay>0) { fire.delay-=dt; continue; }
       fire.age+=dt;
       const water=units.reduce((n,u)=>n+(u.fire===fire && spraying(u)?1:0),0);
-      if(water) fire.heat-=dt*.17*water;
+      if(water) fire.heat-=dt*.42*water;
       else if(fire.heat>0) {
         // It takes hold, then slowly burns itself out.
         if(fire.age<4) fire.heat=Math.min(fire.max,fire.heat+dt*fire.max*.22);
@@ -792,14 +908,15 @@ const Emergency=(()=>{
       fire.smoke-=dt;
       if(fire.smoke<=0 && fire.heat>0 && !calm) {
         fire.smoke=(fire.kind==="grass"?.8:.5)/(.5+fire.heat);
-        if(fire.kind!=="wildfire" || visible(fire))
+        if(visible(fire))
           smoke(area,fire.x,fire.y,fire.z+.5,fire.heat,water>0 && Math.random()<.55,fire.kind);
       }
       if(fire.heat<=0) {
-        if(!calm && (fire.kind!=="wildfire" || visible(fire)))
+        if(!calm && visible(fire))
           for(let n=0;n<3;n++) smoke(area,fire.x,fire.y,fire.z,.7,true);
         // What is left glows and steams for a while.
-        embers.push({area,x:fire.x,y:fire.y,z:fire.z,seed:fire.seed,kind:fire.kind,tongues:fire.tongues,age:0,life:16+noise(fire.seed,2,46)*14,puff:1});
+        embers.push({area,x:fire.x,y:fire.y,z:fire.z,seed:fire.seed,kind:fire.kind,tongues:fire.tongues,age:0,life:16+noise(fire.seed,2,46)*14,puff:1,
+          incident:fire.incident,ember:true,heat:.3,delay:0,reach:fire.reach});
         fires.splice(i,1);
         const list=fire.incident.fires;
         list.splice(list.indexOf(fire),1);
@@ -808,18 +925,22 @@ const Emergency=(()=>{
     }
     for(let i=embers.length-1;i>=0;i--) {
       const ember=embers[i];
-      ember.age+=dt; ember.puff-=dt;
+      // Water on it puts it out several times as fast.
+      const water=units.some(u=>u.fire===ember && spraying(u));
+      ember.age+=water?dt*5:dt; ember.puff-=dt;
       if(ember.puff<=0 && ember.age<ember.life*.7 && !calm) {
         ember.puff=1.4;
-        if(ember.kind!=="wildfire" || visible(ember)) smoke(area,ember.x,ember.y,ember.z,.25,true);
+        if(visible(ember)) smoke(area,ember.x,ember.y,ember.z,.25,true);
       }
-      if(ember.age>ember.life) embers.splice(i,1);
+      if(ember.age>ember.life) { ember.heat=0; embers.splice(i,1); }
     }
     for(let i=incidents.length-1;i>=0;i--) {
       const incident=incidents[i];
       const crews=[...incident.units];
       // A crew can be delayed en route even after the fire has burned out.
-      if(!incident.fires.length && (incident.hadFire || incident.age>45 || crews.some(unit=>unit.state==="scene"))) incident.calm+=dt;
+      // Not while anything an engine is standing by still smoulders.
+      const damping=crews.some(u=>u.vehicle==="fire") && embers.some(e=>e.incident===incident && crews.some(u=>u.vehicle==="fire" && dist(u,e)<=LONG));
+      if(!incident.fires.length && !damping && (incident.hadFire || incident.age>45 || crews.some(unit=>unit.state==="scene"))) incident.calm+=dt;
       else incident.calm=0;
       if(incident.calm>(incident.level>=3?8:5)) incident.over=true;
       // Nobody could come, or everyone has left: forget it.
@@ -951,6 +1072,55 @@ const Emergency=(()=>{
     }
   }
 
-  return {reset,report,step,glyphs,model,units,incidents,fires,embers,spraying,douse,woodTree,igniteWoods};
+  // ------------------------------------------------------------- haulage
+  // The construction crews' vehicles use the same roads and driving. A target
+  // with no `reach` is the very tile to stop on.
+  function haul(area,unit,target,reach=0,near=0) {
+    const avoid=occupied(area,unit);
+    let found;
+    if(reach) found=approach(area,unit,target,reach,near,avoid,60000);
+    else {
+      const tx=Math.floor(target.x), ty=Math.floor(target.y);
+      found=search(area,unit,(x,y)=>x===tx && y===ty,(x,y)=>Math.hypot(x-tx,y-ty),170000,avoid);
+    }
+    if(!found) return false;
+    unit.legs=legs(area,unit,found,null);
+    unit.path=unit.legs.shift();
+    Object.assign(unit,{s:0,shift:0,stuck:0,far:0,roadSpeed:0});
+    return true;
+  }
+  // Start a long run `most` tiles from its end, if nobody would see the jump.
+  function shorten(unit,most,onScreen) {
+    let left=[unit.path,...unit.legs].reduce((n,p)=>n+p.length,0);
+    if(left<=most || onScreen(unit)) return;
+    while(unit.legs.length && left-unit.path.length>most) { left-=unit.path.length; unit.path=unit.legs.shift(); }
+    // Not on top of whoever is already on that stretch.
+    for(let back=0;back<=30;back+=3) {
+      const s=Math.max(0,Math.min(unit.path.length,left-most-back));
+      const at=posed(unit,s,0);
+      if(onScreen(at) || crowded(unit,at)) continue;
+      Object.assign(unit,{x:at.x,y:at.y,angle:at.angle,s,far:s});
+      break;
+    }
+  }
+  // True once there. A vehicle that stays boxed in gets past when unseen.
+  function roll(unit,dt,area,eye) {
+    if(drive(unit,dt,area,eye)) return true;
+    if(unit.stuck>5 && (!eye || dist(unit,eye)>18 || unit.stuck>12)) {
+      // Past whatever is in the way, but never down on top of it.
+      for(let ahead=4;ahead<=14;ahead+=2) {
+        const s=Math.min(unit.path.length,unit.s+ahead), at=posed(unit,s,0);
+        if(crowded(unit,at) && s<unit.path.length) continue;
+        Object.assign(unit,{x:at.x,y:at.y,angle:at.angle,s,far:s,shift:0,stuck:0});
+        break;
+      }
+    }
+    return false;
+  }
+
+  // Where the route in hand will leave the vehicle.
+  const end=unit=>{ const path=unit.legs?.[unit.legs.length-1] ?? unit.path; return path.line[path.line.length-1]; };
+
+  return {end,haul,shorten,roll,reset,report,step,replace,glyphs,model,units,incidents,fires,embers,spraying,douse,woodTree,igniteWoods};
 })();
 Emergency.reset();

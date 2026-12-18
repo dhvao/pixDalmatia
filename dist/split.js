@@ -23,8 +23,8 @@ const Split = (() => {
   const enemyTypes={grgur:Grgur,sphinx:Sphinx,kerum:Kerum,jure:Trenerka};
   const encounter={
     kinds:{...Grgur.kinds,sphinx:Sphinx.kind,kerum:Kerum.kind,jure:Trenerka.kind},
-    // Statues that never wake in modern Split. Remove a name to bring its fight back.
-    inert:new Set(["grgur","sphinx"]),
+    // Figures that never wake in modern Split. The palace statues fight now.
+    inert:new Set(),
     create(area,player,helpers) {
       const spawns=Object.fromEntries(Object.entries(enemyTypes).map(([kind,type])=>[kind,type.create(area,player,helpers)]));
       const enemies=Object.values(spawns).flatMap(spawn=>spawn.enemies);
@@ -339,6 +339,7 @@ const Split = (() => {
   Priko.build({fill,place,objects,sites,tile:(x,y)=>grid[y-north]?.[x-west]});
   // Police and fire stations take their lots on the finished map.
   Stations.stamp({fill,place,objects,sites,tile:(x,y)=>grid[y-north]?.[x-west]});
+  Construction.stamp({fill,place,objects,tile:(x,y)=>grid[y-north]?.[x-west]});
   // Vranjic grows into a half-island in the finished bay.
   Kastela.vranjic({fill,place,tile:(x,y)=>grid[y-north]?.[x-west]});
   for(const spot of [Solin.jure,Solin.jure.approach,Cementara.works,Cementara.bench,Cementara.controls,
@@ -360,8 +361,18 @@ const Split = (() => {
   sites.push(...SolinMore.sites.map(fitSite));
   TrogirLand.stations({fill,place,tile:groveTile,objects,sites});
   sites.push(...TrogirLand.stationSites.map(fitSite));
+  Brodotrogir.build({fill,place,objects,tile:groveTile});
+  sites.push(...Brodotrogir.sites.map(fitSite));
+  Stations.stamp({fill,place,objects,sites,tile:groveTile,late:true});
+  Construction.stampTrogir({fill,place,objects,tile:groveTile});
   Trogir.sweep(objects,groveTile,fill);
   Trogir.seal({fill,tile:groveTile});
+  // Split's own streets, in the same smooth style as those round Trogir.
+  for(const {points,half,...style} of [...Neighbourhoods.ribbons(),...Marjan.ribbons()])
+    Roadway.town(Stretch.line(points,false),half,style);
+  for(const {points,half,...style} of Priko.ribbons()) Roadway.town(points,half,style);
+  const bare=Marjan.underRoads(surfaces,west,north,groveTile);
+  Roadway.finish({place,objects,tile:groveTile,ground:(x,y)=>bare[y-north]?.[x-west],origin:{west,north}});
   {
     // pockets the late building left shut in: the hinterland, the Čiovo villages, Klis
     const [sx0,sy0,sx1,sy1]=SolinMore.REGION, solinRoad=sites.find(s=>s.name==="Rupotina").approach;
@@ -415,10 +426,29 @@ const Split = (() => {
     }
   }
 
+  // Čiovo's pavements are drawn by its road ribbons, so its bare verges are grass.
+  for(const [x,y] of Ciovo.verges) if(grid[y-north]?.[x-west]==="v") fill(x,y,1,1,"g");
+  // Nor do pale squares lie about the Trogir fields: single pavement tiles with
+  // no road beside them read as litter.
+  // A scrap of a few pavement tiles in the grass is litter too.
+  {
+    const seen=new Set();
+    for(let y=-300;y<180;y++) for(let x=-1205;x<-660;x++) {
+      if(grid[y-north]?.[x-west]!=="v" || seen.has(y*8192+x)) continue;
+      const patch=[[x,y]];
+      seen.add(y*8192+x);
+      for(let n=0;n<patch.length;n++) for(const [a,b] of [[1,0],[-1,0],[0,1],[0,-1]]) {
+        const u=patch[n][0]+a, v=patch[n][1]+b;
+        if(grid[v-north]?.[u-west]==="v" && !seen.has(v*8192+u)) { seen.add(v*8192+u); patch.push([u,v]); }
+      }
+      if(patch.length<12) for(const [u,v] of patch) fill(u,v,1,1,"g");
+    }
+  }
+
   // Hydrants sit at the road edge on the paved verge, within reach of a bumper.
   const occupiedVerge=new Set();
   for(const o of objects) {
-    if(o.type==="roadDash" || o.type==="crossing") continue;
+    if(o.type==="roadDash" || o.type==="roadway" || o.type==="crossing") continue;
     for(let y=Math.ceil(o.y);y<o.y+o.d;y++) for(let x=Math.ceil(o.x);x<o.x+o.w;x++) {
       if(grid[y-north]?.[x-west]==="v") occupiedVerge.add(y*width+x);
     }
@@ -447,6 +477,8 @@ const Split = (() => {
   // Water under Trogir's bridge decks: closed to walkers, open to small boats.
   const bridgeSpans=new Set(Trogir.spans.map(([x,y])=>y*width+x));
   Sailing.swimBoundaries(objects,(x,y)=>grid[y-north]?.[x-west]==="~" && !mooredHulls.has(y*width+x));
+  // Bathers inside every other beach's buoy line, as at Bačvice (bacvice.js).
+  Bacvice.placeShoreBathers(objects);
   const rows=grid.map(r=>r.join(""));
   const tile=(x,y)=>rows[y-north]?.[x-west] ?? " ";
   // "x" is rubble left by a collapsed building (see demolition.js). It is never
@@ -461,12 +493,23 @@ const Split = (() => {
       if (b>a) rows[i]=s.slice(0,a)+code.repeat(b-a)+s.slice(b);
     }
   }
-  function restoreTiles() { for (let i=0;i<rows.length;i++) rows[i]=pristineRows[i]; }
+  // With a rectangle, only that footprint goes back to the way it was built.
+  function restoreTiles(x,y,w,d) {
+    if(x===undefined) { for (let i=0;i<rows.length;i++) rows[i]=pristineRows[i]; return; }
+    for(let row=Math.floor(y);row<y+d;row++) for(let col=Math.floor(x);col<x+w;col++) {
+      const code=pristineRows[row-north]?.[col-west];
+      if(code!==undefined) setTiles(col,row,1,1,code);
+    }
+  }
   const {canTravel,standingPoint,route}=World.walking({width,walkable});
   function roomAt(x,y) {
     const ground=tile(Math.floor(x),Math.floor(y));
     const isWater=ground==="~" || ground===" ";
     for(const berth of Sailing.berths) if(Sailing.distance({x,y},berth.water)<2) return {name:berth.name};
+    const [kx0,ky0,kx1,ky1]=Construction.lot;
+    if(x>=kx0 && x<kx1 && y>=ky0-1 && y<ky1) return {name:"Karepovac"};
+    const [tx0,ty0,tx1,ty1]=Construction.trogirLot;
+    if(x>=tx0 && x<tx1 && y>=ty0 && y<ty1) return {name:"Trogir works yard"};
     if(x>=100 && x<200 && y>=126 && y<152) return {name:"MS Jadranska Zvijezda"};
     for(const p of Sailing.ports) if(Math.hypot(x-p.land.x,y-p.land.y)<1.5) return {name:p.name};
     if(isWater && y>=83) {
@@ -512,7 +555,7 @@ const Split = (() => {
     "pine forest olive streetTree tamarisk cypress shoreRocks palm oleander lanternPost agave streetLamp "+
     "kastelaHouse kastelaGarden kastelaVilla kastelaVines kastelaOrchard kastelaFlats villa parkedCar stoneHouse "+
     "trogirHouse trogirShop trogirFlats trogirVilla trogirSloop trogirPier trogirVineyard trogirGreenhouse "+
-    "trogirRib trogirRunabout mooredBoat fireHydrant roadDash"
+    "trogirRib trogirRunabout mooredBoat fireHydrant roadDash roadway"
   ).split(" "));
   function bounds({type,x,y,w,d}) {
     if(fixed.has(type) || Graffiti.walls.has(type) || Bacvice.types[type] && type!=="tamarisk") return null;
@@ -521,12 +564,11 @@ const Split = (() => {
   function drawObject(mesh,item) {
     if(!RegionalArt.draw(mesh,item) && !Lucac.draw(mesh,item) && !EastSplit.draw(mesh,item) && !Koteks.draw(mesh,item) && !Bacvice.draw(mesh,item) &&
         !Brodarica.draw(mesh,item) && !GajeBulata.draw(mesh,item) && !Marmontova.draw(mesh,item) && !PortSplit.draw(mesh,item) &&
-        !KastelaArt.draw(mesh,item) && !TrogirArt.draw(mesh,item) && !TrogirSights.draw(mesh,item) && !TrogirHeritage.draw(mesh,item) && !TrogirSea.draw(mesh,item) && !TrogirFarm.draw(mesh,item) && !CiovoArt.draw(mesh,item) && !MarjanArt.draw(mesh,item) && !Solin.draw(mesh,item) && !Priko.draw(mesh,item) && !Stations.draw(mesh,item) && !Details.draw(mesh,item) && !Bunker.draw(mesh,item)) Dalmatia.draw(mesh,item);
+        !KastelaArt.draw(mesh,item) && !TrogirArt.draw(mesh,item) && !TrogirSights.draw(mesh,item) && !TrogirHeritage.draw(mesh,item) && !TrogirSea.draw(mesh,item) && !TrogirFarm.draw(mesh,item) && !CiovoArt.draw(mesh,item) && !Brodotrogir.draw(mesh,item) && !MarjanArt.draw(mesh,item) && !Solin.draw(mesh,item) && !Priko.draw(mesh,item) && !Stations.draw(mesh,item) && !Construction.draw(mesh,item) && !Details.draw(mesh,item) && !Bunker.draw(mesh,item)) Dalmatia.draw(mesh,item);
   }
   function build({stream=false}={}) {
     const mesh=[];
-    Dalmatia.ground(mesh,Marjan.underRoads(surfaces,west,north,tile),west,north);
-    Marjan.streets(mesh,tile);
+    Dalmatia.ground(mesh,Roadway.beneath(Marjan.underRoads(surfaces,west,north,tile),west,north),west,north);
     Dalmatia.hinterland(mesh,surfaces,west,north);
     for (const item of objects) {
       const from=mesh.length;
@@ -553,7 +595,7 @@ const Split = (() => {
     unlitRoad:(x,y)=>x<-688 && y<-182,
     monument,sphinx,kerum,encounter,enemyModel:(actor,now)=>enemyTypes[actor.kind].model(actor,now),
     projectileModel:shot=>shot.type==="pickup"?Items.groundModel(shot):
-      (shot.type==="prsut"?Kerum:Grgur).projectile(shot),
+      Kerum.projectile(shot),
     // Low plinths and the chair block movement while leaving sightlines open.
     sightGrid:{walkable:(x,y)=>walkable(x,y) || (Math.abs(x-Math.floor(monument.x))<2 && y===Math.floor(monument.y)) ||
       (x>=sphinx.x-1 && x<sphinx.x + 1 && y>=sphinx.y-1 && y<=sphinx.y) ||

@@ -40,6 +40,11 @@ const Stations=(()=>{
     {id:"solin",kind:"fire",name:"DVD Solin",title:"Vatrogasci · Solin fire station",
       lot:[163,-163,181,-150],building:[167,-163,13,5],approach:[178,-154],
       bays:[["fire",169,-155.2,south],["fire",171.7,-155.2,south],["police",174.4,-155.6,south]]},
+    // Outside Trogir's Land Gate, beyond the road along the channel. Stamped
+    // after the Trogir side of the map is laid out (`late`).
+    {id:"trogir",kind:"fire",name:"DVD Trogir",title:"Vatrogasci · Trogir fire station",late:true,
+      lot:[-901,-131,-885,-118],building:[-900,-131,11,5],approach:[-888,-120],
+      bays:[["fire",-898.4,-123.2,south],["fire",-895.7,-123.2,south],["fire",-893,-123.2,south]]},
     // The ambulances wait in front of the hospital.
     {id:"hitna",kind:"hospital",name:"Hitna pomoć",bays:[["ambulance",187.5,44.5,east],["ambulance",194,44.5,east]]},
     // The Marjan crew stages on the shoulder of Marjanski put in fire season.
@@ -47,13 +52,13 @@ const Stations=(()=>{
   ];
 
   // Called by split.js: clear the ground, pave it and put the stations on it.
-  function stamp({fill,place,tile,objects,sites}) {
+  function stamp({fill,place,tile,objects,sites,late=false}) {
     for(const s of stations) {
-      if(!s.lot) continue;
+      if(!s.lot || Boolean(s.late)!==late) continue;
       const [x0,y0,x1,y1]=s.lot;
       for(let i=objects.length-1;i>=0;i--) {
         const o=objects[i];
-        if(o.x<x1 && o.x+o.w>x0 && o.y<y1 && o.y+o.d>y0) objects.splice(i,1);
+        if(o.type!=="roadway" && o.x<x1 && o.x+o.w>x0 && o.y<y1 && o.y+o.d>y0) objects.splice(i,1);
       }
       for(let y=y0;y<y1;y++) for(let x=x0;x<x1;x++) if(tile(x,y)!=="r") fill(x,y,1,1,"p");
       const [x,y,w,d]=s.building;

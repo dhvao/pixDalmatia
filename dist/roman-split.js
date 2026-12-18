@@ -425,7 +425,7 @@ const RomanSplit=(()=>{
     // A bowl that has been knocked down has no flame: its tile is rubble.
     get braziers() { return flames.filter(b=>tile(Math.floor(b.x),Math.floor(b.y))==="c"); },
     sunShadows:mesh=>Dalmatia.sunShadows(mesh,width,height,west,north),
-    projectileModel:shot=>shot.type==="book"?Grgur.projectile(shot):Items.groundModel(shot),
+    projectileModel:shot=>Items.groundModel(shot),
     mapColors,paperTone:Split.paperTone,background:"#15111f",
     mapName:"Roman Split map",regionName:"ROMAN SPLIT"};
 })();

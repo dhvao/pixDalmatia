@@ -271,15 +271,23 @@ const TrogirLife=(()=>{
   let ready=false;
   function init() {
     if(ready) return; ready=true;
-    stage(); fleet(); sky();
+    if(PEOPLE) stage();
+    fleet(); sky();
   }
-  function actors(time,calm) {
+  let routes;
+  function actors(time,calm,view) {
     init();
     now=calm?0:time;
-    for(const a of folks) locate(a,now);
-    for(const a of boats) locate(a,now);
-    if(!calm) for(const a of gulls) locate(a,now); else for(const a of gulls) locate(a,0);
-    return [...folks,...boats,...gulls,...flags];
+    if(view && !routes) {
+      routes=Simulation.routes([...folks,...boats,...gulls,...flags],a=>{
+        if(a.route) return Simulation.pathBounds(a.route);
+        if(a.kind==="trogirGull") return [a.cx-a.r,a.cy-a.r,a.cx+a.r,a.cy+a.r];
+        return [a.x,a.y,a.x,a.y];
+      });
+    }
+    const local=view ? routes(view) : [...folks,...boats,...gulls,...flags];
+    for(const a of local) if(a.kind!=="trogirFlag") locate(a,now);
+    return local;
   }
   const prior=Split.actorModel;
   function model(a) {
@@ -293,7 +301,10 @@ const TrogirLife=(()=>{
   }
   function startle(x,y,reach=9) {
     init();
-    for(const p of folks) if(Math.hypot(x-p.x,y-p.y)<reach) fled=now;
+    for(const p of folks) {
+      locate(p,now);
+      if(Math.hypot(x-p.x,y-p.y)<reach) { fled=now; break; }
+    }
   }
   const settle=()=>{ fled=0; };
   Split.actorModel=model;

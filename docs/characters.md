@@ -28,4 +28,4 @@ Choose **Peristil · Peristyle and Sphinx** on the city map. The statue wakes wi
 
 Boarding puts the hero at the active vessel and replaces the spell controls with the helm. Docking the liner puts the hero on the nearest eligible landing, ready to explore on foot. The small boat remains at the offshore transfer point until you return to it.
 
-The wardrobe stores the saved name and appearance under `pixDalmatia.character.v1` in browser local storage. A new browser profile or a move from a local file to an HTTP address can start with the default Wayfarer. Open the editor and **Save character** at the address you use to play.
+The wardrobe opens automatically for new players. The save includes the character's name, appearance and permanent profile ID. Existing names and looks from `pixDalmatia.character.v1` are carried into the new save. Open the wardrobe from the portrait to edit your character. Browser profiles and game addresses have their own saves.

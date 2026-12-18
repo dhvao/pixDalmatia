@@ -73,7 +73,7 @@ def exercise(page):
     page.evaluate(PROBE)
     page.wait_for_function("()=>!!window.hero")
     assert page.evaluate("()=>hero.appearance.cloak==='madder'")
-    page.locator("#reset").click()
+    page.evaluate("resetTestRun()")
     reached(page,18.5,24.5)
     assert page.locator("#player-label").text_content()==saved["name"]
     open_editor()

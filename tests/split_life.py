@@ -64,7 +64,7 @@ def lively(browser, errors):
     fled = page.evaluate("""()=>{ const c=SplitLife.cats[0]; SplitLife.startle(c.x,c.y);
         return SplitLife.cats.filter(w=>w.fled!==null && w.fled!==undefined).length; }""")
     assert fled >= 1
-    page.locator("#reset").click()
+    page.evaluate("resetTestRun()")
     assert page.evaluate("SplitLife.cats.every(w=>w.fled===null || w.fled===undefined)")
     page.close()
 

@@ -66,7 +66,7 @@ const Ciovo=(()=>{
   const inland=trace([[877,717],[907,743],[929,775],[932,811],[966,829],[1008,831],
     [1038,854],[1072,843],[1092,813],[1120,810],[1129,778],[1143,744]]);
   const sideRoad=trace([[842,955],[882,969],[911,988],[921,1012],[916,1044],[898,1070]]);
-  const trunk=[...Stretch.line(Kastela.trogirRoad.slice(-2),false),[-721,-182],[-744,-152],[-768,-129],
+  const trunk=[...Stretch.line(Kastela.trogirRoad,false),[-721,-182],[-744,-152],[-768,-129],
     [-793,-107],...trace([[942,576],[914,586],[891,601],[869,623],[835,639],
       [805,648],[765,655],[734,657],[705,659],[675,663],[643,671],[609,670],[572,665],[541,658]])];
   const roads=[trunk,oldCrossing,newCrossing,roadEast,roadWest,inland,sideRoad];
@@ -130,6 +130,8 @@ const Ciovo=(()=>{
     }
   }
 
+  // Kept bare while the coast is planted; split.js turns them back to grass.
+  const verges=[];
   function build({fill,place,tile,north}) {
     const {noise}=World;
     const west=mainland[0][0], seam=Kastela.coastWest;
@@ -158,29 +160,31 @@ const Ciovo=(()=>{
     }
     // Mark the water deck separately so both channels have proper railings.
     const decks=new Map();
-    for(const road of roads) corridor(road,3,(x,y,d)=>{
+    verges.length=0;
+    // The strip kept clear follows the line as it will be paved, rounded corners
+    // and all.
+    for(const road of roads) corridor(Roadway.ease(road),3,(x,y,d)=>{
       const code=tile(x,y), bridge=road===oldCrossing || road===newCrossing;
       if(code==="~") {
         if(!bridge) return;
         decks.set(x+":"+y,[x,y]);
       }
-      if(d<=2) fill(x,y,1,1,"r");
-      else if(code!=="r") fill(x,y,1,1,"v");
+      if(d<=2 && (code==="~" || bridge)) fill(x,y,1,1,"r");
+      else if(d>2 && code!=="r") { fill(x,y,1,1,"v"); if(!bridge) verges.push([x,y]); }
     });
+    // Smooth roads over those tiles; the verge goes back to grass.
+    // The trunk road stops short of Trogir's plan, which carries it on.
+    // It starts at the airport forecourt, a little before the traffic route does.
+    const gate=Stretch.line([[Kastela.shift.x-63,Kastela.shift.y-144],[Kastela.shift.x-87,Kastela.shift.y-143]],false);
+    const paved=road=>road===trunk
+      ?[...gate,...trunk.slice(1,trunk.findIndex(([x,y])=>x===-793 && y===-107)+1)]:road;
+    for(const road of roads) Roadway.lay({fill,tile},paved(road),2,{over:"gbevatmpr",claim:road===trunk});
+    // Kaštela's side street off the trunk road is paved the same way.
+    Roadway.lay({fill,tile},Stretch.line([[-675,-188],[-675,-167],[-668,-156]],false),1.5,{claim:true});
     for(const [x,y] of decks.values()) cardinal.forEach(([dx,dy],side)=>{
       if(tile(x+dx,y+dy)==="~") place("bridgeRail",x,y,1,1,null,side);
     });
-    for(const road of [trunk.slice(1),roadEast,roadWest]) for(let i=1;i<road.length;i++) {
-      const [a,b]=road[i-1], [c,d]=road[i], length=Math.hypot(c-a,d-b);
-      const angle=Math.atan2(d-b,c-a);
-      for(let step=3;step<length-2;step+=6) {
-        const x=a+(c-a)*step/length, y=b+(d-b)*step/length;
-        if(tile(Math.floor(x),Math.floor(y))==="r") place("roadDash",x-.5,y-.5,1,1,null,angle);
-      }
-    }
-    for(const trail of trails) corridor(trail,1.15,(x,y)=>{
-      if("geb".includes(tile(x,y))) fill(x,y,1,1,"b");
-    });
+    for(const trail of trails) Roadway.track({fill,tile},trail,1.1);
 
     // The coast west of the Trogir approach disappears into the cloud bank.
     for(let y=north;y<44;y++) {
@@ -214,5 +218,5 @@ const Ciovo=(()=>{
     if(x<-303 && y>=(x<-960?40:-36) && (x<=-454 || y>=84)) return "Čiovo";
     return x<Kastela.coastWest?"Trogir hinterland":null;
   }
-  return {build,district,sites:settlements};
+  return {trunk,build,district,sites:settlements,verges};
 })();

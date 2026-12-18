@@ -210,6 +210,7 @@ const Trogir=(()=>{
       const o=objects[i];
       if(o.x+o.w>x0-4 && o.x<x1+0 && o.y+o.d>y0-4 && o.y<y1) objects.splice(i,1);
     }
+    Roadway.erase(x0-4,y0-4,x1,y1);
     const land=new Uint8Array(PW*PH), kind=new Uint8Array(PW*PH);
     const at=(u,v)=>(v-PV0)*PW+(u-PU0);
     // ---- 1. water and land, from the plan ------------------------------------------
@@ -411,15 +412,13 @@ const Trogir=(()=>{
     // A road: asphalt `half` tiles either side of the line, a verge outside it, dashes
     // down the middle. It never crosses water, paving or buildings.
     const HOUSES=new Set(["trogirHouse","trogirShop","trogirVilla","trogirFlats","trogirShed","trogirPalazzo","trogirGothicHouse","trogirTowerHouse"]);
-    function road(points,half,{verge=true,dash=true,over="gbeav",clear=false}={}) {
+    function road(points,half,{verge=true,dash=true,over="gbeav",clear=false,quay=false}={}) {
       const pts=[];
       for(let i=1;i<points.length;i++) {
         const [a,b]=points[i-1], [c,d]=points[i], n=Math.ceil(Math.hypot(c-a,d-b)*2);
         for(let k=0;k<=n;k++) pts.push([a+(c-a)*k/n,b+(d-b)*k/n]);
       }
       const near=(u,v)=>{ let m=9; for(const [x,y] of pts) { const e=Math.hypot(x-u-.5,y-v-.5); if(e<m) m=e; } return m; };
-      const [minU,maxU]=[Math.min(...pts.map(p=>p[0]))-half-2,Math.max(...pts.map(p=>p[0]))+half+2];
-      const [minV,maxV]=[Math.min(...pts.map(p=>p[1]))-half-2,Math.max(...pts.map(p=>p[1]))+half+2];
       if(clear) for(let i=objects.length-1;i>=0;i--) {
         const o=objects[i];
         if(!HOUSES.has(o.type)) continue;
@@ -427,36 +426,24 @@ const Trogir=(()=>{
         for(let j=0;j<o.d && !hit;j++) for(let k=0;k<o.w;k++) if(near(o.x+k-X0,o.y+j-Y0)<=half+1.2) { hit=true; break; }
         if(hit) { objects.splice(i,1); for(let j=0;j<o.d;j++) for(let k=0;k<o.w;k++) fill(o.x+k,o.y+j,1,1,"p"); }
       }
-      for(let v=Math.floor(minV);v<=maxV;v++) for(let u=Math.floor(minU);u<=maxU;u++) {
-        const e=near(u,v);
-        if(e<=half) paintOn(u,v,"r",over+"v"); else if(verge && e<=half+1.4) paintOn(u,v,"v","gbe");
-      }
-      if(dash) for(let i=1;i<points.length;i++) {
-        const [a,b]=points[i-1], [c,d]=points[i], len=Math.hypot(c-a,d-b), ang=Math.atan2(d-b,c-a);
-        for(let st=2;st<len-1;st+=6) { const u=a+(c-a)*st/len, v=b+(d-b)*st/len; if(T(Math.floor(u),Math.floor(v))==="r") place("roadDash",wx(Math.floor(u)),wy(Math.floor(v)),1,1,null,ang); }
-      }
+      Roadway.lay({fill,tile},points.map(([u,v])=>[wx(u),wy(v)]),half,{pavement:verge,dash,over:over+"vtm",quay});
     }
-    // The trunk road comes in from the east, rings the roundabout in front of the
-    // Land Gate and runs west along the north bank to the road for Seget.
-    const bankV=u=>Math.min(-12,canalAt(u)-9);
-    const bank=[]; for(let u=98;u>=-14;u-=8) bank.push([u,bankV(u)]);
-    road([[153,8],[148,0],[140,-5],[128,-9],[114,-12],[103,-13]],2);
-    road([[93,-13],...bank.slice(1),[-18,32],[-27,45]],2);
-    // Roundabout in front of the Land Gate: ring road, planted middle, four exits.
-    for(let v=-21;v<=-5;v++) for(let u=90;u<=106;u++) {
-      const e=Math.hypot(u-98+.0,v+13+.0);
-      if(e<=4.2 && e>=2.3) paintOn(u,v,"r","gbeav");
-      else if(e<2.3) paintOn(u,v,"g","gbeavr");
-      else if(e<=5.4) paintOn(u,v,"v","gbe");
-    }
-    road([[98,-13],[98,-7]],2,{dash:false});
-    place("palm",wx(98),wy(-13),1,1,"t",3);
+    // The trunk road comes in from the east to the roundabout in front of the Land
+    // Gate, and runs on west along the north bank and away towards Seget. Every
+    // road starts and ends on another one, or runs out of sight.
+    const HUB=[98,-13], RING=4;
+    road([[160,-6],[153,-1],[148,0],[140,-4],[128,-9],[114,-12],[98+RING,-13]],2);
+    road([[98-RING,-13],[82,-13],[66,-13],[50,-12],[34,-12],[18,-12],[6,-11],[-6,-2],[-18,14],[-34,18],[-62,14],[-86,6]],2);
+    // The roundabout: a ring road round a planted middle.
+    for(let v=-18;v<=-8;v++) for(let u=93;u<=103;u++) if(Math.hypot(u+.5-HUB[0],v+.5-HUB[1])<RING-1) paintOn(u,v,"g","gbeav");
+    road(Array.from({length:33},(_,i)=>[HUB[0]+RING*Math.cos(i*Math.PI/16),HUB[1]+RING*Math.sin(i*Math.PI/16)]),1.3,{dash:false,verge:false});
+    road([[98,-13+RING],[98,-7]],2,{dash:false,over:"gbeavpqk"});
+    place("palm",wx(97),wy(-14),1,1,"t",3);
     // The road bridge (Trogirski most): over the canal to the Land Gate. The plan sees
     // its deck as land, so the canal is re-cut first.
     {
       for(let v=-8;v<=4;v++) for(let u=94;u<=101;u++) if(!"hwcm".includes(T(u,v))) fill(wx(u),wy(v),1,1,"~");
       span(wx(96),wy(-9),4,14); place("trogirRoadBridge",wx(96),wy(-9),4,14,"r",1);
-      road([[98,-14],[98,-10]],1.6,{dash:false,over:"gbeavpqk"});
       road([[98,5],[98,9]],1.6,{dash:false,over:"gbeavpqk"});
       for(let v=-9;v<=4;v+=3) place("roadDash",wx(97),wy(v),1,1,null,Math.PI/2);
     }
@@ -478,7 +465,7 @@ const Trogir=(()=>{
     // (needs the boats' water: this runs before the berths are claimed)
     const shoreLow=u=>{ const r=(()=>{ for(let v=50;v<100;v++) if(isWater(u,v)) return v; return null; })(); if(r===null) return null; for(let v=r+8;v<95;v++) if(!isWater(u,v) && !isWater(u,v+1) && !isWater(u,v+2) && !isWater(u,v+3) && !isWater(u,v+4)) return v-1; return null; };
     {
-      const col=143;
+      const col=143, FOOT=[144,89];
       let top=null,bot=null;
       for(let v=6;v<40;v++) if(isWater(col,v)) { top=v; break; }
       for(let v=96;v>40;v--) if(isWater(col,v)) { bot=v; break; }
@@ -486,16 +473,21 @@ const Trogir=(()=>{
         const x=wx(col-1), y=wy(top-1), d=bot-top+3;
         for(let v=top-1;v<=bot+1;v++) for(let u=col-3;u<=col+3;u++) if(!"hwcm".includes(T(u,v)) && v>=top && v<=bot) fill(wx(u),wy(v),1,1,"~");
         span(x,y,4,d); place("trogirNewBridge",x,y,4,d,"r",2);
-        road([[150,1],[147,7],[144,top-3],[144,top-1]],2,{over:"gbeavpkq",clear:true});
-        road([[144,bot+1],[144,bot+4]],2,{over:"gbeavpkq",clear:true});
-        const mx=wx(col+3), my=wy(bot+3);
-        if(["g","p","b","k","e","v"].includes(T(col+3,bot+3))) {
+        road([[148,0],[144,6],[144,top-1]],2,{over:"gbeavpkq",clear:true});
+        // The bridge lands on one junction: the shore road both ways and the road inland.
+        road([[144,bot+1],FOOT],2,{over:"gbeavpkq",clear:true});
+        road([FOOT,[147,100.5]],2,{over:"gbeavpkq",clear:true});
+        const mx=wx(col+4), my=wy(bot+3);
+        if(["g","p","b","k","e","v"].includes(T(col+4,bot+3))) {
           place("trogirMemorial",mx,my,6,5,"q",1);
           sites.push({name:"Most hrvatskih branitelja",title:"Most hrvatskih branitelja · Bridge of the Croatian Defenders",approach:[wx(col),wy(bot+8)],bounds:[wx(col-3),wy(top-2),wx(col+9),wy(bot+9)],mapOverview:true});
         }
       }
-      const pts=[]; for(let u=64;u<=152;u+=4) { const b=shoreLow(u); if(b!==null) pts.push([u,Math.min(b+3,b+3)]); }
-      if(pts.length>3) road(pts,2,{over:"gbeavpkq",clear:true});
+      // It comes up from the western road, runs behind the quays to the bridge
+      // and leaves east for Slatine.
+      const pts=[[79,100.5]];
+      for(let u=84;u<=136;u+=4) { const b=shoreLow(u); if(b!==null) pts.push([u,b+3]); }
+      road([...pts,FOOT,[153,79]],2,{over:"gbeavpkq",clear:true,quay:true});
     }
     // ---- 8. the Riva, the marina and every boat ---------------------------------------
     const busy=new Set();

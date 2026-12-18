@@ -33,65 +33,61 @@ const TrogirLand=(()=>{
     const stats={houses:0,fields:0,farms:0};
 
     // ---- streets -------------------------------------------------------------------
-    // An organic network: streets of uneven spacing that wander as they go, some stopping
-    // short as cul-de-sacs, a few diagonals between them. Houses then line whatever street
-    // is nearest, so there are no blocks at all, only frontages.
+    // Three streets run east and west and are joined by cross streets, every one
+    // of them ending on another road. The avenue climbs from the roundabout by
+    // the Land Gate; the eastern ends run into the trunk road.
     const xs=[]; for(let k=-8;k<=5;k++) xs.push(AVENUE+k*STEP);              // nominal columns (fields and hamlets key off these)
     const ys=[]; for(let k=0;k<5;k++) ys.push(Y_SOUTH-k*STEP);
     const road=(x,y,w,d)=>{ for(let j=0;j<d;j++) for(let i=0;i<w;i++) { const c=tile(x+i,y+j); if("gbev".includes(c)) { fill(x+i,y+j,1,1,"r"); used.add(K(x+i,y+j)); } } };
-    const verge=(x,y,w,d)=>{ for(let j=0;j<d;j++) for(let i=0;i<w;i++) if("gb".includes(tile(x+i,y+j))) { fill(x+i,y+j,1,1,"v"); used.add(K(x+i,y+j)); } };
-    const smooth=t=>t*t*(3-2*t);
-    const wander=(seed,t,scale=14)=>{ const a=Math.floor(t/scale), f=smooth(t/scale-a); return (rnd(a,seed,950)*(1-f)+rnd(a+1,seed,950)*f-.5)*2; };
-    const lines=[];                                                    // polylines of [x,y]
-    const hLimit=y=>Math.min(eastLimit(y)-2,AVENUE+5*STEP);
-    // streets running east-west: five or six of them, unevenly spaced
-    let yy=Y_SOUTH-8;
-    for(let j=0;yy>Y_SOUTH-100 && j<7;j++) {
-      const A=5+rnd(j,1,951)*3, x0=X_WEST+8+(j>1 && rnd(j,2,952)<.5?Math.floor(rnd(j,3,953)*70):0);
-      const pts=[];
-      for(let x=x0;x<=hLimit(yy);x+=3) { const y=Math.round(yy+A*wander(10+j,x,17)); if(x>hLimit(y)) break; pts.push([x,y]); }
-      if(pts.length>4) lines.push({pts,main:j<2});
-      yy-=17+Math.floor(rnd(j,4,954)*16);
-    }
-    // streets running north-south at uneven gaps either side of the avenue
-    const colX=[AVENUE];
-    for(let x=AVENUE-14-Math.floor(rnd(1,1,955)*9);x>X_WEST+8;x-=14+Math.floor(rnd(x,1,955)*11)) colX.push(x);
-    for(let x=AVENUE+15+Math.floor(rnd(2,1,956)*9);x<AVENUE+5*STEP;x+=14+Math.floor(rnd(x,2,956)*11)) colX.push(x);
-    colX.forEach((x0,k)=>{
-      if(x0===AVENUE) return;
-      const topY=Y_SOUTH-30-Math.floor(rnd(k,5,957)*66), pts=[];
-      for(let y=Y_SOUTH-2;y>=topY;y-=3) { const x=Math.round(x0+5*wander(30+k,y,16)); if(x>eastLimit(y)-2) break; pts.push([x,y]); }
-      if(pts.length>4) lines.push({pts,main:false});
-    });
-    // diagonals: slanting cut-throughs and a couple of lanes that bend
-    const diag=(x0,y0,x1,y1,bend)=>{
-      const n=Math.max(Math.abs(x1-x0),Math.abs(y1-y0))/3, pts=[];
-      for(let i=0;i<=n;i++) { const t=i/n; pts.push([Math.round(x0+(x1-x0)*t+bend*Math.sin(t*Math.PI)),Math.round(y0+(y1-y0)*t)]); }
-      lines.push({pts,main:false});
-    };
-    diag(AVENUE-110,Y_SOUTH-12,AVENUE-70,Y_SOUTH-70,6);
-    diag(AVENUE-52,Y_SOUTH-20,AVENUE-20,Y_SOUTH-62,-5);
-    diag(AVENUE+18,Y_SOUTH-14,AVENUE+60,Y_SOUTH-72,7);
-    diag(AVENUE+66,Y_SOUTH-20,AVENUE+34,Y_SOUTH-58,-4);
-    // lay them: verges first so a road never gets a kerb across it
-    const stroke=(pts,r,fn)=>{
-      for(let i=1;i<pts.length;i++) {
-        const [a,b]=pts[i-1], [c,d]=pts[i], n=Math.max(1,Math.max(Math.abs(c-a),Math.abs(d-b)));
+    // The verge is kept clear of plots.
+    const verge=(x,y,w,d)=>{ for(let j=0;j<d;j++) for(let i=0;i<w;i++) if("gb".includes(tile(x+i,y+j))) used.add(K(x+i,y+j)); };
+    const lay=(points,half,options)=>{
+      Roadway.lay({fill,tile},points,half,{over:"gbevatmpr",...options});
+      for(let i=1;i<points.length;i++) {
+        const [a,b]=points[i-1], [c,d]=points[i], n=Math.ceil(Math.hypot(c-a,d-b));
         for(let t=0;t<=n;t++) {
-          const px=a+(c-a)*t/n, py=b+(d-b)*t/n;
-          for(let j=-Math.ceil(r);j<=Math.ceil(r);j++) for(let i2=-Math.ceil(r);i2<=Math.ceil(r);i2++) {
-            const x=Math.floor(px)+i2, y=Math.floor(py)+j;
-            if(Math.hypot(x+.5-px,y+.5-py)<=r) fn(x,y);
-          }
+          const px=a+(c-a)*t/n, py=b+(d-b)*t/n, r=half+1.2;
+          for(let j=Math.floor(py-r);j<=py+r;j++) for(let i2=Math.floor(px-r);i2<=px+r;i2++)
+            if(Math.hypot(i2+.5-px,j+.5-py)<=r) verge(i2,j,1,1);
         }
       }
     };
-    for(const l of lines) stroke(l.pts,l.main?2.5:2.1,(x,y)=>verge(x,y,1,1));
-    for(const l of lines) stroke(l.pts,l.main?1.35:1.05,(x,y)=>road(x,y,1,1));
-    for(const l of lines) for(let i=3;i<l.pts.length-3;i+=2) {
-      const [x,y]=l.pts[i], [x2,y2]=l.pts[i+1];
-      if(i%2===1 && tile(x,y)==="r" && l.main) place("roadDash",x,y,1,1,null,Math.atan2(y2-y,x2-x));
+    // Where the trunk road passes a given row.
+    const trunkX=y=>{
+      const line=Ciovo.trunk;
+      for(let i=1;i<line.length;i++) {
+        const [a,b]=line[i-1], [c,d]=line[i];
+        if((y-b)*(y-d)<=0 && b!==d) return a+(c-a)*(y-b)/(d-b);
+      }
+      return AVENUE+100;
+    };
+    // The streets, south to north, as [x,y] points from the west end eastwards.
+    const WEST=-972;
+    const rows=[
+      [[WEST,-148],[-915,-150],[AVENUE,-150],[-800,-149],[trunkX(-148),-148]],
+      [[WEST,-178],[-915,-175],[AVENUE,-177],[-800,-180],[trunkX(-177),-177]],
+      [[-1035,-204],[WEST,-206],[-915,-208],[AVENUE,-206],[-800,-204],[-750,-207],[trunkX(-206),-206]]
+    ];
+    const rowY=(row,x)=>{
+      for(let i=1;i<row.length;i++) if(x<=row[i][0]) { const [a,b]=row[i-1], [c,d]=row[i]; return b+(d-b)*(x-a)/(c-a); }
+      return row.at(-1)[1];
+    };
+    for(const row of rows) lay(row,1.3);
+    // Cross streets: [x at the south end, x at the north end, from row, to row].
+    const cross=[
+      [WEST,WEST,0,2],[-942,-940,1,2],[-926,-924,0,1],[-897,-899,0,2],
+      [-826,-824,0,2],[-796,-798,0,1],[-776,-774,1,2],[-750,-752,1,2]
+    ];
+    for(const [south,north,from,to] of cross) {
+      const points=[[south,rowY(rows[from],south)]];
+      if(to-from>1) points.push([(south+north)/2,rowY(rows[from+1],(south+north)/2)]);
+      points.push([north,rowY(rows[to],north)]);
+      lay(points,1.15);
     }
+    // The western street down to the north-bank road.
+    lay([[-942,rowY(rows[0],-942)],[-942,-132],[-942,-114]],1.3);
+    // the avenue, from the roundabout to the hills
+    lay([[AVENUE,-118],[AVENUE,-150],[AVENUE,-206],[AVENUE+2,-228],[AVENUE,-250],[AVENUE-3,-272],[AVENUE,-312]],2);
     // how far every tile is from a street
     const dist=new Map(), queue=[];
     for(let y=Y_NORTH;y<=Y_SOUTH+4;y++) for(let x=X_WEST;x<=X_EAST;x++) if(tile(x,y)==="r") { dist.set(K(x,y),0); queue.push([x,y]); }
@@ -219,32 +215,28 @@ const TrogirLand=(()=>{
 
     // ---- the country north of the suburb -------------------------------------------
     // tracks: dirt lanes through the fields
-    const track=(points)=>{
+    const track=points=>{
+      const line=[points[0]];
       for(let i=1;i<points.length;i++) {
-        const [a,b]=points[i-1], [c,d]=points[i], n=Math.max(Math.abs(c-a),Math.abs(d-b)), horiz=Math.abs(c-a)>=Math.abs(d-b);
-        const amp=n>14?1.8:0, ph=rnd(a,b,990)*6;
-        for(let s=0;s<=n;s++) {
-          const w=Math.round(amp*Math.sin(s/6+ph)*Math.sin(Math.PI*s/n));              // a lane wanders, but meets its ends
-          const x=Math.round(a+(c-a)*s/n)+(horiz?0:w), y=Math.round(b+(d-b)*s/n)+(horiz?w:0);
-          if("gb".includes(tile(x,y))) { fill(x,y,1,1,"b"); used.add(K(x,y)); }
+        const [a,b]=points[i-1], [c,d]=points[i], length=Math.hypot(c-a,d-b), n=Math.max(1,Math.round(length/9));
+        const amp=length>14?1.8:0, ph=rnd(a,b,990)*6;
+        for(let k=1;k<=n;k++) {
+          // a lane wanders, but meets its ends
+          const w=amp*Math.sin(k*1.5+ph)*Math.sin(Math.PI*k/n)/length;
+          line.push([a+(c-a)*k/n-(d-b)*w,b+(d-b)*k/n+(c-a)*w]);
         }
       }
+      Roadway.track({fill,tile},line.map(([x,y])=>[x+.5,y+.5]),.8);
+      for(let i=1;i<line.length;i++) {
+        const [a,b]=line[i-1], [c,d]=line[i], n=Math.ceil(Math.hypot(c-a,d-b));
+        for(let t=0;t<=n;t++) used.add(K(Math.floor(a+(c-a)*t/n+.5),Math.floor(b+(d-b)*t/n+.5)));
+      }
     };
-    // the avenue carries on north, a road east to Divulje and one west to Seget
+    // a road east to Divulje and one west to Seget, both leaving the avenue
     const trunkY=ys.at(-1);
     {
-      // the avenue and the two country roads bend gently instead of running ruler-straight
-      const ramp=(t,n)=>Math.min(1,t/n);
-      for(let y=trunkY;y>Y_NORTH+4;y--) {
-        const ax=AVENUE+Math.round(4*wander(520,trunkY-y,22)*ramp(trunkY-y,24)*ramp(y-Y_NORTH,30));
-        road(ax,y,2,1); verge(ax-1,y,1,1); verge(ax+2,y,1,1);
-        if((trunkY-y)%6===0 && tile(ax,y)==="r") place("roadDash",ax,y,1,1,null,Math.PI/2);
-      }
-      const bendE=x=>Math.round(4*wander(530,x-AVENUE,20)*ramp(x-AVENUE,30)*ramp(X_EAST-x,40));
-      const roadY=-250;
-      for(let x=AVENUE;x<X_EAST;x++) { const ry=roadY+bendE(x); if(tile(x,ry)==="r" && x>AVENUE+4) break; road(x,ry,1,2); verge(x,ry-1,1,1); verge(x,ry+2,1,1); if(x>AVENUE+4 && x%2===0) { road(x,ry-1,1,1); road(x,ry+1,1,1); } if((x-AVENUE)%6===0) place("roadDash",x,ry,1,1,null,0); }
-      const bendW=x=>Math.round(4*wander(540,AVENUE-x,20)*ramp(AVENUE-x,30)*ramp(x-X_WEST,30));
-      for(let x=AVENUE;x>X_WEST+6;x--) { const ry=-206+bendW(x); road(x,ry,1,2); verge(x,ry-1,1,1); verge(x,ry+2,1,1); if((x-AVENUE)%6===0) place("roadDash",x,ry,1,1,null,0); }
+      lay([[AVENUE,-250],[-825,-252],[-795,-248],[-765,-250],[-735,-249],[-710,-250],[trunkX(-250),-250]],1.5);
+      lay([[AVENUE,-250],[-885,-253],[-915,-249],[-945,-252],[-975,-250],[-1035,-250]],1.2);
     }
     // field cells: 24 wide, 16 deep, up the slopes behind the suburb
     const cells=[];
@@ -340,6 +332,8 @@ const TrogirLand=(()=>{
   ];
   function stations({fill,place,tile,objects,sites}) {
     const taken=sites.filter(s=>s.bounds).map(s=>s.bounds);
+    // Lots stamped after this one (the Trogir fire station) are spoken for too.
+    for(const s of Stations.stations) if(s.late && s.lot) taken.push(s.lot);
     const natural=new Set(["pine","olive","cypress","tamarisk","forest","agave","poplar","willow","karstWall","oleander","shoreRocks"]);
     const solid=new Map(), K=(x,y)=>y*4000+x;
     for(const o of objects) if(!natural.has(o.type)) for(let j=0;j<o.d;j++) for(let i=0;i<o.w;i++) solid.set(K(o.x+i,o.y+j),1);

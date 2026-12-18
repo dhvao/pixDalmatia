@@ -165,6 +165,20 @@ const YardView=(()=>{
       ctx.drawImage(part.image,Math.round(m.e+part.ox*m.a),Math.round(m.f+part.oy*m.d));
       ctx.setTransform(m);
     }
+    // A crane part only ever slides: during a repair it is painted once and the
+    // picture moved by how far its anchor has moved on screen, instead of being
+    // rasterised every frame it moves.
+    const slid=new Map();
+    function slidePart(ctx,id,anchor,make,light,stamp) {
+      const m=ctx.getTransform(), key=stamp+"|"+m.a;
+      let part=slid.get(id);
+      if(part?.key!==key) { part={key,anchor:[...anchor],...snapshot("slide-"+id,make(),light,m.a)}; slid.set(id,part); }
+      if(!part.image) return;
+      const [u0,v0]=project(...part.anchor), [u1,v1]=project(...anchor);
+      ctx.setTransform(1,0,0,1,0,0);
+      ctx.drawImage(part.image,Math.round(m.e+(part.ox+u1-u0)*m.a),Math.round(m.f+(part.oy+v1-v0)*m.d));
+      ctx.setTransform(m);
+    }
     function depthIn(layer,u,v) {
       const c=Math.floor((u-layer.ox)/CELL.cellX), r=Math.floor((v-layer.oy)/CELL.cellY);
       if(c<0 || r<0 || c>=layer.grid.columns || r>=layer.grid.rows) return -Infinity;
@@ -188,6 +202,29 @@ const YardView=(()=>{
       for(const s of [-1,1]) box(mesh,x+s*2.6,y,.5,.14,3.2,.1,yellow);
     }
     const CART=.52;
+    // A harbour tug, bow along −u like the explorer: a black hull with a red
+    // sheer, tyre fenders all round, a white wheelhouse, a banded funnel and a
+    // towing bitt aft. Small enough to rebuild every frame.
+    const tugRed=mat([192,54,42]), tugDeck=mat([112,118,122]), tugWhite=mat([238,236,226]), tugGlass=mat([60,96,124]);
+    function tug(x,y,a,time,calm) {
+      const m=[], c=Math.cos(a), s=Math.sin(a), roll=calm?0:Math.sin(time*2.1+x)*.04;
+      const P=(u,v,z,l,w,h,k)=>box(m,x+u*c-v*s,y+u*s+v*c,z+roll*v,l,w,h,k,1,a);
+      P(.1,0,-.12,3,1.46,.5,black); P(-1.62,0,-.05,.5,1.02,.4,black); P(-1.98,0,0,.3,.58,.32,black);
+      P(0,0,.36,3.2,1.5,.14,tugRed); P(-1.75,0,.36,.55,1.06,.14,tugRed);
+      P(0,0,.5,3,1.32,.04,tugDeck);
+      for(const u of [-1.2,-.4,.4,1.2]) for(const side of [-1,1]) P(u,side*.78,.12,.38,.1,.24,black);
+      P(-2.14,0,.08,.14,.62,.34,black); P(1.6,0,.1,.14,1.1,.3,black);
+      P(-.55,0,.54,1.05,.96,.68,tugWhite);
+      P(-1.1,0,.88,.03,.8,.2,tugGlass);
+      for(const side of [-1,1]) P(-.55,side*.49,.88,.82,.03,.2,tugGlass);
+      P(-.55,0,1.22,1.16,1.06,.06,tugRed);
+      P(-.55,0,1.28,.07,.07,.55,tugWhite); P(-.55,0,1.83,.1,.1,.09,yellow);
+      const fx=x+.35*c, fy=y+.35*s;
+      lathe(m,fx,fy,.54,[[0,.2],[.3,.19]],8,black); lathe(m,fx,fy,.84,[[0,.19],[.14,.19]],8,yellow); lathe(m,fx,fy,.98,[[0,.19],[.12,.18]],8,black);
+      P(1.15,0,.54,.2,.2,.24,dark); P(1.15,0,.78,.34,.1,.06,dark);
+      return m;
+    }
+    const at=(x,y,a,u,v=0)=>[x+u*Math.cos(a)-v*Math.sin(a),y+u*Math.sin(a)+v*Math.cos(a)];
 
     function bridge(from,to,y) {
       const mesh=[], z=Works.rails.height;
@@ -226,12 +263,34 @@ const YardView=(()=>{
         Works.posed(w.placed,s.x,s.y,0,s.a,mesh,Works.appearance(w.placed,w));
         draw(ctx,"waiting",mesh,dim(s.x,s.y));
       }
+      // A repair plate standing in a rack on the cart, out to the pad and back.
+      const cartRun=w.repair?.pose?.cart;
+      if(cartRun) {
+        const mesh=[]; cart(mesh,cartRun.x,cartRun.y,cartRun.x*4);
+        box(mesh,cartRun.x,cartRun.y,CART+.2,1.9,.5,.1,dark);
+        for(const s of [-.85,.85]) box(mesh,cartRun.x+s,cartRun.y,CART+.2,.1,.5,1.05,yellow);
+        if(cartRun.plate) Works.plateMesh(mesh,cartRun.x,cartRun.y,CART+.3,0,1.5,.9,Works.plateColor(0,0,w.design));
+        draw(ctx,"repair-cart",mesh,dim(cartRun.x,cartRun.y));
+      }
     }
 
     // The ship in the berth, with whatever is being lowered onto it.
     function hull(ctx,w,view) {
       const {light}=view;
       const dim=(x,y)=>light && (rgb=>light(rgb,x,y));
+      // The tugs that bring the explorer in for repairs and take her out again.
+      const pose=w.repair?.pose;
+      if(pose?.tugs) pose.tugs.forEach((g,i)=>{
+        // The wake churned up astern while she pulls (dot() leaves its alpha set).
+        ctx.save();
+        if(!view.calm && g.pull>.05) for(let n=0;n<16;n++) {
+          const k=(view.time*.9+n/16)%1, side=n%2?1:-1;
+          const [sx,sy]=at(g.x,g.y,g.angle,1.6+k*3.2,side*(.3+k*1.1));
+          dot(ctx,sx,sy,0,.08+k*.16,"#eefaff",.7*(1-k)*g.pull);
+        }
+        ctx.restore();
+        draw(ctx,"tug"+i,tug(g.x,g.y,g.angle,view.time,view.calm),dim(g.x,g.y));
+      });
       if(w.placed && !w.launched) {
         const key=[w.design,w.outfit,w.placed,view.stamp].join();
         if(!kept || kept.key!==key) kept={key,...snapshot("kept",Works.ship(w.placed,Works.berth.x,Works.berth.y,0,[],null,w.design,null,w.outfit),dim(Works.berth.x,Works.berth.y))};
@@ -318,8 +377,9 @@ const YardView=(()=>{
       }
       const h=w.hookAt();
       const dim=(x,y)=>light && (rgb=>light(rgb,x,y));
-      const copyPart=(id,pose,make,x,y)=>{
-        if(w.operating || w.load) draw(ctx,id,make(),dim(x,y),null,true);
+      const copyPart=(id,pose,make,x,y,anchor)=>{
+        if(w.repair && anchor) slidePart(ctx,id,anchor,make,dim(x,y),view.stamp);
+        else if(w.operating || w.load) draw(ctx,id,make(),dim(x,y),null,true);
         else drawCranePart(ctx,id,view.stamp+"|"+pose.map(n=>Math.round(n*48)).join(","),make,dim(x,y));
       };
       if(w.load) {
@@ -333,6 +393,16 @@ const YardView=(()=>{
           line(ctx,[h.x,h.y,h.z],[h.x+x*cos-y*sin,h.y+x*sin+y*cos,top],"#c4a870",2.2);
         }
       }
+      // A repair plate on the hook, or the painters' spray bar.
+      const repairPose=w.repair?.pose;
+      if(repairPose?.carry) {
+        const p=repairPose.carry, top=p.z+.9;
+        draw(ctx,"repair-plate",Works.plateMesh([],p.x,p.y,p.z,0,1.5,.9,Works.plateColor(0,0,w.design)),dim(p.x,p.y),null,true);
+        for(const u of [-.6,.6]) line(ctx,[h.x,h.y,h.z],[p.x+u,p.y,top],"#c4a870",2);
+      } else if(repairPose?.spray) {
+        const bar=[]; box(bar,h.x,h.y,h.z-1.35,.2,.2,1.2,dark); box(bar,h.x,h.y-.35,h.z-1.6,.16,.9,.18,yellow);
+        draw(ctx,"spray-bar",bar,dim(h.x,h.y),null,true);
+      }
       // Two falls of cable from the trolley to the hook block.
       for(const s of [-.18,.18]) line(ctx,[c.x+s,c.y,z],[h.x+s,h.y,h.z+.5],"#23282e",2);
       copyPart("hook",[h.x,h.y,h.z],()=>{
@@ -342,18 +412,25 @@ const YardView=(()=>{
         box(under,h.x,h.y,h.z-.05,.16,.16,.3,dark);
         box(under,h.x+.14,h.y,h.z-.12,.34,.14,.12,dark);
         return under;
-      },h.x,h.y);
+      },h.x,h.y,[h.x,h.y,h.z]);
       const left=Works.rails.west, span=Works.rails.east-left;
-      for(let i=0;i<4;i++) copyPart("bridge"+i,[c.y],()=>bridge(left+span*i/4,left+span*(i+1)/4,c.y),left+span*(i+.5)/4,c.y);
+      // The trucks at the ends ride the rails with the bridge, the trolley runs
+      // across it; while the parts slide (a repair) each goes with its own.
+      const trucks=(mesh,x)=>box(mesh,x,c.y,z+.12,.9,1.7,.4,dark);
+      for(let i=0;i<4;i++) copyPart("bridge"+i,[c.y],()=>{
+        const mesh=bridge(left+span*i/4,left+span*(i+1)/4,c.y);
+        if(w.repair && (i===0 || i===3)) trucks(mesh,i===0?left:Works.rails.east);
+        return mesh;
+      },left+span*(i+.5)/4,c.y,[0,c.y,0]);
       copyPart("trolley",[c.x,c.y],()=>{
         const trolley=[];
         box(trolley,c.x,c.y,z+1.34,1.7,1.5,.5,red);
         box(trolley,c.x,c.y,z+1.84,.9,.9,.34,dark);
         lathe(trolley,c.x+.55,c.y+.4,z+1.84,[[0,.16],[.2,.16],[.3,.07]],8,
           mat(w.operating && Math.floor(time*4)%2 ? [255,176,40] : [150,100,40]));
-        for(const x of [left,Works.rails.east]) box(trolley,x,c.y,z+.12,.9,1.7,.4,dark);
+        if(!w.repair) for(const x of [left,Works.rails.east]) trucks(trolley,x);
         return trolley;
-      },c.x,c.y);
+      },c.x,c.y,[c.x,c.y,0]);
     }
 
     function line(ctx,a,b,color,width,sag=0) {
@@ -558,6 +635,7 @@ const YardView=(()=>{
           }
         }
       }
+      if(w.repair?.pose) repairEffects(ctx,w,w.repair.pose,view);
       if(w.phase==="launching" && w.t<1.7) {
         const k=clamp(w.t/.55), bow=[w.ship.x-7.7,w.ship.y+1.3,1.9];
         if(k<1) {
@@ -568,6 +646,85 @@ const YardView=(()=>{
           dot(ctx,bow[0]+Math.cos(a)*speed*age,bow[1]+Math.abs(Math.sin(a))*speed*age,
             Math.max(0,bow[2]+age*(noise(n,5,8)*4-1)-age*age*4),.06,n%3?"#f6e7a0":"#5fbf7a",1-age/1.1);
         }
+      }
+      ctx.restore();
+    }
+
+    // Everything a repair adds over the scene: tow lines, mooring lines thrown
+    // and cast off, the welders' arcs and sparks, the paint mist, the horn.
+    function repairEffects(ctx,w,pose,view) {
+      const {time,calm}=view, ship={x:pose.ship.x,y:pose.ship.y,a:0}, design=Works.designs[w.design];
+      const deck=(u,z=2.7)=>[ship.x+u,ship.y,z];
+      ctx.save(); ctx.lineCap="round";
+      // Tow lines, taut while they pull and slack while they wait.
+      for(const g of pose.tugs ?? []) {
+        const [sx,sy]=at(g.x,g.y,g.angle,1.3);
+        line(ctx,[sx,sy,.75],deck(g.end*.97,2.75),"#e2cf98",2.4,.35*(1-g.pull)+.05);
+      }
+      // Mooring lines: thrown from the deck to the bollards, dropped at the end.
+      if(pose.lines>0) Works.lines.forEach((l,i)=>{
+        const [bollard,end]=Works.mooringEnds(ship,l), k=Works.ease(Math.min(1,pose.lines*1.25-i*.25));
+        if(k<=0) return;
+        const tip=end.map((v,j)=>v+(bollard[j]-v)*k);
+        line(ctx,end,[tip[0],tip[1],tip[2]+Math.sin(k*Math.PI)*.8],"#d8c088",3,.3);
+      });
+      // Welding: three arcs along the new plate's seams, sparks, a cooling glow.
+      if(pose.welding) {
+        const s=pose.welding, k=Works.clamp(s.t/1);
+        if(!calm) for(let torch=0;torch<3;torch++) {
+          const along=((s.t*.55+torch/3)%1-.5)*s.length;
+          const x=torch===2?s.x+(torch-1.5)*s.length*.6:s.x+along, z=torch===1?s.z+s.height:torch===2?s.z+(s.t*.9%1)*s.height:s.z+.02;
+          ctx.globalCompositeOperation="lighter"; ctx.globalAlpha=(.6+.4*noise(Math.floor(time*30),torch,2))*(1-k*.5);
+          const [u,v]=project(x,s.y,z), r=unit*(.9+noise(Math.floor(time*24),torch,9)*.7);
+          ctx.drawImage(Lamps.sprite([150,205,255]),u-r,v-r,r*2,r*2);
+          for(let n=0;n<12;n++) {
+            const age=(time*2.8+n*.19+torch)%1, a=n*2.4+torch, speed=.5+noise(n,torch,4);
+            dot(ctx,x+Math.cos(a)*speed*age,s.y+.1+Math.abs(Math.sin(a))*speed*age,Math.max(0,z+age*1.2-age*age*3.2),.05,age<.35?"#fff6c8":"#ff9a2c",1-age);
+          }
+          ctx.globalCompositeOperation="source-over";
+        }
+        // The new plate glows orange all over, then at the seams, as it cools.
+        ctx.save(); ctx.globalCompositeOperation="lighter"; ctx.globalAlpha=(1-k)*.55; ctx.fillStyle="#ff8a2a";
+        ctx.beginPath();
+        [[-1,0],[1,0],[1,1],[-1,1]].forEach(([u,h],i)=>{ const [px,py]=project(s.x+u*s.length/2,s.y+.05,s.z+h*s.height); i?ctx.lineTo(px,py):ctx.moveTo(px,py); });
+        ctx.closePath(); ctx.fill(); ctx.restore();
+        ctx.globalAlpha=(1-k)*.9; ctx.strokeStyle="#ffb45a"; ctx.lineWidth=2.2;
+        outline(ctx,s.x,s.y+.03,s.z+.02,s.length,.02,0); ctx.stroke();
+        line(ctx,[s.x-s.length/2,s.y+.03,s.z+s.height],[s.x+s.length/2,s.y+.03,s.z+s.height],"#ffcf8a",2.2);
+        ctx.globalAlpha=1;
+        // A thin curl of smoke off the hot steel.
+        if(!calm) for(let n=0;n<6;n++) {
+          const q=(time*.5+n/6)%1;
+          dot(ctx,s.x+(noise(n,1,13)-.5)*s.length+q*.6,s.y+.2,s.z+s.height+q*2.4,.12+q*.35,"#c8c8c2",.35*(1-q)*(1-k*.4));
+        }
+      }
+      // Paint: a fan of mist from the bar, drifting off on the breeze.
+      if(pose.spray) {
+        const p=pose.spray, color=`rgb(${design.color.join(",")})`;
+        if(!calm) for(let n=0;n<44;n++) {
+          const q=(time*1.7+n*.137)%1, spread=(noise(n,3,17)-.5)*1.6;
+          dot(ctx,p.x+spread+q*.5,p.y+q*.9,p.z+(noise(n,4,17)-.3)*1.4-q*.4,.06+q*.16,n%5?color:"#ffffff",.75*(1-q));
+        }
+        ctx.globalAlpha=.25; ctx.fillStyle=color;
+        const [u,v]=project(p.x,p.y+.4,p.z), r=unit*1.1;
+        ctx.beginPath(); ctx.ellipse(u,v,r,r*.6,0,0,Math.PI*2); ctx.fill();
+        ctx.globalAlpha=1;
+      }
+      // The horn: a puff of steam at the whistle and rings of sound.
+      if(pose.horn!==null && pose.horn!==undefined) {
+        const whistle=[ship.x+1.25,ship.y,5.9];
+        for(let ring=0;ring<3;ring++) {
+          const q=pose.horn*1.6-ring*.28;
+          if(q<0 || q>1) continue;
+          const [u,v]=project(...whistle), r=unit*(.6+q*3.4);
+          ctx.globalAlpha=(1-q)*.8; ctx.strokeStyle="#f4fbff"; ctx.lineWidth=3-ring*.6;
+          ctx.beginPath(); ctx.arc(u,v,r,-Math.PI*.95,-Math.PI*.05); ctx.stroke();
+        }
+        if(!calm) for(let n=0;n<10;n++) {
+          const q=(pose.horn*2+n/10)%1;
+          dot(ctx,whistle[0]+q*.8,whistle[1],whistle[2]+q*1.4,.12+q*.35,"#ffffff",.6*(1-q)*(1-pose.horn));
+        }
+        ctx.globalAlpha=1;
       }
       ctx.restore();
     }
@@ -706,6 +863,66 @@ const YardView=(()=>{
       };
     }
 
+    // What a battered explorer shows at sea, read from her marks (Works.scars):
+    // grey smoke over each torn spot, black smoke and flames over a hole, the
+    // bilge pumps throwing water over the side, and a red strobe on the mast
+    // when she is close to going down.
+    function damage(ctx,boat,a,draft,time,calm) {
+      const levels=boat.scars ?? [], worst=Math.max(0,...levels), total=levels.reduce((n,v)=>n+v,0);
+      if(!worst) return;
+      const c=Math.cos(a), s=Math.sin(a), W=(u,v,z)=>[boat.x+u*c-v*s,boat.y+u*s+v*c,z-draft];
+      ctx.save();
+      levels.forEach((level,k)=>{
+        if(level<2) return;
+        const [u]=Works.scarSpots[k], black=level>=3, count=black?12:7;
+        for(let i=0;i<count;i++) {
+          const q=calm?i/count:(time*(black?.42:.32)+i/count)%1;
+          const [x,y,z]=W(u+q*1.6+Math.sin(i*3+time)*.25,(noise(i,k,31)-.5)*1.2,2.8+q*(black?6:4));
+          dot(ctx,x,y,z,(black?.3:.22)+q*(black?.9:.6),black?(i%3?"#2c2a28":"#4a4644"):"#a9a8a2",(black?.6:.4)*(1-q));
+        }
+        if(black) {
+          // Flames licking out of the torn deck, and embers lifting off them.
+          ctx.globalCompositeOperation="lighter";
+          for(let f=0;f<3;f++) {
+            const flick=calm?.8:.6+.4*noise(Math.floor(time*14),f,k+50);
+            const [x,y,z]=W(u+(f-1)*.32,(f-1)*.25,2.75+flick*.25);
+            const [px,py]=project(x,y,z), r=unit*(.32+flick*.26);
+            ctx.globalAlpha=.9*flick; ctx.drawImage(Lamps.sprite([255,128+f*30,40]),px-r,py-r*1.4,r*2,r*2);
+          }
+          ctx.globalCompositeOperation="source-over";
+          if(!calm) for(let e=0;e<8;e++) {
+            const q=(time*.9+e/8)%1, [x,y,z]=W(u+(noise(e,k,32)-.5)*.8+q*.8,(noise(e,k,33)-.5)*.6,2.9+q*2.6);
+            dot(ctx,x,y,z,.05,q<.5?"#ffd27a":"#ff7a2a",1-q);
+          }
+        }
+      });
+      // Bilge pumps: an arc of water out of the side the camera sees, in pulses
+      // (the far side's would be drawn over the deck).
+      const near=Math.cos(a)-Math.sin(a)>=0?1:-1;
+      if(total>=5) for(const side of [near]) {
+        const pulse=calm?.6:(Math.sin(time*3.1+side)+1)/2;
+        if(pulse<.15) continue;
+        for(let i=0;i<14;i++) {
+          const q=i/14, out=q*1.8*pulse, up=1.25+q*.7-q*q*1.6;
+          const [x,y,z]=W(.6+(calm?0:Math.sin(time*7+i)*.05),side*(3.25+out),Math.max(.05,up));
+          dot(ctx,x,y,z,.07+q*.05,i%3?"#dff4ff":"#ffffff",.85*pulse*(1-q*.4));
+        }
+        const [x,y]=W(.6,side*(3.25+1.8*pulse),0);
+        dot(ctx,x,y,.02,.32*pulse,"#e8f8ff",.5*pulse);
+      }
+      // Near sinking: a red light flashing at the masthead.
+      if(levels[0]>=3 && levels[1]>=3) {
+        const on=calm || Math.floor(time*2.2)%2===0;
+        if(on) {
+          const [x,y,z]=W(-3.2,0,9.4), [px,py]=project(x,y,z), r=unit*.9;
+          ctx.globalCompositeOperation="lighter"; ctx.globalAlpha=.95;
+          ctx.drawImage(Lamps.sprite([255,40,30]),px-r,py-r,r*2,r*2);
+          ctx.globalCompositeOperation="source-over";
+        }
+      }
+      ctx.restore();
+    }
+
     // The launched ship under way: painted once per heading and moved as a
     // picture, with her wake and funnel smoke around it.
     function atSea(ctx,boat,view,model) {
@@ -727,13 +944,17 @@ const YardView=(()=>{
       }
       const turned=Math.round(boat.angle*40)/40;
       const shaken=boat.sink || boat.impact;
-      if(boat.great) foam(ctx,boat.x,boat.y,turned-Math.PI/2,time,calm,.8);
-      moving(ctx,{...boat,angle:turned},view,view.nearLand,model,[boat.design,boat.outfit,boat.salvage?.frame,shaken?time.toFixed(2):""].join(),boat.great?DRAFT:0);
+      // Holed, she takes on water and sits lower until the pumps catch up.
+      const flooded=boat.great?Works.clamp((40-(boat.shownHull ?? boat.hull ?? 100))/40):0, draft=DRAFT*(1+flooded*.9);
+      if(boat.great) foam(ctx,boat.x,boat.y,turned-Math.PI/2,time,calm,.8+flooded*.4);
+      const marks=[(boat.scars ?? []).join(""),(boat.patches ?? []).map(p=>p.k+":"+p.paint).join("/")].join("|");
+      moving(ctx,{...boat,angle:turned},view,view.nearLand,model,[boat.design,boat.outfit,boat.salvage?.frame,shaken?time.toFixed(2):"",marks,Math.round(draft*40)].join(),boat.great?draft:0);
+      if(boat.great && !boat.sink) damage(ctx,boat,turned-Math.PI/2,draft,time,calm);
       if(!boat.sink) {
         if(boat.salvage?.radar) {
           // The mast spins independently of the cached hull.
           const mesh=[], spin=calm?0:Math.floor(time*12)/12*2.8;
-          kit.radarHead(mesh,boat.x,boat.y,turned-Math.PI/2,spin,DRAFT);
+          kit.radarHead(mesh,boat.x,boat.y,turned-Math.PI/2,spin,draft);
           draw(ctx,"radar",mesh);
         }
         ctx.save();
@@ -748,7 +969,7 @@ const YardView=(()=>{
 
     return {ground,hull,crane,effects,fireworks,atSea,ropes,gangway,
       craneDepth, clearCraneDepth() { craneLayers.length=0; },
-      reset() { craneLayers.length=0; kept=null; sailing=null; cranePictures.clear(); tracks.stern.length=tracks.funnel.length=0; }};
+      reset() { craneLayers.length=0; kept=null; sailing=null; cranePictures.clear(); slid.clear(); tracks.stern.length=tracks.funnel.length=0; }};
   }
   return {create};
 })();

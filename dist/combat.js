@@ -52,7 +52,10 @@ const Combat = (() => {
   // or the hero's) or a restart ends the chase.
   //   e.leave     0 → 1 while stepping down; art uses it to stand up or drop.
   //   kind.speed  walking speed in tiles per second.
-  function stationaryThrower(enemy,player,{inSight,launch,slide,direction,area},kind,throwFrom) {
+  // `moves`, for a statue with attacks of its own (grgur.js): tick(e,dt) runs
+  // what it has loosed, choose(e,distance,sight) returns the next windup or
+  // nothing, release(e,wind) looses it. Without it, it throws `kind.attack`.
+  function stationaryThrower(enemy,player,{inSight,launch,slide,direction,area},kind,throwFrom,moves) {
     const rest={x:enemy.x,y:enemy.y}, speed=kind.speed ?? 1.8, leaveTime=.7;
     let route=[], routeWait=0;
     enemy.leave=0;
@@ -88,6 +91,7 @@ const Combat = (() => {
       e.release=Math.max(0,e.release-dt);
       e.pace=Math.max(0,(e.pace||0)-dt*6);
       routeWait-=dt;
+      moves?.tick(e,dt);
       if (e.dormant) {
         if (distance>4.25 || !inSight(e,player)) return;
         e.dormant=false; e.alert=true; e.awakening=.85;
@@ -105,16 +109,19 @@ const Combat = (() => {
         if(kind.turnSpeed) face(e,e.wind.aim,dt);
         e.wind.left-=dt;
         if (e.wind.left<=0) {
-          launch(throwFrom(e),e.wind.aim,true,kind.attack);
+          if (moves) moves.release(e,e.wind);
+          else launch(throwFrom(e),e.wind.aim,true,kind.attack);
           e.release=.45; e.wind=null; e.recovery=kind.recovery;
         }
         return;
       }
       e.recovery=Math.max(0,e.recovery-dt);
       const sight=inSight(e,player);
-      if (!e.recovery && distance<=6.5 && sight) {
+      const next=!e.recovery && (moves ? moves.choose(e,distance,sight) :
+        distance<=6.5 && sight && {left:kind.windup,duration:kind.windup,aim:point(player)});
+      if (next) {
         face(e,player,dt);
-        e.wind={left:kind.windup,duration:kind.windup,aim:point(player)};
+        e.wind=next;
       } else if (distance>3.6 || !sight) walk(e,dt);
       else face(e,player,dt);
     }
@@ -386,9 +393,39 @@ const Combat = (() => {
       state.quiet=state.enemies.some(e=>e.hp && e.alert) ? 0 : state.quiet+dt;
       if (state.hp>0 && state.quiet>5) state.hp=Math.min(100,state.hp+dt*3);
     }
+    function save(areaIds) {
+      const enemies={};
+      for(const [place,visit] of visits) {
+        if(!areaIds.has(place)) continue;
+        enemies[areaIds.get(place)]=visit.enemies.flatMap((e,index)=>e.boss?[]:[{
+          index,kind:e.kind,hp:e.hp,x:e.x,y:e.y,angle:e.angle,dormant:e.dormant,
+          introduced:e.introduced,friendly:e.friendly,alert:e.alert
+        }]);
+      }
+      const pickups=state.pickups.filter(p=>areaIds.has(p.area)).map(({item,x,y,area})=>({item,x,y,area:areaIds.get(area)}));
+      return {enemies,pickups,kills:state.kills};
+    }
+    function restore(saved,areas) {
+      if(!saved) return;
+      const current=area;
+      for(const [id,enemies] of Object.entries(saved.enemies ?? {})) {
+        const place=Object.hasOwn(areas,id) && areas[id];
+        if(!place?.encounter || !Array.isArray(enemies)) continue;
+        enterArea(place,place.encounter);
+        for(const {index,kind,...data} of enemies) {
+          const enemy=state.enemies[index];
+          if(enemy && !enemy.boss && enemy.kind===kind && Number.isFinite(data.hp)) Object.assign(enemy,data);
+        }
+      }
+      enterArea(current,current.encounter);
+      state.pickups=(saved.pickups ?? []).filter(p=>Object.hasOwn(Items.catalog,p.item) &&
+        Object.hasOwn(areas,p.area) && Number.isFinite(p.x) && Number.isFinite(p.y))
+        .map(p=>({...p,type:"pickup",area:areas[p.area]}));
+      if(Number.isSafeInteger(saved.kills)) state.kills=saved.kills;
+    }
     reset();
     // hurtPlayer, hurtEnemy and effect are shared with TNT blasts (game.js).
-    return {state,reset,cast,step,aimBeam,canBolt,canChallenge,challenge,canGive,give,enterArea,hurtPlayer,hurtEnemy,effect};
+    return {state,reset,save,restore,cast,step,aimBeam,canBolt,canChallenge,challenge,canGive,give,enterArea,hurtPlayer,hurtEnemy,effect};
   }
   return {create,abilities,beamRules,visible,stationaryThrower};
 })();

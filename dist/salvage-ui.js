@@ -20,10 +20,18 @@ const SalvageUI=(()=>{
     const tabHull=element("tab-hull"), tabUpgrades=element("tab-upgrades"), panelHull=element("catalogue-hull"), panelUpgrades=element("catalogue-upgrades");
     const upgradeList=element("upgrade-list"), catalogueWallet=element("catalogue-wallet"), shipDetail=element("ship-detail"), shipBuilt=element("ship-built");
     const questWallet=element("quest-wallet"), bagWallet=element("inventory-wallet");
+    const debtChips=[element("debt-chip"),...["inventory-wallet","quest-wallet","catalogue-wallet","market-wallet"].map(id=>{
+      const chip=document.createElement("span");
+      chip.className="debt-chip"; chip.hidden=true;
+      element(id).before(chip);
+      return chip;
+    })];
+    debtChips[0].addEventListener("click",()=>Salvage.tell(api.state(),
+      `€${MarketUI.num(api.state().debt ?? 0)} still owed to Škver for the explorer. It comes out of your next sales.`));
     const accept=element("fisherman-accept"), speech=element("fisherman-speech"), portrait=element("fisherman-portrait");
     const keys=new Set();
     const motion=matchMedia("(prefers-reduced-motion: reduce)");
-    let selection=0, customOutfit=false, angle=-.26, pointer=null, stickX=0, stickY=0, journalKey="", actor=null, focusedDive=false;
+    let selection=0, customOutfit=false, angle=-.26, pointer=null, stickX=0, stickY=0, journalKey="", actor=null, focusedDive=false, rebuilding=false;
     let reply=null, lastDiveFrame=-Infinity, lastDivePhase=null, lastScopeFrame=-Infinity;
 
     for(const dialog of [journal,catalogue,dialogue]) {
@@ -48,21 +56,26 @@ const SalvageUI=(()=>{
       const built=w.launched, board=boat.afloat || s.boarded, key=bag.palaceKey>0;
       const returns=Salvage.surveySites.filter(site=>s.found.has(site)).length;
       const recovered=Salvage.surveySites.reduce((n,site)=>n+site.loot.length-Salvage.remaining(s,site),0);
+      const lost=boat.launched && boat.sink>0, rebuilding=w.autopilot && !w.launched;
       const steps=[
+        lost || rebuilding?["Replace your explorer at Škver",rebuilding?
+          `The yard is building your replacement: ${w.placed} of ${Works.sections.length} assemblies fitted. She launches herself when she is done.`:
+          `She went down with every fitting aboard. Go to the crane post at Brodosplit and rebuy her for €${MarketUI.num(Market.rebuildPrice)}. What you cannot pay is owed to the yard and comes out of your next sales.`,
+          false,"yard"]:
         ["Build an explorer at Škver",w.phase==="quiet"?
           "Go to the crane post at Brodosplit. Open the catalogue, choose a design and place your order. Every design includes a hydraulic crane and a two-seat submersible.":
           built?`${Works.designs[w.design].name} is afloat.`:
           w.phase==="complete"?"Walk to both bollards on the quayside and cast off the lines.":
           `Fitted ${w.placed} of ${Works.sections.length} assemblies. Pick up each load at the marked pad and lower it onto the outlined seat. When the hull is finished, cast off both lines.`,
           built,w.phase==="quiet" || !["complete","launching"].includes(w.phase)?"yard":"lines"],
-        ["Board your explorer","Use the gangway at Škver after the launch. The explorer can berth at the Outer Mole.",board,"board"],
-        ["Visit Mate at the Outer Mole","Look for the fisherman having an espresso on the quay. He has an old radar you can fit to the explorer.",s.deal,"mate"],
+        ["Board your explorer","Use the gangway at Škver after the launch.",board,"board"],
+        ["Visit Mate at Rt Marjan","Look for Mate having an espresso at the lookout on Marjan’s western tip. He has an old radar you can fit to the explorer.",s.deal,"mate"],
         ["Fit the radar","Return to your explorer and select Fit salvage radar at the helm. The green sweep shows how far it can read the seabed.",s.radar,"board"],
         ["Search the coast for salvage",returns?
           "The radar has logged a return. Set a course to the mark, launch the submersible and descend. Approach a find and use Recover. Surface while you still have air.":
           "Check Kaštela Bay just west of Škver or sail toward the Split Channel. The radar records each return as you pass within range. Follow one to put the submersible in the water.",recovered,"search"],
         ["Sell a find to Baba Ana","Carry your Roman finds to the market at Pazar, east of the Silver Gate. Baba Ana pays fair euros for everyday finds. The finest pieces are not for her table.",s.sold>0,"ana",true],
-        ["Fit an explorer upgrade","The catalogue at the crane post in Škver sells sonar, air tanks, thrusters and more. Pay with the euros you have earned.",Object.values(s.upgrades).some(v=>v>0),"yard",true],
+        ["Fit an explorer upgrade","The catalogue at the crane post in Škver sells hull armour, sonar, air tanks, thrusters and more. Pay with the euros you have earned.",Object.values(s.upgrades).some(v=>v>0),"yard",true],
         ["Launch Resnik-1",s.orbital.phase==="unfunded"?
           "Once your explorer is launched, fund a seabed satellite in the Škver catalogue. Visit the launch platform beside Split Airport when it is ready.":
           s.orbital.scanned?"The orbital chart is available aboard your explorer. Use an X-ray pulse at the seabed.":
@@ -72,7 +85,7 @@ const SalvageUI=(()=>{
         ["Turn the key at the Peristil","Return to Split and take the recovered key to the stone keyhole. Get ready for what waits in the old palace.",api.realm(),"palace"]
       ];
       const next=steps.findIndex(step=>!step[2] && !step[4]);
-      const signature=JSON.stringify([steps,s.paid,s.deal,Salvage.recoverable(bag),recovered,returns,s.dives,s.euros,s.sold]);
+      const signature=JSON.stringify([steps,s.paid,s.deal,Salvage.recoverable(bag),recovered,returns,s.dives,s.euros,s.sold,s.debt]);
       if(signature===journalKey) return;
       journalKey=signature;
       jobs.replaceChildren(...steps.map(([title,detail,done],i)=>{
@@ -89,13 +102,13 @@ const SalvageUI=(()=>{
       questRoute.dataset.route=route ?? "";
       put(questRoute,({yard:"Walk to crane post",lines:"Find the next mooring line",board:"Find my explorer",mate:"Route to Mate",search:"Head to a salvage site",key:"Head to Emperor’s Anchorage",palace:"Return to the Peristil",ana:"Walk to Baba Ana",mirko:"Walk to Vila Plevna"})[route] ?? "");
       put(element("quest-mark"),`${steps.filter(step=>step[2]).length} / ${steps.length} objectives`);
-      put(element("quest-radar-log"),`${returns} returns · ${s.dives} dives · ${recovered} finds`);
+      put(element("quest-radar-log"),`${returns} returns · ${s.dives} dives · ${recovered} finds`+(s.debt>0?` · €${num(s.debt)} owed to Škver`:""));
       element("quest-radar-log").hidden=!s.radar;
       element("quest-resnik-route").hidden=s.orbital.phase!=="ready";
       const favour=element("quest-favour");
       favour.hidden=!s.deal;
       put(element("quest-favour-note"),s.paid?"Mate accepted your find.":
-        "If you have a Roman find to spare, take it to Mate on the quay. Keep the Palace Key for the Peristil.");
+        "If you have a Roman find to spare, take it to Mate at Rt Marjan. Keep the Palace Key for the Peristil.");
       element("quest-favour-route").hidden=s.paid;
     }
     function routeTo(route) {
@@ -109,7 +122,10 @@ const SalvageUI=(()=>{
     function drawPreview() {
       SalvageView.preview(blueprint,selection,angle,Number(outfit.value));
       for(const button of designs.children) button.setAttribute("aria-pressed",String(Number(button.dataset.design)===selection));
-      put(order,"Order "+Works.designs[selection].name);
+      if(rebuilding) {
+        const quote=Market.rebuildQuote(api.state().euros), name=Works.designs[selection].name;
+        put(order,quote.owed?`Rebuild ${name} · €${num(quote.paid)} now, €${num(quote.owed)} owed`:`Rebuild ${name} · €${num(quote.price)}`);
+      } else put(order,"Order "+Works.designs[selection].name);
       put(shipDetail,Works.designs[selection].name+" · "+Works.designs[selection].detail);
     }
     const num=n=>MarketUI.num(n);
@@ -124,8 +140,10 @@ const SalvageUI=(()=>{
     function renderUpgrades() {
       const s=api.state(), unlocked=Salvage.upgradesUnlocked(api.boat());
       put(catalogueWallet,num(s.euros));
+      const lost=api.boat().launched && api.boat().sink;
       put(element("upgrade-lede"),unlocked?
-        "Sell finds to Baba Ana at Pazar or Mirko at Vila Plevna. Explorer fittings are installed here at the yard.":
+        "Sell finds to Baba Ana at Pazar or Mirko at Vila Plevna. Explorer fittings are installed here at the yard. Fittings go down with her if she sinks.":
+        lost?"Your explorer is on the bottom with every fitting she carried. Rebuild her from the Hull tab first.":
         "Build your explorer and cast off both mooring lines at Škver to unlock purchases.");
       upgradeList.replaceChildren(...Market.upgrades.map(u=>{
         const level=Market.level(s,u.id), tiers=u.prices.length, maxed=level>=tiers, price=Market.cost(s,u.id);
@@ -200,14 +218,23 @@ const SalvageUI=(()=>{
     outfit.addEventListener("change",()=>{ customOutfit=true; drawPreview(); });
     element("ship-turn-left").addEventListener("click",()=>{ angle-=Math.PI/8; drawPreview(); });
     element("ship-turn-right").addEventListener("click",()=>{ angle+=Math.PI/8; drawPreview(); });
-    order.addEventListener("click",()=>{ catalogue.close(); api.order(selection,Number(outfit.value)); });
-    function openCatalogue() {
-      const w=api.works(), built=w.phase!=="quiet";
-      if(built) { selection=w.design; outfit.value=String(w.outfit); }
+    order.addEventListener("click",()=>{
+      catalogue.close();
+      if(rebuilding) api.rebuild(selection,Number(outfit.value));
+      else api.order(selection,Number(outfit.value));
+    });
+    // "rebuild" opens the hull tab again for a lost explorer, priced.
+    function openCatalogue(mode) {
+      const w=api.works(), boat=api.boat();
+      rebuilding=mode==="rebuild" && boat.launched && boat.sink>0;
+      const built=w.phase!=="quiet" && !rebuilding;
+      if(built || rebuilding) { selection=w.design; outfit.value=String(w.outfit); customOutfit=w.outfit!==w.design; }
       order.hidden=built; shipBuilt.hidden=!built;
+      put(shipBuilt,"Your explorer is built. Fit upgrades from the next tab.");
       for(const button of designs.children) button.disabled=built;
       outfit.disabled=built;
       put(catalogueWallet,num(api.state().euros));
+      put(element("catalogue-title"),rebuilding?"Replacement explorer":"Explorer catalogue");
       showTab(built?"upgrades":"hull");
       catalogue.showModal();
     }
@@ -329,6 +356,9 @@ const SalvageUI=(()=>{
       updateSurface(time);
       const rich=api.state().euros>0 || api.state().sold>0;
       for(const chip of [bagWallet,questWallet]) { if(chip.hidden===rich) chip.hidden=!rich; put(chip,num(api.state().euros)); }
+      // What is still owed to the yard is always in sight, and beside every purse.
+      const owed=api.state().debt ?? 0, text="Owe €"+MarketUI.num(owed);
+      for(const chip of debtChips) { if(chip.hidden===owed>0) chip.hidden=!(owed>0); if(owed>0) put(chip,text); }
       const s=api.state(), show=Salvage.underwater(s.phase), bottom=s.phase==="bottom";
       if(dive.hidden===show) dive.hidden=!show;
       const journalDisabled=s.phase!=="deck";

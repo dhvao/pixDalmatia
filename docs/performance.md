@@ -31,6 +31,12 @@ The separate `camera_pan.py` test starts a fresh page for each zoom and counts a
 | 40% | 35.2 | 44.9 | 36 / 33 ms |
 | 20% | 26.1 | 26.8 | 53 / 53 ms |
 
+### Scouting in Dalmatia
+
+With the camera unlocked at 40% zoom or wider, the main canvas uses at most one backing pixel per CSS pixel. Zooming in or following the player restores the usual adaptive resolution. The viewport, input coordinates and HUD keep their size. Small ambient figures and moving civilian traffic use a shaded pixel per glyph cell. Traffic can reuse a pose for up to 1/12 second while moving straight. Positions, depth tests and camera movement still update on every paint.
+
+Run `python tests/simulation.py` to check the camera and density transitions. For a high-density drag comparison, use a 1600 × 1000 viewport at device scale factor 2 and count painted frames with the probe in `tests/performance.py`. Include the first drag frame, which can rebuild the ground buffer. The original table above used a different setup.
+
 ## What the profile showed
 
 - Split spans 15,454 × 6,438 projected cells. Only 26,968,471 of 99,492,852 were occupied. The previous depth, glyph and colour planes reserved 854 MiB, before shadows or geometry. The new terrain cache normally holds at most 7.5 MiB of cell arrays, growing for wide views and large explicit reads. The sunlight cache holds up to 4.13 MiB of sample arrays. Other caches, canvas surfaces and the layout still take memory.

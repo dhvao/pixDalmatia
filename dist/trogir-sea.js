@@ -226,6 +226,7 @@ const TrogirSea=(()=>{
     }
     // the movable span: a darker plate and a steel arch over it
     B(0,0,.3,spanL,W-1.0,.04,steel);
+    for(let i=0;i<L;i+=2.4) if(Math.abs(-L/2+1+i)<spanL/2-.5) B(-L/2+1+i,0,.342,1.0,.08,.012,paint);   // and carried across it
     for(const e of [-1,1]) for(const s of [-1,1]) { B(e*spanL/2,s*(W/2-.2),.3,.3,.3,3.5,steel); }
     for(const s of [-1,1]) { B(0,s*(W/2-.2),3.8,spanL+.4,.3,.3,steel); }
     for(const e of [-1,1]) B(e*spanL/2,0,3.8,.3,W-.1,.3,steel);

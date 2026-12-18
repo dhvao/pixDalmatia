@@ -68,7 +68,7 @@ def every_kind(browser, errors):
     assert left == [], left
     assert page.evaluate("demolition.rubble()") > 100
     # Restart puts back the very same picture and ground.
-    page.locator("#reset").click()
+    page.evaluate("resetTestRun()")
     wait(page, "pula.area==='Split'", 30)
     visit(page)
     stand(page, *BY_MACHINE)
@@ -136,7 +136,7 @@ def terraces_and_things(browser, errors):
     shot(page, "seats")
 
     # A new turn of the key finds the city whole.
-    page.locator("#reset").click()
+    page.evaluate("resetTestRun()")
     wait(page, "pula.area==='Split'", 30)
     assert page.evaluate(BROKEN) == []
     assert page.evaluate("Pula.flames.length") == lit
@@ -159,7 +159,7 @@ def during_the_fight(browser, errors):
     win(page)
     assert any(page.evaluate(f"pula.open({x},{y})") for x, y in tiles), "Rubble opens once the fight is over"
     # Back to Split and round again: the next fight begins in an unbroken city.
-    page.locator("#reset").click()
+    page.evaluate("resetTestRun()")
     wait(page, "pula.area==='Split'", 30)
     turn_key(page)
     to_arena(page, skip=True)

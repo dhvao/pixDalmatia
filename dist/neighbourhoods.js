@@ -133,7 +133,6 @@ const Neighbourhoods=(()=>{
         verges.push([Math.floor(ax+t*ux-offset*uy),Math.floor(ay+t*uy+offset*ux),id,angle]);
       }
     }
-    for(const points of waterfrontRoads) Marjan.pave(points);
     // Furnish after the lots and courts are built, so doors, corners, crossings
     // and landmarks take precedence over regularly spaced street furniture.
     return function finish() {
@@ -235,7 +234,6 @@ const Neighbourhoods=(()=>{
     for(const [x,y,n] of [[44,-27,2],[44,-24,5],[46,-18,4],[49,-18,6]])
       place("streetTree",x,y,1,1,"t",n);
     fill(41,-21,20,3,"r");
-    for(let x=43;x<59;x+=3) place("roadDash",x,-20,1,1,null,0);
     fill(49,-9,9,7,"q");
     place("fermai",50,-18,9,4,"h");
     // Vila Plevna (art in marmontova.js) on the island of pavement where Livanjska
@@ -616,5 +614,18 @@ const Neighbourhoods=(()=>{
       return x<0?"Veli Varoš":"Lučac";
     }
   }
-  return {sites,streets,roadEligible,roadHalfWidth,build,district,hrt};
+  // The streets as roadway.js draws them. A loop starts half way along a
+  // straight, so that the corner it closes on is rounded like the others.
+  function ribbons() {
+    const out=streets.map(points=>{
+      const [a,b]=points, z=points[points.length-1];
+      const loop=points.length>3 && a[0]===z[0] && a[1]===z[1];
+      const mid=loop && [(a[0]+b[0])/2,(a[1]+b[1])/2];
+      return {points:loop?[mid,...points.slice(1),mid]:points,half:roadHalfWidth(points)};
+    });
+    // The lane between Lavčević and FERMAI, filled in `build`.
+    out.push({points:[[41,-19.5],[61,-19.5]],half:1.5});
+    return out;
+  }
+  return {sites,streets,roadEligible,roadHalfWidth,build,district,hrt,ribbons};
 })();

@@ -1,6 +1,8 @@
 # pixDalmatia
 
-Explore Split in an isometric world drawn with coloured characters. New games and restarts begin on the Pjaca. The Split region spans **1475 × 630 tiles**, with **354,615 connected walkable tiles**. A separate **47 × 52** map covers Kaptol, Dolac and Ban Jelačić Square in Zagreb.
+Explore Split in an isometric world drawn with coloured characters. New players start on the Pjaca. The Split region spans **1475 × 630 tiles**, with **354,615 connected walkable tiles**. A separate **47 × 52** map covers Kaptol, Dolac and Ban Jelačić Square in Zagreb.
+
+On your first visit, choose a Wanderer and enter a name. The game autosaves your character, inventory, quest progress and last safe checkpoint for this browser profile and address. After death, select **Respawn** to recover your health and continue in the same world. Building damage and rubble carry over.
 
 Follow the Riva west to the fishing boats at Matejuška. Turn inland through Veli Varoš and take Senjska to the pine-shaded terrace at Prva Vidilica. Paths through Marjan’s pines split for Bene on the north shore and for Kaštelet, Vila Dalmacija and the pebbles of Kašjuni to the south. North of the old town, tree-lined roads lead between the Kineski zid apartment blocks and the Karamanova towers to Poljud’s south entrance. You can walk onto the pitch. In Brodarica, the green, banded, rose and blue-grey apartment blocks stand joined round a court east of Joker, and across the next road rise Westgate and the taller **Dalmatia Tower** with AC Hotel Split. A yellow Promet Split bus stops in Spinut, a delivery truck serves the eastern districts, and a flatbed, minibus and airport coach work the roads north of Split. Cross with care, as moving traffic can end your run.
 
@@ -8,9 +10,9 @@ The western trails continue to Telegrin, the cliff chapel at Šantine stine and 
 
 At the City Port, follow **Gat sv. Duje · Ferry pier** to the loading ramps, catamaran and Dalmatian Horizon. Adriatic Star is moored in open water west of the cruise terminal; the harbour light stands at the tip of the Outer Mole headland. **Vanjski gat · Cruise terminal** occupies the west arm of the Outer Mole, with a green beacon at its tip.
 
-A green, ivory-roofed 4×4 is parked outside the red-fronted Konzum in Spinut. Select **Parked 4×4** on the chart to walk to the driver’s door. Choose **Drive 4×4** or press **F**. Click or tap open ground in the street view or on the chart. The 4×4 can cross paving, fields and beaches wherever its body fits. Take over with **WASD**, the **arrow keys**, or the on-screen controls. On a phone, use the round stick: up drives forward, down reverses, left and right turn, and the diagonals do both. Let go to stop. **F** or **Park and get out** leaves the car where you stop. The chart pin follows it.
+A green, ivory-roofed 4×4 is parked outside the red-fronted Konzum in Spinut. Select **Parked 4×4** on the chart to walk to the driver’s door. Choose **Drive 4×4** or press **F**. Right-click or tap open ground to drive there. The 4×4 can cross paving, fields and beaches wherever its body fits. Take over with **WASD**, the **arrow keys**, or the on-screen controls. On a phone, use the round stick: up drives forward, down reverses, left and right turn, and the diagonals do both. Let go to stop. **F** or **Park and get out** leaves the car where you stop. The chart pin follows it.
 
-From the Pjaca, look for the wrought-iron balcony of Palača Nakić. Walk west to Peškarija, then pass the old sulphur baths on the way to the theatre square at Trg Gaje Bulata. The red arcades of Prokurative open south toward Bajamonti Palace, Sv. Frane and the Riva. Open **Split map** for a larger chart. Drag to pan, use **+** and **−** to zoom, and select the location icon to center on your character.
+From the Pjaca, look for the wrought-iron balcony of Palača Nakić. Walk west to Peškarija, then pass the old sulphur baths on the way to the theatre square at Trg Gaje Bulata. The red arcades of Prokurative open south toward Bajamonti Palace, Sv. Frane and the Riva. Open **Split map** for a larger chart. Drag to pan, use **+** and **−** to zoom, or select a spot on the enlarged chart to move the camera there. Use the location icon to return to your character or **Walk here** to travel to a named destination.
 
 Gold pins mark activities and red pins mark danger. The destination menu groups encounters, boats, parked cars, facilities and other activities in one place. It also picks up dropped items and lit TNT as they appear.
 
@@ -32,17 +34,19 @@ Follow the Kaštela coast road from Sućurac through the seven castle towns. Bet
 
 The terminal is under construction. When flights reopen, follow the **Zagreb departures** sign to the gold-bordered boarding pad and choose **Board flight to Zagreb** or press **F**. The jet taxis and takes off, then clouds give way to Kaptol and the cathedral. Open **Zagreb map** to walk to Dolac or Ban Jelačić Square. The **Zagreb** toolbar shortcut opens directly on the square. At **Kaptol · Return to Split**, choose **Return to Split** or press **F** to arrive back outside the terminal. [Zagreb layout](docs/maps.md#split-airport-to-zagreb) · [Guide to extending Zagreb](templates/split-authoring.md#extending-zagreb)
 
-At **Škver**, open the **Explorer catalogue** at the crane post under the orange lamp. Rotate the preview, choose a hull and deck outfit, and order the ship. The hall delivers seven assemblies, including the hydraulic deck crane and submersible. Move the yard crane with **WASD**, the arrows, or the touch stick. **Align hook** and **Align load** help position the crane. Hold the hook steady to lift or lower the section. Cast off both lines at the bollards, then click or tap the gangway to board after launch. The explorer camera zooms out to 20%.
+At **Škver**, open the **Explorer catalogue** at the crane post under the orange lamp. Rotate the preview, choose a hull and deck outfit, and order the ship. The hall delivers seven assemblies, including the hydraulic deck crane and submersible. Move the yard crane with **WASD**, the arrows, or the touch stick. **Align hook** and **Align load** help position the crane. Hold the hook steady to lift or lower the section. Cast off both lines at the bollards, then right-click or tap the gangway to board after launch.
 
-Open **Quests** and follow **What the Sea Kept** to the Outer Mole. Find Mate having an espresso on the quay. He gives you his old salvage radar and says you can bring him one Roman treasure if you’d like to repay him. Fit the set from the helm and sail through its returns. At a mark, launch the submersible and descend. Use **W/S** to move forward or reverse, **A/D** to turn, or drag the touch stick in the direction you want to travel. **F** recovers an item in reach or cuts a snagged net. **R** brings you back up to the crane. Watch the oxygen gauge and use your lights to look for glints among the wrecks and ruins.
+Open **Quests** and follow **What the Sea Kept** to **Rt Marjan**. Find Mate having an espresso at the lookout on the western tip. He gives you his old salvage radar and says you can bring him one Roman treasure if you’d like to repay him. Fit the set from the helm and sail through its returns. At a mark, launch the submersible and descend. Use **W/S** to move forward or reverse, **A/D** to turn, or drag the touch stick in the direction you want to travel. **F** recovers an item in reach or cuts a snagged net. **R** brings you back up to the crane. Watch the oxygen gauge and use your lights to look for glints among the wrecks and ruins.
 
-Once your explorer is launched, sell salvage to fund **Resnik-1** for **€950** in the Škver catalogue’s **Upgrades** tab. The camera moves to Split Airport to show crews building the pad and stacking the rocket. Select **Find launch console** from the HUD or Quests to walk to the glowing marker at **Resnik Launch Complex**, east of the airport hotel. Choose **Launch Resnik-1** to watch the countdown and liftoff from the pad, then ride a 3D chase camera through booster and stage separation, fairing jettison and orbit insertion to the satellite unfolding its arrays over the Adriatic. Open **Orbital chart** aboard the explorer to select a return and plot a course. At the seabed, press **X** or tap **X-ray pulse** to track nearby finds while you pilot the sub.
+Once your explorer is launched, sell salvage to fund **Resnik-1** for **€2,800** in the Škver catalogue’s **Upgrades** tab. The camera moves to Split Airport to show crews building the pad and stacking the rocket. Select **Find launch console** from the HUD or Quests to walk to the glowing marker at **Resnik Launch Complex**, east of the airport hotel. Choose **Launch Resnik-1** to watch the countdown and liftoff from the pad, then ride a 3D chase camera through booster and stage separation, fairing jettison and orbit insertion to the satellite unfolding its arrays over the Adriatic. Open **Orbital chart** aboard the explorer to select a return and plot a course. At the seabed, press **X** or tap **X-ray pulse** to track nearby finds while you pilot the sub.
 
-Look for glassware, an engraved silver cup, a pearl earring and other salvage across eighteen charted dive sites. Mate’s radar discovers coastal sites as you sail past. Resnik-1 reveals additional offshore sites, including the Astronomer’s Galley and Drowned Chapel Steps. Glowing diamonds mark quest objectives, speech diamonds mark people you can interact with, and blue door diamonds mark accessible interiors.
+Look for glassware, an engraved silver cup, a pearl earring, a sponge diver’s helmet, a Glagolitic tablet and other salvage across twenty-two charted dive sites. A cleared site fills again with everyday and rare pieces after a few minutes; the great pieces are found once. Fittings are priced against what the finds fetch: a first tier costs part of a dive, the last several wrecks.
+
+The explorer is an ice-class hull and takes a lot of punishment, more again with the **Reinforced hull** fitting. A damaged hull shows soot, rust and holes, smokes and burns, and below 40% a warning offers **Sail to Škver**. Moor her at the Škver berth and press **F** at the crane post to repair her (€4 a percent, or a free patch if you are broke): tugs bring her in, the crane hangs new plates on her for the welders, painters go over her and she is towed back out. If she sinks, her fittings go down with her. Rebuy her at the crane post for €2,000; what you cannot pay is owed to the yard and taken from your next sales, and the yard’s crew build her for you. Mate’s radar discovers coastal sites as you sail past. Resnik-1 reveals additional offshore sites, including the Astronomer’s Galley and Drowned Chapel Steps. Glowing diamonds mark quest objectives, speech diamonds mark people you can interact with, and blue door diamonds mark accessible interiors.
 
 At **Cementara Sv. Kajo**, collect the kiln gear, drive belt and motor coupling. Fit them at the control bench to start the works and earn an iron ingot for your bag. Use the repair panel or press **F** beside a part or the bench.
 
-The Split map lists parked 4×4s, hatchbacks, estates, pickups and coupés. Walk to one and press **F** or use the Drive button. Police cars, ambulances and fire engines patrol with the civilian traffic. Traffic stops for red and amber lights and continues on green. Collisions and TNT damage vehicles. Wrecks stay where they happen until **Restart**.
+The Split map lists parked 4×4s, hatchbacks, estates, pickups and coupés. Walk to one and press **F** or use the Drive button. Police cars, ambulances and fire engines patrol with civilian traffic. Collisions and TNT can wreck land vehicles. After 90 seconds the wreck is cleared and a replacement returns near its parking spot or station, or rejoins its traffic route. A replacement tank is available again from the bunker.
 
 Pick **Kampus Garage** in the Split map and choose **Drive to road nearby** to enter the service bay across from the university library. The garage entrance sign can also guide you into the bay as you approach. Open the workshop with **G** or tap **Kampus Garage** at the bay. Repair damaged bodywork or preview paint, wheels, racing stripes and a roof rack. **Apply and drive** installs your choices on that car.
 
@@ -52,7 +56,7 @@ Approach the equestrian statue in Zagreb and choose **Challenge Ban Jelačić** 
 
 ## Roman Split
 
-Recover the legendary **Palace Key** from Emperor’s Anchorage in **What the Sea Kept**. Stand by the stone keyhole in the Peristil and press **F** (or tap **Turn the Palace Key**). Cats race into the Peristil and pile up into **Anubis**. Amber light spreads from his feet and Diocletian’s palace rises round you: a wide Peristil arena, the Golden Gate forecourt, courts towards the Pjaca and Pazar, and a small landing by the Bronze Gate, with outer lanes that loop back in. The realm is sealed. You can walk, Run, Teleport and use the map inside it, but nothing takes you out. **Restart** returns you to modern Split.
+Recover the legendary **Palace Key** from Emperor’s Anchorage in **What the Sea Kept**. Stand by the stone keyhole in the Peristil and press **F** (or tap **Turn the Palace Key**). Cats race into the Peristil and pile up into **Anubis**. Amber light spreads from his feet and Diocletian’s palace rises round you: a wide Peristil arena, the Golden Gate forecourt, courts towards the Pjaca and Pazar, and a small landing by the Bronze Gate, with outer lanes that loop back in.
 
 Anubis wakes Grgur and the sphinx. Press **Space**, **Escape** or **Skip** to pass over the entrance.
 
@@ -65,7 +69,7 @@ Anubis wakes Grgur and the sphinx. Press **Space**, **Escape** or **Skip** to pa
 - **Soul rain.** Rings on the ground. Step out of them.
 - **The pull.** It opens its jaws and drags you in. Walk or Teleport the other way.
 
-Hit it with your attack and TNT; its health is at the top of the screen. When you fall, **Try again** returns you to modern Split.
+Hit it with your attack and TNT. Its health is at the top of the screen. If you fall in the Arena, choose **Respawn** to continue the fight in Pula.
 
 ## Pula
 
@@ -81,7 +85,7 @@ For testing, open the game with `?debug` on the end of the address (`dist/index.
 
 ## Sailing from Split
 
-Open **Split map**, choose **Mandrač landing**, then **Walk here**. At the pier, choose **Board ship**. Click or tap open water to set a course, use the arrow keys to steer in short legs, or pick a destination on the chart. Along any reachable beach, quay or island shore, choose **Go ashore**. Your ship waits where you left it. **F** also boards and disembarks.
+Open **Split map**, choose **Mandrač landing**, then **Walk here**. At the pier, choose **Board ship**. Right-click or tap open water to set a course, use the arrow keys to steer in short legs, or pick a destination on the chart. Along any reachable beach, quay or island shore, choose **Go ashore**. Your ship waits where you left it. **F** also boards and disembarks.
 
 Choose **Split cruise berth** on the chart and sail alongside the liner. Press **F** or **Board cruise ship** to take the helm. Your small boat stays where you boarded. Sail to the **Outer Mole** and choose **Dock cruise ship** to step ashore, then board again at the same spot. Return to **Split cruise berth** and choose **Return to small boat** to take its tiller again. The octopus leaves the cruise ship alone.
 
@@ -119,21 +123,21 @@ Open [the local game](http://127.0.0.1:8000).
 
 | Action | Control |
 | --- | --- |
-| Walk or attack | Click, right-click or tap the ground. Select a sleeping statue to walk closer. Select an awake boss to attack. |
+| Walk or attack | Right-click or tap the ground. Select a sleeping statue to walk closer. Select an awake boss to attack. |
 | Palace Key | **F** or **Turn the Palace Key** beside the Peristil keyhole. |
 | Star machine | **F** or **Turn the crank** beside the machine in Pula’s harbour. |
-| Name and dress your character | Choose the portrait on the bottom bar. Start from a ready-made look or set head, face, outfit, gear and aura, drag the preview to turn it, then **Save character**. Your name and appearance survive restart and reload in the same browser and address when local storage is available. |
+| Name and dress your character | Choose the portrait on the bottom bar. Start from a ready-made look or set head, face, outfit, gear and aura, drag the preview to turn it, then **Save character**. Your name and appearance carry over in the same browser profile and game address. |
 | Board or dock | Press **F** or use the action shown alongside a vessel or a suitable quay. |
 | Give an item | Press **F** or **Give …** next to someone who asked for it. |
 | Bag | **I** or the **Bag** button lists what you carry. |
 | Boss card | **Space**, **Enter** or **Fight!** skips it and starts the fight. |
 | Fly between Split and Zagreb | Closed for now: the airport is under construction and says new destinations are coming soon. Set `open:true` on `flights` in `dist/kastela.js` to fly again. |
-| Plan a walk | Expand the current map, choose a destination and **Walk here**, or click a walkable tile. |
-| Scout | Move the mouse to a window edge, middle-drag or touch-drag. Right-click the minimap to scout. Press **Space** to follow the hero again. |
-| Step and zoom | Arrow keys step in screen-relative directions. The wheel zooms from 40% to 110% on desktop. On a phone, use **−** and **+** below the minimap to zoom from 20% to 110%. |
+| Plan a walk | Expand the current map, choose a destination and **Walk here**, or right-click a walkable tile. |
+| Scout | Move the mouse to a window edge, middle-drag or touch-drag. Left-click the game view or map to move the camera. Press **Space** to follow the hero again. |
+| Step and zoom | Arrow keys step in screen-relative directions. Use the wheel or **−** and **+** below the minimap to zoom from 40% to 110%. |
 | Cast | **Q** Attack, **W** Teleport, **E** Beam (steer it with the mouse). The footer buttons also cast. |
-| TNT | Press **T** or the **TNT** button, aim the arc with the mouse and click to throw; the button shows how far you can throw, then you click or tap inside the circle. It explodes on whatever it hits. You start with 12, and the crates at Brodosplit and the Sv. Kajo cement works refill the bag. |
-| Crash | Drive the 4×4 into a building at speed to crack it. Crashes never bring anything down; Restart repairs everything. |
+| TNT | Press **T** or the **TNT** button, aim the arc and left- or right-click to throw. On touchscreens, tap inside the circle. It explodes on whatever it hits. You start with 12, and the crates at Brodosplit and the Sv. Kajo cement works refill the bag. |
+| Crash | Drive the 4×4 into a building at speed to crack its façade. Repeated impacts deepen the cracks. |
 
 Open the current map to see the name of the place in view. At the helm, the spell buttons give way to a compass and the distance to your mark. [HUD and postcard preview](docs/hud-postcard.jpg)
 

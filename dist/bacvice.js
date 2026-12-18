@@ -240,6 +240,74 @@ const Bacvice=(()=>{
       inWater(mesh,o,px,py,()=>bather(mesh,px,py,Math.floor(noise(x,y,60)*97)));
     }
   }
+  // The other beaches inside a buoy line (Firule, Žnjan and Trstenik, Kašjuni
+  // and the Marjan coves) get the same bathers, on the water close to the shore
+  // and on the beach's side of the line. `o.course` is the line's buoys.
+  function shoreBathers(mesh,o) {
+    o.people=[];
+    const water=(x,y)=>Split.tile(x,y)==="~" && !Split.mooredHulls?.has(y*Split.width+x);
+    const land=t=>t && t!=="~" && t!==" ";
+    const inBox=(x,y)=>x>=o.x && y>=o.y && x<o.x+o.w && y<o.y+o.d, key=(x,y)=>(y-o.y)*o.w+x-o.x;
+    // The buoy line is a wall the swimming area stops at.
+    const wall=new Set();
+    for(let i=1;i<o.course.length;i++) {
+      const [ax,ay]=o.course[i-1], [bx,by]=o.course[i], n=Math.ceil(Math.hypot(bx-ax,by-ay)/.15);
+      for(let k=0;k<=n;k++) { const x=Math.floor(ax+(bx-ax)*k/n), y=Math.floor(ay+(by-ay)*k/n); if(inBox(x,y)) wall.add(key(x,y)); }
+    }
+    // The middle of the beach says which side of the line is the shore side.
+    let cx=0, cy=0, n=0;
+    for(const codes of ["ae",null]) {
+      for(let y=o.y;y<o.y+o.d;y++) for(let x=o.x;x<o.x+o.w;x++) {
+        const t=Split.tile(x,y);
+        if(codes?codes.includes(t):land(t) && !"jk".includes(t)) { cx+=x+.5; cy+=y+.5; n++; }
+      }
+      if(n) break;
+    }
+    if(!n) return;
+    cx/=n; cy/=n;
+    // Fill the water from just inside each stretch of line, a few tiles deep.
+    const depth=new Map(), queue=[];
+    for(let i=1;i<o.course.length;i++) {
+      const [ax,ay]=o.course[i-1], [bx,by]=o.course[i], mx=(ax+bx)/2, my=(ay+by)/2, len=Math.hypot(bx-ax,by-ay) || 1;
+      let nx=-(by-ay)/len, ny=(bx-ax)/len;
+      if((cx-mx)*nx+(cy-my)*ny<0) { nx=-nx; ny=-ny; }
+      const x=Math.floor(mx+nx*1.2), y=Math.floor(my+ny*1.2);
+      if(inBox(x,y) && water(x,y) && !wall.has(key(x,y)) && !depth.has(key(x,y))) { depth.set(key(x,y),0); queue.push([x,y]); }
+    }
+    for(let q=0;q<queue.length;q++) {
+      const [x,y]=queue[q], d=depth.get(key(x,y));
+      if(d>=7) continue;
+      for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]) {
+        const nx=x+dx, ny=y+dy, k=key(nx,ny);
+        if(!inBox(nx,ny) || depth.has(k) || wall.has(k) || !water(nx,ny)) continue;
+        depth.set(k,d+1); queue.push([nx,ny]);
+      }
+    }
+    for(const [x,y] of queue) {
+      if(noise(x,y,57)<.6) continue;
+      // Near the shore, but not under a jetty or against a quay.
+      let shore=9, pier=false;
+      for(let j=-3;j<=3;j++) for(let i=-3;i<=3;i++) {
+        const t=Split.tile(x+i,y+j);
+        if(Math.abs(i)<=1 && Math.abs(j)<=1 && "jk".includes(t)) pier=true;
+        if(land(t)) shore=Math.min(shore,Math.hypot(i,j));
+      }
+      if(pier || shore>4.6) continue;
+      const px=x+.2+noise(x,y,58)*.6, py=y+.2+noise(x,y,59)*.6;
+      // Clear of the buoys themselves.
+      if(o.course.some(p=>Math.hypot(p[0]-px,p[1]-py)<.7)) continue;
+      inWater(mesh,o,px,py,()=>bather(mesh,px,py,Math.floor(noise(x,y,60)*97)));
+    }
+  }
+  // One shoreBathers object for every buoy line that has nobody in it yet.
+  function placeShoreBathers(objects) {
+    const crowded=objects.filter(p=>p.type==="bacviceBathers");
+    for(const line of objects.filter(p=>p.type==="swimLine" && p.course?.length>1)) {
+      if(crowded.some(p=>line.x<p.x+p.w && p.x<line.x+line.w && line.y<p.y+p.d && p.y<line.y+line.d)) continue;
+      const pad=6;
+      objects.push({type:"shoreBathers",x:line.x-pad,y:line.y-pad,w:line.w+pad*2,d:line.d+pad*2,variant:0,course:line.course.map(p=>[...p])});
+    }
+  }
   // Picigin: a ring of players diving in the shallows to keep the small ball up.
   function bacvicePicigin(mesh,o) {
     const cx=o.x+o.w/2, cy=o.y+o.d/2;
@@ -581,7 +649,7 @@ const Bacvice=(()=>{
   }
 
   const types={bacviceRedHouse,bacviceResidence,bacviceOffices,bacviceVilla,bacvicePavilion,bacviceUmbrellas,
-    bacviceBathers,bacvicePicigin,bacviceSunbathers,bacviceWalkers,bacviceShore,bacviceWall,bacviceQuay,bacviceBench,tamarisk,
+    bacviceBathers,bacvicePicigin,shoreBathers,bacviceSunbathers,bacviceWalkers,bacviceShore,bacviceWall,bacviceQuay,bacviceBench,tamarisk,
     hotelPark,hotelParkPool,clayCourt,centreCourt,tennisClub,coastRocks};
   function draw(mesh,o) {
     const art=types[o.type];
@@ -590,5 +658,5 @@ const Bacvice=(()=>{
     return true;
   }
 
-  return {draw,types};
+  return {draw,types,placeShoreBathers};
 })();

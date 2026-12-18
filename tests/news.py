@@ -59,7 +59,7 @@ def special_editions(page):
     page.wait_for_function("NewsDesk.issues[0]?.headline==='Poljud Is Down'", timeout=30000)
     read_edition(page, "Poljud Is Down", 1)
     page.keyboard.press("Escape")
-    page.locator("#reset").click()
+    page.evaluate("resetTestRun()")
     assert page.evaluate("!NewsDesk.issues.length && !AirPatrol.pending(Split)")
     page.evaluate("""()=>{
       Object.assign(hero,{x:-74.5,y:49.5});

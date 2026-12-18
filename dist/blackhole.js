@@ -143,6 +143,11 @@ const BlackHole=(()=>{
     Object.assign(s,fresh());
     for (const t of s.targets) t.taken=false;
   }
+  function restoreCrater(s,seed) {
+    Object.assign(s,{started:true,phase:"after",t:time.done,seed,won:true,craterFull:true,cursor:s.targets.length});
+    for(const target of s.targets) target.taken=true;
+    startCrater(s);
+  }
   const isLand=(s,x,y)=>s.land.has(keyOf(tick(x),tick(y)));
   const start=s=>{ if (!s.started) { s.started=true; s.t=0; s.phase="arrive"; } };
   const nearFlag=(x,y)=>Math.hypot(x-centre.x,y-centre.y)<trigger;
@@ -950,6 +955,6 @@ const BlackHole=(()=>{
     }
   }
 
-  return {centre,orbSpot,trigger,rMax,bodyZ,hover,time,create,reset,start,step,burst,radiusAt,swallows,pull,capture,doomed,note,shader,
+  return {centre,orbSpot,trigger,rMax,bodyZ,hover,time,create,reset,restoreCrater,start,step,burst,radiusAt,swallows,pull,capture,doomed,note,shader,
     shipModel,shipAt,orbAt,look,phaseOf,isLand,nearFlag,active,glyphs,drawGround,drawSky,ambient,digits,keyOf};
 })();

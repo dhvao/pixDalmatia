@@ -1,7 +1,7 @@
 "use strict";
 
 const Orbital=(()=>{
-  const price=950, pulseDuration=8, pulseRecharge=14, pulseRange=390;
+  const price=2800, pulseDuration=8, pulseRecharge=14, pulseRange=390;
   const initial=()=>({phase:"unfunded",scanned:false});
   function purchase(state,boat) {
     if(!Salvage.upgradesUnlocked(boat) || state.orbital.phase!=="unfunded" || state.euros<price) return false;

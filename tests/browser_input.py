@@ -2,7 +2,7 @@
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 
-ENTRY = (Path(__file__).resolve().parents[1] / "dist/index.html").as_uri()
+ENTRY = (Path(__file__).resolve().parents[1] / "dist/index.html").as_uri() + "#playtest"
 
 # Observe the rendered player through the public model builder. Input still goes
 # through the canvas/keyboard handlers and the ordinary simulation.
@@ -21,12 +21,12 @@ PROBE = """() => {
     const dx=x-paintedPlayer.x, dy=y-paintedPlayer.y;
     return [box.left+parseFloat(label.style.left)+(dx*World.axisX-dy*World.axisY)*unit,
       box.top+parseFloat(label.style.top)+6+((dx*World.axisY+dy*World.axisX)*World.slope+
-        (2.56-z)*World.rise)*unit];
+        (World.headTop(hero.appearance)-z)*World.rise)*unit];
   };
   window.order = (x,y) => {
     const [clientX,clientY]=floorPixel(x,y);
     document.querySelector('#dungeon').dispatchEvent(new PointerEvent('pointerdown',
-      {button:0,pointerType:'mouse',clientX,clientY,bubbles:true,cancelable:true}));
+      {button:2,pointerType:'mouse',clientX,clientY,bubbles:true,cancelable:true}));
   };
 }"""
 
@@ -58,13 +58,46 @@ def scout(page, tx, ty):
       return [b.left+((m.width-Split.width*s)/2+(x+.5-Split.west)*s)/m.width*b.width,
               b.top+((m.height-Split.height*s)/2+(y+.5-Split.north)*s)/m.height*b.height];
     }""",[tx,ty])
-    page.mouse.click(*pixel, button="right")
+    page.mouse.click(*pixel)
 
 
 def start_in_court(page):
-    page.locator("#reset").click()
+    page.evaluate("resetTestRun()")
     reached(page,18.5,24.5)
 
+
+def mouse_controls(page):
+    start_in_court(page)
+    target = (19.5,25.5)
+    lock = page.locator("#camera-lock")
+    pixel = page.evaluate("([x,y])=>floorPixel(x,y)", target)
+    page.mouse.click(*pixel)
+    assert lock.get_attribute("aria-pressed") == "false"
+    assert page.evaluate("Math.hypot(pula.view.camera.x-19.5,pula.view.camera.y-25.5)") < .15
+    assert page.evaluate("pula.hero.x===18.5 && pula.hero.y===24.5")
+    page.keyboard.press("Space")
+    page.evaluate("()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))")
+    page.mouse.click(*page.evaluate("([x,y])=>floorPixel(x,y)", target), button="right")
+    reached(page,*target,.07)
+
+    for expanded in (False, True):
+        start_in_court(page)
+        if expanded:
+            page.locator("#map-toggle").click()
+        pixel = page.evaluate("""([x,y])=>{
+          const m=document.querySelector("#minimap"), box=m.getBoundingClientRect();
+          const {x:left,y:top,scale}=chartView;
+          return [box.left+(left+(x-Split.west)*scale)*box.width/m.width,
+            box.top+(top+(y-Split.north)*scale)*box.height/m.height];
+        }""", target)
+        page.mouse.click(*pixel)
+        assert lock.get_attribute("aria-pressed") == "false"
+        assert page.evaluate("Math.hypot(pula.view.camera.x-19.5,pula.view.camera.y-25.5)") < .4
+        assert page.evaluate("pula.hero.x===18.5 && pula.hero.y===24.5")
+        if expanded:
+            page.locator("#map-toggle").click()
+        page.mouse.click(*pixel, button="right")
+        reached(page,*target,.4)
 
 def observe_chart(page):
     page.evaluate("""()=>{
@@ -92,7 +125,7 @@ def chart_checks(page, start, move_x, move_y):
                  "Škver crane","Brodosplit TNT refill","Cementara Sv. Kajo TNT refill",
                  "Kerum","Parked Coupé"]:
         assert name in activities
-    assert "Peristil Sphinx" not in activities, "A sleeping statue is not a danger"
+    assert "Peristil Sphinx" in activities, "The statues can be fought without the key"
     center=page.locator("#minimap").bounding_box()
     x,y=center["x"]+center["width"]/2,center["y"]+center["height"]/2
     expanded=page.evaluate("chartView")
@@ -175,16 +208,15 @@ def camera_checks(page):
     for _ in range(9): page.mouse.wheel(0,100)
     phone = page.viewport_size["width"]<600
     page.wait_for_function("value=>document.querySelector('#zoom-value').textContent===value",
-                           arg="ZOOM 20%")
+                           arg="ZOOM 40%")
     if phone:
         zoom_out=page.get_by_role("button",name="Zoom game out")
         zoom_in=page.get_by_role("button",name="Zoom game in")
         assert zoom_out.is_disabled()
         zoom_in.tap()
-        assert page.locator("#camera-zoom-value").text_content()=="30%"
+        assert page.locator("#camera-zoom-value").text_content()=="50%"
         zoom_out.tap()
-        assert page.locator("#camera-zoom-value").text_content()=="20%"
-    # Keep the same camera scale for the sea animation samples.
+        assert page.locator("#camera-zoom-value").text_content()=="40%"
     page.locator("#camera-zoom-in").click(click_count=2)
 
 
@@ -265,7 +297,7 @@ def exercise(page):
     initial_chart = observe_chart(page)
     # Native mouse input at a fractional position in the starting tile.
     pixel = page.evaluate("([x,y])=>floorPixel(x,y)", [x+.27,y+.20])
-    page.mouse.click(*pixel)
+    page.mouse.click(*pixel, button="right")
     reached(page,x+.27,y+.20,.06)
     chart_checks(page,initial_chart,.27,.20)
 
@@ -280,6 +312,7 @@ def exercise(page):
       order(18.4,25.4); order(19.35,26.7);
     }""")
     reached(page,19.35,26.7)
+    mouse_controls(page)
     camera_checks(page)
     sea_checks(page)
     if page.viewport_size["width"]<600:

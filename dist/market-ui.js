@@ -90,8 +90,11 @@ const MarketUI=(()=>{
       if(!tray.length) return;
       const total=tray.reduce((n,id)=>n+price(id),0), bag=api.bag(), state=api.state();
       for(const id of tray) bag[id]--;
-      state.euros+=total; state.sold+=tray.length;
-      tray=[]; showNotes(total); say("thanks"); render();
+      const repaid=Market.credit(state,total); state.sold+=tray.length;
+      tray=[]; showNotes(total); say("thanks");
+      // What went straight to the yard for a replacement explorer.
+      if(repaid) speech.textContent+=` (${euro(repaid)} of it goes to Škver for the explorer${state.debt?`; ${euro(state.debt)} still owed`:", and that settles it"}.)`;
+      render();
       api.sold(total);
     });
     function open(id) {

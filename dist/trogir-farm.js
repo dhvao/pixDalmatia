@@ -118,7 +118,7 @@ const TrogirFarm=(()=>{
   }
   function petrol(K) {
     const {w,d,v}=K, S=d/2;
-    K.block(0,0,.02,w,d,.03,asphalt);
+    K.block(0,0,.03,w,d,.032,asphalt);
     K.block(-w*.2,-S+.8,.05,w*.35,1.2,1.6,mat([232,228,216],"stucco")); K.block(-w*.2,-S+.8,1.65,w*.4,1.4,.1,iron);
     K.block(-w*.2,-S+1.42,.5,w*.28,.04,.7,glassBlue);
     K.block(w*.15,.4,2.5,w*.55,d*.5,.14,white); K.block(w*.15,.4,2.64,w*.55,d*.5,.06,konzum); K.block(w*.15,.4+d*.25,2.1,w*.55,.05,.4,konzum);
@@ -181,7 +181,7 @@ const TrogirFarm=(()=>{
   // ---- camp ground: tents, caravans, a washhouse -----------------------------------
   function camp(K) {
     const {w,d,v}=K, S=d/2;
-    K.block(0,0,.02,w-.1,d-.1,.03,mat([142,176,110],"grass"));
+    K.block(0,0,.03,w-.1,d-.1,.032,mat([142,176,110],"grass"));
     for(let j=0;j<Math.floor(d/2.4);j++) for(let i=0;i<Math.floor(w/2.4);i++) {
       const u=-w/2+1.3+i*2.4, n=-S+1.3+j*2.4, k=(i*5+j*3+v)%4;
       if(k===0) { K.gable(u,n,.05,1.5,1.2,.9,pick([mat([226,98,58]),mat([60,120,170]),mat([236,200,60])],v,i+j),false,white); }

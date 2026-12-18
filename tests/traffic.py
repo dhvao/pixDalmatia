@@ -26,7 +26,7 @@ def exercise(page):
     assert page.locator("#complete").is_hidden()
     page.wait_for_function("document.querySelector('#hp-bar').value<100", timeout=8000)
     assert page.locator("#complete").is_hidden()
-    page.locator("#reset").click()
+    page.evaluate("resetTestRun()")
     reached(page,18.5,24.5)
     assert page.locator("#hp-bar").evaluate("bar=>bar.value") == 100
 

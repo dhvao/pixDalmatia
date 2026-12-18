@@ -212,7 +212,7 @@ const PulaStage=(()=>{
       const {left,right,top,bottom}=frameBox;
       const fit=Math.min(v.width*.99/((right-left)*v.base),v.height*.98/((bottom-top)*v.base));
       // On a narrow screen it would be too small to play: go closer and follow.
-      const zoom=Math.max(fit,v.width<750?.42:.36);
+      const zoom=Math.max(fit,v.width<750?.42:.4);
       const size=v.base*zoom;
       const halfW=v.width/2/size, halfH=v.height/2/size;
       const hu=(player.x-arena.x)*view.axisX-(player.y-arena.y)*view.axisY;
@@ -252,7 +252,12 @@ const PulaStage=(()=>{
       env.enterPula(where);
     }
 
-    return {state,reset,step,skip,startCrossing,startVictory,turnCrank,nearCrank,framing,holding,visit,
+    function restore(won) {
+      reset();
+      Object.assign(state,{mode:won?"free":"fight",visits:1,released:won?1:0});
+      Object.assign(Pula.mood,{locked:!won,doorOpen:won?1:0,curtain:won?1:0,ignite:1});
+    }
+    return {state,reset,restore,step,skip,startCrossing,startVictory,turnCrank,nearCrank,framing,holding,visit,
       get crossing() { return crossing; }, get travel() { return travel; },
       get dust() { return dust; }, get souls() { return souls; }, get petals() { return petals; },
       // 0 standing … 1 gone.

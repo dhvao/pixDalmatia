@@ -10,6 +10,8 @@ const Terrain=(()=>{
     let limit=192, border=null, pending=[];
     const key=(c,r)=>Math.floor(r/height)*across+Math.floor(c/width);
     const offset=(c,r)=>(r%height)*width+c%width;
+    // Both page dimensions divide the tile dimensions exactly.
+    const hasPixels=(c,r)=>Boolean(slots[key(c,r)]?.ink);
     function ink(c,r) {
       return slots[key(c,r)]?.ink?.[offset(c,r)] ?? 0;
     }
@@ -138,7 +140,7 @@ const Terrain=(()=>{
       }
       return h>>>0;
     }
-    return {ink,depthAt,ensure,view,warm,repaint,overview,hash,trim,get pending(){return pending.length;},get size(){return recent.size;}};
+    return {ink,hasPixels,depthAt,ensure,view,warm,repaint,overview,hash,trim,get pending(){return pending.length;},get size(){return recent.size;}};
   }
 
   // Camera and sunlight queries share the same index. Each bin keeps source

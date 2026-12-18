@@ -16,18 +16,23 @@ const Wardrobe=(() => {
   function cleanName(value) {
     return typeof value==="string" ? Array.from(value.replace(/[\u0000-\u001f\u007f]/gu," ").trim()).slice(0,24).join("") : "";
   }
-  function read() {
+  function appearance(saved) {
     const result={...defaults};
-    try {
-      const saved=JSON.parse(localStorage.getItem(key));
-      if (!saved || typeof saved!=="object") return result;
-      result.name=cleanName(saved.name) || defaults.name;
-      for (const [field,{options}] of Object.entries(World.looks)) {
-        if (typeof saved[field]==="string" && Object.hasOwn(options,saved[field])) result[field]=saved[field];
-      }
-    } catch { /* Direct-file and private sessions can restrict storage. */ }
+    if (!saved || typeof saved!=="object") return result;
+    result.name=cleanName(saved.name) || defaults.name;
+    for (const [field,{options}] of Object.entries(World.looks)) {
+      if (typeof saved[field]==="string" && Object.hasOwn(options,saved[field])) result[field]=saved[field];
+    }
     return result;
   }
+  function legacy() {
+    try {
+      const saved=JSON.parse(localStorage.getItem(key));
+      if(cleanName(saved?.name)) return appearance(saved);
+    } catch { /* Some browsers restrict storage. */ }
+    return null;
+  }
+  const read=()=>legacy() ?? appearance();
   function mount(player,portrait,onSave,onOpen) {
     const $=selector=>document.querySelector(selector);
     const dialog=$("#wardrobe"), form=$("#wardrobe-form");
@@ -35,7 +40,8 @@ const Wardrobe=(() => {
     const preview=$("#wardrobe-preview"), caption=$("#preview-name");
     const walk=$("#preview-walk"), calm=window.matchMedia("(prefers-reduced-motion: reduce)");
     const tabs=[...dialog.querySelectorAll("[role=tab]")];
-    let draft, angle=-.48, frame=0, last=0, drag=null, tab="looks";
+    const close=dialog.querySelector(".wardrobe-close"), cancel=$("#wardrobe-cancel"), save=$("#wardrobe-save");
+    let draft, angle=-.48, frame=0, last=0, drag=null, tab="looks", creating=false;
     const pictures=[], presetCards=[], legends={};
 
     function canvas(width,height) {
@@ -137,17 +143,24 @@ const Wardrobe=(() => {
       const at=tabs.findIndex(button=>button.dataset.tab===tab);
       show(tabs[(at+step+tabs.length)%tabs.length].dataset.tab,true);
     });
-    edit.addEventListener("click",()=>{
+    function open(firstVisit=false) {
       if (!onOpen()) return;
+      creating=firstVisit;
+      $("#wardrobe-title").textContent=creating?"Create your character":"Your character";
+      save.textContent=creating?"Start playing":"Save character";
+      close.hidden=cancel.hidden=creating;
       draft={...player.appearance}; angle=-.48;
+      if(creating) draft.name="";
       name.value=draft.name; name.setCustomValidity("");
       caption.textContent=draft.name;
       walk.setAttribute("aria-pressed","false");
       sync();
       dialog.showModal();
+      if(creating) name.focus();
       show(tab); draw();
       frame ||= requestAnimationFrame(animate);
-    });
+    }
+    edit.addEventListener("click",()=>open());
     name.addEventListener("input",()=>{
       draft.name=cleanName(name.value);
       name.setCustomValidity(draft.name ? "" : "Enter a name for your character.");
@@ -187,9 +200,10 @@ const Wardrobe=(() => {
       catch { $("#storage-note").hidden=false; }
       onSave(); dialog.close();
     });
-    dialog.querySelector(".wardrobe-close").addEventListener("click",()=>dialog.close());
-    $("#wardrobe-cancel").addEventListener("click",()=>dialog.close());
-    return dialog;
+    close.addEventListener("click",()=>dialog.close());
+    cancel.addEventListener("click",()=>dialog.close());
+    dialog.addEventListener("cancel",event=>{ if(creating) event.preventDefault(); });
+    return {get open(){return dialog.open;}, create:()=>open(true)};
   }
-  return {read,mount};
+  return {read,legacy,appearance,mount};
 })();

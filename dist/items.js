@@ -380,6 +380,125 @@ const Items = (() => {
       blob(g,8,5,4.2,3.7,"bbccdd");
       blob(g,8,5,2.9,2.4,"aagggd");
       line(g,7,4,9,4,"a"); put(g,8,6,"e");
+    },
+    // ---- the second haul: everyday finds, curios and three great pieces ----
+    clayPipe(g) {
+      // A long white stem running up to a tar-stained bowl.
+      line(g,1,5,10,10,"a"); line(g,1,6,10,11,"b"); line(g,1,7,9,11,"d");
+      blob(g,12.2,10.4,2.9,3.6,"abbccd");
+      blob(g,12.2,7.6,2,1.2,"eegg");
+      put(g,0,5,"c"); put(g,0,6,"d"); put(g,11,9,"a");
+    },
+    navyButton(g) {
+      blob(g,8,8,6.5,6.5,"abccde");
+      blob(g,8,8,4.8,4.8,"bbbccd");
+      // An anchor under a crown.
+      line(g,8,5,8,12,"e"); line(g,6,6,10,6,"e");
+      for(const [x,y] of [[5,10],[6,11],[7,12],[9,12],[10,11],[11,10],[4,9],[12,9]]) put(g,x,y,"e");
+      for(const [x,y] of [[7,3],[8,3],[9,3],[7,4],[9,4]]) put(g,x,y,"g");
+      put(g,5,5,"a"); put(g,6,4,"a");
+    },
+    cannonball(g) {
+      blob(g,8,8.6,6.5,6.3,"abccdde");
+      // A crust of shells and worm tubes on the shadowed side.
+      speckle(g,16,21,"g",ch=>ch==="d" || ch==="e");
+      for(const [x,y] of [[11,12],[12,11],[10,13],[13,9]]) put(g,x,y,"g");
+      put(g,5,5,"a"); put(g,6,5,"a"); put(g,5,6,"a");
+    },
+    urchinFossil(g) {
+      blob(g,8,9,6.3,5.3,"abbccd");
+      // Five petals of pores, turned to stone.
+      for(let k=0;k<5;k++) {
+        const a=-Math.PI/2+k*Math.PI*2/5;
+        for(let r=1;r<=4;r++) {
+          const x=Math.round(8+Math.cos(a)*r*1.05), y=Math.round(8.6+Math.sin(a)*r*.9);
+          put(g,x,y,r%2?"e":"d");
+        }
+      }
+      put(g,8,9,"g"); put(g,5,6,"a"); put(g,4,7,"a");
+    },
+    messageBottle(g) {
+      // A green bottle on its side, a rolled letter inside, the cork in the neck.
+      rect(g,2,7,9,5,"c"); rect(g,2,7,9,1,"b"); rect(g,2,11,9,1,"e"); rect(g,1,8,1,3,"d");
+      rect(g,11,8,3,3,"d"); rect(g,11,8,3,1,"c");
+      rect(g,14,8,2,3,"e");
+      rect(g,4,9,5,2,"g"); put(g,4,8,"g"); put(g,8,11,"g");
+      line(g,3,8,9,8,"a");
+    },
+    issaDrachma(g) {
+      blob(g,8,8,6.5,6.4,"abbccd");
+      blob(g,8,8,5,5,"bbbcc");
+      // The wine cup of Issa: a deep bowl, two high handles, a stem and foot,
+      // with a vine leaf beside it.
+      rect(g,6,5,5,1,"e"); rect(g,6,6,5,2,"d"); rect(g,7,8,3,1,"d");
+      for(const [x,y] of [[5,4],[5,5],[5,6],[11,4],[11,5],[11,6],[4,4],[12,4]]) put(g,x,y,"e");
+      rect(g,8,9,1,2,"e"); rect(g,6,11,5,1,"e");
+      put(g,7,6,"a");
+      for(const [x,y] of [[11,9],[12,9],[11,10],[12,10],[13,9]]) put(g,x,y,"g");
+      put(g,5,3,"a");
+    },
+    filigreeButton(g) {
+      blob(g,8,8.5,5.8,5.8,"abccd");
+      // Rings of twisted silver wire round a coral bead.
+      for(let i=0;i<12;i++) { const a=i*Math.PI/6; put(g,Math.round(8+Math.cos(a)*4.4),Math.round(8.5+Math.sin(a)*4.4),i%2?"e":"a"); }
+      for(let i=0;i<8;i++) { const a=i*Math.PI/4+.4; put(g,Math.round(8+Math.cos(a)*2.6),Math.round(8.5+Math.sin(a)*2.6),"d"); }
+      blob(g,8,8.5,2.2,2.2,"gggg",(x,y,dx,dy)=>dx*dx+dy*dy<.8);
+      put(g,7,8,"a");
+      rect(g,7,1,2,2,"d"); put(g,7,1,"c");
+    },
+    spyglass(g) {
+      // Three brass draws, widest at the eyepiece end.
+      for(const [k,c] of [[-1,"a"],[0,"b"],[1,"c"],[2,"d"]]) line(g,2+k,13,6+k,9,c);
+      for(const [k,c] of [[0,"b"],[1,"c"],[2,"d"]]) line(g,6+k,9,10+k,5,c);
+      for(const [k,c] of [[1,"b"],[2,"c"]]) line(g,10+k,5,13+k,2,c);
+      for(const [x,y] of [[6,9],[7,9],[8,9],[10,5],[11,5],[12,5]]) put(g,x,y,"e");
+      put(g,15,1,"g"); put(g,14,1,"g"); put(g,15,2,"g");
+      put(g,1,14,"e"); put(g,2,14,"e");
+    },
+    muranoFish(g) {
+      blob(g,7.4,8,5.6,3.7,"abbccd");
+      // A forked tail, a little fin and the cobalt swirl.
+      line(g,12,8,15,5,"c"); line(g,12,8,15,11,"c"); line(g,13,8,15,6,"d"); line(g,13,8,15,10,"d"); put(g,14,8,"e");
+      put(g,7,4,"c"); put(g,8,4,"c"); put(g,9,4,"d");
+      line(g,5,6,6,10,"g"); line(g,8,5,9,10,"g"); put(g,10,7,"g");
+      put(g,3,7,"e"); put(g,4,6,"a");
+    },
+    glagoliticTablet(g) {
+      rect(g,2,3,12,11,"c"); rect(g,2,3,12,1,"a"); rect(g,2,4,1,9,"b");
+      rect(g,13,3,1,11,"d"); rect(g,2,13,12,1,"e");
+      // A corner broken off, and lines of the old script.
+      for(const [x,y] of [[11,3],[12,3],[13,3],[12,4],[13,4],[13,5]]) put(g,x,y,".");
+      put(g,11,4,"d"); put(g,12,5,"d");
+      for(const [x,y] of [[4,6],[5,6],[4,7],[4,8],[5,8],[7,6],[8,6],[8,7],[7,8],[8,8],[10,6],[10,7],[11,7],[10,8],
+        [4,10],[5,10],[5,11],[7,10],[7,11],[8,11],[10,10],[11,10],[10,11],[11,11]]) put(g,x,y,"g");
+      line(g,9,9,7,13,"d");
+    },
+    spongeHelmet(g) {
+      blob(g,8,7.6,6.3,6.4,"abbccdd");
+      // The front port, two side ports and the bolted collar.
+      blob(g,8,8,3.4,3.4,"eeee"); blob(g,8,8,2.4,2.4,"ggga");
+      blob(g,2.8,8,1.4,1.5,"egg"); blob(g,13.2,8,1.4,1.5,"egg");
+      rect(g,3,13,10,2,"d"); rect(g,3,13,10,1,"c");
+      for(const x of [4,7,10]) put(g,x,14,"a");
+      put(g,5,3,"a"); put(g,6,2,"a");
+    },
+    illyrianHelmet(g) {
+      blob(g,8,6.4,5.8,5.4,"abbccd");
+      // The two ridges along the crown, the open face and the cheek guards.
+      rect(g,6,1,1,5,"a"); rect(g,10,1,1,5,"d");
+      rect(g,3,8,3,6,"c"); rect(g,10,8,3,6,"d"); rect(g,3,8,3,1,"b");
+      rect(g,6,8,4,7,".");
+      line(g,2,8,13,8,"e"); put(g,3,13,"e"); put(g,12,13,"e");
+      speckle(g,10,33,"g",ch=>ch==="c" || ch==="d");
+    },
+    bronzeHand(g) {
+      blob(g,8.6,10,4.2,4.2,"abccd");
+      // Fingers curled round nothing, the thumb out to the side.
+      rect(g,5,3,2,5,"b"); rect(g,8,2,2,6,"b"); rect(g,11,4,2,4,"c");
+      put(g,5,3,"a"); put(g,8,2,"a"); put(g,11,4,"a");
+      line(g,5,11,2,8,"c"); line(g,5,12,2,9,"d");
+      rect(g,6,14,6,2,"d"); for(const x of [6,8,10]) put(g,x,15,"e");
+      speckle(g,9,41,"g",ch=>ch==="c" || ch==="d" || ch==="b");
     }
   };
   const artifacts=[
@@ -407,7 +526,20 @@ const Items = (() => {
     ["hourglass","Brass ship’s hourglass","Rare","Half a watch of sand still waits in the lower bulb.",["fff2c2","e6c777","b99a4c","85692c","4a3a1a","efe2b0","2b2112"]],
     ["majolicaBowl","Majolica bowl","Common","A tin-glazed bowl painted with a blue pomegranate.",["fffaf0","e9e1cf","9cc0dc","c9a37a","3e6a96","4f7fb0","26211d"]],
     ["doubloon","Gold ducat","Rare","A doge kneels before a saint on this thin gold coin.",["fffbd0","ffe27a","e0b43c","a67b20","5c3f10","fff2a8","2f2008"]],
-    ["rubySignet","Ruby merchant’s signet","Mythic","A ship and a crescent are cut into its red seal stone.",["ffd5bf","deba77","b39357","796444","533c36","a63750","30212c"]]
+    ["rubySignet","Ruby merchant’s signet","Mythic","A ship and a crescent are cut into its red seal stone.",["ffd5bf","deba77","b39357","796444","533c36","a63750","30212c"]],
+    ["clayPipe","Clay tobacco pipe","Common","A fisherman’s white clay pipe, the bowl still black with tar.",["fff8ee","e8dcc8","c4b49a","8f7f66","5a4c3c","6b4a2a","2a2219"]],
+    ["navyButton","Navy uniform button","Common","Brass, with the anchor and crown of the old Austro-Hungarian navy.",["fff3c4","f0c860","c99a36","8f6a22","4e3a12","2c3e66","2a1d08"]],
+    ["cannonball","Iron cannonball","Common","A Venetian six-pounder, grown over with a crust of shells.",["cfd6d8","98a2a6","6c777c","4a5358","2c3236","e8d6b0","15191b"]],
+    ["urchinFossil","Fossil sea urchin","Common","Five petals of a star, turned to stone long before Diocletian.",["fff6e0","e9d9b4","cdb88c","a68d62","6e5b3e","8fb0a0","2e261a"]],
+    ["messageBottle","Message in a bottle","Common","A corked green bottle. The letter inside is in Italian and very sorry about something.",["e6fff0","9ad6a8","5fa877","3b7a52","1f4a31","f4ecd2","10261a"]],
+    ["issaDrachma","Silver drachma of Issa","Rare","Struck on Vis by Greek settlers: a goat on one side, a vine on the other.",["ffffff","e4e9ec","b8c2c8","86929a","545e66","9cc070","22282c"]],
+    ["filigreeButton","Silver filigree toke","Rare","A Dalmatian waistcoat button spun from silver wire like lace, with a coral bead.",["ffffff","eef2f6","c4ccd6","8e98a6","5a6270","d24a52","20242c"]],
+    ["spyglass","Brass spyglass","Rare","It still pulls out to three lengths. The lens shows the sea a little greener.",["fff4c4","ecc864","c09a3c","86662a","4a3812","8fd0e8","2a1e0a"]],
+    ["muranoFish","Murano glass fish","Rare","A swirl of orange and cobalt glass, blown in the shape of a little bream.",["fff2d8","ffbf6a","f08a3a","c05a2a","7a3218","3a6ed0","2a140a"]],
+    ["glagoliticTablet","Glagolitic stone tablet","Rare","A broken slab carved in the old Croatian script. Someone will want to read it.",["f4efe4","d8d0bf","b3a993","857c68","51493b","3e5a7a","221e18"]],
+    ["spongeHelmet","Sponge diver’s helmet","Mythic","Copper and brass, from the Krapanj sponge divers. The faceplate is still whole.",["ffe2c0","f0a868","c97a3c","8e4e22","4c2810","bfe8f0","26140a"]],
+    ["illyrianHelmet","Illyrian bronze helmet","Mythic","A warrior’s helmet with its cheek guards, older than Rome’s claim to this coast.",["fff0c0","e0c070","b8964a","836a30","4c3c18","5fae8c","241a0a"]],
+    ["bronzeHand","Bronze athlete’s hand","Mythic","Broken from a life-size Greek statue. Its fingers still curl round nothing.",["ffe8c0","dcae6e","b08046","7a5630","42301a","5fae8c","22160a"]]
   ];
   const finds=[
     ["salvageWasher","Bent iron washer","Common","Worth little more than the rust on it.",{a:"#d6cfc0",b:"#a9a69e",c:"#797772",d:"#a8643a",e:"#7a4a30",g:"#d9944f",o:"#1d1614"}],

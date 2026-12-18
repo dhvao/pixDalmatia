@@ -138,17 +138,14 @@ def resume_and_restart(browser, errors):
     now = state(page)
     assert now["area"] == "RomanSplit" and now["fight"]["hp"] == 700 and now["boss"]["drawn"], now
 
-    # Falling on the sand ends the run; Try again starts it clean.
+    # Respawning on the sand keeps the encounter in progress.
     to_arena(page, skip=True)
     page.evaluate("pula.hurt(999)")
     page.locator("#replay").click()
     time.sleep(.6)
     now = state(page)
-    assert now["area"] == "Split" and now["mode"] == "idle" and now["fight"]["status"] == "idle", now
-    assert now["hero"]["hp"] == 100 and page.locator("#boss-bar").is_hidden()
-    turn_key(page)
-    to_arena(page, skip=True)
-    assert state(page)["boss"]["drawn"]
+    assert now["area"] == "Pula" and now["mode"] == "fight" and now["fight"]["status"] == "fighting", now
+    assert now["hero"]["hp"] == 100 and now["boss"]["drawn"]
     page.close()
 
 

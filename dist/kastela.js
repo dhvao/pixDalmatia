@@ -700,7 +700,7 @@ const Kastela=(()=>{
     place("parkedJet",-70,-169,10,6,null,0);
     place("windsock",-92,-157,1,1,"m"); place("windsock",-27,-197,1,1,"m");
     place("ilsMast",-27,-207,1,4,"m");
-    for(let k=0;k<5;k++) place("ilsMast",-93-k*1.5,-146+k*1.2,1,3,null);
+    for(let k=0;k<5;k++) place("ilsMast",-93-k*1.5,-151+k*.6,1,3,null);      // clear of the Trogir road
     tint(-34,-170,14,10,"p");
     set("fuelTank",-28,-168,8,4,"h",1);
     tint(-24,-166,34,16,"p");

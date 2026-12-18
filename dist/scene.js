@@ -113,7 +113,7 @@ const Scene=(()=>{
     const visible=({c0,r0,c1,r1})=>collect(screen,c0,r0,c1,r1);
     const casters=(...rect)=>collect(sunlight,...rect,true);
     const receivers=(...rect)=>collect(sunlight,...rect);
-    return {n,face,objectFaces,visible,casters,receivers,pieces,extras,dirty:false,objectRects:new Map(),
+    return {n,face,objectFaces,visible,casters,receivers,pieces,extras,dirtyGround:[],dirty:false,objectRects:new Map(),
       shadows:null,restorePending:false,clearCache(){cache.clear(); cached=0;}};
   }
   return {pack};

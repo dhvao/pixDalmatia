@@ -90,6 +90,7 @@ const NewsDesk=(()=>{
     const article=document.querySelector("#news-front-page"), empty=document.querySelector("#news-empty");
     const close=document.querySelector("#news-close");
     let selected=0, rendered=-1;
+    const flash=mountFlash(number=>{ setOpen(true); if(!panel.hidden) { selected=number; select.value=String(number); drawIssue(); } });
 
     function drawIssue() {
       const issue=issues.find(edition=>edition.number===selected) ?? issues[0];
@@ -115,6 +116,7 @@ const NewsDesk=(()=>{
     }
 
     function refresh() {
+      if(!issues.length) flash.hide();
       badge.textContent=unread>9?"9+":String(unread);
       badge.hidden=!unread;
       // Greyed out until there is something to read.
@@ -139,6 +141,7 @@ const NewsDesk=(()=>{
       panel.hidden=!open;
       toggle.setAttribute("aria-expanded",String(open));
       if(open) {
+        flash.hide();
         panel.showModal();
         unread=0; selected=issues[0]?.number ?? 0; rendered=-1;
         refresh();
@@ -156,7 +159,68 @@ const NewsDesk=(()=>{
     panel.addEventListener("cancel",event=>{ event.preventDefault(); setOpen(false); });
     select.addEventListener("change",()=>{ selected=Number(select.value); drawIssue(); });
     refresh();
-    return {refresh,setOpen,get open() {return !panel.hidden;}};
+    // Just printed: a card at the top of the screen, while the town goes on.
+    function announce(editions) {
+      refresh();
+      if(panel.hidden && editions.length) flash.show(editions.at(-1),unread-1);
+    }
+    return {refresh,setOpen,announce,get open() {return !panel.hidden;}};
+  }
+
+  // The card for a new edition. Tap it to read; ×, a flick sideways or up, or
+  // simply leaving it be puts it away. It never takes the focus or the game.
+  function mountFlash(read) {
+    const card=document.querySelector("#news-flash"), open=document.querySelector("#news-flash-read");
+    const photo=document.querySelector("#news-flash-photo"), tag=document.querySelector("#news-flash-tag");
+    const headline=document.querySelector("#news-flash-headline"), more=document.querySelector("#news-flash-more");
+    const time=document.querySelector("#news-flash-time");
+    let number=0, from=null, dragged=false, leaving=0;
+    const settle=()=>{ card.style.translate=""; card.style.opacity=""; from=null; delete card.dataset.held; };
+    function hide() { clearTimeout(leaving); card.hidden=true; delete card.dataset.leaving; settle(); }
+    function dismiss(dx=0,dy=-1) {
+      if(card.hidden || card.dataset.leaving) return;
+      card.dataset.leaving="true";
+      card.style.translate=`${dx*110}% ${dy*40}px`; card.style.opacity="0";
+      leaving=setTimeout(hide,220);
+    }
+    function show(issue,others) {
+      hide();
+      number=issue.number;
+      const picture=issue.photos.find(Boolean);
+      photo.hidden=!picture;
+      if(picture) photo.src=picture.src;
+      tag.textContent=issue.tag;
+      headline.textContent=issue.headline;
+      more.textContent=others>0?`Tap to read · ${others} more unread`:"Tap to read";
+      card.hidden=false;
+      // Start the countdown over for each new card.
+      time.style.animation="none"; void time.offsetWidth; time.style.animation="";
+    }
+    open.addEventListener("click",()=>{ if(!dragged) read(number); });
+    document.querySelector("#news-flash-close").addEventListener("click",()=>dismiss());
+    time.addEventListener("animationend",()=>dismiss());
+    card.addEventListener("pointerdown",event=>{
+      dragged=false;
+      if(event.target.id==="news-flash-close") return;
+      from={x:event.clientX,y:event.clientY,id:event.pointerId}; card.dataset.held="true";
+    });
+    card.addEventListener("pointermove",event=>{
+      if(!from || event.pointerId!==from.id) return;
+      const dx=event.clientX-from.x, dy=Math.min(0,event.clientY-from.y);
+      if(!dragged && Math.hypot(dx,dy)<8) return;
+      if(!dragged) { dragged=true; card.setPointerCapture(from.id); }
+      card.style.translate=`${dx}px ${dy}px`;
+      card.style.opacity=String(Math.max(.25,1-Math.hypot(dx,dy)/220));
+    });
+    for(const type of ["pointerup","pointercancel"]) card.addEventListener(type,event=>{
+      if(!from || event.pointerId!==from.id) return;
+      const dx=event.clientX-from.x, dy=event.clientY-from.y;
+      if(type==="pointerup" && dragged && Math.abs(dx)>70) dismiss(Math.sign(dx),0);
+      else if(type==="pointerup" && dragged && dy<-40) dismiss();
+      else settle();
+      if(from) { from=null; delete card.dataset.held; }
+    });
+    return {show,hide};
   }
 
   return {issues,record,flush,alien,reset,mount};

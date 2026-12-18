@@ -45,7 +45,15 @@ const Cementara=(()=>{
       inventory.iron++;
       return "online";
     }
-    return {reset,task,use,looseParts,get collected(){return collected.size;},
+    function restore(saved,now) {
+      if(!saved || !Array.isArray(saved.parts)) return;
+      for(const part of parts) if(saved.parts.includes(part.id)) collected.add(part.id);
+      installed=collected.size===parts.length && Number.isInteger(saved.installed)?
+        Math.max(0,Math.min(parts.length,saved.installed)):0;
+      startedAt=installed===parts.length?now:null;
+    }
+    const save=()=>({parts:[...collected],installed});
+    return {reset,task,use,looseParts,save,restore,get collected(){return collected.size;},
       get installed(){return installed;},get startedAt(){return startedAt;}};
   }
 

@@ -265,3 +265,15 @@ noscript {position:absolute;top:45%;background:var(--paper);color:var(--ink);pad
 .news-toolbar label {display:flex;align-items:center;gap:6px;min-width:0;font:12px var(--serif)}
 .news-toolbar label[hidden] {display:none}
 .news-toolbar select {max-width:min(45vw,255px);padding:4px;border:1px solid #967f5e;color:#2c241a;background:#f8edd4}
+/* A phone on its side: a small masthead and headline, so that the picture and
+   the story are on the first screen with them. */
+@media(max-height:520px) {
+  .news {width:min(620px,calc(100vw - 20px))}
+  .news-toolbar {padding:2px 12px}
+  #news-front-page {padding:8px 18px 14px}
+  .news-masthead {padding-bottom:5px;font-size:22px}
+  .news-dateline {padding:5px 0}
+  #news-front-page h3 {margin:8px 0;font-size:25px;line-height:1.02}
+  .news-photos img {max-height:42dvh}
+  .news-copy {font-size:14px}
+}

@@ -50,7 +50,7 @@ def thrown_charges(page, phone):
         page.mouse.move(*page.evaluate("()=>floorPixel(39.5,49.5)"))
         page.keyboard.press("t")
         assert page.evaluate("demolition.charges().length") == 0, "T only aims"
-        page.mouse.click(*page.evaluate("()=>floorPixel(39.5,49.5)"))
+        page.mouse.click(*page.evaluate("()=>floorPixel(39.5,49.5)"), button="right")
         page.wait_for_function(flying)
         # It is in the air, away from the hero, and needs no five-second fuse.
         page.wait_for_function("demolition.charges().length===0 || demolition.charges()[0].x>34.5", timeout=3000)
@@ -58,10 +58,10 @@ def thrown_charges(page, phone):
         assert hp(page) == 100 and scorches(page) == 1
     page.locator("#skill-tnt").click()
     assert page.locator("#timer-tnt").inner_text() == ("30 left" if phone else "29 left"), "the button only arms"
-    page.mouse.click(*page.evaluate("()=>floorPixel(36.5,50.5)"))
+    page.mouse.click(*page.evaluate("()=>floorPixel(36.5,50.5)"), button="right")
     page.wait_for_function(flying, timeout=3000)
     page.wait_for_function(gone, timeout=5000)
-    page.locator("#reset").click()
+    page.evaluate("resetTestRun()")
     page.wait_for_function("document.querySelector('#timer-tnt').textContent==='30 left'")
     page.wait_for_timeout(300)
 
@@ -341,7 +341,7 @@ def fly_and_back(page):
 
 def restart_restores(page, pristine, zagreb_pristine):
     gallery = object_at(page, GALLERY)
-    page.locator("#reset").click()
+    page.evaluate("resetTestRun()")
     page.wait_for_function("demolition.charges().length===0 && Split.tile(97,9)==='h'")
     page.wait_for_timeout(300)
     assert page.evaluate("demolition.hash()") == pristine
@@ -359,7 +359,7 @@ def restart_restores(page, pristine, zagreb_pristine):
     page.evaluate("demolition.goZagreb()")
     page.wait_for_function("demolition.area==='Zagreb'")
     assert page.evaluate("demolition.hash()") == zagreb_pristine
-    page.locator("#reset").click()
+    page.evaluate("resetTestRun()")
     page.wait_for_function("demolition.area==='Split'")
     # The bag never holds more than thirty: a charge still burning when you
     # leave goes back in, but not past a refill from the crate.
@@ -370,7 +370,7 @@ def restart_restores(page, pristine, zagreb_pristine):
     page.evaluate("demolition.goZagreb()")
     page.wait_for_function("demolition.area==='Zagreb'")
     assert page.locator("#timer-tnt").inner_text() == "30 left"
-    page.locator("#reset").click()
+    page.evaluate("resetTestRun()")
     page.wait_for_function("demolition.area==='Split' && Split.tile(97,9)==='h'")
 
 
@@ -381,7 +381,7 @@ def reduced_motion(page, pristine):
     page.wait_for_function(f"demolition.info({house}).status==='ruined'", timeout=2000)
     assert page.evaluate("Split.tile(97,9)==='x'")
     page.emulate_media(reduced_motion="no-preference")
-    page.locator("#reset").click()
+    page.evaluate("resetTestRun()")
     page.wait_for_function("Split.tile(97,9)==='h'")
     page.wait_for_timeout(300)
     assert page.evaluate("demolition.hash()") == pristine
@@ -398,7 +398,7 @@ def tnt_wrecks_parked_car(page):
     page.wait_for_function("demolition.charges().length===1")
     stand(page, 27.5, -13.5)
     page.wait_for_function("rover.wrecked && rover.condition===0")
-    page.locator("#reset").click()
+    page.evaluate("resetTestRun()")
     assert page.evaluate("!rover.wrecked && rover.condition===100")
 
 

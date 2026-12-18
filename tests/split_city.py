@@ -28,7 +28,7 @@ def visit_sphinx(page):
     walk_to(page,40,24)
     page.wait_for_function("()=>window.sphinx?.dormant")
     # Selecting it still walks over for a look.
-    page.mouse.click(*page.evaluate("()=>floorPixel(sphinx.x,sphinx.y,1.05)"))
+    page.mouse.click(*page.evaluate("()=>floorPixel(sphinx.x,sphinx.y,1.05)"), button="right")
     reached(page,44.5,30.5)
     stays_asleep(page,"sphinx")
 
@@ -43,7 +43,7 @@ def visit_statue(page):
     walk_to(page,45,13)
     walk_to(page,46,11)
     page.wait_for_function("()=>window.statue?.dormant")
-    page.mouse.click(*page.evaluate("()=>floorPixel(statue.x,statue.y,2.25)"))
+    page.mouse.click(*page.evaluate("()=>floorPixel(statue.x,statue.y,2.25)"), button="right")
     reached(page,43.5,8.5)
     stays_asleep(page,"statue")
     assert page.evaluate("()=>booksDrawn===0")
@@ -75,7 +75,7 @@ def exercise(page):
         assert page.locator("#room-name").inner_text()==name
     visit_statue(page)
     assert page.evaluate("()=>typeof Dungeon==='undefined' && typeof DungeonEncounter==='undefined'")
-    page.locator("#reset").click()
+    page.evaluate("resetTestRun()")
     reached(page,18.5,24.5)
     page.locator("#map-toggle").click()
     page.get_by_label("City destination").select_option(label="Outer Mole")

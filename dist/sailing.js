@@ -391,8 +391,8 @@ const Sailing=(()=>{
       return o.local?Math.hypot(Math.max(0,Math.abs(along)-length),Math.max(0,Math.abs(across)-beam)):
         Math.hypot(Math.max(0,Math.abs(along)-beam),Math.max(0,Math.abs(across)-length));
     }
-    function step(dt,visible) {
-      dispatch-=dt;
+    function step(frame,visible,simulation=null) {
+      dispatch-=frame;
       if(dispatch<=0) {
         dispatch=3+rand()*3;
         const ready=fleet.filter(b=>!b.sink && b.state==="moored" && b.delay<=0 && !locks.has(b.berth.port));
@@ -407,7 +407,7 @@ const Sailing=(()=>{
           for(const [port,boat] of locks) if(boat===b) locks.delete(port);
           continue;
         }
-        b.delay-=dt;
+        b.delay-=frame;
         if(b.state==="waiting") arrive(b);
         if(b.state==="fishing" && b.delay<=0) {
           b.course=b.returning;
@@ -416,13 +416,20 @@ const Sailing=(()=>{
         const goal=b.course[0];
         if(!goal) { b.speed=0; continue; }
         const gap=distance(b,goal);
+        const harbor=b.state==="departing" || b.state==="docking";
+        const nearby=atSea.filter(o=>o!==b && !o.sink &&
+          Math.abs(o.x-b.x)<(o.great?15:10) && Math.abs(o.y-b.y)<(o.great?15:10));
+        // Full steering at docks, turns and encounters. Only sample a long
+        // open-water leg in batches if the entire swept channel is clear.
+        const maximum=harbor || nearby.length || gap<5 || b.impact ? 0 : .5;
+        const dt=simulation ? simulation.elapsed(b,frame,b.id,maximum) : frame;
+        if(!dt) continue;
         if(gap<.045) {
           b.course.shift();
           if(!b.course.length) nextLeg(b);
           continue;
         }
         const heading=Math.atan2(goal.y-b.y,goal.x-b.x);
-        const harbor=b.state==="departing" || b.state==="docking";
         // Track the meeting lanes closely and slow down at refuge and harbour marks.
         if(goal.atSea && gap<.7) {
           b.course.shift();
@@ -430,8 +437,6 @@ const Sailing=(()=>{
           continue;
         }
         const backing=b.state==="departing" && goal===b.berth.out[0], reverse=backing?Math.PI:0;
-        const nearby=atSea.filter(o=>o!==b && !o.sink &&
-          Math.abs(o.x-b.x)<(o.great?15:10) && Math.abs(o.y-b.y)<(o.great?15:10));
         const moving=nearby.some(o=>hullGap(o,b.x,b.y)<4);
         const speed=harbor?Math.min(2.1,1.1+gap):Math.min(b.cruiseSpeed,(moving?2.25:3.4)+gap*.6);
         const travel=Math.min(gap,speed*dt);
@@ -443,6 +448,7 @@ const Sailing=(()=>{
           const turn=Math.atan2(Math.sin(turnTo),Math.cos(turnTo));
           const nextAngle=b.angle+Math.sign(turn)*Math.min(Math.abs(turn),dt*(harbor?3:2.15));
           const safe=hullInWater(nextX,nextY,nextAngle,b.design);
+          if(travel>.5 && !channelClear(b,{x:nextX,y:nextY})) continue;
           if(!safe || Math.abs(turn)>1.05) {
             if(!offset && hullInWater(b.x,b.y,nextAngle,b.design)) b.angle=nextAngle;
             continue;
@@ -469,7 +475,7 @@ const Sailing=(()=>{
           b.course.shift();
           if(!b.course.length) nextLeg(b);
         }
-        if(visible(b)) waves.wake(area,b,dt,{length:b.design.length*.45,beam:b.design.width*.43});
+        if(visible(b)) waves.wake(area,b,frame,{length:b.design.length*.45,beam:b.design.width*.43});
       }
     }
     reset();
@@ -497,7 +503,12 @@ const Sailing=(()=>{
     }
     survey();
     const tender={maritime:true,hp:1}, cruise={maritime:true,cruise:true,hp:1};
-    const great={maritime:true,great:true,hp:1};
+    // The explorer is an ice-class hull: it shrugs off what sinks a small boat.
+    // `armour` (1 to .4) is the Reinforced hull fitting, set by game.js. Her hull
+    // is kept to a tenth of a percent so that every glancing blow still counts.
+    const great={maritime:true,great:true,hp:1,armour:1};
+    const greatHarm={blast:.12,shore:.15,ram:.3};
+    const harm=(v,amount)=>v.great?Math.round(amount*(v.armour ?? 1)*10)/10:Math.round(amount);
     const fleet=marina.map(spec=>({...spec,maritime:true,marina:true,hp:1}));
     let boat;
     let transferBerth;
@@ -568,7 +579,7 @@ const Sailing=(()=>{
     function reset() {
       locals.reset();
       boat=tender;transferBerth=null;
-      Object.assign(great,condition(),Works.berth,{crane:{...Works.craneStowed},design:0,outfit:0,salvage:null,angle:Math.PI/2,launched:false,port:null,afloat:false,course:[],attack:0,moving:false});
+      Object.assign(great,condition(),Works.berth,{crane:{...Works.craneStowed},design:0,outfit:0,salvage:null,angle:Math.PI/2,launched:false,port:null,afloat:false,course:[],attack:0,moving:false,repairing:false,scars:null,patches:null,shownHull:null,lostHandled:false});
       Object.assign(cruise,condition());
       Object.assign(tender,condition());
       Object.assign(tender,ports[0].water,{angle:.74,afloat:false,port:ports[0],course:[],attack:0,moving:false});
@@ -711,8 +722,12 @@ const Sailing=(()=>{
         return nearestQuay(boat,"water",q=>(!preferred || portForLand(preferred)===q.port) && pass(boat,q.water),2.1);
       }
       if(boat===great) {
-        if(distance(boat,greatPort.water)<7) return greatPort;
-        return nearestQuay(boat,"water",q=>(!preferred || portForLand(preferred)===q.port) && pass(boat,q.water),2.1);
+        // Seventeen tiles of ship turn slowly, so the crew take lines from a long
+        // way out: off the mark of a quay, or simply brought up close to one.
+        if(distance(boat,greatPort.water)<13) return greatPort;
+        const here=q=>!preferred || portForLand(preferred)===q.port;
+        return nearestQuay(boat,"water",q=>here(q) && clearTransfer(boat,q.water),11) ??
+          nearestQuay(boat,"land",q=>here(q) && greatGap(q.land)<5,18);
       }
       const named=[...ports,...(boat.marina?[boat.home]:[])].find(p=>distance(boat,p.water)<2.2 && (!preferred || portForLand(preferred)===p));
       if(named) return named;
@@ -728,7 +743,7 @@ const Sailing=(()=>{
     }
     function canBoard(player,vessel=boat) {
       const port=vessel.port;
-      return !boat.afloat && !vessel.sink && !!port && portForLand(player)===portForLand(port.land) &&
+      return !boat.afloat && !vessel.sink && !vessel.repairing && !!port && portForLand(player)===portForLand(port.land) &&
         (distance(player,port.land)<=1.5 || (vessel===tender && distance(player,tender)<=reach && clearTransfer(tender,player)));
     }
     const boardable=player=>[boat,great,tender,cruise,...fleet].find(vessel=>canBoard(player,vessel));
@@ -777,6 +792,21 @@ const Sailing=(()=>{
       for(const land of closest) {
         const water=mooringNear(land,land);
         if(water && setCourse(water)) return true;
+      }
+      return false;
+    }
+    // The explorer, sent to a click ashore: to the Škver berth or whichever
+    // quay near that spot she can find a way to. False if there is none.
+    function berthNear(destination,reach=45) {
+      if(boat!==great) return false;
+      if(distance(destination,greatPort.land)<12 && setCourse(greatPort.water)) return true;
+      // Quays stand a tile apart, so each further try is well along the shore.
+      const tried=[];
+      for(let i=0;i<8;i++) {
+        const quay=nearestQuay(destination,"land",q=>tried.every(t=>distance(t.water,q.water)>6) && open(Math.floor(q.water.x),Math.floor(q.water.y)),reach);
+        if(!quay) return false;
+        if(setCourse(quay.water)) return true;
+        tried.push(quay);
       }
       return false;
     }
@@ -873,7 +903,7 @@ const Sailing=(()=>{
           rammed.impactSide=side;
           boat.splash={x:(boat.x+rammed.x)/2,y:(boat.y+rammed.y)/2};
           if(speed>=2.1) {
-            boat.hull=Math.max(0,boat.hull-Math.round(speed*(boat.great?.8:1.8)));
+            boat.hull=Math.max(0,boat.hull-harm(boat,speed*(boat.great?greatHarm.ram:1.8)));
             if(!boat.hull) sinkVessel(boat,true);
             sinkVessel(rammed);
             onSink(rammed);
@@ -882,8 +912,9 @@ const Sailing=(()=>{
           break;
         }
         if (contact) {
-          if (boat.impact===0) {
-            boat.hull=Math.max(0,boat.hull-Math.round((15+boat.speed*3.1)*(boat===great?.35:1)));
+          // Nosing into a quay she can tie up at does her no harm.
+          if (boat.impact===0 && !(boat===great && !reefNear(contact.x,contact.y,.2) && nearbyPort())) {
+            boat.hull=Math.max(0,boat.hull-harm(boat,(15+boat.speed*3.1)*(boat===great?greatHarm.shore:1)));
             boat.impact=.65;
             boat.impactSide=ux-uy>0?1:-1;
             boat.splash={...contact};
@@ -917,8 +948,9 @@ const Sailing=(()=>{
         if(v.sink || v.attack) continue;
         const gap=v.great?greatGap({x,y}):v.cruise?hullGap({x,y}):Math.max(0,distance(v,{x,y})-.8);
         if(gap>=reach) continue;
-        const power=100*(1-Math.pow(gap/reach,1.5))*(v.great?.35:v.cruise?.5:1);
-        v.hull=Math.max(0,Math.round(v.hull-power));
+        const power=100*(1-Math.pow(gap/reach,1.5))*(v.great?greatHarm.blast:v.cruise?.5:1);
+        if(v.repairing) continue;
+        v.hull=Math.max(0,Math.round((v.hull-harm(v,power))*10)/10);
         const c=Math.cos(v.angle),s=Math.sin(v.angle);
         v.impact=.65; v.impactSide=(x-v.x)*c+(y-v.y)*s>0?-1:1;
         const sunk=v.hull===0;
@@ -976,8 +1008,45 @@ const Sailing=(()=>{
         if(v.scuttled) v.sink=Math.min(3.45,v.sink+dt);
       }
     }
-    return {boat:tender,cruise,great,marina:fleet,locals,reefs,boardable,get active(){return boat;},
-      canTransfer,boardCruise,reset,board,canBoard,land,nearbyPort,setCourse,sailToLand,helmTo,step,
+    const saveVessels=[["tender",tender],["cruise",cruise],["explorer",great],
+      ...fleet.map(v=>[v.kind,v])];
+    const savePorts=[...new Set([...ports,...berths,greatPort,...fleet.map(v=>v.home)])];
+    const savePort=port=>{
+      if(!port) return null;
+      if(savePorts.includes(port)) return port.name;
+      return {name:port.name,water:port.water,land:port.land,dock:port.dock,tender:port.tender,angle:port.angle};
+    };
+    function save() {
+      const vessels=Object.fromEntries(saveVessels.map(([id,v])=>[id,{
+        x:v.x,y:v.y,angle:v.angle,hull:v.hull,sink:v.sink,scuttled:v.scuttled,
+        launched:v.launched,port:savePort(v.port),berth:savePort(v.berth)
+      }]));
+      return {vessels,active:saveVessels.find(([,v])=>v===boat)?.[0],transfer:savePort(transferBerth)};
+    }
+    function restore(saved,aboard) {
+      if(!saved) return;
+      const port=value=>{
+        if(typeof value==="string") return savePorts.find(p=>p.name===value) ?? null;
+        if(value?.land && Number.isFinite(value.water?.x) && Number.isFinite(value.water?.y)) {
+          return {...value,port:portForLand(value.land)};
+        }
+        return null;
+      };
+      for(const [id,v] of saveVessels) {
+        const s=saved.vessels?.[id];
+        if(![s?.x,s?.y,s?.angle,s?.hull,s?.sink].every(Number.isFinite)) continue;
+        Object.assign(v,{x:s.x,y:s.y,angle:s.angle,hull:s.hull,sink:s.sink,scuttled:s.scuttled===true,
+          port:port(s.port),berth:port(s.berth),afloat:false});
+        if(v===great) v.launched=s.launched===true;
+      }
+      // Tied up at the yard, she lies where the yard now moors her.
+      if(great.port===greatPort) Object.assign(great,greatPort.water);
+      boat=saveVessels.find(([id])=>id===saved.active)?.[1] ?? tender;
+      transferBerth=port(saved.transfer);
+      if(aboard && !boat.sink && boat.hull>0) boat.afloat=true;
+    }
+    return {boat:tender,cruise,great,marina:fleet,locals,reefs,boardable,save,restore,get active(){return boat;},
+      canTransfer,boardCruise,reset,board,canBoard,land,nearbyPort,setCourse,sailToLand,berthNear,helmTo,step,
       blast,abandon,drift,vessels,park,unpark,refresh:survey};
   }
   const mat=color=>({color,texture:"fine",sculpture:true});
@@ -1196,9 +1265,49 @@ const Sailing=(()=>{
     }
     return mesh;
   }
+  // A boat passing under a bridge: whatever of her is inside a deck's footprint
+  // is out of sight. The decks lie almost at water level, so cabins and masts
+  // would otherwise be drawn standing on the roadway.
+  function underDecks(mesh,b,decks) {
+    const near=decks.filter(r=>b.x>r.x-10 && b.x<r.x+r.w+10 && b.y>r.y-10 && b.y<r.y+r.d+10);
+    if(!near.length) return mesh;
+    // The part of a polygon on one side of an axis line.
+    const cut=(poly,axis,at,side)=>{
+      const out=[];
+      for(let i=0;i<poly.length;i++) {
+        const p=poly[i], q=poly[(i+1)%poly.length], a=(p[axis]-at)*side, c=(q[axis]-at)*side;
+        if(a>0) out.push(p);
+        if(a*c<0) { const k=a/(a-c); out.push([p[0]+(q[0]-p[0])*k,p[1]+(q[1]-p[1])*k,p[2]+(q[2]-p[2])*k]); }
+      }
+      return out;
+    };
+    // The renderer takes quads: fan a clipped piece back into them.
+    const push=(out,face,p)=>{ for(let i=1;i<p.length-1;i+=2) out.push({...face,vertices:[p[0],p[i],p[i+1],p[i+2] ?? p[i+1]]}); };
+    let faces=mesh;
+    for(const r of near) {
+      const out=[];
+      for(const face of faces) {
+        let rest=face.vertices;
+        const clear=rest.every(p=>p[0]<=r.x) || rest.every(p=>p[0]>=r.x+r.w) || rest.every(p=>p[1]<=r.y) || rest.every(p=>p[1]>=r.y+r.d);
+        if(clear) { out.push(face); continue; }
+        // Peel off what sticks out beyond each edge; what is left is under the deck.
+        for(const [axis,at,side] of [[0,r.x,-1],[0,r.x+r.w,1],[1,r.y,-1],[1,r.y+r.d,1]]) {
+          const piece=cut(rest,axis,at,side);
+          if(piece.length>2) push(out,face,piece);
+          rest=cut(rest,axis,at,-side);
+          if(rest.length<3) break;
+        }
+      }
+      faces=out;
+    }
+    return faces;
+  }
   function boatModel(b,t,calm) {
     const mesh=b.local || b.marina ? marinaBoat(b,calm?0:t) :
       b.cruise?Sailing.liner(b,t):b.great?Works.ship(Works.sections.length,b.x,b.y,b.angle-Math.PI/2,[],b.crane,b.design,b.salvage,b.outfit):Sailing.vessel(b,t);
+    // Soot, dents, rust and holes where the explorer has been hit (works.js).
+    if(b.great && b.scars) Works.scars(mesh,b.x,b.y,b.angle-Math.PI/2,b.scars,b.design);
+    if(b.great && b.patches) Works.patches(mesh,b.x,b.y,b.angle-Math.PI/2,b.patches,b.design);
     if(b.local && b.state==="fishing") {
       const c=Math.cos(b.angle),s=Math.sin(b.angle);
       World.lathe(mesh,b.x-1.15*s,b.y+1.15*c,-.03,[[0,.05],[.09,.06],[.15,.02]],5,coral);
@@ -1281,5 +1390,5 @@ const Sailing=(()=>{
       bulb(side*.66,1.12,1.12,.197,.105,ink);
     }
   }
-  return {swimBoundaries,ports,berths,wreck,shoals,greatPort,stamp,create,vessel,liner,boatModel,shoalModel,distance,portForLand,waves};
+  return {swimBoundaries,ports,berths,wreck,shoals,greatPort,stamp,create,vessel,liner,boatModel,underDecks,shoalModel,distance,portForLand,waves};
 })();

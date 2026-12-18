@@ -82,6 +82,16 @@ const Poljud=(()=>{
     if(!covered(a)) wall(edge(a,lower),oval(a,.985),.06,rise(lower-1),broken);
   }
 
+  // A point on the shell centred on angle `centre`, at angle `a`, where it is
+  // `r` of the way out to the wall (offsets from the pitch centre).
+  function shellPoint(centre,a,r) {
+    const l=Math.pow(Math.max(0,Math.cos((a-centre)/half*Math.PI/2)),.72), inner=.985-.385*l;
+    const u=(r-inner)/(1.005-inner);
+    if(u<0 || u>1) return null;
+    const edgeZ=3.62+3.55*l;
+    return [...oval(a,r),edgeZ+(3.62-edgeZ)*u+1.75*l*Math.sin(Math.PI*u)];
+  }
+
   function draw(mesh,cx,cy) {
     const put=(x,y,z,w,d,h,m,turn=0)=>box(mesh,cx+x,cy+y,z,w,d,h,m,1,turn);
     const at=([x,y,z])=>[cx+x,cy+y,z];
@@ -325,5 +335,5 @@ const Poljud=(()=>{
       put(x+.36,y,h+1.05,.66,.04,.2,hajdukBlue);
     }
   }
-  return {size,rim,track,zone,draw,section,oval,covered};
+  return {size,rim,track,zone,draw,section,oval,covered,half,shellPoint};
 })();

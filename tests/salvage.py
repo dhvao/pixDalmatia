@@ -8,7 +8,7 @@ from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
-ENTRY = (Path(__file__).resolve().parents[1] / "dist/index.html").as_uri() + "?debug"
+ENTRY = (Path(__file__).resolve().parents[1] / "dist/index.html").as_uri() + "?debug#playtest"
 SHOTS = Path(sys.argv[1]) if len(sys.argv) > 1 else None
 
 
@@ -79,9 +79,9 @@ def build(page, touch):
 
 def debug_explorer(page, touch):
     if not touch:
-        for _ in range(8):
+        for _ in range(6):
             action(page, "#camera-zoom-out")
-        page.wait_for_function("Math.abs(pula.view.zoom-.2)<.005")
+        page.wait_for_function("Math.abs(pula.view.zoom-.4)<.005")
         assert page.locator("#camera-zoom-out").is_disabled()
     action(page, "#debug-explorer", touch)
     page.wait_for_function("works.great.afloat && salvageTest.state.radar")
@@ -89,10 +89,10 @@ def debug_explorer(page, touch):
         if page.locator("#camera-zoom-out").is_disabled():
             break
         action(page, "#camera-zoom-out", touch)
-    page.wait_for_function("Math.abs(pula.view.zoom-.2)<.005")
-    assert page.locator("#camera-zoom-value").inner_text() == "20%"
+    page.wait_for_function("Math.abs(pula.view.zoom-.4)<.005")
+    assert page.locator("#camera-zoom-value").inner_text() == "40%"
     action(page, "#camera-zoom-in", touch)
-    page.wait_for_function("Math.abs(pula.view.zoom-.3)<.005")
+    page.wait_for_function("Math.abs(pula.view.zoom-.5)<.005")
     action(page, "#boat-action", touch)
     page.wait_for_function("!works.great.afloat")
     assert page.locator("#boat-action").inner_text() == "Board via gangway"
@@ -101,18 +101,18 @@ def debug_explorer(page, touch):
     if touch:
         page.touchscreen.tap(x, y)
     else:
-        page.mouse.click(x, y)
+        page.mouse.click(x, y, button="right")
     page.wait_for_function("works.great.afloat")
     assert state(page)["radar"] and not state(page)["bag"]["salvageRadar"]
     if not touch:
         test_practice_salvage(page)
-    action(page, "#reset", touch)
+    page.evaluate("resetTestRun()")
     page.wait_for_function("!works.great.launched && !salvageTest.state.radar")
     assert not state(page)["found"] and not state(page)["bag"]["salvageWasher"]
 
 
 def test_practice_salvage(page):
-    assert state(page)["found"] == ["Škver Practice Salvage"]
+    assert "Škver Practice Salvage" in state(page)["found"]
     action(page, "#salvage-action")
     advance(page, 12)
     page.get_by_role("button", name="Launch submersible").wait_for(timeout=5000)
@@ -125,7 +125,7 @@ def test_practice_salvage(page):
     action(page, "#dive-ascend")
     advance(page, 7)
     assert state(page)["phase"] == "deck"
-    assert page.locator("#salvage-action").is_hidden()
+    assert page.evaluate("Salvage.remaining(salvageTest.salvage,Salvage.practice)===0")
     assert page.evaluate("!Salvage.recoverable(salvageTest.state.bag)")
     assert quest(page) == "Search the coast for salvage"
     page.locator("#quest-log [data-close]").click()
@@ -133,7 +133,7 @@ def test_practice_salvage(page):
 
 def commission_radar(page, touch):
     page.wait_for_function("salvageTest.state.sailing===0")
-    assert quest(page) == "Visit Mate at the Outer Mole"
+    assert quest(page) == "Visit Mate at Rt Marjan"
     action(page, "#quest-route", touch)
     assert state(page)["sailing"] > 0
     advance(page, 105)
@@ -281,7 +281,7 @@ def desktop(page):
     page.evaluate("works.hero(43.5,33.5)")
     page.locator("#rift-action").click()
     page.wait_for_function("rift.state?.kind==='enter'")
-    page.locator("#reset").evaluate("button=>button.click()")
+    page.evaluate("resetTestRun()")
     assert state(page)["bag"]["palaceKey"] == 0 and not state(page)["radar"]
 
 
