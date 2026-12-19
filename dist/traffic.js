@@ -462,9 +462,9 @@ const Traffic=(()=>{
       car.speed=approachValue(car.speed,speedTarget,rate*dt);
       // Keys and pedals reach full lock quickly. The analogue stick eases
       // into turns, and all inputs hold the heading when centered.
-      car.steering=steer?approachValue(car.steering,steer,(touch?5:13)*dt):0;
+      car.steering=steer?approachValue(car.steering,steer,(touch?16:13)*dt):0;
       const speed=Math.abs(car.speed), grip=tune.grip?1.14:1;
-      const response=touch?1:1.12, steeringSpeed=touch?4:8;
+      const response=touch?1.3:1.12, steeringSpeed=touch?10:8;
       const curvature=(car.turning ?? .48)*grip*response/(1+(speed/steeringSpeed)**2);
       const travel=car.speed*dt, n=Math.max(1,Math.ceil(Math.abs(travel)/.12));
       if(!throttle && !steer) jamTime=0;

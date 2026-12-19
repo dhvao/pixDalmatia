@@ -8658,10 +8658,12 @@
     const x=dx/range, y=dy/range;
     // Axis dead zones keep a slightly crooked thumb aimed straight.
     const axis=(v,dead,power)=>Math.sign(v)*(Math.max(0,(Math.abs(v)-dead)/(1-dead))**power);
-    const steer=axis(x,.23,1.55), throttle=axis(-y,.17,1.2);
+    // One thumb: sideways steers, and any push drives, so turning never costs
+    // speed. Pulling back past the lower edge reverses.
+    const steer=Math.max(-1,Math.min(1,axis(x,.1,1)*1.3)), push=Math.hypot(x,y);
+    const throttle=y>.4?-Math.min(1,(y-.25)*1.6):Math.min(1,Math.max(0,push-.12)*2.2);
     driveStick.steer=steer;
-    // A car cannot turn on the spot: pushed straight sideways it creeps round.
-    driveStick.throttle=throttle<0?throttle:Math.max(throttle,Math.abs(steer)*.36);
+    driveStick.throttle=throttle;
     pressedDriveStick=driveStick.throttle || driveStick.steer?
       {throttle:driveStick.throttle,steer:driveStick.steer}:null;
     driveJoystick.style.setProperty("--stick-x",`${x*radius}px`);
