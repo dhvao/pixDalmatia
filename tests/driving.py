@@ -170,18 +170,26 @@ def joystick_checks(page):
     assert not page.locator(".drive-pedals").is_visible()
     rect=page.locator("#drive-joystick").bounding_box()
     x,y=rect["x"]+rect["width"]/2,rect["y"]+rect["height"]/2
-    # Stick offsets and what the car should then do: (speed sign, turn sign).
-    for dx,dy,speed,turn in [(0,-50,1,0),(0,50,-1,0),(-50,0,1,-1),(50,0,1,1),(-40,-40,1,-1),(40,-40,1,1)]:
+    # The stick points where the car should head on screen, so each push must
+    # settle on a steady heading, and opposite pushes on opposite headings.
+    import math
+    settled={}
+    for dx,dy in [(0,-50),(0,50),(-50,0),(50,0),(-40,-40),(40,-40)]:
         page.evaluate("Object.assign(rover,{x:27.5,y:-8.5,angle:0,speed:0,route:[]})")
         page.mouse.move(x,y)
         page.mouse.down()
         page.mouse.move(x+dx,y+dy,steps=3)
-        page.wait_for_function("s=>rover.speed*s>.8",arg=speed)
-        page.wait_for_timeout(150)
-        angle=page.evaluate("rover.angle")
-        assert abs(angle)<.02 if not turn else angle*turn>.05, (dx,dy,angle)
+        page.wait_for_function("Math.abs(rover.speed)>.8")
+        page.wait_for_timeout(1400)
+        first=page.evaluate("rover.angle")
+        page.wait_for_timeout(250)
+        second=page.evaluate("rover.angle")
+        settled[(dx,dy)]=second
+        assert abs(math.atan2(math.sin(second-first),math.cos(second-first)))<.2,(dx,dy,first,second)
         page.mouse.up()
-        page.wait_for_function("rover.speed===0")
+        page.wait_for_function("Math.abs(rover.speed)<.05")
+    gap=abs(math.atan2(math.sin(settled[(-50,0)]-settled[(50,0)]),math.cos(settled[(-50,0)]-settled[(50,0)])))
+    assert gap>2.2,(settled,gap)
 
 
 if __name__=="__main__":

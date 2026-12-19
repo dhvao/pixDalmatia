@@ -8633,8 +8633,18 @@
       const input=held.has(positive) || held.has(negative)?held:pressed;
       return Number(input.has(positive))-Number(input.has(negative));
     };
-    const throttle=axis("gas","reverse") || stick?.throttle || 0;
-    const steer=axis("right","left") || stick?.steer || 0;
+    let throttle=axis("gas","reverse") || stick?.throttle || 0;
+    let steer=axis("right","left") || stick?.steer || 0;
+    if(!axis("gas","reverse") && !axis("right","left") && stick && stick.aim!=null) {
+      // Turn towards the pushed heading; right behind the car, back up instead.
+      let gap=stick.aim-car.angle;
+      gap=Math.atan2(Math.sin(gap),Math.cos(gap));
+      if(Math.abs(gap)>2.6 && Math.abs(car.speed)<3.5) { throttle=-Math.max(.5,stick.power*.7); steer=0; }
+      else {
+        steer=Math.abs(gap)<.04?0:Math.max(-1,Math.min(1,gap*3));
+        throttle=stick.power*(Math.abs(gap)>1.4?.8:1);
+      }
+    }
     for(const button of driveButtons) button.classList.toggle("held",held.has(button.dataset.drive));
     if((throttle || steer) && car.route.length) {
       marker=null;
@@ -8658,14 +8668,16 @@
     const x=dx/range, y=dy/range;
     // Axis dead zones keep a slightly crooked thumb aimed straight.
     const axis=(v,dead,power)=>Math.sign(v)*(Math.max(0,(Math.abs(v)-dead)/(1-dead))**power);
-    // One thumb: sideways steers, and any push drives, so turning never costs
-    // speed. Pulling back past the lower edge reverses.
-    const steer=Math.max(-1,Math.min(1,axis(x,.1,1)*1.3)), push=Math.hypot(x,y);
-    const throttle=y>.4?-Math.min(1,(y-.25)*1.6):Math.min(1,Math.max(0,push-.12)*2.2);
-    driveStick.steer=steer;
-    driveStick.throttle=throttle;
-    pressedDriveStick=driveStick.throttle || driveStick.steer?
-      {throttle:driveStick.throttle,steer:driveStick.steer}:null;
+    // One thumb, point where you want to go: the stick's direction on screen is
+    // the heading the car turns itself towards, and how far it is pushed is the
+    // speed. Pulling right back behind the car reverses.
+    const push=Math.hypot(x,y);
+    const a=unproject(viewport.dx+200,viewport.dy+200), b=unproject(viewport.dx+200+x*100,viewport.dy+200+y*100);
+    driveStick.aim=push>.14?Math.atan2(b.y-a.y,b.x-a.x):null;
+    driveStick.power=Math.min(1,Math.max(0,push-.12)*2.2);
+    driveStick.steer=x;
+    driveStick.throttle=driveStick.aim===null?0:driveStick.power;
+    pressedDriveStick=driveStick.aim!==null?{throttle:driveStick.throttle,steer:driveStick.steer,aim:driveStick.aim,power:driveStick.power}:null;
     driveJoystick.style.setProperty("--stick-x",`${x*radius}px`);
     driveJoystick.style.setProperty("--stick-y",`${y*radius}px`);
   }
